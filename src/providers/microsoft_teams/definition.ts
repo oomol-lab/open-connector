@@ -39,6 +39,7 @@ export const provider: ProviderDefinition = {
         steps: [
           "Register a multitenant web application in Microsoft Entra ID and add the callback URL shown by this runtime.",
           "Add the Microsoft Graph delegated permissions listed by this provider; ChannelMessage.Read.All requires tenant administrator consent.",
+          "To read meeting records, also add Calendars.Read, OnlineMeetings.Read, OnlineMeetingTranscript.Read.All, and OnlineMeetingAiInsight.Read.All; the last two require tenant administrator consent, and AI insights require a Microsoft 365 Copilot license for every user.",
           "Create a client secret and save its value with the application client ID in this runtime.",
         ],
       },
