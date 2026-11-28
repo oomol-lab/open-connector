@@ -56,7 +56,15 @@ export class SqlOAuthStateStore implements IOAuthStateStore {
     const [[row]] = await this.transaction([
       { sql: `select tenant_id from oauth_states where state = ?`, values: [state] },
     ]);
-    return row ? (row.tenant_id as string) : undefined;
+    if (row) return row.tenant_id as string;
+    // /v1 connection requests persist their pending state only in
+    // connection_requests (OC-1G): without this fallback the credential-free
+    // OAuth callback cannot resolve the tenant of a custom-tenant request and
+    // rejects it as invalid_oauth_state.
+    const [[request]] = await this.transaction([
+      { sql: `select tenant_id from connection_requests where state = ? and kind = 'local'`, values: [state] },
+    ]);
+    return request ? (request.tenant_id as string) : undefined;
   }
 
   async take(state: string): Promise<OAuthAuthorizationState | undefined> {

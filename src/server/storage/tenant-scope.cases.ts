@@ -80,6 +80,33 @@ export function tenantScopeTests(getDatabase: () => RuntimeDatabase): void {
     await expect(alpha.oauthStateStore.take("shared-state-key")).resolves.toBeUndefined();
   });
 
+  it("resolves a /v1 connection-request state's tenant for the credential-free callback", async () => {
+    // OC-1G: /v1 connect persists pending states only in connection_requests,
+    // never in oauth_states. The callback carries no tenant, so tenantOf must
+    // still resolve it — otherwise every custom-tenant browser flow dies with
+    // invalid_oauth_state (M2-10a pilot).
+    const alpha = getDatabase().forTenant(ALPHA);
+    const beta = getDatabase().forTenant(BETA);
+    const request = {
+      connectionRequestId: crypto.randomUUID(),
+      state: crypto.randomUUID(),
+      owner: "admin",
+      service: "github",
+      connectionName: crypto.randomUUID(),
+      retirementGeneration: crypto.randomUUID(),
+      createdAt: new Date().toISOString(),
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    };
+    await alpha.connectionRequestStore.create(request);
+    await expect(getDatabase().forInstance().oauthStateStore.tenantOf(request.state)).resolves.toBe(ALPHA);
+    // The wrong tenant still cannot claim it; the right one can.
+    await expect(beta.connectionRequestStore.claim(request.state)).resolves.toBeUndefined();
+    await expect(alpha.connectionRequestStore.claim(request.state)).resolves.toMatchObject({
+      connectionRequestId: request.connectionRequestId,
+    });
+    await expect(getDatabase().forInstance().oauthStateStore.tenantOf("no-such-state")).resolves.toBeUndefined();
+  });
+
   it("lets two tenants claim the same idempotency key independently", async () => {
     const alpha = getDatabase().forTenant(ALPHA);
     const beta = getDatabase().forTenant(BETA);

@@ -97,7 +97,10 @@ export interface IOAuthStateStore {
    * Non-destructive tenant resolution used by the credential-free OAuth
    * callback: the state value is the unguessable handle, so reading its
    * tenant across scopes is safe — the callback then completes the flow
-   * under that tenant's scoped stores.
+   * under that tenant's scoped stores. Falls back to `connection_requests`
+   * because /v1 connection requests persist pending states there only
+   * (OC-1G); `claim()` still enforces phase/expiry, so this stays a pure
+   * resolution with no auth weakening.
    */
   tenantOf(state: string): Promise<string | undefined>;
 }
