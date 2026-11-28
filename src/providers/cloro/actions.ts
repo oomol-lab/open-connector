@@ -12,6 +12,7 @@ import {
   googleMonitorRequest,
   googleNewsMonitorRequest,
   googleProductRequest,
+  metaAiMonitorRequest,
 } from "./inputs.ts";
 const actionLifecycles: Record<string, ActionDefinition["asyncLifecycle"]> = {
   create_task: { startActionId: "cloro.create_task", statusActionId: "cloro.get_task" },
@@ -76,6 +77,7 @@ const engines = [
     schema: bingAiModeMonitorRequest,
     label: "Bing AI Mode",
   },
+  { name: "meta-ai", taskType: "META_AI", schema: metaAiMonitorRequest, label: "Meta AI" },
   {
     name: "google/product",
     taskType: "GOOGLE_PRODUCT",
@@ -143,7 +145,7 @@ function endpoint(
 const endpoints: CloroEndpoint[] = [
   ...engines.map((engine) =>
     endpoint(
-      `monitor_${engine.name.replaceAll("/", "_")}`,
+      `monitor_${engine.name.replaceAll(/[/-]/g, "_")}`,
       `Retrieve ${engine.label} results synchronously. For long-running or bulk work, use create_task or create_batch_tasks. Sync calls include a credit surcharge; Google product tokens expire after five minutes.`,
       `/v1/monitor/${engine.name}`,
       "POST",
@@ -272,6 +274,7 @@ const endpoints: CloroEndpoint[] = [
           "chatgpt",
           "gemini",
           "google",
+          "meta_ai",
         ]),
       },
       { optional: ["model"] },

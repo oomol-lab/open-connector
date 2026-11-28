@@ -643,6 +643,39 @@ export const bingAiModeMonitorRequest: JsonSchema = {
   description: "Bing AI Mode monitoring parameters.",
   allOf: [{ if: { required: ["state"] }, then: { properties: { country: { const: "US" } } } }],
 };
+export const metaAiMonitorRequest: JsonSchema = {
+  required: ["prompt", "country"],
+  type: "object",
+  properties: {
+    prompt: {
+      description: "The prompt to send to Meta AI",
+      type: "string",
+      minLength: 1,
+      maxLength: 10000,
+    },
+    country: {
+      ...countryCodeSchema,
+      description:
+        "Country/region code for localized response, using ISO 3166-1 alpha-2 country codes. Meta AI accepts all countries except CN and RU.",
+    },
+    include: {
+      description: "Optional flags for including additional response formats",
+      type: "object",
+      properties: {
+        html: { description: "Include a URL to the full HTML of the response", type: "boolean" },
+        markdown: {
+          description: "Include markdown-formatted response in the result",
+          type: "boolean",
+        },
+      },
+      additionalProperties: false,
+    },
+    state: stateParameterSchema,
+  },
+  additionalProperties: false,
+  description: "Meta AI monitoring parameters.",
+  allOf: [{ if: { required: ["state"] }, then: { properties: { country: { const: "US" } } } }],
+};
 export const bingMonitorRequest: JsonSchema = {
   required: ["query", "country"],
   type: "object",
