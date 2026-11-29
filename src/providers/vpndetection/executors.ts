@@ -14,8 +14,10 @@ import { defineProviderProxy } from "../provider-proxy.ts";
 import {
   ProviderRequestError,
   providerInputError,
+  providerResponseError,
   readProviderErrorTextBody,
   readProviderJsonBody,
+  requiredResponseRecord,
   runProviderRequest,
 } from "../provider-runtime.ts";
 
@@ -29,7 +31,7 @@ const service = "vpndetection";
 const vpndetectionApiBaseUrl = "https://api.vpndetection.io";
 const validationIp = "8.8.8.8";
 
-async function lookupIp(ip: string, context: Context, validating: boolean): Promise<unknown> {
+async function lookupIp(ip: string, context: Context, validating: boolean): Promise<Record<string, unknown>> {
   return runProviderRequest({ signal: context.signal, label: service }, async (signal) => {
     const headers = new Headers({ accept: "application/json" });
     if (context.apiKey) {
@@ -41,10 +43,13 @@ async function lookupIp(ip: string, context: Context, validating: boolean): Prom
       if (validating && (response.status === 401 || response.status === 403)) throw providerInputError(message);
       throw new ProviderRequestError(response.status, message);
     }
-    return readProviderJsonBody(response, {
+    const body = await readProviderJsonBody(response, {
       emptyBody: null,
       invalidJsonMessage: "VPNDetection returned invalid JSON.",
     });
+    const result = requiredResponseRecord(body, "VPNDetection lookup response");
+    requiredString(result.ip, "VPNDetection lookup response IP", providerResponseError);
+    return result;
   });
 }
 

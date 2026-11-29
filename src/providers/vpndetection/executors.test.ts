@@ -59,6 +59,32 @@ describe("VPNDetection actions", () => {
     ]);
   });
 
+  it.each([
+    ["empty body", new Response(null, { status: 204 })],
+    ["missing IP", Response.json({ is_vpn: false })],
+    ["blank IP", Response.json({ ip: " " })],
+  ])("rejects a lookup response with %s for both lookups and key validation", async (_case, response) => {
+    stubResponses([response.clone(), response]);
+    await expect(executors["vpndetection.lookup_ip"]!({ ip: "8.8.8.8" }, contextWithKey())).resolves.toMatchObject({
+      ok: false,
+      error: { details: { status: 502 } },
+    });
+    await expect(
+      credentialValidators.apiKey!({ apiKey: "vpnd_test", values: { apiKey: "vpnd_test" } }, { fetcher: fetch }),
+    ).rejects.toMatchObject({ status: 502 });
+  });
+
+  it("preserves omitted classification flags on a quota-limited response", async () => {
+    const output = { ip: "8.8.8.8", is_tor: false, trial_expired: true };
+    stubResponses([Response.json(output)]);
+    await expect(executors["vpndetection.lookup_ip"]!({ ip: output.ip }, contextWithKey("vpnd_test"))).resolves.toEqual(
+      {
+        ok: true,
+        output,
+      },
+    );
+  });
+
   it("validates a key and rejects a bad one as input", async () => {
     stubResponses([
       Response.json({ ip: "8.8.8.8", is_vpn: false }),
