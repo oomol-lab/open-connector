@@ -1,5 +1,5 @@
 import type { JsonSchema } from "../../core/types.ts";
-const countryCodeSchema: JsonSchema = {
+const countryCodeSchema = {
   description: "ISO 3166-1 alpha-2 country code.",
   type: "string",
   enum: [
@@ -254,7 +254,7 @@ const countryCodeSchema: JsonSchema = {
     "ZM",
     "ZW",
   ],
-};
+} satisfies JsonSchema;
 const stateParameterSchema: JsonSchema = {
   description:
     'State code for sub-country geo-targeting (e.g., "CA"). Only valid with country "US". Paid add-on: +2 credits, on top of the base cost and any other add-on ([pricing](/guides/providers#state-level-targeting)).',
@@ -655,6 +655,7 @@ export const metaAiMonitorRequest: JsonSchema = {
     },
     country: {
       ...countryCodeSchema,
+      enum: countryCodeSchema.enum.filter((code) => code !== "CN" && code !== "RU"),
       description:
         "Country/region code for localized response, using ISO 3166-1 alpha-2 country codes. Meta AI accepts all countries except CN and RU.",
     },
