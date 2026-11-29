@@ -116,6 +116,7 @@ The committed numbers are the copies that exist today, frozen as accepted debt; 
 
 <!-- BEGIN: AUTO-GENERATED NEGATIVE CONSTRAINTS -->
 > 自动生成，请勿手改。完整账本：`omni nc list`。
+- NC-5: Ship-phase failure recovered as no-merge: deploy_test_failed with source cogos_unavailable, risk_level high, merge_decision checks_failed, PR not created (pull_request_client_not_configured) — correctly failed-closed instead of…
 - NC-4: Missing forbidden_paths on steps 00-03 (forbidden_paths:[]) despite frozen zones (no deploy manifests, no OC-1..OC-5 reimplementation, no credentials, LICENSE/NOTICE, no blind upstream merge); passed without violation, needs explicit guard
 - NC-3: Parallel lane conflict: step-00 and step-03 both write src/server/connections/ with all work_package_id null and no ordering; passed by serialization luck, needs 00->03 sequencing
 - NC-2: test_results empty {} despite 6 passed steps — no collected execution proof for tenant-isolation, share-grant, revoke-cascade, rotation-cleanup, export-redaction, and 20-case matrix; recovered as pass-with-debt, not fail
