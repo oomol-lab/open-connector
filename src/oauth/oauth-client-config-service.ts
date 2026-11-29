@@ -26,6 +26,11 @@ export type OAuthClientConfig = {
   secretExtra: Record<string, string>;
 };
 
+export interface OAuthClientSnapshot extends OAuthClientConfig {
+  /** Resolve the primary client secret for this client id when using the snapshot. */
+  useDeploymentSecret?: true;
+}
+
 export interface OAuthClientConfigInput {
   clientId: string;
   clientSecret?: string;
@@ -84,7 +89,7 @@ export interface IOAuthClientConfigStore {
   get(service: string): Promise<OAuthClientConfig | undefined>;
   set(config: OAuthClientConfig): Promise<void>;
   delete(service: string): Promise<void>;
-  list(): Promise<OAuthClientConfig[]>;
+  list(excludedServices?: ReadonlySet<string>): Promise<OAuthClientConfig[]>;
 }
 
 /**
@@ -120,7 +125,9 @@ export class OAuthClientConfigService {
   }
 
   async listConfigs(): Promise<OAuthClientConfigSummary[]> {
-    const configured = new Map((await this.store.list()).map((config) => [config.service, config]));
+    const configured = new Map(
+      (await this.store.list(new Set(this.environmentClients.keys()))).map((config) => [config.service, config]),
+    );
     return this.listOAuthProviders()
       .map((provider) =>
         this.toSummary(
@@ -140,6 +147,11 @@ export class OAuthClientConfigService {
   async getConfig(service: string): Promise<OAuthClientConfig | undefined> {
     this.getOAuthDefinition(service);
     return (await this.readConfig(service)).config;
+  }
+
+  snapshotEnvironmentClient(config: OAuthClientConfig): OAuthClientSnapshot | undefined {
+    if (!this.environmentClients.has(config.service)) return undefined;
+    return { ...config, clientSecret: "", useDeploymentSecret: true };
   }
 
   async upsertConfig(input: OAuthClientConfigInput & { service: string }): Promise<OAuthClientConfigSummary> {
@@ -354,11 +366,24 @@ interface ResolvedOAuthClientConfig {
   source: OAuthClientConfigSource | null;
 }
 
+/** Keep consent-time settings while resolving the current secret for a deployment-managed client. */
+export async function resolveOAuthClientSnapshot(
+  configs: OAuthClientConfigService,
+  service: string,
+  snapshot?: OAuthClientSnapshot,
+): Promise<OAuthClientConfig | undefined> {
+  if (snapshot && !snapshot.useDeploymentSecret) return snapshot;
+  const current = await configs.getConfig(service);
+  if (!snapshot) return current;
+  if (current?.clientId !== snapshot.clientId) return undefined;
+  return { ...snapshot, clientSecret: current.clientSecret };
+}
+
 /** Read a connection-scoped OAuth client config stored in credential metadata. */
 export function readOAuthClientConfigMetadata(
   service: string,
   metadata: Record<string, unknown>,
-): OAuthClientConfig | undefined {
+): OAuthClientSnapshot | undefined {
   const value = optionalRecord(metadata.oauthClientConfig);
   const clientId = optionalString(value?.clientId);
   if (!clientId) {
@@ -369,6 +394,7 @@ export function readOAuthClientConfigMetadata(
     service,
     clientId,
     clientSecret: optionalString(value?.clientSecret) ?? "",
+    useDeploymentSecret: value?.useDeploymentSecret === true ? true : undefined,
     requestedScopes: optionalStringArray(value?.requestedScopes),
     redirectUri: optionalString(value?.redirectUri),
     extra: readStringRecord(value?.extra),

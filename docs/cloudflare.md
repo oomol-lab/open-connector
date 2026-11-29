@@ -214,7 +214,9 @@ behave as before: their app is managed through the admin API, a stored config is
 `configSource: "stored"` and a service with no config with `configSource: null`. A connection
 request can still supply provider fields for its own connection. Connection-scoped OAuth apps
 (`OOMOL_CONNECT_ALLOWED_CUSTOM_OAUTH`) still take precedence over the deployment app for their own
-connections. The Node runtime does not read these variables.
+connections. New connections using an environment app keep their connection-specific fields. Rotating
+its client secret under the same client id takes effect for token refresh and revocation. If the client id
+changes, authorize those connections again. The Node runtime does not read these variables.
 
 ## ChatGPT-compatible MCP OAuth
 

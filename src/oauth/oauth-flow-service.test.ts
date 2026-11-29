@@ -28,6 +28,7 @@ import { AesGcmSecretCodec } from "../server/secrets/secret-codec.ts";
 import { SqliteRuntimeDatabase } from "../server/storage/sqlite/runtime-store.ts";
 import { readOAuthClientEnvironment } from "./oauth-client-config-environment.ts";
 import { OAuthClientConfigService } from "./oauth-client-config-service.ts";
+import { OAuthCredentialRefreshService } from "./oauth-credential-refresh-service.ts";
 import { OAuthFlowService } from "./oauth-flow-service.ts";
 
 const requestDatabases: SqliteRuntimeDatabase[] = [];
@@ -498,6 +499,63 @@ describe("OAuthFlowService", () => {
     });
   });
 
+  it("rotates the deployment secret for a connection request while retaining its tenant and client id", async () => {
+    const provider = {
+      ...oauthProvider,
+      auth: oauthProvider.auth.map((auth) => ({
+        ...auth,
+        tokenUrl: "https://example.com/{tenant}/token",
+        revocationUrl: "https://example.com/{tenant}/revoke",
+      })),
+    };
+    const deployment = (clientId: string, clientSecret: string) =>
+      createServices([provider], {
+        oauthClientEnvironment: {
+          OAUTH_EXAMPLE_CLIENT_ID: clientId,
+          OAUTH_EXAMPLE_CLIENT_SECRET: clientSecret,
+          OAUTH_EXAMPLE_TENANT: "default",
+        },
+      });
+    const initial = deployment("app", "old-secret");
+    const fetcher = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) =>
+      Response.json({ access_token: "access-token", refresh_token: "refresh-token", token_type: "Bearer" }),
+    );
+    vi.stubGlobal("fetch", fetcher);
+    const started = await initial.flow.startConnectionRequest({
+      service: "example",
+      owner: "operator",
+      connectionName: "work",
+      extra: { tenant: "work" },
+    });
+    await initial.flow.completeAuthorization({ state: started.stateHandle, code: "code" });
+    const connection = await initial.requestDatabase.connectionStore.get("example", "work");
+    if (!connection || connection.source === "saas" || connection.credential.authType !== "oauth2")
+      throw new Error("Missing OAuth connection");
+    const credential = connection.credential;
+    expect(JSON.stringify(credential.metadata)).not.toContain("old-secret");
+    const rotated = new OAuthCredentialRefreshService(deployment("app", "new-secret").clientConfigs);
+    const refreshed = await rotated.refresh("example", credential);
+    await rotated.revoke("example", refreshed);
+    const requests = fetcher.mock.calls.map(([url, init]) => [
+      String(url),
+      new URLSearchParams(String(init?.body)).get("client_secret"),
+    ]);
+    expect(requests).toEqual([
+      ["https://example.com/work/token", "old-secret"],
+      ["https://example.com/work/token", "new-secret"],
+      ["https://example.com/work/revoke", "new-secret"],
+    ]);
+    fetcher.mockClear();
+    const replacement = new OAuthCredentialRefreshService(deployment("different-app", "other-secret").clientConfigs);
+    await expect(replacement.refresh("example", refreshed)).rejects.toMatchObject({
+      code: "oauth_client_config_required",
+    });
+    await expect(replacement.revoke("example", refreshed)).rejects.toMatchObject({
+      code: "oauth_token_revocation_failed",
+    });
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
   it("sends the scope subset and redirect URI override of an environment client", async () => {
     const environment = {
       OAUTH_EXAMPLE_CLIENT_ID: "env-client-id",
@@ -610,8 +668,13 @@ describe("OAuthFlowService", () => {
     });
   });
 
-  it("keeps an allowed connection-scoped OAuth client through callback", async () => {
+  it("keeps an allowed connection-scoped OAuth client through callback even when its id matches the deployment", async () => {
     const services = createServices([customOAuthProvider], {
+      oauthClientEnvironment: {
+        OAUTH_CUSTOM_OAUTH_CLIENT_ID: "custom-client-id",
+        OAUTH_CUSTOM_OAUTH_CLIENT_SECRET: "deployment-secret",
+        OAUTH_CUSTOM_OAUTH_TENANT: "deployment",
+      },
       allowedCustomOAuth: ["custom_oauth"],
       secretCodec: new AesGcmSecretCodec("oauth-test-key"),
     });
@@ -1571,6 +1634,7 @@ function createServices(
   connections: ConnectionService;
   flow: OAuthFlowService;
   states: MemoryOAuthStateStore;
+  requestDatabase: SqliteRuntimeDatabase;
 } {
   const requestDatabase = new SqliteRuntimeDatabase(":memory:");
   requestDatabases.push(requestDatabase);
@@ -1590,6 +1654,7 @@ function createServices(
 
   const states = new MemoryOAuthStateStore();
   return {
+    requestDatabase,
     clientConfigs,
     connections,
     flow: new OAuthFlowService({

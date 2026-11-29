@@ -46,6 +46,7 @@ import {
   readRunLogRow,
   readRuntimePolicyRow,
   readRuntimeTokenRow,
+  decodeOAuthClientConfigs,
   readString,
   runtimeTokenColumns,
 } from "../runtime-sql.ts";
@@ -376,13 +377,11 @@ class PostgresOAuthClientConfigStore implements IOAuthClientConfigStore {
     await this.pool.query("delete from oauth_client_configs where service = $1", [service]);
   }
 
-  async list(): Promise<OAuthClientConfig[]> {
-    const result = await this.pool.query<RuntimeRow>("select value from oauth_client_configs order by service");
-    return await Promise.all(
-      result.rows.map(async (row) =>
-        parseJson<OAuthClientConfig>(await this.secretCodec.decode(readString(row, "value"))),
-      ),
+  async list(excludedServices?: ReadonlySet<string>): Promise<OAuthClientConfig[]> {
+    const result = await this.pool.query<RuntimeRow>(
+      "select service, value from oauth_client_configs order by service",
     );
+    return decodeOAuthClientConfigs(result.rows, this.secretCodec, excludedServices);
   }
 }
 
