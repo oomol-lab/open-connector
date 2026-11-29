@@ -1,6 +1,8 @@
 /**
  * Row decoding and query helpers shared by the SQL-backed runtime stores (SQLite, PostgreSQL and D1).
  */
+import type { OAuthClientConfig } from "../../oauth/oauth-client-config-service.ts";
+import type { ISecretCodec } from "../secrets/secret-codec-core.ts";
 import type { RuntimePolicyRecord } from "./runtime-policy-store.ts";
 import type { RunLog, RunLogListInput, RunLogPage } from "./runtime-store.ts";
 import type { RuntimeTokenRecord } from "./runtime-token-service.ts";
@@ -9,6 +11,17 @@ import { decodeRunLogCursor, encodeRunLogCursor } from "./runtime-store.ts";
 
 /** One row a runtime store backend read back from its database driver. */
 export type RuntimeRow = Record<string, unknown>;
+
+export async function decodeOAuthClientConfigs(
+  rows: RuntimeRow[],
+  codec: ISecretCodec,
+  excludedServices?: ReadonlySet<string>,
+): Promise<OAuthClientConfig[]> {
+  const visible = rows.filter((row) => !excludedServices?.has(readString(row, "service")));
+  return Promise.all(
+    visible.map(async (row) => parseJson<OAuthClientConfig>(await codec.decode(readString(row, "value")))),
+  );
+}
 
 /** The `runtime_tokens` columns every token query reads back, in the order `readRuntimeTokenRow` decodes. */
 export const runtimeTokenColumns =

@@ -91,6 +91,21 @@ describe("OAuthAppForm", () => {
     });
   });
 
+  it("shows deployment-managed settings without offering save or reset", () => {
+    const markup = markupFor(bareAuth, {
+      service: "example",
+      configured: true,
+      configSource: "environment",
+      clientId: "env-app",
+      expectedRedirectUri: "https://example.com/callback",
+    });
+    expect(markup).toContain("Worker environment variables");
+    expect(markup).toContain("env-app");
+    expect(markup).toContain("https://example.com/callback");
+    expect(markup).not.toContain("<form");
+    expect(markup).not.toContain("<button");
+  });
+
   it("walks the user through registering the provider OAuth app", () => {
     const markup = markupFor(setupAuth);
 

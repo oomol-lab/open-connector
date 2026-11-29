@@ -42,6 +42,7 @@ import {
   readRunLogRow,
   readRuntimePolicyRow,
   readRuntimeTokenRow,
+  decodeOAuthClientConfigs,
   readString,
   runtimeTokenColumns,
 } from "../runtime-sql.ts";
@@ -180,13 +181,11 @@ export class D1OAuthClientConfigStore implements IOAuthClientConfigStore {
     await this.database.prepare("delete from oauth_client_configs where service = ?").bind(service).run();
   }
 
-  async list(): Promise<OAuthClientConfig[]> {
+  async list(excludedServices?: ReadonlySet<string>): Promise<OAuthClientConfig[]> {
     const { results } = await this.database
-      .prepare("select value from oauth_client_configs order by service")
+      .prepare("select service, value from oauth_client_configs order by service")
       .all<RuntimeRow>();
-    return await Promise.all(
-      results.map(async (row) => parseJson<OAuthClientConfig>(await this.secretCodec.decode(readString(row, "value")))),
-    );
+    return decodeOAuthClientConfigs(results, this.secretCodec, excludedServices);
   }
 }
 

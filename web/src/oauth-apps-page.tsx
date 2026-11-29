@@ -79,7 +79,13 @@ export function OAuthAppsPage(props: OAuthAppsPageProps): ReactNode {
                   </div>
                   <Button variant="outline" size="sm" type="button" onClick={() => setSelected(item)}>
                     <Settings size={15} />
-                    {t(configured ? "oauthApps.edit" : "oauthApps.configure")}
+                    {t(
+                      item.config?.configSource === "environment"
+                        ? "providers.buttons.details"
+                        : configured
+                          ? "oauthApps.edit"
+                          : "oauthApps.configure",
+                    )}
                   </Button>
                 </div>
               );

@@ -417,6 +417,7 @@
       "callbackUrl": "Callback URL",
       "clientId": "Client ID",
       "clientSecret": "Client Secret",
+      "managedByEnvironment": "この OAuth アプリの設定は Worker の環境変数で変更できます。",
       "storedSecretHint": "空欄の場合は保存済みのシークレットを保持します。変更するには新しい値を入力してください。",
       "clearSecret": "保存時に保存済みの {{name}} を削除する",
       "saving": "OAuth client を保存中...",
