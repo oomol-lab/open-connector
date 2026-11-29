@@ -8,6 +8,7 @@ import type {
 import type { ProviderActionHandlers } from "../provider-executors.ts";
 
 import { requiredString } from "../../core/cast.ts";
+import { encodePathSegment } from "../../core/request.ts";
 import { defineProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
 import {
@@ -34,13 +35,11 @@ async function lookupIp(ip: string, context: Context, validating: boolean): Prom
     if (context.apiKey) {
       headers.set("authorization", `Bearer ${context.apiKey}`);
     }
-    const response = await context.fetcher(`${vpndetectionApiBaseUrl}/${encodeURIComponent(ip)}`, { headers, signal });
+    const response = await context.fetcher(`${vpndetectionApiBaseUrl}/${encodePathSegment(ip)}`, { headers, signal });
     if (!response.ok) {
-      const rejectedKey = validating && (response.status === 401 || response.status === 403);
-      throw new ProviderRequestError(
-        rejectedKey ? 400 : response.status,
-        await readProviderErrorTextBody(response, service, signal),
-      );
+      const message = await readProviderErrorTextBody(response, service, signal);
+      if (validating && (response.status === 401 || response.status === 403)) throw providerInputError(message);
+      throw new ProviderRequestError(response.status, message);
     }
     return readProviderJsonBody(response, {
       emptyBody: null,

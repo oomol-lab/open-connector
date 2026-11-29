@@ -34,7 +34,7 @@ const ipLookupOutputSchema = s.looseObject("The VPN, proxy and network data VPND
   is_hosting: s.boolean("Whether the IP address belongs to a hosting or cloud provider. With an API key."),
   is_cdn: s.boolean("Whether the IP address belongs to a CDN. With an API key."),
   is_bot: s.boolean(
-    "Whether an automated client, such as a search engine's crawler, uses the IP address. With an API key.",
+    "Whether an automated client, such as a search engine's crawler, uses the IP address. With a paid plan's API key.",
   ),
   is_resproxy: s.boolean("Whether the IP address was seen in a residential proxy pool. With an API key."),
   is_dcproxy: s.boolean("Whether the IP address is a datacenter proxy service's. With an API key."),
@@ -64,7 +64,7 @@ export const actions: ActionDefinition[] = [
     name: "lookup_ip",
     operationType: "read",
     description:
-      "Check whether one IPv4 or IPv6 address is a VPN, Tor node or privacy relay, with its country, ASN and hostname. An API key adds the proxy, hosting, CDN and bot flags and the VPN's provider.",
+      "Check whether one IPv4 or IPv6 address is a VPN, Tor node or privacy relay, with its country, ASN and hostname. An API key adds the proxy, hosting and CDN flags and the VPN's provider, as its plan allows.",
     inputSchema: ipInputSchema,
     outputSchema: ipLookupOutputSchema,
   }),
