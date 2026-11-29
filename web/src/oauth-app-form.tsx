@@ -74,6 +74,28 @@ export function OAuthAppDialog(props: OAuthAppDialogProps): ReactNode {
 
 export function OAuthAppForm(props: OAuthAppFormProps): ReactNode {
   const t = useTranslate();
+  if (props.config?.configSource === "environment") {
+    return (
+      <div className="form-grid">
+        <p>{t("providers.oauthClientSettings.managedByEnvironment")}</p>
+        <Label className="field">
+          <span>{t("providers.oauthClientSettings.clientId")}</span>
+          <Input value={props.config.clientId ?? ""} readOnly />
+        </Label>
+        {props.config.expectedRedirectUri ? (
+          <Label className="field">
+            <span>{t("providers.oauthClientSettings.callbackUrl")}</span>
+            <Input className="font-mono text-xs" value={props.config.expectedRedirectUri} readOnly />
+          </Label>
+        ) : null}
+      </div>
+    );
+  }
+  return <EditableOAuthAppForm {...props} />;
+}
+
+function EditableOAuthAppForm(props: OAuthAppFormProps): ReactNode {
+  const t = useTranslate();
   const configured = props.config?.configured ?? false;
   const clientConfigFields = useMemo(() => clientConfigFieldsFor(props.auth), [props.auth]);
   const [clientId, setClientId] = useState(() => props.config?.clientId ?? "");

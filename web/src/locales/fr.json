@@ -417,6 +417,7 @@
       "callbackUrl": "URL de callback",
       "clientId": "Client ID",
       "clientSecret": "Client Secret",
+      "managedByEnvironment": "Gérez cette application OAuth dans les variables d’environnement du Worker.",
       "storedSecretHint": "Laissez vide pour conserver le secret enregistré. Saisissez une nouvelle valeur pour le remplacer.",
       "clearSecret": "Effacer {{name}} lors de l’enregistrement",
       "saving": "Enregistrement du client OAuth...",

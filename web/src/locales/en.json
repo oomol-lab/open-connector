@@ -417,6 +417,7 @@
       "callbackUrl": "Callback URL",
       "clientId": "Client ID",
       "clientSecret": "Client Secret",
+      "managedByEnvironment": "Manage this OAuth app in the Worker environment variables.",
       "storedSecretHint": "Leave blank to keep the saved secret. Enter a new value to replace it.",
       "clearSecret": "Clear saved {{name}} when saving",
       "saving": "Saving OAuth client...",

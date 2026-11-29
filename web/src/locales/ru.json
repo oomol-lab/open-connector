@@ -417,6 +417,7 @@
       "callbackUrl": "Callback URL",
       "clientId": "Client ID",
       "clientSecret": "Client Secret",
+      "managedByEnvironment": "Настройки этого приложения OAuth задаются в переменных окружения Worker.",
       "storedSecretHint": "Оставьте поле пустым, чтобы сохранить текущий секрет. Введите новое значение для замены.",
       "clearSecret": "Удалить сохранённый {{name}} при сохранении",
       "saving": "Сохранение OAuth client...",

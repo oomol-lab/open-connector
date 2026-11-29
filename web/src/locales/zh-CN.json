@@ -417,6 +417,7 @@
       "callbackUrl": "Callback URL",
       "clientId": "Client ID",
       "clientSecret": "Client Secret",
+      "managedByEnvironment": "请在 Worker 环境变量中管理此 OAuth 应用。",
       "storedSecretHint": "留空保留已保存的密钥，输入新值可替换。",
       "clearSecret": "保存时清空已保存的 {{name}}",
       "saving": "正在保存 OAuth client...",
