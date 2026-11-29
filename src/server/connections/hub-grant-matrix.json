@@ -1,0 +1,495 @@
+{
+  "version": 1,
+  "description": "Hub versus open-connector grant parity matrix. Each expected verdict is the Hub verdict; the open-connector evaluator in hub-grant-parity.test.ts must agree on allow, httpStatus, and errorCode. expiresAt uses relative specs resolved at test time (future = now+600s, expired = now-60s, malformed = unparsable, missing = pre-OC-2 legacy row).",
+  "cases": [
+    {
+      "id": "TTL-01",
+      "category": "ttl",
+      "description": "Valid future TTL with matching run stays usable.",
+      "grant": { "tenantId": "alpha", "allowedConnections": ["conn-1"], "expiresAt": "future", "runId": "run-1" },
+      "request": {
+        "tenantId": "alpha",
+        "subject": "service:admin",
+        "connectionId": "conn-1",
+        "connectionTenantId": "alpha",
+        "action": "read",
+        "runId": "run-1",
+        "token": "valid",
+        "rateLimited": false,
+        "shares": []
+      },
+      "expected": { "allow": true, "httpStatus": 200, "errorCode": null }
+    },
+    {
+      "id": "TTL-02",
+      "category": "ttl",
+      "description": "Expired TTL fails closed with 401 even though tenant and allowlist match.",
+      "grant": { "tenantId": "alpha", "allowedConnections": ["conn-1"], "expiresAt": "expired", "runId": "run-1" },
+      "request": {
+        "tenantId": "alpha",
+        "subject": "service:admin",
+        "connectionId": "conn-1",
+        "connectionTenantId": "alpha",
+        "action": "read",
+        "runId": "run-1",
+        "token": "valid",
+        "rateLimited": false,
+        "shares": []
+      },
+      "expected": { "allow": false, "httpStatus": 401, "errorCode": "token_expired" }
+    },
+    {
+      "id": "TTL-03",
+      "category": "ttl",
+      "description": "Malformed expiresAt fails closed with 401 (fail-closed parse rule).",
+      "grant": { "tenantId": "alpha", "allowedConnections": ["conn-1"], "expiresAt": "malformed", "runId": "run-1" },
+      "request": {
+        "tenantId": "alpha",
+        "subject": "service:admin",
+        "connectionId": "conn-1",
+        "connectionTenantId": "alpha",
+        "action": "read",
+        "runId": "run-1",
+        "token": "valid",
+        "rateLimited": false,
+        "shares": []
+      },
+      "expected": { "allow": false, "httpStatus": 401, "errorCode": "token_expired" }
+    },
+    {
+      "id": "TTL-04",
+      "category": "ttl",
+      "description": "Missing expiresAt is a pre-OC-2 legacy row and never expires on its own.",
+      "grant": { "tenantId": "alpha", "allowedConnections": ["conn-1"], "expiresAt": "missing", "runId": "run-1" },
+      "request": {
+        "tenantId": "alpha",
+        "subject": "service:admin",
+        "connectionId": "conn-1",
+        "connectionTenantId": "alpha",
+        "action": "read",
+        "runId": "run-1",
+        "token": "valid",
+        "rateLimited": false,
+        "shares": []
+      },
+      "expected": { "allow": true, "httpStatus": 200, "errorCode": null }
+    },
+    {
+      "id": "RUN-01",
+      "category": "run_binding",
+      "description": "Run-bound grant used inside its own run is allowed.",
+      "grant": { "tenantId": "alpha", "allowedConnections": ["conn-1"], "expiresAt": "future", "runId": "run-1" },
+      "request": {
+        "tenantId": "alpha",
+        "subject": "service:admin",
+        "connectionId": "conn-1",
+        "connectionTenantId": "alpha",
+        "action": "use",
+        "runId": "run-1",
+        "token": "valid",
+        "rateLimited": false,
+        "shares": []
+      },
+      "expected": { "allow": true, "httpStatus": 200, "errorCode": null }
+    },
+    {
+      "id": "RUN-02",
+      "category": "run_binding",
+      "description": "Run-bound grant used from a different run is forbidden with 403.",
+      "grant": { "tenantId": "alpha", "allowedConnections": ["conn-1"], "expiresAt": "future", "runId": "run-1" },
+      "request": {
+        "tenantId": "alpha",
+        "subject": "service:admin",
+        "connectionId": "conn-1",
+        "connectionTenantId": "alpha",
+        "action": "use",
+        "runId": "run-2",
+        "token": "valid",
+        "rateLimited": false,
+        "shares": []
+      },
+      "expected": { "allow": false, "httpStatus": 403, "errorCode": "run_mismatch" }
+    },
+    {
+      "id": "RUN-03",
+      "category": "run_binding",
+      "description": "Run-bound grant with no request run is forbidden with 403.",
+      "grant": { "tenantId": "alpha", "allowedConnections": ["conn-1"], "expiresAt": "future", "runId": "run-1" },
+      "request": {
+        "tenantId": "alpha",
+        "subject": "service:admin",
+        "connectionId": "conn-1",
+        "connectionTenantId": "alpha",
+        "action": "read",
+        "token": "valid",
+        "rateLimited": false,
+        "shares": []
+      },
+      "expected": { "allow": false, "httpStatus": 403, "errorCode": "run_mismatch" }
+    },
+    {
+      "id": "RUN-04",
+      "category": "run_binding",
+      "description": "Unbound grant (no runId) works from any run.",
+      "grant": { "tenantId": "alpha", "allowedConnections": ["conn-1"], "expiresAt": "future" },
+      "request": {
+        "tenantId": "alpha",
+        "subject": "service:admin",
+        "connectionId": "conn-1",
+        "connectionTenantId": "alpha",
+        "action": "read",
+        "runId": "run-9",
+        "token": "valid",
+        "rateLimited": false,
+        "shares": []
+      },
+      "expected": { "allow": true, "httpStatus": 200, "errorCode": null }
+    },
+    {
+      "id": "ALLOW-01",
+      "category": "allowlist",
+      "description": "Exact allowlist entry is allowed.",
+      "grant": { "tenantId": "alpha", "allowedConnections": ["conn-1"], "expiresAt": "future", "runId": "run-1" },
+      "request": {
+        "tenantId": "alpha",
+        "subject": "service:admin",
+        "connectionId": "conn-1",
+        "connectionTenantId": "alpha",
+        "action": "read",
+        "runId": "run-1",
+        "token": "valid",
+        "rateLimited": false,
+        "shares": []
+      },
+      "expected": { "allow": true, "httpStatus": 200, "errorCode": null }
+    },
+    {
+      "id": "ALLOW-02",
+      "category": "allowlist",
+      "description": "Wildcard allowlist covers every connection id.",
+      "grant": { "tenantId": "alpha", "allowedConnections": ["*"], "expiresAt": "future", "runId": "run-1" },
+      "request": {
+        "tenantId": "alpha",
+        "subject": "service:admin",
+        "connectionId": "conn-zzz",
+        "connectionTenantId": "alpha",
+        "action": "use",
+        "runId": "run-1",
+        "token": "valid",
+        "rateLimited": false,
+        "shares": []
+      },
+      "expected": { "allow": true, "httpStatus": 200, "errorCode": null }
+    },
+    {
+      "id": "ALLOW-03",
+      "category": "allowlist",
+      "description": "Empty allowlist is default-deny with 403 even for the owning tenant.",
+      "grant": { "tenantId": "alpha", "allowedConnections": [], "expiresAt": "future", "runId": "run-1" },
+      "request": {
+        "tenantId": "alpha",
+        "subject": "service:admin",
+        "connectionId": "conn-1",
+        "connectionTenantId": "alpha",
+        "action": "read",
+        "runId": "run-1",
+        "token": "valid",
+        "rateLimited": false,
+        "shares": []
+      },
+      "expected": { "allow": false, "httpStatus": 403, "errorCode": "connection_not_allowed" }
+    },
+    {
+      "id": "ALLOW-04",
+      "category": "allowlist",
+      "description": "Non-empty allowlist miss is forbidden with 403.",
+      "grant": { "tenantId": "alpha", "allowedConnections": ["conn-other"], "expiresAt": "future", "runId": "run-1" },
+      "request": {
+        "tenantId": "alpha",
+        "subject": "service:admin",
+        "connectionId": "conn-1",
+        "connectionTenantId": "alpha",
+        "action": "read",
+        "runId": "run-1",
+        "token": "valid",
+        "rateLimited": false,
+        "shares": []
+      },
+      "expected": { "allow": false, "httpStatus": 403, "errorCode": "connection_not_allowed" }
+    },
+    {
+      "id": "ALLOW-05",
+      "category": "allowlist",
+      "description": "Omitted allowlist is treated as empty and denied by the explicit-policy layer with 403.",
+      "grant": { "tenantId": "alpha", "expiresAt": "future", "runId": "run-1" },
+      "request": {
+        "tenantId": "alpha",
+        "subject": "service:admin",
+        "connectionId": "conn-1",
+        "connectionTenantId": "alpha",
+        "action": "read",
+        "runId": "run-1",
+        "token": "valid",
+        "rateLimited": false,
+        "shares": []
+      },
+      "expected": { "allow": false, "httpStatus": 403, "errorCode": "connection_not_allowed" }
+    },
+    {
+      "id": "TEN-01",
+      "category": "tenant_isolation",
+      "description": "Same-tenant caller needs no share grant.",
+      "grant": { "tenantId": "alpha", "allowedConnections": ["conn-1"], "expiresAt": "future", "runId": "run-1" },
+      "request": {
+        "tenantId": "alpha",
+        "subject": "service:admin",
+        "connectionId": "conn-1",
+        "connectionTenantId": "alpha",
+        "action": "list",
+        "runId": "run-1",
+        "token": "valid",
+        "rateLimited": false,
+        "shares": []
+      },
+      "expected": { "allow": true, "httpStatus": 200, "errorCode": null }
+    },
+    {
+      "id": "TEN-02",
+      "category": "tenant_isolation",
+      "description": "Cross-tenant caller without any share grant is forbidden with 403.",
+      "grant": { "tenantId": "beta", "allowedConnections": ["conn-1"], "expiresAt": "future", "runId": "run-1" },
+      "request": {
+        "tenantId": "beta",
+        "subject": "service:admin",
+        "connectionId": "conn-1",
+        "connectionTenantId": "alpha",
+        "action": "read",
+        "runId": "run-1",
+        "token": "valid",
+        "rateLimited": false,
+        "shares": []
+      },
+      "expected": { "allow": false, "httpStatus": 403, "errorCode": "tenant_forbidden" }
+    },
+    {
+      "id": "TEN-03",
+      "category": "tenant_isolation",
+      "description": "Cross-tenant tenant-wide read grant allows list and read.",
+      "grant": { "tenantId": "beta", "allowedConnections": ["conn-1"], "expiresAt": "future", "runId": "run-1" },
+      "request": {
+        "tenantId": "beta",
+        "subject": "service:admin",
+        "connectionId": "conn-1",
+        "connectionTenantId": "alpha",
+        "action": "read",
+        "runId": "run-1",
+        "token": "valid",
+        "rateLimited": false,
+        "shares": [
+          { "connectionId": "conn-1", "ownerTenantId": "alpha", "granteeTenantId": "beta", "permission": "read" }
+        ]
+      },
+      "expected": { "allow": true, "httpStatus": 200, "errorCode": null }
+    },
+    {
+      "id": "TEN-04",
+      "category": "tenant_isolation",
+      "description": "Tenant-wide read grant does not satisfy use.",
+      "grant": { "tenantId": "beta", "allowedConnections": ["conn-1"], "expiresAt": "future", "runId": "run-1" },
+      "request": {
+        "tenantId": "beta",
+        "subject": "service:admin",
+        "connectionId": "conn-1",
+        "connectionTenantId": "alpha",
+        "action": "use",
+        "runId": "run-1",
+        "token": "valid",
+        "rateLimited": false,
+        "shares": [
+          { "connectionId": "conn-1", "ownerTenantId": "alpha", "granteeTenantId": "beta", "permission": "read" }
+        ]
+      },
+      "expected": { "allow": false, "httpStatus": 403, "errorCode": "tenant_forbidden" }
+    },
+    {
+      "id": "TEN-05",
+      "category": "tenant_isolation",
+      "description": "Tenant-wide use grant allows execution.",
+      "grant": { "tenantId": "beta", "allowedConnections": ["conn-1"], "expiresAt": "future", "runId": "run-1" },
+      "request": {
+        "tenantId": "beta",
+        "subject": "service:admin",
+        "connectionId": "conn-1",
+        "connectionTenantId": "alpha",
+        "action": "use",
+        "runId": "run-1",
+        "token": "valid",
+        "rateLimited": false,
+        "shares": [
+          { "connectionId": "conn-1", "ownerTenantId": "alpha", "granteeTenantId": "beta", "permission": "use" }
+        ]
+      },
+      "expected": { "allow": true, "httpStatus": 200, "errorCode": null }
+    },
+    {
+      "id": "TEN-06",
+      "category": "tenant_isolation",
+      "description": "Subject-scoped use grant allows only the named subject.",
+      "grant": { "tenantId": "beta", "allowedConnections": ["conn-3"], "expiresAt": "future", "runId": "run-1" },
+      "request": {
+        "tenantId": "beta",
+        "subject": "user:bob",
+        "connectionId": "conn-3",
+        "connectionTenantId": "alpha",
+        "action": "use",
+        "runId": "run-1",
+        "token": "valid",
+        "rateLimited": false,
+        "shares": [
+          {
+            "connectionId": "conn-3",
+            "ownerTenantId": "alpha",
+            "granteeTenantId": "beta",
+            "granteeSubject": "user:bob",
+            "permission": "use"
+          }
+        ]
+      },
+      "expected": { "allow": true, "httpStatus": 200, "errorCode": null }
+    },
+    {
+      "id": "TEN-07",
+      "category": "tenant_isolation",
+      "description": "Subject-scoped grant denies any other subject in the grantee tenant.",
+      "grant": { "tenantId": "beta", "allowedConnections": ["conn-3"], "expiresAt": "future", "runId": "run-1" },
+      "request": {
+        "tenantId": "beta",
+        "subject": "user:alice",
+        "connectionId": "conn-3",
+        "connectionTenantId": "alpha",
+        "action": "read",
+        "runId": "run-1",
+        "token": "valid",
+        "rateLimited": false,
+        "shares": [
+          {
+            "connectionId": "conn-3",
+            "ownerTenantId": "alpha",
+            "granteeTenantId": "beta",
+            "granteeSubject": "user:bob",
+            "permission": "use"
+          }
+        ]
+      },
+      "expected": { "allow": false, "httpStatus": 403, "errorCode": "tenant_forbidden" }
+    },
+    {
+      "id": "TEN-08",
+      "category": "tenant_isolation",
+      "description": "Foreign wildcard token still sees nothing without an explicit share grant.",
+      "grant": { "tenantId": "beta", "allowedConnections": ["*"], "expiresAt": "future", "runId": "run-1" },
+      "request": {
+        "tenantId": "beta",
+        "subject": "service:admin",
+        "connectionId": "conn-1",
+        "connectionTenantId": "alpha",
+        "action": "read",
+        "runId": "run-1",
+        "token": "valid",
+        "rateLimited": false,
+        "shares": []
+      },
+      "expected": { "allow": false, "httpStatus": 403, "errorCode": "tenant_forbidden" }
+    },
+    {
+      "id": "AUTH-01",
+      "category": "auth",
+      "description": "Missing bearer token is unauthenticated with 401.",
+      "grant": { "tenantId": "alpha", "allowedConnections": ["conn-1"], "expiresAt": "future", "runId": "run-1" },
+      "request": {
+        "tenantId": "alpha",
+        "subject": "service:admin",
+        "connectionId": "conn-1",
+        "connectionTenantId": "alpha",
+        "action": "read",
+        "runId": "run-1",
+        "token": "missing",
+        "rateLimited": false,
+        "shares": []
+      },
+      "expected": { "allow": false, "httpStatus": 401, "errorCode": "unauthorized" }
+    },
+    {
+      "id": "AUTH-02",
+      "category": "auth",
+      "description": "Unknown bearer token is unauthenticated with 401.",
+      "grant": { "tenantId": "alpha", "allowedConnections": ["conn-1"], "expiresAt": "future", "runId": "run-1" },
+      "request": {
+        "tenantId": "alpha",
+        "subject": "service:admin",
+        "connectionId": "conn-1",
+        "connectionTenantId": "alpha",
+        "action": "read",
+        "runId": "run-1",
+        "token": "unknown",
+        "rateLimited": false,
+        "shares": []
+      },
+      "expected": { "allow": false, "httpStatus": 401, "errorCode": "unauthorized" }
+    },
+    {
+      "id": "AUTH-03",
+      "category": "auth",
+      "description": "Revoked token (disconnect cascade) is unauthenticated with 401.",
+      "grant": { "tenantId": "alpha", "allowedConnections": ["conn-1"], "expiresAt": "future", "runId": "run-1" },
+      "request": {
+        "tenantId": "alpha",
+        "subject": "service:admin",
+        "connectionId": "conn-1",
+        "connectionTenantId": "alpha",
+        "action": "read",
+        "runId": "run-1",
+        "token": "revoked",
+        "rateLimited": false,
+        "shares": []
+      },
+      "expected": { "allow": false, "httpStatus": 401, "errorCode": "unauthorized" }
+    },
+    {
+      "id": "RATE-01",
+      "category": "rate_limit",
+      "description": "Authorized caller over the per-tenant limit gets 429 with Retry-After semantics.",
+      "grant": { "tenantId": "alpha", "allowedConnections": ["conn-1"], "expiresAt": "future", "runId": "run-1" },
+      "request": {
+        "tenantId": "alpha",
+        "subject": "service:admin",
+        "connectionId": "conn-1",
+        "connectionTenantId": "alpha",
+        "action": "read",
+        "runId": "run-1",
+        "token": "valid",
+        "rateLimited": true,
+        "shares": []
+      },
+      "expected": { "allow": false, "httpStatus": 429, "errorCode": "rate_limited" }
+    },
+    {
+      "id": "RATE-02",
+      "category": "rate_limit",
+      "description": "Expired token still reports 401 when the bucket is also exhausted; auth wins over throttling.",
+      "grant": { "tenantId": "alpha", "allowedConnections": ["conn-1"], "expiresAt": "expired", "runId": "run-1" },
+      "request": {
+        "tenantId": "alpha",
+        "subject": "service:admin",
+        "connectionId": "conn-1",
+        "connectionTenantId": "alpha",
+        "action": "read",
+        "runId": "run-1",
+        "token": "valid",
+        "rateLimited": true,
+        "shares": []
+      },
+      "expected": { "allow": false, "httpStatus": 401, "errorCode": "token_expired" }
+    }
+  ]
+}
