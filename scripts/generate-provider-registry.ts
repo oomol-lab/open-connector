@@ -1,3 +1,4 @@
+import type { ExecutorModules } from "../src/providers/provider-loader.ts";
 import type { ProviderSource } from "./provider-source.ts";
 
 import { readFile, writeFile } from "node:fs/promises";
@@ -12,6 +13,11 @@ import {
 import { loadProviderSources } from "./provider-source.ts";
 
 const providersDir = join(process.cwd(), "src/providers");
+
+export interface CloudflareRegistry {
+  executorModules: ExecutorModules;
+  excludedServices: readonly string[];
+}
 
 export interface GenerateProviderRegistriesOptions {
   /** Directory the generated files are written to. Defaults to `src/providers`. */

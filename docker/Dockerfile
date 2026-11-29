@@ -20,7 +20,7 @@ ENV OOMOL_CONNECT_DATA_DIR=/app/data
 COPY package.json package-lock.json ./
 COPY LICENSE.txt LICENSE-APACHE-2.0.txt NOTICE.md ./
 COPY scripts/healthcheck.ts ./scripts/healthcheck.ts
-COPY scripts/ensure-generated.ts ./scripts/ensure-generated.ts
+COPY scripts/ensure-generated.ts scripts/provider-allowlist.ts ./scripts/
 COPY scripts/runtime-data.ts ./scripts/runtime-data.ts
 COPY migrations ./migrations
 COPY --from=build /app/src ./src

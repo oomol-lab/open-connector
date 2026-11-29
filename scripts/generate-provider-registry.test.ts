@@ -1,5 +1,5 @@
 import type { ProviderDefinition } from "../src/core/types.ts";
-import type { ExecutorModules } from "../src/providers/provider-loader.ts";
+import type { CloudflareRegistry } from "./generate-provider-registry.ts";
 import type { ProviderSource } from "./provider-source.ts";
 
 import { mkdtemp, readFile, rm } from "node:fs/promises";
@@ -110,11 +110,6 @@ describe("generateProviderRegistries", () => {
     );
   });
 });
-
-interface CloudflareRegistry {
-  executorModules: ExecutorModules;
-  excludedServices: readonly string[];
-}
 
 async function importCloudflareRegistry(outputDir: string): Promise<CloudflareRegistry> {
   return (await import(pathToFileURL(join(outputDir, "registry.cloudflare.generated.ts")).href)) as CloudflareRegistry;
