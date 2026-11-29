@@ -113,3 +113,8 @@ The committed numbers are the copies that exist today, frozen as accepted debt; 
 - Run `npm run build` only when you need a separate no-fix typecheck, for example after generated files changed or for CI parity.
 - Run `npm run generate:catalog` when provider definitions or actions change. After generating the catalog, run `node scripts/check-action-examples.ts` to validate the generated action examples.
 - Run provider examples manually when the task changes user-facing example behavior.
+
+<!-- BEGIN: AUTO-GENERATED NEGATIVE CONSTRAINTS -->
+> 自动生成，请勿手改。完整账本：`omni nc list`。
+- NC-1: L0 test scope gap flagged then realized: L0 runs src/server/api, security, audit, core but step-00/step-03 artifacts live in src/server/connections/ — existence passed, execution missing; recovered by noting WP-level verifies needed
+<!-- END: AUTO-GENERATED NEGATIVE CONSTRAINTS -->
