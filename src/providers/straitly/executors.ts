@@ -3,20 +3,38 @@ import type { ProviderRequestPhase } from "../http-json-runtime.ts";
 import type { ApiKeyProviderContext } from "../provider-executors.ts";
 
 import { optionalRecord, optionalString } from "../../core/cast.ts";
-import { arrayPayload, objectPayload, requestJson } from "../http-json-runtime.ts";
+import { arrayPayload, objectPayload, createJsonRequestError, requestJson } from "../http-json-runtime.ts";
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
-import { ProviderRequestError, providerInputError, runProviderRequest } from "../provider-runtime.ts";
+import {
+  ProviderRequestError,
+  providerInputError,
+  readProviderErrorBody,
+  runProviderRequest,
+} from "../provider-runtime.ts";
 
 const service = "straitly";
 const apiBaseUrl = "https://api.straitly.ai/v1";
 const requestLabel = "Straitly API";
 const inferenceTimeoutMs = 300_000;
 
-function nestedErrorMessage(details: unknown): string | undefined {
-  const record = optionalRecord(details);
-  const nested = optionalRecord(record?.error);
-  return optionalString(nested?.message);
+const proxyPaths = new Set(["/models", "/chat/completions", "/responses", "/messages"]);
+
+async function readStraitlyError(
+  response: Response,
+  phase: ProviderRequestPhase | "proxy" = "proxy",
+  signal?: AbortSignal,
+): Promise<ProviderRequestError> {
+  const details = await readProviderErrorBody(response, requestLabel, signal);
+  const error = createJsonRequestError(requestLabel, response.status, details, phase === "proxy" ? "execute" : phase);
+  const nested = optionalRecord(optionalRecord(details)?.error);
+  const exhausted = response.status === 429 && response.headers.get("X-Straitly-Error-Code") === "budget_exhausted";
+  return new ProviderRequestError(
+    phase === "proxy" ? response.status : error.status,
+    optionalString(nested?.message) ?? error.message,
+    details,
+    exhausted ? "insufficient_credit" : error.code,
+  );
 }
 
 function requestStraitly(
@@ -24,31 +42,20 @@ function requestStraitly(
   path: string,
   options: { body?: Record<string, unknown>; phase?: ProviderRequestPhase } = {},
 ): Promise<unknown> {
-  const phase = options.phase ?? "execute";
   return runProviderRequest(
     { label: requestLabel, signal: context.signal, timeoutMs: options.body ? inferenceTimeoutMs : undefined },
-    async (signal) => {
-      try {
-        return await requestJson({
-          providerName: requestLabel,
-          baseUrl: apiBaseUrl,
-          fetcher: context.fetcher,
-          headers: { authorization: `Bearer ${context.apiKey}` },
-          signal,
-          path,
-          body: options.body,
-          phase,
-        });
-      } catch (error) {
-        if (error instanceof ProviderRequestError) {
-          const nestedMessage = nestedErrorMessage(error.details);
-          if (nestedMessage && nestedMessage !== error.message) {
-            throw new ProviderRequestError(error.status, nestedMessage, error.details, error.code);
-          }
-        }
-        throw error;
-      }
-    },
+    (signal) =>
+      requestJson({
+        providerName: requestLabel,
+        baseUrl: apiBaseUrl,
+        fetcher: context.fetcher,
+        headers: { authorization: `Bearer ${context.apiKey}` },
+        signal,
+        path,
+        body: options.body,
+        phase: options.phase,
+        readError: readStraitlyError,
+      }),
   );
 }
 
@@ -77,6 +84,9 @@ export const proxy: ProviderProxyExecutor = defineProviderProxy({
   service,
   baseUrl: apiBaseUrl,
   timeoutMs: inferenceTimeoutMs,
+  allowedEndpoint: (endpoint) => proxyPaths.has(endpoint.split(/[?#]/, 1)[0]!),
+  redirect: "manual",
+  readError: readStraitlyError,
   auth: { type: "api_key_authorization", prefix: "Bearer " },
 });
 

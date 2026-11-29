@@ -18,6 +18,7 @@ export interface JsonRequestOptions {
   query?: Record<string, QueryValue>;
   body?: unknown;
   phase?: ProviderRequestPhase;
+  readError?: (response: Response, phase: ProviderRequestPhase, signal?: AbortSignal) => Promise<ProviderRequestError>;
 }
 
 export async function requestJson(input: JsonRequestOptions): Promise<unknown> {
@@ -30,6 +31,9 @@ export async function requestJson(input: JsonRequestOptions): Promise<unknown> {
       body: input.body === undefined ? undefined : JSON.stringify(input.body),
       signal: input.signal,
     });
+    if (!response.ok && input.readError) {
+      throw await input.readError(response, input.phase ?? "execute", input.signal);
+    }
     payload = await readJsonResponse(response, input.providerName);
   } catch (error) {
     if (error instanceof ProviderRequestError) {
@@ -124,7 +128,7 @@ async function readJsonResponse(response: Response, providerName: string): Promi
   }
 }
 
-function createJsonRequestError(
+export function createJsonRequestError(
   providerName: string,
   status: number,
   payload: unknown,

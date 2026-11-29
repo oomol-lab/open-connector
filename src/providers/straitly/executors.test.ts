@@ -2,7 +2,7 @@ import type { ExecutionContext, ResolvedCredential } from "../../core/types.ts";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setDefaultGuardedFetchDnsLookup } from "../../core/guarded-fetch.ts";
-import { credentialValidators, executors } from "./executors.ts";
+import { credentialValidators, executors, proxy } from "./executors.ts";
 
 const credential: Extract<ResolvedCredential, { authType: "api_key" }> = {
   authType: "api_key",
@@ -126,6 +126,66 @@ describe("Straitly", () => {
         details: { status: 400, details: undefined },
       },
     });
+  });
+
+  it.each(["/admin/keys", "/admin/requests", "/key", "/responses/admin"])(
+    "rejects proxy endpoint %s before calling Straitly",
+    async (endpoint) => {
+      setDefaultGuardedFetchDnsLookup(async () => [{ address: "93.184.216.34", family: 4 }]);
+      const fetcher = vi.fn(async () => Response.json({}));
+      vi.stubGlobal("fetch", fetcher);
+      await expect(proxy({ endpoint, method: "POST" }, context)).resolves.toMatchObject({
+        ok: false,
+        error: { code: "invalid_input" },
+      });
+      expect(fetcher).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ["/models", "GET"],
+    ["/chat/completions", "POST"],
+    ["/responses", "POST"],
+    ["/messages?beta=true", "POST"],
+  ])("forwards the supported proxy endpoint %s", async (endpoint, method) => {
+    setDefaultGuardedFetchDnsLookup(async () => [{ address: "93.184.216.34", family: 4 }]);
+    const fetcher = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+      expect(url.toString()).toBe(`https://api.straitly.ai/v1${endpoint}`);
+      expect(init?.method).toBe(method);
+      expect(new Headers(init?.headers).get("authorization")).toBe("Bearer test-key");
+      return Response.json({ ok: true });
+    });
+    vi.stubGlobal("fetch", fetcher);
+    await expect(proxy({ endpoint, method }, context)).resolves.toMatchObject({ ok: true });
+    expect(fetcher).toHaveBeenCalledOnce();
+  });
+
+  it("stops at redirects from an allowed proxy endpoint", async () => {
+    setDefaultGuardedFetchDnsLookup(async () => [{ address: "93.184.216.34", family: 4 }]);
+    const fetcher = vi.fn(async () => Response.redirect("https://api.straitly.ai/v1/admin/keys", 307));
+    vi.stubGlobal("fetch", fetcher);
+    await expect(proxy({ endpoint: "/responses", method: "POST" }, context)).resolves.toMatchObject({ ok: false });
+    expect(fetcher).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["budget_exhausted", "insufficient_credit"],
+    ["rate_limit_exceeded", "rate_limited"],
+    ["concurrency_limit_exceeded", "rate_limited"],
+  ])("reports %s consistently for actions and the proxy", async (reason, code) => {
+    setDefaultGuardedFetchDnsLookup(async () => [{ address: "93.184.216.34", family: 4 }]);
+    vi.stubGlobal("fetch", async () =>
+      Response.json(
+        { error: { code: 429, message: "Request denied" } },
+        { status: 429, headers: { "X-Straitly-Error-Code": reason } },
+      ),
+    );
+    const input = { model: "test", messages: [{ role: "user", content: "Hello" }] };
+    const failure = { ok: false, error: { code, message: "Request denied", details: { status: 429 } } };
+    await expect(executors["straitly.create_chat_completion"]!(input, context)).resolves.toMatchObject(failure);
+    await expect(proxy({ endpoint: "/chat/completions", method: "POST", body: input }, context)).resolves.toMatchObject(
+      failure,
+    );
   });
 
   it("keeps HTTP 401 on chat execution as authorization_failed with upstream message", async () => {
