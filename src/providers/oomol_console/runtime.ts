@@ -11,6 +11,7 @@ import type { OomolConsoleEndpoints } from "./request.ts";
 import { optionalNumber, optionalRawString } from "../../core/cast.ts";
 import { randomUUIDv7 } from "../../core/uuid-v7.ts";
 import { ProviderRequestError } from "../provider-runtime.ts";
+import { displayPointsPerCredit } from "./billing.ts";
 import {
   effectiveTriggerPermission,
   parseConnectionPermissionGroups,
@@ -87,7 +88,9 @@ interface BalanceLotView {
   paymentAmount: number | null;
   currency: string | null;
   currentCredit: string;
+  currentPoints: string;
   originalCredit: string;
+  originalPoints: string;
   available: boolean;
   orderNumber: string | null;
   promoCode: string | null;
@@ -98,8 +101,14 @@ interface BalanceLotView {
 interface BalanceView {
   items: BalanceLotView[];
   nextToken: null;
-  total: { originalCredit: string; currentCredit: string } | null;
+  total: {
+    originalCredit: string;
+    originalPoints: string;
+    currentCredit: string;
+    currentPoints: string;
+  } | null;
   deficit: string | null;
+  deficitPoints: string | null;
 }
 
 const dayMs = 24 * 60 * 60 * 1000;
@@ -200,6 +209,7 @@ export async function executeOomolConsoleAction(
     case "get_balance": {
       return {
         scope: "account",
+        displayPointsPerCredit,
         ...(await getAllAvailableBalance(apiKey, fetcher, deps.endpoints)),
       };
     }
@@ -211,20 +221,27 @@ export async function executeOomolConsoleAction(
         getBillingStats(period, apiKey, fetcher, deps.endpoints, teamId),
         getMeteringStats(period, apiKey, fetcher, deps.endpoints, teamId),
       ]);
+      const generalBalanceCredit = sumDecimalStrings(
+        balance.items.filter((lot) => lot.serviceScope === "GENERAL").map((lot) => lot.currentCredit),
+      );
+      const scopedAllowanceCredit = sumDecimalStrings(
+        balance.items
+          .filter((lot) => lot.serviceScope !== "GENERAL" && lot.serviceScope !== "SERVICE_AUTH_LINK")
+          .map((lot) => lot.currentCredit),
+      );
       return {
         scope: "team",
         teamId,
+        displayPointsPerCredit,
         period,
-        generalBalanceCredit: sumDecimalStrings(
-          balance.items.filter((lot) => lot.serviceScope === "GENERAL").map((lot) => lot.currentCredit),
-        ),
-        scopedAllowanceCredit: sumDecimalStrings(
-          balance.items
-            .filter((lot) => lot.serviceScope !== "GENERAL" && lot.serviceScope !== "SERVICE_AUTH_LINK")
-            .map((lot) => lot.currentCredit),
-        ),
+        generalBalanceCredit,
+        generalBalancePoints: creditsToPoints(generalBalanceCredit),
+        scopedAllowanceCredit,
+        scopedAllowancePoints: creditsToPoints(scopedAllowanceCredit),
         deficit: balance.deficit,
+        deficitPoints: balance.deficitPoints,
         spentCredit: billing.totalCredit,
+        spentPoints: creditsToPoints(billing.totalCredit),
         meteredEvents: metering.total.eventCount,
       };
     }
@@ -791,11 +808,13 @@ async function getAllAvailableBalance(
     };
     pages.push(page);
     if (!page.nextToken) {
+      const deficit = pages[0]?.deficit ?? null;
       return {
         items: pages.flatMap((item) => item.items),
         nextToken: null,
         total: pages[0]?.total ?? null,
-        deficit: pages[0]?.deficit ?? null,
+        deficit,
+        deficitPoints: deficit === null ? null : creditsToPoints(deficit),
       };
     }
     if (seenTokens.has(page.nextToken)) {
@@ -810,14 +829,18 @@ async function getAllAvailableBalance(
 
 function parseBalanceLot(value: unknown): BalanceLotView {
   const lot = asRecord(value, "balance lot");
+  const currentCredit = readString(lot.currentCredit, "balance lot.currentCredit");
+  const originalCredit = readString(lot.originalCredit, "balance lot.originalCredit");
   return {
     id: readString(lot.id, "balance lot.id"),
     sourceType: readString(lot.sourceType, "balance lot.sourceType"),
     serviceScope: readString(lot.serviceScope, "balance lot.serviceScope"),
     paymentAmount: readNullableNumber(lot.paymentAmount, "balance lot.paymentAmount"),
     currency: readNullableString(lot.currency, "balance lot.currency"),
-    currentCredit: readString(lot.currentCredit, "balance lot.currentCredit"),
-    originalCredit: readString(lot.originalCredit, "balance lot.originalCredit"),
+    currentCredit,
+    currentPoints: creditsToPoints(currentCredit),
+    originalCredit,
+    originalPoints: creditsToPoints(originalCredit),
     available: readBoolean(lot.available, "balance lot.available"),
     orderNumber: readNullableString(lot.orderNumber, "balance lot.orderNumber"),
     promoCode: readNullableString(lot.promoCode, "balance lot.promoCode"),
@@ -831,9 +854,13 @@ function parseBalanceTotal(value: unknown): BalanceView["total"] {
     return null;
   }
   const total = asRecord(value, "balance total");
+  const originalCredit = readString(total.originalCredit, "balance total.originalCredit");
+  const currentCredit = readString(total.currentCredit, "balance total.currentCredit");
   return {
-    originalCredit: readString(total.originalCredit, "balance total.originalCredit"),
-    currentCredit: readString(total.currentCredit, "balance total.currentCredit"),
+    originalCredit,
+    originalPoints: creditsToPoints(originalCredit),
+    currentCredit,
+    currentPoints: creditsToPoints(currentCredit),
   };
 }
 
@@ -955,6 +982,14 @@ function parseSubjectTotals(value: unknown) {
       ),
     ]),
   );
+}
+
+const pointsPerCredit = BigInt(displayPointsPerCredit);
+
+// Scale exact decimal credits without floating-point rounding.
+function creditsToPoints(value: string) {
+  const parsed = parseDecimal(value);
+  return formatDecimal(parsed.integer * pointsPerCredit, parsed.scale);
 }
 
 function sumDecimalStrings(values: string[]) {

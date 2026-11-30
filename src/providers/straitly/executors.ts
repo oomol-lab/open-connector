@@ -28,12 +28,30 @@ async function readStraitlyError(
   const details = await readProviderErrorBody(response, requestLabel, signal);
   const error = createJsonRequestError(requestLabel, response.status, details, phase === "proxy" ? "execute" : phase);
   const nested = optionalRecord(optionalRecord(details)?.error);
-  const exhausted = response.status === 429 && response.headers.get("X-Straitly-Error-Code") === "budget_exhausted";
+  const reason = response.headers.get("X-Straitly-Error-Code");
+  const invalidKey = response.status === 401 && (reason === "invalid_api_key" || reason === "key_revoked");
+  const exhausted =
+    (response.status === 429 && reason === "budget_exhausted") ||
+    (response.status === 402 && (reason === "insufficient_credits" || reason === "quota_exceeded"));
   return new ProviderRequestError(
-    phase === "proxy" ? response.status : error.status,
+    invalidKey && phase === "validate"
+      ? 400
+      : response.status === 401 || response.status === 403
+        ? response.status
+        : phase === "proxy"
+          ? response.status
+          : error.status,
     optionalString(nested?.message) ?? error.message,
     details,
-    exhausted ? "insufficient_credit" : error.code,
+    exhausted
+      ? "insufficient_credit"
+      : invalidKey
+        ? phase === "validate"
+          ? "invalid_input"
+          : "authorization_failed"
+        : response.status === 401 || response.status === 403
+          ? "provider_error"
+          : error.code,
   );
 }
 

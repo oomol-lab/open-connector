@@ -3,6 +3,7 @@ import type { JsonSchema } from "../../core/types.ts";
 
 import { jsonSchema as s } from "../../core/json-schema.ts";
 import { defineProviderAction } from "../../core/provider-definition.ts";
+import { displayPointsPerCredit } from "./billing.ts";
 
 function extendObjectSchema(description: string, base: JsonSchema, properties: Record<string, JsonSchema>): JsonSchema {
   const baseProperties = (base.properties ?? {}) as Record<string, JsonSchema>;
@@ -59,8 +60,18 @@ const balanceLotSchema = s.object("One available OOMOL balance lot.", {
   serviceScope: s.string("The service scope that can consume the balance lot."),
   paymentAmount: s.nullable(s.number("The payment amount associated with the lot.")),
   currency: s.nullable(s.string("The payment currency associated with the lot.")),
-  currentCredit: s.string("The remaining credit represented as an exact decimal string."),
-  originalCredit: s.string("The original credit represented as an exact decimal string."),
+  currentCredit: s.string(
+    "The remaining raw internal settlement credit as an exact decimal string (1 credit = 200 user-facing points; use currentPoints for user-facing display).",
+  ),
+  currentPoints: s.string(
+    "The remaining user-facing balance in display points as an exact decimal string (currentCredit * 200). Present this value directly to users without multiplying again.",
+  ),
+  originalCredit: s.string(
+    "The original raw internal settlement credit as an exact decimal string (1 credit = 200 user-facing points; use originalPoints for user-facing display).",
+  ),
+  originalPoints: s.string(
+    "The original user-facing balance in display points as an exact decimal string (originalCredit * 200). Present this value directly to users without multiplying again.",
+  ),
   available: s.boolean("Whether the balance lot is currently available."),
   orderNumber: s.nullable(s.string("The billing order number associated with the lot.")),
   promoCode: s.nullable(s.string("The promotional code associated with the lot.")),
@@ -391,31 +402,58 @@ export const oomolConsoleActions: readonly ProviderActionDefinition[] = [
   defineProviderAction(service, {
     name: "get_balance",
     operationType: "read",
-    description: "Return every available balance lot for the authenticated OOMOL account.",
+    description:
+      "Return every available balance lot for the authenticated OOMOL account. User-facing amounts are in *Points fields (1 raw internal credit = 200 points); present *Points directly without multiplying again. *Credit and deficit fields are raw internal settlement credits.",
     requiredScopes: [],
     inputSchema: emptyInputSchema("The input payload for reading the OOMOL account balance."),
     outputSchema: s.object("The complete available balance for the OOMOL account.", {
       scope: s.literal("account", { description: "The billing scope represented by this result." }),
+      displayPointsPerCredit: s.literal(displayPointsPerCredit, {
+        description:
+          "The fixed conversion factor from raw internal credits to user-facing display points (200 points per credit).",
+      }),
       items: s.array("All available balance lots across every upstream page.", balanceLotSchema),
       nextToken: s.nullable(s.string("The next page token, always null after full aggregation.")),
       total: s.nullable(
         s.object("The aggregate credit totals returned by OOMOL Insight.", {
-          originalCredit: s.string("The original aggregate credit as an exact decimal string."),
-          currentCredit: s.string("The remaining aggregate credit as an exact decimal string."),
+          originalCredit: s.string(
+            "The original aggregate raw internal credit as an exact decimal string (1 credit = 200 user-facing points; use originalPoints for display).",
+          ),
+          originalPoints: s.string(
+            "The original aggregate user-facing balance in display points as an exact decimal string (originalCredit * 200).",
+          ),
+          currentCredit: s.string(
+            "The remaining aggregate raw internal credit as an exact decimal string (1 credit = 200 user-facing points; use currentPoints for display).",
+          ),
+          currentPoints: s.string(
+            "The remaining aggregate user-facing balance in display points as an exact decimal string (currentCredit * 200).",
+          ),
         }),
       ),
-      deficit: s.nullable(s.string("The account deficit as an exact decimal string.")),
+      deficit: s.nullable(
+        s.string(
+          "The account deficit in raw internal credits as an exact decimal string (1 credit = 200 user-facing points; use deficitPoints for display).",
+        ),
+      ),
+      deficitPoints: s.nullable(
+        s.string("The account deficit in user-facing display points as an exact decimal string (deficit * 200)."),
+      ),
     }),
   }),
   defineProviderAction(service, {
     name: "get_billing_summary",
     operationType: "read",
-    description: "Return current-team billing and usage with the authenticated account balance.",
+    description:
+      "Return current-team billing and usage with the authenticated account balance. User-facing amounts are in *Points fields (1 raw internal credit = 200 points); present *Points directly without multiplying again. *Credit and deficit fields are raw internal settlement credits.",
     requiredScopes: [],
     inputSchema: billingWindowInputSchema("The time window used to summarize current-team billing."),
     outputSchema: s.requiredObject("Current-team billing and the authenticated account balance.", {
       teamId: s.nonEmptyString("The current OOMOL team identifier."),
       scope: s.literal("team", { description: "The billing scope represented by this result." }),
+      displayPointsPerCredit: s.literal(displayPointsPerCredit, {
+        description:
+          "The fixed conversion factor from raw internal credits to user-facing display points (200 points per credit).",
+      }),
       period: s.requiredObject("The requested billing summary period.", {
         days: s.integer("The number of trailing days included in the summary."),
         startTime: s.number("The period start timestamp in milliseconds."),
@@ -423,13 +461,31 @@ export const oomolConsoleActions: readonly ProviderActionDefinition[] = [
         utcOffset: s.integer("The UTC offset used for daily boundaries."),
       }),
       generalBalanceCredit: s.string(
-        "The authenticated account’s remaining GENERAL credit as an exact decimal string.",
+        "The remaining GENERAL raw internal credit as an exact decimal string (1 credit = 200 user-facing points; use generalBalancePoints for display).",
+      ),
+      generalBalancePoints: s.string(
+        "The remaining GENERAL user-facing balance in display points as an exact decimal string (generalBalanceCredit * 200).",
       ),
       scopedAllowanceCredit: s.string(
-        "The authenticated account’s remaining non-general allowance as an exact decimal string.",
+        "The remaining non-general visible allowance in raw internal credits as an exact decimal string (1 credit = 200 user-facing points; use scopedAllowancePoints for display).",
       ),
-      deficit: s.nullable(s.string("The account deficit as an exact decimal string.")),
-      spentCredit: s.string("The credit spent during the period as an exact decimal string."),
+      scopedAllowancePoints: s.string(
+        "The remaining non-general visible allowance in user-facing display points as an exact decimal string (scopedAllowanceCredit * 200).",
+      ),
+      deficit: s.nullable(
+        s.string(
+          "The account deficit in raw internal credits as an exact decimal string (1 credit = 200 user-facing points; use deficitPoints for display).",
+        ),
+      ),
+      deficitPoints: s.nullable(
+        s.string("The account deficit in user-facing display points as an exact decimal string (deficit * 200)."),
+      ),
+      spentCredit: s.string(
+        "The raw internal credit spent during the period as an exact decimal string (1 credit = 200 user-facing points; use spentPoints for display).",
+      ),
+      spentPoints: s.string(
+        "The user-facing display points spent during the period as an exact decimal string (spentCredit * 200).",
+      ),
       meteredEvents: s.nonNegativeInteger("The number of metered events during the period."),
     }),
   }),

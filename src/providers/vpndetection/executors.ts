@@ -7,7 +7,7 @@ import type {
 } from "../../core/types.ts";
 import type { ProviderActionHandlers } from "../provider-executors.ts";
 
-import { requiredString } from "../../core/cast.ts";
+import { optionalRecord, optionalString, requiredString } from "../../core/cast.ts";
 import { encodePathSegment } from "../../core/request.ts";
 import { defineProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
@@ -15,7 +15,7 @@ import {
   ProviderRequestError,
   providerInputError,
   providerResponseError,
-  readProviderErrorTextBody,
+  readProviderErrorBody,
   readProviderJsonBody,
   requiredResponseRecord,
   runProviderRequest,
@@ -31,6 +31,37 @@ const service = "vpndetection";
 const vpndetectionApiBaseUrl = "https://api.vpndetection.io";
 const validationIp = "8.8.8.8";
 
+const invalidKeyMessages = new Set(["invalid API key", "API key revoked", "API key expired"]);
+
+async function readLookupError(
+  response: Response,
+  validating: boolean,
+  signal?: AbortSignal,
+): Promise<ProviderRequestError> {
+  const details = await readProviderErrorBody(response, service, signal);
+  const record = optionalRecord(details);
+  const lookupError = optionalString(record?.error);
+  const message =
+    lookupError ??
+    optionalString(record?.message) ??
+    optionalString(record?.rc) ??
+    optionalString(details) ??
+    `VPNDetection request failed (${response.status})`;
+  const invalidKey = response.status === 401 && invalidKeyMessages.has(lookupError ?? "");
+  return new ProviderRequestError(
+    invalidKey && validating ? 400 : response.status,
+    message,
+    details,
+    invalidKey
+      ? validating
+        ? "invalid_input"
+        : "authorization_failed"
+      : response.status === 401 || response.status === 403
+        ? "provider_error"
+        : undefined,
+  );
+}
+
 async function lookupIp(ip: string, context: Context, validating: boolean): Promise<Record<string, unknown>> {
   return runProviderRequest({ signal: context.signal, label: service }, async (signal) => {
     const headers = new Headers({ accept: "application/json" });
@@ -39,9 +70,7 @@ async function lookupIp(ip: string, context: Context, validating: boolean): Prom
     }
     const response = await context.fetcher(`${vpndetectionApiBaseUrl}/${encodePathSegment(ip)}`, { headers, signal });
     if (!response.ok) {
-      const message = await readProviderErrorTextBody(response, service, signal);
-      if (validating && (response.status === 401 || response.status === 403)) throw providerInputError(message);
-      throw new ProviderRequestError(response.status, message);
+      throw await readLookupError(response, validating, signal);
     }
     const body = await readProviderJsonBody(response, {
       emptyBody: null,
@@ -83,6 +112,7 @@ export const proxy: ProviderProxyExecutor = defineProviderProxy({
   auth: { type: "optional_api_key_header", name: "Authorization", prefix: "Bearer " },
   skipDnsValidation: true,
   defaultHeaders: { accept: "application/json" },
+  readError: (response) => readLookupError(response, false),
 });
 
 export const credentialValidators: CredentialValidators = {
