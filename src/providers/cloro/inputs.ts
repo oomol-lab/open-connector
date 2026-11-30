@@ -643,6 +643,9 @@ export const bingAiModeMonitorRequest: JsonSchema = {
   description: "Bing AI Mode monitoring parameters.",
   allOf: [{ if: { required: ["state"] }, then: { properties: { country: { const: "US" } } } }],
 };
+// Meta's services are blocked in CN and RU. In the other 7, Meta AI answers
+// that it is not available in the region on every attempt, so the request fails.
+const metaAiBlockedCountries = new Set(["AF", "CN", "HT", "KH", "NC", "PF", "RU", "UA", "VE"]);
 export const metaAiMonitorRequest: JsonSchema = {
   required: ["prompt", "country"],
   type: "object",
@@ -655,9 +658,9 @@ export const metaAiMonitorRequest: JsonSchema = {
     },
     country: {
       ...countryCodeSchema,
-      enum: countryCodeSchema.enum.filter((code) => code !== "CN" && code !== "RU"),
+      enum: countryCodeSchema.enum.filter((code) => !metaAiBlockedCountries.has(code)),
       description:
-        "Country/region code for localized response, using ISO 3166-1 alpha-2 country codes. Meta AI accepts all countries except CN and RU.",
+        "Country/region code for localized response, using ISO 3166-1 alpha-2 country codes. Meta AI accepts all countries except AF, CN, HT, KH, NC, PF, RU, UA and VE.",
     },
     include: {
       description: "Optional flags for including additional response formats",
