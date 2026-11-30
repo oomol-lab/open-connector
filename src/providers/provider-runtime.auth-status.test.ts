@@ -8,6 +8,7 @@ import type {
 } from "../core/types.ts";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { setDefaultGuardedFetchDnsLookup } from "../core/guarded-fetch.ts";
 import { serializeRuntimeActionResult } from "../server/api/runtime-api.ts";
 import {
   credentialValidators as clinicalkeyValidators,
@@ -34,14 +35,25 @@ import {
   credentialValidators as salesforgeValidators,
 } from "./salesforge/executors.ts";
 import { executors as sellerspriteExecutors } from "./sellersprite/executors.ts";
+import {
+  executors as straitlyExecutors,
+  proxy as straitlyProxy,
+  credentialValidators as straitlyValidators,
+} from "./straitly/executors.ts";
 import { executors as teableExecutors } from "./teable/executors.ts";
 import { assertTikHubEndpointEligible } from "./tikhub/endpoint-policy.ts";
+import {
+  executors as vpndetectionExecutors,
+  proxy as vpndetectionProxy,
+  credentialValidators as vpndetectionValidators,
+} from "./vpndetection/executors.ts";
 import { proxy as walmartMarketplaceProxy } from "./walmart_marketplace/executors.ts";
 import { executors as worldrouterExecutors } from "./worldrouter/executors.ts";
 import { proxy as youzanProxy } from "./youzan/executors.ts";
 import { executors as zoomExecutors } from "./zoom/executors.ts";
 
 afterEach(() => {
+  setDefaultGuardedFetchDnsLookup(null);
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
@@ -501,4 +513,90 @@ it.each([
   expect(
     await linkfoxAiExecutors["linkfox_ai.get_plan_info"]!({}, { getCredential: async () => apiKeyCredential }),
   ).toMatchObject({ ok: false, error: { code } });
+});
+
+for (const entry of [
+  {
+    service: "straitly",
+    executor: straitlyExecutors["straitly.list_models"]!,
+    proxy: straitlyProxy,
+    validators: straitlyValidators,
+    input: {},
+    endpoint: "/models",
+  },
+  {
+    service: "vpndetection",
+    executor: vpndetectionExecutors["vpndetection.lookup_ip"]!,
+    proxy: vpndetectionProxy,
+    validators: vpndetectionValidators,
+    input: { ip: "8.8.8.8" },
+    endpoint: "/8.8.8.8",
+  },
+]) {
+  it.each([401, 403])(
+    `${entry.service} preserves ambiguous HTTP %i in actions, proxy and validation`,
+    async (status) => {
+      setDefaultGuardedFetchDnsLookup(async () => [{ address: "93.184.216.34", family: 4 }]);
+      vi.stubGlobal("fetch", async () => Response.json({ error: "Upstream denied" }, { status }));
+      const context = { getCredential: async () => apiKeyCredential };
+      await expect(entry.executor(entry.input, context)).resolves.toMatchObject({
+        ok: false,
+        error: { code: "provider_error", details: { status } },
+      });
+      await expect(entry.proxy({ endpoint: entry.endpoint, method: "GET" }, context)).resolves.toMatchObject({
+        ok: false,
+        error: { code: "provider_error", details: { status } },
+      });
+      await expect(entry.validators.apiKey!({ apiKey: "key", values: {} }, { fetcher: fetch })).rejects.toMatchObject({
+        status,
+        code: "provider_error",
+      });
+    },
+  );
+  it(`${entry.service} maps documented invalid keys at each runtime boundary`, async () => {
+    setDefaultGuardedFetchDnsLookup(async () => [{ address: "93.184.216.34", family: 4 }]);
+    vi.stubGlobal("fetch", async () =>
+      Response.json(
+        { error: entry.service === "straitly" ? { message: "Invalid key" } : "invalid API key" },
+        { status: 401, headers: { "X-Straitly-Error-Code": "invalid_api_key" } },
+      ),
+    );
+    const context = { getCredential: async () => apiKeyCredential };
+    await expect(entry.executor(entry.input, context)).resolves.toMatchObject({
+      ok: false,
+      error: { code: "authorization_failed" },
+    });
+    await expect(entry.proxy({ endpoint: entry.endpoint, method: "GET" }, context)).resolves.toMatchObject({
+      ok: false,
+      error: { code: "authorization_failed" },
+    });
+    await expect(entry.validators.apiKey!({ apiKey: "key", values: {} }, { fetcher: fetch })).rejects.toMatchObject({
+      status: 400,
+      code: "invalid_input",
+    });
+  });
+}
+
+it.each([
+  [429, "budget_exhausted", "insufficient_credit"],
+  [402, "quota_exceeded", "insufficient_credit"],
+  [402, "insufficient_credits", "insufficient_credit"],
+  [429, "concurrency_limit_exceeded", "rate_limited"],
+])("Straitly distinguishes budget exhaustion from retryable limits (HTTP %i, %s)", async (status, reason, code) => {
+  setDefaultGuardedFetchDnsLookup(async () => [{ address: "93.184.216.34", family: 4 }]);
+  vi.stubGlobal("fetch", async () =>
+    Response.json(
+      { error: { message: "Denied", code: status } },
+      { status: Number(status), headers: { "X-Straitly-Error-Code": String(reason) } },
+    ),
+  );
+  const context = { getCredential: async () => apiKeyCredential };
+  await expect(straitlyExecutors["straitly.list_models"]!({}, context)).resolves.toMatchObject({
+    ok: false,
+    error: { code },
+  });
+  await expect(straitlyProxy({ endpoint: "/models", method: "GET" }, context)).resolves.toMatchObject({
+    ok: false,
+    error: { code },
+  });
 });
