@@ -1,25 +1,20 @@
 import type { CredentialValidators, ProviderExecutors, ProviderProxyExecutor } from "../../core/types.ts";
-import type { ProviderActionHandlers } from "../provider-executors.ts";
 import type { ApiKeyProviderContext } from "../provider-executors.ts";
+import type { ApolloQueryValue } from "./request.ts";
 
 import { compactObject, optionalNumber, optionalRecord, optionalString } from "../../core/cast.ts";
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
-import {
-  isAbortLikeError,
-  ProviderRequestError,
-  providerUserAgent,
-  defaultProviderRequestTimeoutMs,
-} from "../provider-runtime.ts";
+import { requiredInputString, requiredResponseRecord, readProviderErrorTextBody } from "../provider-runtime.ts";
+import { apolloOutreachHandlers } from "./outreach.ts";
+import { apolloApiBaseUrl, requestApolloJson, createApolloError } from "./request.ts";
 
 const service = "apollo";
-const apolloApiBaseUrl = "https://api.apollo.io";
 
-type ApolloQueryValue = boolean | number | string | string[] | undefined;
-type ApolloRequestPhase = "validate" | "execute";
 type ApolloActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const apolloActionHandlers: ProviderActionHandlers<"apollo", ApolloActionHandler> = {
+const apolloActionHandlers: Record<string, ApolloActionHandler> = {
+  ...apolloOutreachHandlers,
   get_api_usage_stats(_input, context) {
     return getApiUsageStats(context);
   },
@@ -44,6 +39,14 @@ export const proxy: ProviderProxyExecutor = defineProviderProxy({
   baseUrl: apolloApiBaseUrl,
   auth: { type: "api_key_header", name: "x-api-key" },
   skipDnsValidation: true,
+  async readError(response) {
+    const text = await readProviderErrorTextBody(response, "Apollo proxy error");
+    let payload: unknown = text;
+    try {
+      payload = JSON.parse(text);
+    } catch {}
+    return createApolloError(response.status, payload, "execute");
+  },
   customizeRequest({ headers }) {
     headers.set("accept", "application/json");
   },
@@ -105,7 +108,7 @@ async function searchOrganizations(input: Record<string, unknown>, context: ApiK
     signal: context.signal,
     phase: "execute",
   });
-  const record = requireObjectPayload(payload, "Apollo organization search response");
+  const record = requiredResponseRecord(payload, "Apollo organization search response");
 
   return {
     organizations: Array.isArray(record.organizations) ? record.organizations : [],
@@ -124,7 +127,7 @@ async function searchPeople(input: Record<string, unknown>, context: ApiKeyProvi
     signal: context.signal,
     phase: "execute",
   });
-  const record = requireObjectPayload(payload, "Apollo people search response");
+  const record = requiredResponseRecord(payload, "Apollo people search response");
 
   return {
     people: Array.isArray(record.people) ? record.people : [],
@@ -138,7 +141,7 @@ async function enrichOrganization(input: Record<string, unknown>, context: ApiKe
     path: "/api/v1/organizations/enrich",
     method: "GET",
     query: {
-      domain: requireInputString(input.domain, "domain"),
+      domain: requiredInputString(input.domain, "domain"),
     },
     fetcher: context.fetcher,
     signal: context.signal,
@@ -164,69 +167,6 @@ async function enrichPerson(input: Record<string, unknown>, context: ApiKeyProvi
   return {
     person: unwrapApolloEntity(payload, "person"),
   };
-}
-
-async function requestApolloJson(input: {
-  apiKey: string;
-  path: string;
-  query?: Record<string, ApolloQueryValue>;
-  method?: "GET" | "POST";
-  body?: Record<string, unknown>;
-  fetcher: typeof fetch;
-  signal?: AbortSignal;
-  phase: ApolloRequestPhase;
-}): Promise<unknown> {
-  const timeoutSignal = AbortSignal.timeout(defaultProviderRequestTimeoutMs);
-  const signal = input.signal ? AbortSignal.any([input.signal, timeoutSignal]) : timeoutSignal;
-  const url = new URL(input.path, apolloApiBaseUrl);
-  for (const [key, value] of Object.entries(input.query ?? {})) {
-    appendApolloQueryValue(url, key, value);
-  }
-
-  let response: Response;
-  let payload: unknown;
-  try {
-    const headers: Record<string, string> = {
-      "accept": "application/json",
-      "x-api-key": input.apiKey,
-      "user-agent": providerUserAgent,
-    };
-    if (input.body) {
-      headers["content-type"] = "application/json";
-    }
-
-    response = await input.fetcher(url.toString(), {
-      method: input.method ?? "GET",
-      headers,
-      signal,
-      body: input.body ? JSON.stringify(input.body) : undefined,
-    });
-    payload = await readApolloPayload(response);
-  } catch (error) {
-    if (timeoutSignal.aborted && isAbortLikeError(error)) {
-      throw new ProviderRequestError(502, `apollo ${input.path} request timed out after 30 seconds`);
-    }
-    throw new ProviderRequestError(502, error instanceof Error ? error.message : "Apollo request failed");
-  }
-
-  if (!response.ok) {
-    throw createApolloError(response.status, payload, input.phase);
-  }
-
-  return payload;
-}
-
-async function readApolloPayload(response: Response): Promise<unknown> {
-  const text = await response.text();
-  if (!text) {
-    return null;
-  }
-
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return text;
-  }
 }
 
 function buildOrganizationSearchQuery(input: Record<string, unknown>): Record<string, ApolloQueryValue> {
@@ -279,68 +219,6 @@ function buildPeopleEnrichmentQuery(input: Record<string, unknown>): Record<stri
   });
 }
 
-function appendApolloQueryValue(url: URL, key: string, value: ApolloQueryValue): void {
-  if (value === undefined) {
-    return;
-  }
-
-  if (Array.isArray(value)) {
-    for (const item of value) {
-      if (item !== "") {
-        url.searchParams.append(key, item);
-      }
-    }
-    return;
-  }
-
-  url.searchParams.set(key, String(value));
-}
-
-function createApolloError(status: number, payload: unknown, phase: ApolloRequestPhase): ProviderRequestError {
-  const message = extractApolloErrorMessage(payload) ?? `Apollo request failed with ${status}`;
-
-  if (status === 429) {
-    return new ProviderRequestError(429, message, payload);
-  }
-  if (phase === "validate" && (status === 401 || status === 403)) {
-    return new ProviderRequestError(400, message, payload);
-  }
-  if (phase === "execute" && status === 401) {
-    return new ProviderRequestError(401, message, payload);
-  }
-
-  return new ProviderRequestError(status || 500, message, payload);
-}
-
-function extractApolloErrorMessage(payload: unknown): string | undefined {
-  if (typeof payload === "string" && payload.trim() !== "") {
-    return payload;
-  }
-
-  const record = optionalRecord(payload);
-  if (!record) {
-    return undefined;
-  }
-
-  const error = optionalString(record.error);
-  if (error) {
-    return error;
-  }
-
-  const message = optionalString(record.message);
-  if (message) {
-    return message;
-  }
-
-  const errors = Array.isArray(record.errors) ? record.errors : undefined;
-  const firstError = errors?.[0];
-  if (typeof firstError === "string" && firstError.trim() !== "") {
-    return firstError;
-  }
-
-  return optionalString(optionalRecord(firstError)?.message);
-}
-
 function normalizeUsageStats(payload: unknown): {
   teamId?: string;
   credits: {
@@ -353,7 +231,7 @@ function normalizeUsageStats(payload: unknown): {
   usagePeriodEnd?: string;
   raw: Record<string, unknown>;
 } {
-  const record = requireObjectPayload(payload, "Apollo usage stats response");
+  const record = requiredResponseRecord(payload, "Apollo usage stats response");
   const creditsRecord = optionalRecord(record.credits) ?? {};
 
   return {
@@ -371,25 +249,9 @@ function normalizeUsageStats(payload: unknown): {
 }
 
 function unwrapApolloEntity(payload: unknown, entityKey: string): Record<string, unknown> {
-  const record = requireObjectPayload(payload, `Apollo ${entityKey} response`);
+  const record = requiredResponseRecord(payload, `Apollo ${entityKey} response`);
   const nested = optionalRecord(record[entityKey]);
   return nested ?? record;
-}
-
-function requireObjectPayload(payload: unknown, label: string): Record<string, unknown> {
-  const record = optionalRecord(payload);
-  if (!record) {
-    throw new ProviderRequestError(502, `${label} must be an object`, payload);
-  }
-  return record;
-}
-
-function requireInputString(value: unknown, fieldName: string): string {
-  const parsed = optionalString(value);
-  if (!parsed) {
-    throw new ProviderRequestError(400, `${fieldName} is required`);
-  }
-  return parsed;
 }
 
 function asStringList(value: unknown): string[] | undefined {

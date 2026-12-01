@@ -10,6 +10,7 @@ import type {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setDefaultGuardedFetchDnsLookup } from "../core/guarded-fetch.ts";
 import { serializeRuntimeActionResult } from "../server/api/runtime-api.ts";
+import { executors as apolloExecutors, proxy as apolloProxy } from "./apollo/executors.ts";
 import {
   credentialValidators as clinicalkeyValidators,
   executors as clinicalkeyExecutors,
@@ -18,6 +19,7 @@ import { executors as deepgramExecutors } from "./deepgram/executors.ts";
 import { credentialValidators as dovetailValidators } from "./dovetail/executors.ts";
 import { executors as figmaExecutors } from "./figma/executors.ts";
 import { executors as helpdeskExecutors } from "./helpdesk/executors.ts";
+import { executors as linkedinExecutors, proxy as linkedinProxy } from "./linkedin/executors.ts";
 import { executors as linkfoxAiExecutors } from "./linkfox_ai/executors.ts";
 import { executors as mondayExecutors } from "./monday/executors.ts";
 import { executors as onomeoExecutors } from "./onomeo/executors.ts";
@@ -600,3 +602,42 @@ it.each([
     error: { code },
   });
 });
+
+for (const entry of [
+  {
+    service: "apollo",
+    executor: apolloExecutors["apollo.search_sequences"]!,
+    proxy: apolloProxy,
+    credential: apiKeyCredential,
+    endpoint: "/api/v1/emailer_campaigns/search",
+  },
+  {
+    service: "linkedin",
+    executor: linkedinExecutors["linkedin.create_image_post"]!,
+    proxy: linkedinProxy,
+    credential: oauthCredential,
+    endpoint: "/rest/posts",
+  },
+]) {
+  it.each([401, 403])(
+    `${entry.service} preserves ambiguous authorization errors in actions and proxies (HTTP %i)`,
+    async (status) => {
+      setDefaultGuardedFetchDnsLookup(async () => [{ address: "93.184.216.34", family: 4 }]);
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => Response.json({ message: "Resource access denied" }, { status })),
+      );
+      const context = contextFor(entry.credential);
+      const result = await entry.executor(
+        { authorUrn: "urn:li:person:member", imageUrn: "urn:li:image:photo", commentary: "Hello" },
+        context,
+      );
+      expect(result).toMatchObject({ ok: false, error: { code: "provider_error", details: { status } } });
+      expect(httpStatusOf(result)).toBe(500);
+      await expect(entry.proxy({ endpoint: entry.endpoint, method: "POST" }, context)).resolves.toMatchObject({
+        ok: false,
+        error: { code: "provider_error", details: { status } },
+      });
+    },
+  );
+}

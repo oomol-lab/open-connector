@@ -1,16 +1,9 @@
-import type { ActionDefinition, JsonSchema } from "../../core/types.ts";
+import type { ActionDefinition } from "../../core/types.ts";
 
 import { s } from "../../core/json-schema.ts";
 import { defineProviderAction } from "../../core/provider-definition.ts";
 
 const service = "linkedin";
-
-export type LinkedinActionName =
-  | "get_current_member"
-  | "create_text_post"
-  | "delete_post"
-  | "create_article_post"
-  | "create_reshare";
 
 export const linkedinOAuthScopes: string[] = ["openid", "profile", "email", "w_member_social"];
 
@@ -53,38 +46,73 @@ const postUrn = s.string({
   description: "The raw LinkedIn post URN, such as urn:li:share:{id}.",
 });
 
-function output(properties: Record<string, JsonSchema>, description: string): JsonSchema {
-  return s.object(properties, { required: Object.keys(properties), description });
-}
-
-function action(input: {
-  name: LinkedinActionName;
-  operationType: ActionDefinition["operationType"];
-  description: string;
-  requiredScopes: string[];
-  inputSchema: JsonSchema;
-  outputSchema: JsonSchema;
-}): ActionDefinition {
-  return defineProviderAction(service, {
-    ...input,
-    providerPermissions: input.requiredScopes,
-  });
-}
-
 export const linkedinActions: ActionDefinition[] = [
-  action({
+  defineProviderAction(service, {
+    name: "upload_image",
+    operationType: "write",
+    description:
+      "Upload a JPG, PNG, or GIF from a public URL for the authenticated member (20 MiB connector limit). Returns an image URN without publishing. Upload completion does not confirm processing readiness; w_member_social cannot read image status.",
+    requiredScopes: postWriteScopes,
+    providerPermissions: ["w_member_social"],
+    inputSchema: s.requiredObject("Upload a member image from a public URL.", {
+      authorUrn: s.nonEmptyString("The authenticated member URN, such as urn:li:person:{personId}.", {
+        pattern: "^urn:li:person:.+",
+      }),
+      imageUrl: s.url(
+        "Public JPG, PNG, or GIF download URL, up to 20 MiB. LinkedIn supports fewer than 36,152,320 pixels and at most 250 GIF frames.",
+      ),
+    }),
+    outputSchema: s.requiredObject("The uploaded image, which may still be processing.", {
+      imageUrn: s.string("The image URN for create_image_post or an article thumbnail."),
+      uploaded: s.boolean("Whether the binary upload succeeded; this does not indicate processing readiness."),
+    }),
+  }),
+  defineProviderAction(service, {
+    name: "create_image_post",
+    operationType: "write",
+    description:
+      "Publish a single-image LinkedIn post for the authenticated member using an uploaded image URN. The image must have finished processing. This action does not upload or poll image status.",
+    requiredScopes: postWriteScopes,
+    providerPermissions: ["w_member_social"],
+    inputSchema: s.object(
+      "Publish an uploaded image as a member post.",
+      {
+        authorUrn: s.nonEmptyString("The authenticated member URN, such as urn:li:person:{personId}.", {
+          pattern: "^urn:li:person:.+",
+        }),
+        imageUrn: s.nonEmptyString("The uploaded LinkedIn image URN owned by this member.", {
+          pattern: "^urn:li:image:.+",
+        }),
+        commentary: s.nonEmptyString("The plain text commentary for the post.", {
+          maxLength: 3000,
+        }),
+        title: s.nonEmptyString("An optional title for the image."),
+        visibility: s.stringEnum("Who can see the member image post.", ["PUBLIC", "CONNECTIONS"]),
+        disableReshare: s.boolean("Whether resharing should be disabled for the post."),
+      },
+      { optional: ["title", "visibility", "disableReshare"] },
+    ),
+    outputSchema: s.requiredObject("The created LinkedIn image post identifier.", {
+      postUrn: s.string("The URN of the created LinkedIn post."),
+      raw: rawObject,
+    }),
+  }),
+
+  defineProviderAction(service, {
     name: "get_current_member",
     operationType: "read",
     description: "Retrieve the authenticated LinkedIn member's OpenID Connect profile.",
     requiredScopes: memberReadScopes,
+    providerPermissions: memberReadScopes,
     inputSchema: s.object({}, { description: "No input is required to retrieve the current LinkedIn member." }),
-    outputSchema: output({ member: linkedInMember }, "The current LinkedIn member profile."),
+    outputSchema: s.actionOutput({ member: linkedInMember }, "The current LinkedIn member profile."),
   }),
-  action({
+  defineProviderAction(service, {
     name: "create_text_post",
     operationType: "write",
     description: "Create a text-only organic LinkedIn post for a member author.",
     requiredScopes: postWriteScopes,
+    providerPermissions: postWriteScopes,
     inputSchema: s.object(
       "Request parameters for creating a text-only LinkedIn post.",
       {
@@ -95,7 +123,7 @@ export const linkedinActions: ActionDefinition[] = [
       },
       { required: ["authorUrn", "commentary"], optional: ["visibility", "disableReshare"] },
     ),
-    outputSchema: output(
+    outputSchema: s.actionOutput(
       {
         postUrn: s.string("The URN of the created LinkedIn post."),
         raw: rawObject,
@@ -103,13 +131,14 @@ export const linkedinActions: ActionDefinition[] = [
       "The created LinkedIn post identifier.",
     ),
   }),
-  action({
+  defineProviderAction(service, {
     name: "delete_post",
     operationType: "destructive",
     description: "Delete a LinkedIn post by raw post URN using the Posts API.",
     requiredScopes: postWriteScopes,
+    providerPermissions: postWriteScopes,
     inputSchema: s.object("Request parameters for deleting a LinkedIn post.", { postUrn }, { required: ["postUrn"] }),
-    outputSchema: output(
+    outputSchema: s.actionOutput(
       {
         postUrn: s.string("The URN of the deleted LinkedIn post."),
         deleted: s.boolean("Whether the delete request completed successfully."),
@@ -118,11 +147,12 @@ export const linkedinActions: ActionDefinition[] = [
       "The deleted LinkedIn post identifier.",
     ),
   }),
-  action({
+  defineProviderAction(service, {
     name: "create_article_post",
     operationType: "write",
     description: "Create a LinkedIn article or link post with explicit source URL metadata using the Posts API.",
     requiredScopes: postWriteScopes,
+    providerPermissions: postWriteScopes,
     inputSchema: s.object(
       "Request parameters for creating a LinkedIn article post.",
       {
@@ -140,7 +170,7 @@ export const linkedinActions: ActionDefinition[] = [
         optional: ["title", "description", "thumbnailUrn", "visibility", "disableReshare"],
       },
     ),
-    outputSchema: output(
+    outputSchema: s.actionOutput(
       {
         postUrn: s.string("The URN of the created LinkedIn post."),
         raw: rawObject,
@@ -148,11 +178,12 @@ export const linkedinActions: ActionDefinition[] = [
       "The created LinkedIn article post identifier.",
     ),
   }),
-  action({
+  defineProviderAction(service, {
     name: "create_reshare",
     operationType: "write",
     description: "Create a LinkedIn reshare of an existing post using the Posts API.",
     requiredScopes: postWriteScopes,
+    providerPermissions: postWriteScopes,
     inputSchema: s.object(
       "Request parameters for resharing a LinkedIn post.",
       {
@@ -167,7 +198,7 @@ export const linkedinActions: ActionDefinition[] = [
         optional: ["commentary", "visibility", "disableReshare"],
       },
     ),
-    outputSchema: output(
+    outputSchema: s.actionOutput(
       {
         postUrn: s.string("The URN of the created LinkedIn reshare."),
         raw: rawObject,

@@ -2,6 +2,7 @@ import type { ActionDefinition } from "../../core/types.ts";
 
 import { s } from "../../core/json-schema.ts";
 import { defineProviderAction } from "../../core/provider-definition.ts";
+import { apolloOutreachActions } from "./actions-outreach.ts";
 
 const service = "apollo";
 
@@ -162,6 +163,7 @@ enrichPersonInputSchema.anyOf = [
 ];
 
 export const apolloActions: ActionDefinition[] = [
+  ...apolloOutreachActions,
   defineProviderAction(service, {
     name: "get_api_usage_stats",
     operationType: "read",
