@@ -346,11 +346,14 @@ export const automActions: ActionDefinition[] = [
   defineProviderAction(service, {
     name: "bing_search",
     operationType: "read",
-    description: "Search Bing and get the first page of organic results with their position, title, link and snippet.",
+    description: "Search Bing and get organic results with their position, title, link and snippet.",
     inputSchema: s.actionInput(
       {
         query: s.nonEmptyString('Search query (e.g., "best electric cars").'),
         country: s.nonEmptyString('Two-letter country code to search from (e.g., "us").'),
+        page: s.integer("Page of results, starting at 1. Pages after the first are not limited to the country.", {
+          minimum: 1,
+        }),
         numResults: s.integer("Number of results per page (e.g., 10).", { minimum: 1 }),
       },
       ["query"],
