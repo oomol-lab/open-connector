@@ -131,9 +131,13 @@ async function uploadLinkedinImage(
         "content-type": "application/octet-stream",
       },
       body: new Uint8Array(source.bytes),
-      redirect: "error",
+      redirect: "manual",
       signal,
     });
+    if (upload.status >= 300 && upload.status < 400) {
+      await upload.body?.cancel();
+      throw providerResponseError("LinkedIn image upload returned an unexpected redirect");
+    }
     if (!upload.ok) throw createLinkedinError(upload.status, await readLinkedinResponse(upload));
     await upload.body?.cancel();
     return { imageUrn, uploaded: true };
