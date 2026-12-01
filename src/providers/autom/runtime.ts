@@ -158,9 +158,9 @@ export const automActionHandlers: ProviderActionHandlers<"autom", AutomActionHan
       path: "/v1/bing/search",
       apiKey: context.apiKey,
       query: {
+        // Autom's Bing answers 500 when it gets page or mkt alone, so the country goes as cc.
         query: requiredInputString(input.query, "query"),
-        mkt: optionalString(input.market),
-        page: optionalInteger(input.page),
+        cc: optionalString(input.country),
         num: optionalInteger(input.numResults),
       },
       fetcher: context.fetcher,
