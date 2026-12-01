@@ -7,8 +7,14 @@ import {
   optionalString,
   optionalStringArray,
   optionalBoolean,
+  requiredString,
 } from "../../core/cast.ts";
-import { requiredInputString, requiredResponseRecord } from "../provider-runtime.ts";
+import {
+  requiredInputString,
+  requiredResponseRecord,
+  providerResponseError,
+  encodeNonDotPathSegment,
+} from "../provider-runtime.ts";
 import { requestApolloJson } from "./request.ts";
 
 export const apolloOutreachHandlers: Record<
@@ -124,7 +130,7 @@ async function listEmailAccounts(_input: Record<string, unknown>, context: ApiKe
     emailAccounts: looseArray(payload.email_accounts).map((value) => {
       const account = requiredResponseRecord(value, "Apollo email account");
       return {
-        id: optionalString(account.id),
+        id: requiredString(account.id, "Apollo email account ID", providerResponseError),
         userId: optionalString(account.user_id),
         email: optionalString(account.email),
         active: optionalBoolean(account.active),
@@ -140,7 +146,7 @@ async function addContactsToSequence(input: Record<string, unknown>, context: Ap
   const payload = requiredResponseRecord(
     await requestApolloJson({
       apiKey: context.apiKey,
-      path: `/api/v1/emailer_campaigns/${encodeURIComponent(sequenceId)}/add_contact_ids`,
+      path: `/api/v1/emailer_campaigns/${encodeNonDotPathSegment(sequenceId)}/add_contact_ids`,
       method: "POST",
       phase: "execute",
       fetcher: context.fetcher,
