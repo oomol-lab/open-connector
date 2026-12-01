@@ -61,7 +61,8 @@ async function requestHevy(
     const payload = parseProviderJsonBodyText(text, {
       emptyBody: undefined,
       invalidJsonMessage: "Hevy returned invalid JSON",
-      invalidJsonFallback: response.ok ? undefined : (raw) => raw,
+      // Errors and the created exercise template ID arrive as plain text.
+      invalidJsonFallback: (raw) => raw,
     });
     if (response.ok) return payload;
     const message =
@@ -76,6 +77,12 @@ async function requestHevy(
 
 function pagination(input: Record<string, unknown>): Record<string, QueryValue> {
   return { page: optionalInteger(input.page), pageSize: optionalInteger(input.pageSize) };
+}
+
+/** Creating or updating a workout returns it wrapped in a single-element array. */
+function savedWorkout(payload: unknown): Record<string, unknown> {
+  const [workout] = looseArray(requiredResponseRecord(payload, "Hevy saved workout").workout);
+  return requiredResponseRecord(workout, "Hevy saved workout");
 }
 
 const handlers: ProviderActionHandlers<"hevy", HevyActionHandler> = {
@@ -99,21 +106,20 @@ const handlers: ProviderActionHandlers<"hevy", HevyActionHandler> = {
     return { workout: await requestHevy(context, { path: `/v1/workouts/${encodePathSegment(input.workoutId)}` }) };
   },
   async create_workout(input, context) {
-    // Hevy wraps the created workout in a single-element array.
-    const payload = requiredResponseRecord(
-      await requestHevy(context, { method: "POST", path: "/v1/workouts", body: { workout: input.workout } }),
-      "Hevy created workout",
-    );
-    const [workout] = looseArray(payload.workout);
-    return { workout: requiredResponseRecord(workout, "Hevy created workout") };
+    const payload = await requestHevy(context, {
+      method: "POST",
+      path: "/v1/workouts",
+      body: { workout: input.workout },
+    });
+    return { workout: savedWorkout(payload) };
   },
   async update_workout(input, context) {
-    const workout = await requestHevy(context, {
+    const payload = await requestHevy(context, {
       method: "PUT",
       path: `/v1/workouts/${encodePathSegment(input.workoutId)}`,
       body: { workout: input.workout },
     });
-    return { workout };
+    return { workout: savedWorkout(payload) };
   },
   list_routines(input, context) {
     return requestHevy(context, { path: "/v1/routines", query: pagination(input) });
@@ -141,15 +147,13 @@ const handlers: ProviderActionHandlers<"hevy", HevyActionHandler> = {
     return { exercise_template: exerciseTemplate };
   },
   async create_exercise_template(input, context) {
-    const payload = requiredResponseRecord(
-      await requestHevy(context, {
-        method: "POST",
-        path: "/v1/exercise_templates",
-        body: { exercise: input.exercise },
-      }),
-      "Hevy created exercise template",
-    );
-    const id = optionalScalarString(payload.id);
+    const payload = await requestHevy(context, {
+      method: "POST",
+      path: "/v1/exercise_templates",
+      body: { exercise: input.exercise },
+    });
+    // The API answers with the bare ID as text, although its spec documents {"id": ...}.
+    const id = optionalScalarString(optionalRecord(payload)?.id ?? payload);
     if (!id) throw providerResponseError("Hevy created exercise template has no id");
     return { id };
   },
@@ -167,12 +171,12 @@ const handlers: ProviderActionHandlers<"hevy", HevyActionHandler> = {
     return { routine_folder: folder };
   },
   async create_routine_folder(input, context) {
-    const folder = await requestHevy(context, {
+    const payload = await requestHevy(context, {
       method: "POST",
       path: "/v1/routine_folders",
       body: { routine_folder: { title: input.title } },
     });
-    return { routine_folder: folder };
+    return { routine_folder: requiredResponseRecord(payload, "Hevy created routine folder").routine_folder };
   },
   list_body_measurements(input, context) {
     return requestHevy(context, { path: "/v1/body_measurements", query: pagination(input) });

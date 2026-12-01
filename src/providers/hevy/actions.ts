@@ -181,43 +181,61 @@ const measurementFields: Record<string, JsonSchema> = {
 const measurementInput = (description: string) =>
   s.object(description, { date: measurementDate, ...measurementFields }, { optional: Object.keys(measurementFields) });
 
-const workoutOutput = s.looseObject("A Hevy workout.", {
-  id: s.string("The workout ID."),
-  title: s.string("The workout title."),
-  routine_id: s.nullableString("The routine this workout was started from."),
-  description: s.nullableString("The workout description."),
-  start_time: s.string("When the workout started."),
-  end_time: s.string("When the workout ended."),
-  updated_at: s.string("When the workout was last updated."),
-  created_at: s.string("When the workout was created."),
-  media: s.array("Images and videos attached to the workout.", s.looseObject("A workout image or video.")),
-  exercises: s.array("Exercises and their logged sets.", s.looseObject("A logged exercise with its sets.")),
-});
-const routineOutput = s.looseObject("A Hevy routine.", {
-  id: s.string("The routine ID."),
-  title: s.string("The routine title."),
-  folder_id: s.nullableInteger("The routine folder ID."),
-  updated_at: s.string("When the routine was last updated."),
-  created_at: s.string("When the routine was created."),
-  exercises: s.array("Planned exercises and their sets.", s.looseObject("A planned exercise with its sets.")),
-});
-const exerciseTemplateOutput = s.looseObject("A Hevy exercise template.", {
-  id: s.string("The exercise template ID."),
-  title: s.string("The exercise title."),
-  type: s.string("How sets of this exercise are measured, such as weight_reps."),
-  primary_muscle_group: s.string("The primary muscle group."),
-  secondary_muscle_groups: s.stringArray("Secondary muscle groups."),
-  equipment: s.string("The equipment category."),
-  is_custom: s.boolean("Whether the user created this exercise."),
-  thumbnail_url: s.nullableString("Thumbnail image URL."),
-});
-const routineFolderOutput = s.looseObject("A Hevy routine folder.", {
-  id: s.integer("The routine folder ID."),
-  index: s.integer("The folder's position in the folder list."),
-  title: s.string("The folder title."),
-  updated_at: s.string("When the folder was last updated."),
-  created_at: s.string("When the folder was created."),
-});
+// Hevy records carry fields beyond these; requiring the ID catches a response nested one level too deep.
+const withId = { required: ["id"], additionalProperties: true };
+const workoutOutput = s.object(
+  "A Hevy workout.",
+  {
+    id: s.string("The workout ID."),
+    title: s.string("The workout title."),
+    routine_id: s.nullableString("The routine this workout was started from."),
+    description: s.nullableString("The workout description."),
+    start_time: s.string("When the workout started."),
+    end_time: s.string("When the workout ended."),
+    updated_at: s.string("When the workout was last updated."),
+    created_at: s.string("When the workout was created."),
+    media: s.array("Images and videos attached to the workout.", s.looseObject("A workout image or video.")),
+    exercises: s.array("Exercises and their logged sets.", s.looseObject("A logged exercise with its sets.")),
+  },
+  withId,
+);
+const routineOutput = s.object(
+  "A Hevy routine.",
+  {
+    id: s.string("The routine ID."),
+    title: s.string("The routine title."),
+    folder_id: s.nullableInteger("The routine folder ID."),
+    updated_at: s.string("When the routine was last updated."),
+    created_at: s.string("When the routine was created."),
+    exercises: s.array("Planned exercises and their sets.", s.looseObject("A planned exercise with its sets.")),
+  },
+  withId,
+);
+const exerciseTemplateOutput = s.object(
+  "A Hevy exercise template.",
+  {
+    id: s.string("The exercise template ID."),
+    title: s.string("The exercise title."),
+    type: s.string("How sets of this exercise are measured, such as weight_reps."),
+    primary_muscle_group: s.string("The primary muscle group."),
+    secondary_muscle_groups: s.stringArray("Secondary muscle groups."),
+    equipment: s.string("The equipment category."),
+    is_custom: s.boolean("Whether the user created this exercise."),
+    thumbnail_url: s.nullableString("Thumbnail image URL."),
+  },
+  withId,
+);
+const routineFolderOutput = s.object(
+  "A Hevy routine folder.",
+  {
+    id: s.integer("The routine folder ID."),
+    index: s.integer("The folder's position in the folder list."),
+    title: s.string("The folder title."),
+    updated_at: s.string("When the folder was last updated."),
+    created_at: s.string("When the folder was created."),
+  },
+  withId,
+);
 const bodyMeasurementOutput = s.looseObject("A Hevy body measurement entry.", {
   date: s.string("The calendar date of the entry."),
   ...measurementFields,
