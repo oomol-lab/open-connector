@@ -96,9 +96,9 @@ It is a self-hostable AI workflow automation platform where coding agents like C
 
 ### <img src="https://leina.ai/favicon-32.png" alt="Leina" width="18" height="18" /> Leina
 
-[Leina](https://leina.ai/) is a ready-to-use AI assistant built on top of OpenConnector for teams that do not want to build their own agent or chat frontend.
+[Leina](https://leina.ai/?utm_source=github&utm_medium=referral&utm_campaign=open_connector_readme) ([open-source architecture](https://leina.ai/open-source/?utm_source=github&utm_medium=referral&utm_campaign=open_connector_readme) · [China site](https://leinabot.com/open-source/?utm_source=github&utm_medium=referral&utm_campaign=open_connector_readme)) is a ready-to-use AI assistant built on top of OpenConnector for teams that do not want to build their own agent or chat frontend.
 
-Leina connects to 1,000+ SaaS apps and lets you customize agents with your own app connections, skills, and knowledge bases for information lookup, reporting, and daily operations across Slack, Microsoft Teams, Discord, and Telegram.
+Leina connects to 1,000+ SaaS apps and lets you customize agents with your own app connections, skills, and knowledge bases for information lookup, reporting, and daily operations across Slack, Microsoft Teams, Discord, and Telegram (plus WeCom, Feishu, and DingTalk on the [China site](https://leinabot.com/?utm_source=github&utm_medium=referral&utm_campaign=open_connector_readme)).
 
 ## Dashboard Preview
 
