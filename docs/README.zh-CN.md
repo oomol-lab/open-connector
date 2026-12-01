@@ -185,11 +185,11 @@ release 用 `latest`，生产环境固定具体的 release 版本号，想用最
 
 镜像标签、拉取和运行的说明见 [docker-ghcr.zh-CN.md](docker-ghcr.zh-CN.md)。
 
-## 开箱即用的 AI Bot：Leina
+## 开箱即用的 AI 员工：Leina
 
-如果想使用开箱即用的 AI Bot，可以试试 [Leina](https://leina.ai/)。Leina 可连接 1500 多款 SaaS 应用，让你自由组合应用连接、技能和知识库，定制适合团队工作流程的 AI Agent。
+如果不想自建 Agent 与聊天前端，可以直接使用基于 OpenConnector 构建的 [Leina 中国站（leinabot.com）](https://leinabot.com/?utm_source=github&utm_medium=referral&utm_campaign=open_connector_readme)（[开源架构说明](https://leinabot.com/open-source/?utm_source=github&utm_medium=referral&utm_campaign=open_connector_readme) · [国际站 leina.ai](https://leina.ai/open-source/?utm_source=github&utm_medium=referral&utm_campaign=open_connector_readme)）。Leina 原生支持企业微信、飞书、钉钉等团队群聊，可连接上千款 SaaS 与领星、聚水潭等 ERP 应用，结合自定义技能与知识库处理信息查询、定时报表与日常协作。
 
-它支持 Slack、Microsoft Teams、Discord、Telegram，以及钉钉、企业微信、飞书和个人微信。你可以直接在聊天中，让它通过你授权的应用查找信息、汇总周报、整理客户反馈或准备销售跟进内容。
+海外团队也可使用支持 Slack、Microsoft Teams、Discord 与 Telegram 的国际版 [Leina（leina.ai）](https://leina.ai/?utm_source=github&utm_medium=referral&utm_campaign=open_connector_readme)，直接在群聊里通过已授权的应用完成信息检索、汇总汇报、客户反馈整理与跟进起草。
 
 ## 文档
 
