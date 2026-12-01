@@ -1,6 +1,6 @@
 import type { QueryValue } from "../../core/request.ts";
 import type { CredentialValidators, ProviderExecutors, ProviderProxyExecutor } from "../../core/types.ts";
-import type { ApiKeyProviderContext, ProviderActionHandlers } from "../provider-runtime.ts";
+import type { ApiKeyProviderContext, ProviderActionHandlers } from "../provider-executors.ts";
 
 import {
   looseArray,
@@ -11,9 +11,9 @@ import {
   optionalString,
 } from "../../core/cast.ts";
 import { encodePathSegment, queryParams } from "../../core/request.ts";
+import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
+import { defineProviderProxy } from "../provider-proxy.ts";
 import {
-  defineApiKeyProviderExecutors,
-  defineProviderProxy,
   parseProviderJsonBodyText,
   ProviderRequestError,
   providerResponseError,
@@ -46,7 +46,7 @@ async function requestHevy(
   for (const [key, value] of Object.entries(queryParams(request.query ?? {}))) url.searchParams.set(key, value);
   return runProviderRequest({ signal: context.signal, label: "Hevy" }, async (signal) => {
     const headers = new Headers({
-      accept: "application/json",
+      "accept": "application/json",
       "api-key": context.apiKey,
       "user-agent": providerUserAgent,
     });
