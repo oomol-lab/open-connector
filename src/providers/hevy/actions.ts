@@ -256,7 +256,7 @@ export const hevyActions: ActionDefinition[] = [
     requiredScopes: [],
     description: "Get the Hevy account's profile, preferred units, and Pro subscription status.",
     inputSchema: emptyInput("No input is required."),
-    outputSchema: s.object("The Hevy account profile.", {
+    outputSchema: s.requiredObject("The Hevy account profile.", {
       user: s.looseObject("The authenticated Hevy user.", {
         id: s.string("The user ID."),
         username: s.string("The username."),
@@ -282,7 +282,7 @@ export const hevyActions: ActionDefinition[] = [
     requiredScopes: [],
     description: "Get the total number of workouts logged on the account.",
     inputSchema: emptyInput("No input is required."),
-    outputSchema: s.object("The workout count.", {
+    outputSchema: s.requiredObject("The workout count.", {
       workout_count: s.nonNegativeInteger("Total workouts on the account."),
     }),
   }),
@@ -317,24 +317,24 @@ export const hevyActions: ActionDefinition[] = [
     operationType: "read",
     requiredScopes: [],
     description: "Get one workout with its exercises, sets, and media.",
-    inputSchema: s.object("Workout lookup parameters.", { workoutId }),
-    outputSchema: s.object("The workout.", { workout: workoutOutput }),
+    inputSchema: s.requiredObject("Workout lookup parameters.", { workoutId }),
+    outputSchema: s.requiredObject("The workout.", { workout: workoutOutput }),
   }),
   defineProviderAction(service, {
     name: "create_workout",
     operationType: "write",
     requiredScopes: [],
     description: "Log a completed workout with its exercises and sets. Weights are always in kilograms.",
-    inputSchema: s.object("Workout creation parameters.", { workout: workoutInput }),
-    outputSchema: s.object("The created workout.", { workout: workoutOutput }),
+    inputSchema: s.requiredObject("Workout creation parameters.", { workout: workoutInput }),
+    outputSchema: s.requiredObject("The created workout.", { workout: workoutOutput }),
   }),
   defineProviderAction(service, {
     name: "update_workout",
     operationType: "write",
     requiredScopes: [],
     description: "Replace a logged workout's details, exercises, and sets.",
-    inputSchema: s.object("Workout update parameters.", { workoutId, workout: workoutInput }),
-    outputSchema: s.object("The updated workout.", { workout: workoutOutput }),
+    inputSchema: s.requiredObject("Workout update parameters.", { workoutId, workout: workoutInput }),
+    outputSchema: s.requiredObject("The updated workout.", { workout: workoutOutput }),
   }),
   defineProviderAction(service, {
     name: "list_routines",
@@ -349,24 +349,24 @@ export const hevyActions: ActionDefinition[] = [
     operationType: "read",
     requiredScopes: [],
     description: "Get one routine with its planned exercises and sets.",
-    inputSchema: s.object("Routine lookup parameters.", { routineId }),
-    outputSchema: s.object("The routine.", { routine: routineOutput }),
+    inputSchema: s.requiredObject("Routine lookup parameters.", { routineId }),
+    outputSchema: s.requiredObject("The routine.", { routine: routineOutput }),
   }),
   defineProviderAction(service, {
     name: "create_routine",
     operationType: "write",
     requiredScopes: [],
     description: "Create a workout routine. Hevy limits the number of routines on free accounts.",
-    inputSchema: s.object("Routine creation parameters.", { routine: routineInput }),
-    outputSchema: s.object("The created routine.", { routine: routineOutput }),
+    inputSchema: s.requiredObject("Routine creation parameters.", { routine: routineInput }),
+    outputSchema: s.requiredObject("The created routine.", { routine: routineOutput }),
   }),
   defineProviderAction(service, {
     name: "update_routine",
     operationType: "write",
     requiredScopes: [],
     description: "Replace a routine's title, notes, folder, and planned exercises.",
-    inputSchema: s.object("Routine update parameters.", { routineId, routine: routineInput }),
-    outputSchema: s.object("The updated routine.", { routine: routineOutput }),
+    inputSchema: s.requiredObject("Routine update parameters.", { routineId, routine: routineInput }),
+    outputSchema: s.requiredObject("The updated routine.", { routine: routineOutput }),
   }),
   defineProviderAction(service, {
     name: "list_exercise_templates",
@@ -386,15 +386,15 @@ export const hevyActions: ActionDefinition[] = [
     operationType: "read",
     requiredScopes: [],
     description: "Get one exercise template by ID.",
-    inputSchema: s.object("Exercise template lookup parameters.", { exerciseTemplateId }),
-    outputSchema: s.object("The exercise template.", { exercise_template: exerciseTemplateOutput }),
+    inputSchema: s.requiredObject("Exercise template lookup parameters.", { exerciseTemplateId }),
+    outputSchema: s.requiredObject("The exercise template.", { exercise_template: exerciseTemplateOutput }),
   }),
   defineProviderAction(service, {
     name: "create_exercise_template",
     operationType: "write",
     requiredScopes: [],
     description: "Create a custom exercise. Hevy limits the number of custom exercises per account.",
-    inputSchema: s.object("Custom exercise creation parameters.", {
+    inputSchema: s.requiredObject("Custom exercise creation parameters.", {
       exercise: s.object(
         "The custom exercise to create.",
         {
@@ -407,7 +407,7 @@ export const hevyActions: ActionDefinition[] = [
         { optional: ["other_muscles"] },
       ),
     }),
-    outputSchema: s.object("The created exercise template.", {
+    outputSchema: s.requiredObject("The created exercise template.", {
       id: s.string("The new exercise template ID."),
     }),
   }),
@@ -425,7 +425,7 @@ export const hevyActions: ActionDefinition[] = [
       },
       { optional: ["startDate", "endDate"] },
     ),
-    outputSchema: s.object("The exercise history.", {
+    outputSchema: s.requiredObject("The exercise history.", {
       exercise_history: s.array(
         "Logged sets of the exercise.",
         s.looseObject("A logged set with the workout it belongs to.", {
@@ -458,20 +458,20 @@ export const hevyActions: ActionDefinition[] = [
     operationType: "read",
     requiredScopes: [],
     description: "Get one routine folder by ID.",
-    inputSchema: s.object("Routine folder lookup parameters.", {
+    inputSchema: s.requiredObject("Routine folder lookup parameters.", {
       folderId: s.positiveInteger("The routine folder ID."),
     }),
-    outputSchema: s.object("The routine folder.", { routine_folder: routineFolderOutput }),
+    outputSchema: s.requiredObject("The routine folder.", { routine_folder: routineFolderOutput }),
   }),
   defineProviderAction(service, {
     name: "create_routine_folder",
     operationType: "write",
     requiredScopes: [],
     description: "Create a routine folder. The new folder is placed first and existing folders shift down.",
-    inputSchema: s.object("Routine folder creation parameters.", {
+    inputSchema: s.requiredObject("Routine folder creation parameters.", {
       title: s.nonEmptyString("The folder title."),
     }),
-    outputSchema: s.object("The created routine folder.", { routine_folder: routineFolderOutput }),
+    outputSchema: s.requiredObject("The created routine folder.", { routine_folder: routineFolderOutput }),
   }),
   defineProviderAction(service, {
     name: "list_body_measurements",
@@ -486,8 +486,8 @@ export const hevyActions: ActionDefinition[] = [
     operationType: "read",
     requiredScopes: [],
     description: "Get the body measurement entry for one date.",
-    inputSchema: s.object("Body measurement lookup parameters.", { date: measurementDate }),
-    outputSchema: s.object("The body measurement entry.", { body_measurement: bodyMeasurementOutput }),
+    inputSchema: s.requiredObject("Body measurement lookup parameters.", { date: measurementDate }),
+    outputSchema: s.requiredObject("The body measurement entry.", { body_measurement: bodyMeasurementOutput }),
   }),
   defineProviderAction(service, {
     name: "create_body_measurement",
@@ -495,7 +495,7 @@ export const hevyActions: ActionDefinition[] = [
     requiredScopes: [],
     description: "Record body measurements for a date. Fails when that date already has an entry.",
     inputSchema: measurementInput("Body measurement creation parameters."),
-    outputSchema: s.object("The saved entry date.", { date: s.string("The date of the created entry.") }),
+    outputSchema: s.requiredObject("The saved entry date.", { date: s.string("The date of the created entry.") }),
   }),
   defineProviderAction(service, {
     name: "update_body_measurement",
@@ -503,6 +503,6 @@ export const hevyActions: ActionDefinition[] = [
     requiredScopes: [],
     description: "Replace the body measurement entry for a date. Omitted measurements are cleared.",
     inputSchema: measurementInput("Body measurement update parameters."),
-    outputSchema: s.object("The saved entry date.", { date: s.string("The date of the updated entry.") }),
+    outputSchema: s.requiredObject("The saved entry date.", { date: s.string("The date of the updated entry.") }),
   }),
 ];

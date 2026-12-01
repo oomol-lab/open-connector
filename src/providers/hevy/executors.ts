@@ -25,6 +25,9 @@ import {
 } from "../provider-runtime.ts";
 
 const baseUrl = "https://api.hevyapp.com";
+const planLimitErrors = new Set(["routine-limit-exceeded", "exceeds-custom-exercise-limit"]);
+// Hevy returns no events when since is omitted, although its spec documents this default.
+const allEventsSince = "1970-01-01T00:00:00Z";
 
 type HevyActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
@@ -65,13 +68,18 @@ async function requestHevy(
       invalidJsonFallback: (raw) => raw,
     });
     if (response.ok) return payload;
+    const error = optionalRecord(payload);
     const message =
-      optionalRawString(optionalRecord(payload)?.error) ??
+      optionalRawString(error?.message) ??
+      optionalRawString(error?.error) ??
       optionalRawString(payload) ??
       `Hevy request failed (${response.status})`;
     // A key rejected while connecting is a form error, not a reconnect prompt.
     const rejectedKey = response.status === 401 || response.status === 403;
-    throw new ProviderRequestError(phase === "validate" && rejectedKey ? 400 : response.status, `Hevy: ${message}`);
+    // Hevy also answers 403 when a free account hits its routine or custom exercise limit; the key is fine.
+    const planLimit = planLimitErrors.has(optionalRawString(error?.error) ?? "");
+    const status = (phase === "validate" && rejectedKey) || planLimit ? 400 : response.status;
+    throw new ProviderRequestError(status, `Hevy: ${message}`);
   });
 }
 
@@ -99,7 +107,7 @@ const handlers: ProviderActionHandlers<"hevy", HevyActionHandler> = {
   list_workout_events(input, context) {
     return requestHevy(context, {
       path: "/v1/workouts/events",
-      query: { ...pagination(input), since: optionalString(input.since) },
+      query: { ...pagination(input), since: optionalString(input.since) ?? allEventsSince },
     });
   },
   async get_workout(input, context) {
