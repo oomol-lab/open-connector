@@ -1,6 +1,8 @@
 import { optionalRecord, optionalString } from "../../../core/cast.ts";
 import { ProviderRequestError, providerUserAgent } from "../../provider-runtime.ts";
+
 export const linkedinApiVersion = "202605";
+
 export function buildLinkedinRestHeaders(
   accessToken: string,
   headers: Record<string, string> = {},
@@ -36,14 +38,8 @@ export function createLinkedinError(status: number, payload: unknown): ProviderR
     optionalString(record?.error) ??
     "LinkedIn API request failed";
 
-  if (status === 401) {
-    return new ProviderRequestError(401, message, payload, "provider_error");
-  }
-  if (status === 403) {
-    return new ProviderRequestError(403, message, payload, "provider_error");
-  }
-  if (status === 429) {
-    return new ProviderRequestError(429, message, payload);
+  if (status === 401 || status === 403) {
+    return new ProviderRequestError(status, message, payload, "provider_error");
   }
   if (status >= 400 && status < 500) {
     return new ProviderRequestError(status, message, payload);

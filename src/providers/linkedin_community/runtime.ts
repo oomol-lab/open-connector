@@ -1,22 +1,25 @@
 import type { ProviderRuntimeHandler } from "../provider-executors.ts";
-import type { CommunityContext } from "./request.ts";
+import type { OAuthProviderContext } from "../provider-executors.ts";
 
 import { encodeRfc3986 } from "../../core/aws-sigv4.ts";
 import { optionalRawString, optionalRecord } from "../../core/cast.ts";
 import { ProviderRequestError, requiredInputString } from "../provider-runtime.ts";
 import { page, request } from "./request.ts";
+
 export async function currentMember(
-  context: CommunityContext,
+  context: OAuthProviderContext,
 ): Promise<{ memberUrn: string; profile: Record<string, unknown> }> {
   const { data } = await request(context, "/v2/me");
   const id = optionalRawString(data.id);
   if (!id) throw new ProviderRequestError(502, "LinkedIn profile is missing id", undefined, "provider_error");
   return { memberUrn: `urn:li:person:${id}`, profile: data };
 }
-export const communityHandlers: Record<string, ProviderRuntimeHandler<CommunityContext>> = {
+
+export const communityHandlers: Record<string, ProviderRuntimeHandler<OAuthProviderContext>> = {
   get_current_member: async (input, context) => {
     return currentMember(context);
   },
+
   list_organization_access: async (input, context) => {
     const optional = (key: string) => optionalRawString(input[key]);
     const pagination = {
@@ -34,12 +37,14 @@ export const communityHandlers: Record<string, ProviderRuntimeHandler<CommunityC
     });
     return page(data, input);
   },
+
   get_organization: async (input, context) => {
     const str = (key: string) => requiredInputString(input[key], key);
     return {
       organization: (await request(context, `organizations/${encodeRfc3986(str("organizationId"))}`)).data,
     };
   },
+
   get_follower_count: async (input, context) => {
     const str = (key: string) => requiredInputString(input[key], key);
     return {
@@ -50,6 +55,7 @@ export const communityHandlers: Record<string, ProviderRuntimeHandler<CommunityC
       ).data,
     };
   },
+
   create_post: async (input, context) => {
     const str = (key: string) => requiredInputString(input[key], key);
     const optional = (key: string) => optionalRawString(input[key]);
@@ -82,6 +88,7 @@ export const communityHandlers: Record<string, ProviderRuntimeHandler<CommunityC
       );
     return { postUrn, raw: data };
   },
+
   get_post: async (input, context) => {
     const str = (key: string) => requiredInputString(input[key], key);
     const optional = (key: string) => optionalRawString(input[key]);
@@ -93,6 +100,7 @@ export const communityHandlers: Record<string, ProviderRuntimeHandler<CommunityC
       ).data,
     };
   },
+
   list_posts: async (input, context) => {
     const str = (key: string) => requiredInputString(input[key], key);
     const optional = (key: string) => optionalRawString(input[key]);
@@ -112,11 +120,13 @@ export const communityHandlers: Record<string, ProviderRuntimeHandler<CommunityC
     });
     return page(data, input);
   },
+
   delete_post: async (input, context) => {
     const str = (key: string) => requiredInputString(input[key], key);
     await request(context, `posts/${encodeRfc3986(str("postUrn"))}`, { method: "DELETE" });
     return { deleted: true };
   },
+
   list_comments: async (input, context) => {
     const str = (key: string) => requiredInputString(input[key], key);
     const pagination = {
@@ -132,6 +142,7 @@ export const communityHandlers: Record<string, ProviderRuntimeHandler<CommunityC
       input,
     );
   },
+
   create_comment: async (input, context) => {
     const str = (key: string) => requiredInputString(input[key], key);
     const optional = (key: string) => optionalRawString(input[key]);
@@ -148,6 +159,7 @@ export const communityHandlers: Record<string, ProviderRuntimeHandler<CommunityC
     });
     return { commentId: id ?? optionalRawString(data.id) ?? null, comment: data };
   },
+
   delete_comment: async (input, context) => {
     const str = (key: string) => requiredInputString(input[key], key);
     const optional = (key: string) => optionalRawString(input[key]);
@@ -158,6 +170,7 @@ export const communityHandlers: Record<string, ProviderRuntimeHandler<CommunityC
     );
     return { deleted: true };
   },
+
   list_reactions: async (input, context) => {
     const str = (key: string) => requiredInputString(input[key], key);
     const optional = (key: string) => optionalRawString(input[key]);
@@ -182,11 +195,12 @@ export const communityHandlers: Record<string, ProviderRuntimeHandler<CommunityC
   get_share_statistics: (input, context) =>
     readStatistics("organizationalEntityShareStatistics", "organizationalEntity", input, context),
 };
+
 async function readStatistics(
   resource: string,
   queryName: string,
   input: Record<string, unknown>,
-  context: CommunityContext,
+  context: OAuthProviderContext,
 ) {
   const str = (key: string) => requiredInputString(input[key], key);
   const optional = (key: string) => optionalRawString(input[key]);

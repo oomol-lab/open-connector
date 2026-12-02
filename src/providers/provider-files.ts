@@ -183,31 +183,37 @@ interface StagedUploadSourceInput {
   url: string;
   fieldName: string;
   maximumBytes: number;
-  signal?: AbortSignal;
+}
+
+interface StagedUploadSource {
+  body: ReadableStream<Uint8Array>;
+  size: number;
 }
 
 /** Stage an unknown-length upload in scoped transit storage and remove it after use. */
 export async function withStagedUploadSource<T>(
   input: StagedUploadSourceInput,
   context: FileTransferContext,
-  upload: (file: { body: ReadableStream<Uint8Array>; size: number }) => Promise<T>,
+  upload: (file: StagedUploadSource) => Promise<T>,
 ): Promise<T> {
   const store = context.transitFiles;
   if (!store) throw providerInputError("This upload requires transit file storage.");
-  const response = await createProviderFetch({ fetch: context.fetcher })(input.url, { signal: input.signal });
+  const response = await createProviderFetch({ fetch: context.fetcher })(input.url, { signal: context.signal });
   if (!response.ok || !response.body) {
     await response.body?.cancel();
     throw providerInputError(`${input.fieldName} download failed with HTTP ${response.status}`);
   }
+
   const staged = await storeResponseInTransit(response, store, {
     maxBytes: input.maximumBytes,
     name: "provider-upload",
     mimeType: "application/octet-stream",
     fieldName: input.fieldName,
     createError: providerInputError,
-    signal: input.signal,
+    signal: context.signal,
   });
-  let body: ReadableStream<Uint8Array> | null | undefined;
+
+  let body: ReadableStream<Uint8Array> | null = null;
   try {
     if (!staged.sizeBytes) throw providerInputError(`${input.fieldName} returned an empty file`);
     body = store.response

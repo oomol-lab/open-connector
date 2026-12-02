@@ -1,8 +1,9 @@
-import type { ApiKeyActionRequest } from "../provider-executors.ts";
+import type { ApiKeyProviderContext } from "../provider-executors.ts";
 import type { ApolloActionHandler } from "./runtime-common.ts";
 
 import { optionalRecord } from "../../core/cast.ts";
 import { apolloListResult, apolloPathId, requestApolloRecord } from "./runtime-common.ts";
+
 function sharedSequenceBody(f: Record<string, unknown>): Record<string, unknown> {
   return {
     name: f.name,
@@ -13,6 +14,7 @@ function sharedSequenceBody(f: Record<string, unknown>): Record<string, unknown>
     same_account_reply_delay_days: f.sameAccountReplyDelayDays,
   };
 }
+
 function mapSteps(value: unknown, creating: boolean) {
   return (value as Record<string, unknown>[] | undefined)?.map((step) => ({
     id: creating ? undefined : step.id,
@@ -54,6 +56,7 @@ function mapSteps(value: unknown, creating: boolean) {
     }),
   }));
 }
+
 function sharingBody(value: unknown) {
   const f = optionalRecord(value);
   if (!f) return undefined;
@@ -74,83 +77,86 @@ function sharingBody(value: unknown) {
     })),
   };
 }
+
 export const apolloSequenceHandlers: Record<string, ApolloActionHandler> = {
-  async create_sequence(input, fetcher) {
-    const f = input.input;
+  async create_sequence(input, context) {
     return {
-      raw: await requestApolloRecord(input, fetcher, {
+      raw: await requestApolloRecord(context, {
         path: "/api/v1/sequences",
         method: "POST",
         body: {
-          ...sharedSequenceBody(f),
-          folder_id: f.folderId,
-          sequence_by_exact_daytime: f.sequenceByExactDaytime,
-          mark_finished_if_reply: f.markFinishedIfReply,
-          mark_finished_if_click: f.markFinishedIfClick,
-          mark_finished_if_interested: f.markFinishedIfInterested,
-          mark_paused_if_ooo: f.markPausedIfOoo,
-          days_to_wait_before_mark_as_response: f.daysToWaitBeforeMarkAsResponse,
-          create_task_if_email_open: f.createTaskIfEmailOpen,
-          email_open_trigger_task_threshold: f.emailOpenTriggerTaskThreshold,
-          excluded_account_stage_ids: f.excludedAccountStageIds,
-          excluded_contact_stage_ids: f.excludedContactStageIds,
-          ignore_apollo_global_email_bounce_list: f.ignoreApolloGlobalEmailBounceList,
-          sequence_ruleset_id: f.sequenceRulesetId,
-          emailer_steps: mapSteps(f.emailerSteps, true),
+          ...sharedSequenceBody(input),
+          folder_id: input.folderId,
+          sequence_by_exact_daytime: input.sequenceByExactDaytime,
+          mark_finished_if_reply: input.markFinishedIfReply,
+          mark_finished_if_click: input.markFinishedIfClick,
+          mark_finished_if_interested: input.markFinishedIfInterested,
+          mark_paused_if_ooo: input.markPausedIfOoo,
+          days_to_wait_before_mark_as_response: input.daysToWaitBeforeMarkAsResponse,
+          create_task_if_email_open: input.createTaskIfEmailOpen,
+          email_open_trigger_task_threshold: input.emailOpenTriggerTaskThreshold,
+          excluded_account_stage_ids: input.excludedAccountStageIds,
+          excluded_contact_stage_ids: input.excludedContactStageIds,
+          ignore_apollo_global_email_bounce_list: input.ignoreApolloGlobalEmailBounceList,
+          sequence_ruleset_id: input.sequenceRulesetId,
+          emailer_steps: mapSteps(input.emailerSteps, true),
         },
       }),
     };
   },
   update_sequence: updateApolloSequence,
-  async activate_sequence(input, fetcher) {
+  async activate_sequence(input, context) {
     return {
-      raw: await requestApolloRecord(input, fetcher, {
-        path: `/api/v1/emailer_campaigns/${apolloPathId(input.input.sequenceId, "sequenceId")}/approve`,
+      raw: await requestApolloRecord(context, {
+        path: `/api/v1/emailer_campaigns/${apolloPathId(input.sequenceId, "sequenceId")}/approve`,
         method: "POST",
       }),
     };
   },
-  async deactivate_sequence(input, fetcher) {
+
+  async deactivate_sequence(input, context) {
     return {
-      raw: await requestApolloRecord(input, fetcher, {
-        path: `/api/v1/emailer_campaigns/${apolloPathId(input.input.sequenceId, "sequenceId")}/abort`,
+      raw: await requestApolloRecord(context, {
+        path: `/api/v1/emailer_campaigns/${apolloPathId(input.sequenceId, "sequenceId")}/abort`,
         method: "POST",
       }),
     };
   },
-  async archive_sequence(input, fetcher) {
+
+  async archive_sequence(input, context) {
     return {
-      raw: await requestApolloRecord(input, fetcher, {
-        path: `/api/v1/emailer_campaigns/${apolloPathId(input.input.sequenceId, "sequenceId")}/archive`,
+      raw: await requestApolloRecord(context, {
+        path: `/api/v1/emailer_campaigns/${apolloPathId(input.sequenceId, "sequenceId")}/archive`,
         method: "POST",
       }),
     };
   },
-  async list_email_schedules(input, fetcher) {
+
+  async list_email_schedules(input, context) {
     return apolloListResult(
-      await requestApolloRecord(input, fetcher, { path: "/api/v1/emailer_schedules" }),
+      await requestApolloRecord(context, { path: "/api/v1/emailer_schedules" }),
       "emailer_schedules",
       "emailSchedules",
     );
   },
 };
+
 export async function updateApolloSequence(
-  input: ApiKeyActionRequest,
-  fetcher: typeof fetch,
+  input: Record<string, unknown>,
+  context: ApiKeyProviderContext,
 ): Promise<{ raw: Record<string, unknown> }> {
-  const f = input.input;
   return {
-    raw: await requestApolloRecord(input, fetcher, {
-      path: `/api/v1/sequences/${apolloPathId(f.sequenceId, "sequenceId")}`,
+    raw: await requestApolloRecord(context, {
+      path: `/api/v1/sequences/${apolloPathId(input.sequenceId, "sequenceId")}`,
       method: "PUT",
       body: {
-        ...sharedSequenceBody(f),
-        creation_type: f.creationType,
-        user_id: f.userId,
-        cc_emails: f.ccEmails,
-        bcc_emails: f.bccEmails,
-        sharing_permission: sharingBody(f.sharingPermission),
-        emailer_steps: mapSteps(f.emailerSteps, false),
+        ...sharedSequenceBody(input),
+        creation_type: input.creationType,
+        user_id: input.userId,
+        cc_emails: input.ccEmails,
+        bcc_emails: input.bccEmails,
+        sharing_permission: sharingBody(input.sharingPermission),
+        emailer_steps: mapSteps(input.emailerSteps, false),
       },
     }),
   };

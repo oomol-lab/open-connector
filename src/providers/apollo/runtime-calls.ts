@@ -2,6 +2,7 @@ import type { ApolloActionHandler } from "./runtime-common.ts";
 
 import { optionalBoolean, optionalNumber, optionalRawString, optionalStringArray } from "../../core/cast.ts";
 import { apolloListResult, apolloPathId, requestApolloRecord } from "./runtime-common.ts";
+
 function callQuery(f: Record<string, unknown>) {
   return {
     "logged": optionalBoolean(f.logged),
@@ -19,43 +20,45 @@ function callQuery(f: Record<string, unknown>) {
     "note": optionalRawString(f.note),
   };
 }
+
 export const apolloCallHandlers: Record<string, ApolloActionHandler> = {
-  async create_call_record(input, fetcher) {
+  async create_call_record(input, context) {
     return {
-      raw: await requestApolloRecord(input, fetcher, {
+      raw: await requestApolloRecord(context, {
         path: "/api/v1/phone_calls",
         method: "POST",
-        query: callQuery(input.input),
+        query: callQuery(input),
       }),
     };
   },
-  async update_call_record(input, fetcher) {
+
+  async update_call_record(input, context) {
     return {
-      raw: await requestApolloRecord(input, fetcher, {
-        path: `/api/v1/phone_calls/${apolloPathId(input.input.callId, "callId")}`,
+      raw: await requestApolloRecord(context, {
+        path: `/api/v1/phone_calls/${apolloPathId(input.callId, "callId")}`,
         method: "PUT",
-        query: callQuery(input.input),
+        query: callQuery(input),
       }),
     };
   },
-  async search_calls(input, fetcher) {
-    const f = input.input;
+
+  async search_calls(input, context) {
     return apolloListResult(
-      await requestApolloRecord(input, fetcher, {
+      await requestApolloRecord(context, {
         path: "/api/v1/phone_calls/search",
         query: {
-          "date_range[min]": optionalRawString(f.dateMin),
-          "date_range[max]": optionalRawString(f.dateMax),
-          "duration[min]": optionalNumber(f.durationMin),
-          "duration[max]": optionalNumber(f.durationMax),
-          "inbound": optionalRawString(f.inbound),
-          "user_ids[]": optionalStringArray(f.userIds),
-          "contact_label_ids[]": optionalStringArray(f.contactLabelIds),
-          "phone_call_purpose_ids[]": optionalStringArray(f.phoneCallPurposeIds),
-          "phone_call_outcome_ids[]": optionalStringArray(f.phoneCallOutcomeIds),
-          "q_keywords": optionalRawString(f.keywords),
-          "page": optionalNumber(f.page),
-          "per_page": optionalNumber(f.perPage),
+          "date_range[min]": optionalRawString(input.dateMin),
+          "date_range[max]": optionalRawString(input.dateMax),
+          "duration[min]": optionalNumber(input.durationMin),
+          "duration[max]": optionalNumber(input.durationMax),
+          "inbound": optionalRawString(input.inbound),
+          "user_ids[]": optionalStringArray(input.userIds),
+          "contact_label_ids[]": optionalStringArray(input.contactLabelIds),
+          "phone_call_purpose_ids[]": optionalStringArray(input.phoneCallPurposeIds),
+          "phone_call_outcome_ids[]": optionalStringArray(input.phoneCallOutcomeIds),
+          "q_keywords": optionalRawString(input.keywords),
+          "page": optionalNumber(input.page),
+          "per_page": optionalNumber(input.perPage),
         },
       }),
       "phone_calls",

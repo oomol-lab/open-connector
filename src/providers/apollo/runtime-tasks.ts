@@ -2,6 +2,7 @@ import type { ApolloActionHandler } from "./runtime-common.ts";
 
 import { optionalNumber, optionalRawString, optionalStringArray } from "../../core/cast.ts";
 import { apolloListResult, apolloPathId, apolloRecordResult, requestApolloRecord } from "./runtime-common.ts";
+
 function taskBody(f: Record<string, unknown>) {
   return {
     user_id: f.userId,
@@ -14,63 +15,66 @@ function taskBody(f: Record<string, unknown>) {
     note: f.note,
   };
 }
+
 export const apolloTaskHandlers: Record<string, ApolloActionHandler> = {
-  async create_task(input, fetcher) {
+  async create_task(input, context) {
     return apolloRecordResult(
-      await requestApolloRecord(input, fetcher, {
+      await requestApolloRecord(context, {
         path: "/api/v1/tasks",
         method: "POST",
-        body: taskBody(input.input),
+        body: taskBody(input),
       }),
       "task",
     );
   },
-  async get_task(input, fetcher) {
+
+  async get_task(input, context) {
     return apolloRecordResult(
-      await requestApolloRecord(input, fetcher, {
-        path: `/api/v1/tasks/${apolloPathId(input.input.taskId, "taskId")}`,
+      await requestApolloRecord(context, {
+        path: `/api/v1/tasks/${apolloPathId(input.taskId, "taskId")}`,
       }),
       "task",
     );
   },
-  async update_task(input, fetcher) {
-    const f = input.input;
+
+  async update_task(input, context) {
     return apolloRecordResult(
-      await requestApolloRecord(input, fetcher, {
-        path: `/api/v1/tasks/${apolloPathId(f.taskId, "taskId")}`,
+      await requestApolloRecord(context, {
+        path: `/api/v1/tasks/${apolloPathId(input.taskId, "taskId")}`,
         method: "PATCH",
         body: {
-          ...taskBody(f),
-          creator_id: f.creatorId,
-          priority_cd: f.priorityCd,
-          call_script: f.callScript,
-          relevant_fields: f.relevantFields,
+          ...taskBody(input),
+          creator_id: input.creatorId,
+          priority_cd: input.priorityCd,
+          call_script: input.callScript,
+          relevant_fields: input.relevantFields,
         },
       }),
       "task",
     );
   },
-  async complete_task(input, fetcher) {
+
+  async complete_task(input, context) {
     return apolloRecordResult(
-      await requestApolloRecord(input, fetcher, {
-        path: `/api/v1/tasks/${apolloPathId(input.input.taskId, "taskId")}/complete`,
+      await requestApolloRecord(context, {
+        path: `/api/v1/tasks/${apolloPathId(input.taskId, "taskId")}/complete`,
         method: "POST",
-        body: { note: input.input.note },
+        body: { note: input.note },
       }),
       "task",
     );
   },
-  async search_tasks(input, fetcher) {
-    const f = input.input;
+
+  async search_tasks(input, context) {
     return apolloListResult(
-      await requestApolloRecord(input, fetcher, {
+      await requestApolloRecord(context, {
         path: "/api/v1/tasks/search",
         method: "POST",
         query: {
-          "sort_by_field": optionalRawString(f.sortByField),
-          "open_factor_names[]": optionalStringArray(f.openFactorNames),
-          "page": optionalNumber(f.page),
-          "per_page": optionalNumber(f.perPage),
+          "sort_by_field": optionalRawString(input.sortByField),
+          "open_factor_names[]": optionalStringArray(input.openFactorNames),
+          "page": optionalNumber(input.page),
+          "per_page": optionalNumber(input.perPage),
         },
       }),
       "tasks",

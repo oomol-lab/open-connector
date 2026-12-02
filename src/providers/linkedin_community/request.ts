@@ -3,35 +3,43 @@ import type { OAuthProviderContext } from "../provider-executors.ts";
 import { looseArray, optionalNumber, optionalRawString, optionalRecord } from "../../core/cast.ts";
 import { buildLinkedinRestHeaders, createLinkedinError } from "../linkedin/shared/runtime.ts";
 import { ProviderRequestError, requiredResponseRecord, runProviderRequest } from "../provider-runtime.ts";
-export interface CommunityContext extends OAuthProviderContext {
-  signal?: AbortSignal;
+
+interface CommunityRequestOptions {
+  method?: string;
+  body?: Record<string, unknown>;
+  query?: Record<string, string | number | undefined>;
+  finder?: boolean;
+  restli?: Record<string, string | undefined>;
 }
+
 export async function request(
-  context: CommunityContext,
+  context: OAuthProviderContext,
   resource: string,
-  options: {
-    method?: string;
-    body?: Record<string, unknown>;
-    query?: Record<string, string | number | undefined>;
-    finder?: boolean;
-    restli?: Record<string, string | undefined>;
-  } = {},
+  options: CommunityRequestOptions = {},
 ): Promise<{ data: Record<string, unknown>; id: string | null }> {
   return runProviderRequest({ label: "LinkedIn Community", signal: context.signal }, async (signal) => {
     const url = new URL(resource, "https://api.linkedin.com/rest/");
     for (const [key, value] of Object.entries(options.query ?? {})) {
       if (value !== undefined) url.searchParams.set(key, String(value));
     }
+
     const structured = Object.entries(options.restli ?? {})
       .filter(([, value]) => value !== undefined)
       .map(([key, value]) => `${encodeURIComponent(key)}=${value}`);
-    const target = url.toString() + (structured.length ? `${url.search ? "&" : "?"}${structured.join("&")}` : "");
+    // Rest.li values already contain their protocol syntax; do not re-encode them through URLSearchParams.
+    let target = url.toString();
+    if (structured.length > 0) {
+      const separator = url.search ? "&" : "?";
+      target += separator + structured.join("&");
+    }
+
     const response = await context.fetcher(target, {
       method: options.method ?? "GET",
       headers: buildLinkedinRestHeaders(context.accessToken, options.finder ? { "x-restli-method": "FINDER" } : {}),
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
       signal,
     });
+
     const text = await response.text();
     let payload: unknown = {};
     if (text) {
@@ -43,6 +51,7 @@ export async function request(
         payload = { message: text };
       }
     }
+
     if (!response.ok) throw createLinkedinError(response.status, payload);
     return {
       data: requiredResponseRecord(payload, "LinkedIn response"),
@@ -50,6 +59,7 @@ export async function request(
     };
   });
 }
+
 export function page(
   data: Record<string, unknown>,
   input: Record<string, unknown>,
@@ -69,6 +79,7 @@ export function page(
   const next = looseArray(paging?.links)
     .map(optionalRecord)
     .find((link) => link?.rel === "next");
+
   let nextStart: number | null = null;
   if (next) {
     const href = optionalRawString(next.href);
@@ -83,5 +94,6 @@ export function page(
   } else if (!Array.isArray(paging?.links) && items.length >= count && count > 0) {
     nextStart = start + count;
   }
+
   return { items, nextStart, raw: data };
 }

@@ -1,4 +1,4 @@
-import type { CommunityContext } from "./request.ts";
+import type { OAuthProviderContext } from "../provider-executors.ts";
 
 import { looseArray, optionalNumber, optionalRawString, optionalRecord } from "../../core/cast.ts";
 import { createLinkedinError, readLinkedinResponse } from "../linkedin/shared/runtime.ts";
@@ -11,12 +11,30 @@ import {
   runProviderRequest,
 } from "../provider-runtime.ts";
 import { request } from "./request.ts";
+
 export type MediaKind = "image" | "video" | "document";
+
 const limits: Record<MediaKind, number> = {
   image: 20 * 1024 * 1024,
   video: 5 * 1024 * 1024 * 1024,
   document: 100 * 1024 * 1024,
 };
+
+interface MediaUploadOptions {
+  bearer?: boolean;
+  method?: string;
+  headers?: Record<string, string>;
+}
+
+interface MediaUploadRequestInit extends RequestInit {
+  duplex?: "half";
+}
+
+interface VideoPart {
+  url: string;
+  size: number;
+}
+
 function uploadTarget(value: unknown): string {
   const raw = optionalRawString(value);
   let target: URL;
@@ -37,37 +55,129 @@ function uploadTarget(value: unknown): string {
   }
   return target.toString();
 }
+
+// Validate all ranges before sending any bytes to LinkedIn.
+function readVideoParts(value: unknown, size: number): VideoPart[] {
+  const parts: VideoPart[] = [];
+  let expected = 0;
+
+  for (const item of looseArray(value)) {
+    const part = requiredResponseRecord(item, "LinkedIn video part");
+    const first = optionalNumber(part.firstByte);
+    const last = optionalNumber(part.lastByte);
+    if (
+      first === undefined ||
+      last === undefined ||
+      !Number.isSafeInteger(first) ||
+      !Number.isSafeInteger(last) ||
+      first !== expected ||
+      last < first ||
+      first >= size ||
+      last - first + 1 > 4 * 1024 * 1024
+    ) {
+      throw new ProviderRequestError(502, "LinkedIn returned invalid video byte ranges", undefined, "provider_error");
+    }
+
+    // The final range may extend past EOF; upload only the remaining bytes.
+    const end = Math.min(last, size - 1);
+    parts.push({ url: uploadTarget(part.uploadUrl), size: end - first + 1 });
+    expected = end + 1;
+  }
+
+  if (expected !== size) {
+    throw new ProviderRequestError(
+      502,
+      "LinkedIn video instructions do not cover the file",
+      undefined,
+      "provider_error",
+    );
+  }
+  return parts;
+}
+
+async function uploadVideoParts(
+  context: OAuthProviderContext,
+  body: ReadableStream<Uint8Array>,
+  parts: readonly VideoPart[],
+): Promise<string[]> {
+  const reader = body.getReader();
+  const uploadedPartIds: string[] = [];
+  let pending: Uint8Array = new Uint8Array(0);
+
+  try {
+    for (const part of parts) {
+      const bytes = new Uint8Array(part.size);
+      let offset = 0;
+      while (offset < part.size) {
+        context.signal?.throwIfAborted();
+        if (pending.length === 0) {
+          const chunk = await reader.read();
+          if (chunk.done) {
+            throw new ProviderRequestError(
+              502,
+              "Video source ended before its declared size",
+              undefined,
+              "provider_error",
+            );
+          }
+          pending = chunk.value;
+        }
+
+        const count = Math.min(pending.length, part.size - offset);
+        bytes.set(pending.subarray(0, count), offset);
+        pending = pending.subarray(count);
+        offset += count;
+      }
+
+      const etag = await upload(context, part.url, bytes);
+      if (!etag) {
+        throw new ProviderRequestError(
+          502,
+          "LinkedIn video part response is missing ETag",
+          undefined,
+          "provider_error",
+        );
+      }
+      uploadedPartIds.push(etag);
+    }
+    return uploadedPartIds;
+  } finally {
+    // Cleanup must not replace an upstream result or failure.
+    await reader.cancel().catch(() => undefined);
+    reader.releaseLock();
+  }
+}
+
 async function upload(
-  context: CommunityContext,
+  context: OAuthProviderContext,
   target: unknown,
   body: BodyInit,
-  signal: AbortSignal | undefined,
-  options: {
-    bearer?: boolean;
-    method?: string;
-    headers?: Record<string, string>;
-  } = {},
+  options: MediaUploadOptions = {},
 ) {
   const headers = new Headers(options.headers);
   if (!(body instanceof FormData)) headers.set("content-type", "application/octet-stream");
   if (options.bearer) headers.set("authorization", `Bearer ${context.accessToken}`);
-  const response = await createProviderFetch({ fetch: context.fetcher })(uploadTarget(target), {
+
+  const init: MediaUploadRequestInit = {
     method: options.method ?? "PUT",
     headers,
     body,
-    ...(body instanceof ReadableStream ? { duplex: "half" as const } : {}),
-    signal,
+    duplex: body instanceof ReadableStream ? "half" : undefined,
+    signal: context.signal,
     redirect: "manual",
-  });
+  };
+  const response = await createProviderFetch({ fetch: context.fetcher })(uploadTarget(target), init);
   if (!response.ok) throw createLinkedinError(response.status, await readLinkedinResponse(response));
+
   const etag = response.headers.get("etag");
   await response.body?.cancel();
   return etag?.startsWith('"') && etag.endsWith('"') ? etag.slice(1, -1) : etag;
 }
+
 export async function uploadMedia(
   kind: MediaKind,
   input: Record<string, unknown>,
-  context: CommunityContext,
+  context: OAuthProviderContext,
 ): Promise<{ mediaUrn: string; uploaded: boolean }> {
   return runProviderRequest(
     { label: "LinkedIn media upload", timeoutMs: 600000, signal: context.signal },
@@ -78,24 +188,22 @@ export async function uploadMedia(
           url: requiredInputString(input.fileUrl, "fileUrl"),
           fieldName: "fileUrl",
           maximumBytes: limits[kind],
-          signal,
         },
-        context,
+        uploadContext,
         async (file) => {
           const owner = requiredInputString(input.ownerUrn, "ownerUrn");
           const captionUrl = optionalRawString(input.captionsUrl);
           const thumbnailUrl = optionalRawString(input.thumbnailUrl);
-          const initializeUploadRequest = {
+          const initializeUploadRequest: Record<string, unknown> = {
             ...optionalRecord(input.uploadOptions),
             owner,
-            ...(kind === "video"
-              ? {
-                  fileSizeBytes: file.size,
-                  uploadCaptions: Boolean(captionUrl),
-                  uploadThumbnail: Boolean(thumbnailUrl),
-                }
-              : {}),
           };
+          if (kind === "video") {
+            initializeUploadRequest.fileSizeBytes = file.size;
+            initializeUploadRequest.uploadCaptions = Boolean(captionUrl);
+            initializeUploadRequest.uploadThumbnail = Boolean(thumbnailUrl);
+          }
+
           const { data } = await request(uploadContext, `${kind}s`, {
             method: "POST",
             query: { action: "initializeUpload" },
@@ -110,45 +218,14 @@ export async function uploadMedia(
               undefined,
               "provider_error",
             );
+
           if (kind !== "video") {
-            await upload(context, value.uploadUrl, file.body, signal, {
+            await upload(uploadContext, value.uploadUrl, file.body, {
               bearer: true,
               headers: { "content-length": String(file.size) },
             });
           } else {
-            const parts = looseArray(value.uploadInstructions).map((part) =>
-              requiredResponseRecord(part, "LinkedIn video part"),
-            );
-            let expected = 0;
-            for (const part of parts) {
-              const first = optionalNumber(part.firstByte);
-              const last = optionalNumber(part.lastByte);
-              if (
-                !Number.isSafeInteger(first) ||
-                !Number.isSafeInteger(last) ||
-                first !== expected ||
-                last! < first! ||
-                first! >= file.size ||
-                last! - first! + 1 > 4 * 1024 * 1024
-              ) {
-                throw new ProviderRequestError(
-                  502,
-                  "LinkedIn returned invalid video byte ranges",
-                  undefined,
-                  "provider_error",
-                );
-              }
-              uploadTarget(part.uploadUrl);
-              part.lastByte = Math.min(last!, file.size - 1);
-              expected = Number(part.lastByte) + 1;
-            }
-            if (expected !== file.size)
-              throw new ProviderRequestError(
-                502,
-                "LinkedIn video instructions do not cover the file",
-                undefined,
-                "provider_error",
-              );
+            const parts = readVideoParts(value.uploadInstructions, file.size);
             const token = optionalRawString(value.uploadToken);
             if (token === undefined)
               throw new ProviderRequestError(
@@ -157,51 +234,14 @@ export async function uploadMedia(
                 undefined,
                 "provider_error",
               );
-            const reader = file.body.getReader();
-            const uploadedPartIds: string[] = [];
-            let pending: Uint8Array = new Uint8Array(0);
-            try {
-              for (const part of parts) {
-                const length = Number(part.lastByte) - Number(part.firstByte) + 1;
-                const bytes = new Uint8Array(length);
-                let offset = 0;
-                while (offset < length) {
-                  if (pending.length === 0) {
-                    const chunk = await reader.read();
-                    if (chunk.done)
-                      throw new ProviderRequestError(
-                        502,
-                        "Video source ended before its declared size",
-                        undefined,
-                        "provider_error",
-                      );
-                    pending = chunk.value;
-                  }
-                  const count = Math.min(pending.length, length - offset);
-                  bytes.set(pending.subarray(0, count), offset);
-                  pending = pending.subarray(count);
-                  offset += count;
-                }
-                const etag = await upload(context, part.uploadUrl, bytes, signal);
-                if (!etag)
-                  throw new ProviderRequestError(
-                    502,
-                    "LinkedIn video part response is missing ETag",
-                    undefined,
-                    "provider_error",
-                  );
-                uploadedPartIds.push(etag);
-              }
-            } finally {
-              await reader.cancel();
-              reader.releaseLock();
-            }
+            const uploadedPartIds = await uploadVideoParts(uploadContext, file.body, parts);
+
             if (captionUrl) {
               const captions = await downloadUploadSource({
                 url: captionUrl,
                 fieldName: "captionsUrl",
                 fetcher: context.fetcher,
-                signal: signal,
+                signal,
               });
               const form = new FormData();
               form.set(
@@ -216,19 +256,21 @@ export async function uploadMedia(
                 ),
               );
               form.set("file", new Blob([new Uint8Array(captions.bytes)], { type: "text/plain" }), "captions.srt");
-              await upload(context, value.captionsUploadUrl, form, signal, { method: "POST" });
+              await upload(uploadContext, value.captionsUploadUrl, form, { method: "POST" });
             }
+
             if (thumbnailUrl) {
               const thumbnail = await downloadUploadSource({
                 url: thumbnailUrl,
                 fieldName: "thumbnailUrl",
                 fetcher: context.fetcher,
-                signal: signal,
+                signal,
               });
-              await upload(context, value.thumbnailUploadUrl, new Uint8Array(thumbnail.bytes), signal, {
+              await upload(uploadContext, value.thumbnailUploadUrl, new Uint8Array(thumbnail.bytes), {
                 headers: { "media-type-family": "STILLIMAGE" },
               });
             }
+
             await request(uploadContext, "videos", {
               method: "POST",
               query: { action: "finalizeUpload" },
@@ -237,16 +279,18 @@ export async function uploadMedia(
               },
             });
           }
+
           return { mediaUrn, uploaded: true };
         },
       );
     },
   );
 }
+
 export async function getMedia(
   kind: MediaKind,
   input: Record<string, unknown>,
-  context: CommunityContext,
+  context: OAuthProviderContext,
 ): Promise<{ mediaUrn: string; status: string; media: Record<string, unknown> }> {
   const mediaUrn = requiredInputString(input.mediaUrn, "mediaUrn");
   const { data } = await request(context, `${kind}s/${encodeURIComponent(mediaUrn)}`);

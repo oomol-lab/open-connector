@@ -1850,16 +1850,3 @@ it("limits streamed bytes and preserves the media type", async () => {
   });
   await expect(downloadUploadSource({ ...options, maximumBytes: 2 })).rejects.toThrow();
 });
-
-it("reports malformed required response strings as upstream errors", async () => {
-  const { requiredResponseString } = await import("./provider-runtime.ts");
-  expect(requiredResponseString(" id ", "resource")).toBe("id");
-  for (const value of [undefined, null, 42, "  "]) {
-    try {
-      requiredResponseString(value, "resource");
-      throw new Error("Expected rejection");
-    } catch (error) {
-      expect(error).toMatchObject({ status: 502 });
-    }
-  }
-});

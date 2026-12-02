@@ -2,6 +2,7 @@ import type { ApolloActionHandler } from "./runtime-common.ts";
 
 import { optionalRawString, optionalStringArray } from "../../core/cast.ts";
 import { apolloListResult, apolloPathId, apolloRecordResult, requestApolloRecord } from "./runtime-common.ts";
+
 function accountBody(f: Record<string, unknown>): Record<string, unknown> {
   return {
     name: f.name,
@@ -13,57 +14,60 @@ function accountBody(f: Record<string, unknown>): Record<string, unknown> {
     typed_custom_fields: f.typedCustomFields,
   };
 }
+
 export const apolloAccountHandlers: Record<string, ApolloActionHandler> = {
-  async create_account(input, fetcher) {
+  async create_account(input, context) {
     return apolloRecordResult(
-      await requestApolloRecord(input, fetcher, {
+      await requestApolloRecord(context, {
         path: "/api/v1/accounts",
         method: "POST",
-        body: accountBody(input.input),
+        body: accountBody(input),
       }),
       "account",
     );
   },
-  async get_account(input, fetcher) {
+
+  async get_account(input, context) {
     return apolloRecordResult(
-      await requestApolloRecord(input, fetcher, {
-        path: `/api/v1/accounts/${apolloPathId(input.input.accountId, "accountId")}`,
+      await requestApolloRecord(context, {
+        path: `/api/v1/accounts/${apolloPathId(input.accountId, "accountId")}`,
       }),
       "account",
     );
   },
-  async update_account(input, fetcher) {
+
+  async update_account(input, context) {
     return apolloRecordResult(
-      await requestApolloRecord(input, fetcher, {
-        path: `/api/v1/accounts/${apolloPathId(input.input.accountId, "accountId")}`,
+      await requestApolloRecord(context, {
+        path: `/api/v1/accounts/${apolloPathId(input.accountId, "accountId")}`,
         method: "PATCH",
-        body: accountBody(input.input),
+        body: accountBody(input),
       }),
       "account",
     );
   },
-  async search_accounts(input, fetcher) {
-    const f = input.input;
+
+  async search_accounts(input, context) {
     return apolloListResult(
-      await requestApolloRecord(input, fetcher, {
+      await requestApolloRecord(context, {
         path: "/api/v1/accounts/search",
         method: "POST",
         body: {
-          q_organization_name: f.organizationName,
-          account_stage_ids: f.accountStageIds,
-          account_label_ids: f.accountLabelIds,
-          sort_by_field: f.sortByField,
-          sort_ascending: f.sortAscending,
-          page: f.page,
-          per_page: f.perPage,
+          q_organization_name: input.organizationName,
+          account_stage_ids: input.accountStageIds,
+          account_label_ids: input.accountLabelIds,
+          sort_by_field: input.sortByField,
+          sort_ascending: input.sortAscending,
+          page: input.page,
+          per_page: input.perPage,
         },
       }),
       "accounts",
     );
   },
-  async bulk_create_accounts(input, fetcher) {
-    const f = input.input;
-    const accounts = (f.accounts as Record<string, unknown>[]).map((a) => ({
+
+  async bulk_create_accounts(input, context) {
+    const accounts = (input.accounts as Record<string, unknown>[]).map((a) => ({
       ...accountBody(a),
       phone_status_cd: a.phoneStatusCd,
       linkedin_url: a.linkedinUrl,
@@ -76,22 +80,22 @@ export const apolloAccountHandlers: Record<string, ApolloActionHandler> = {
       parent_account_id: a.parentAccountId,
     }));
     return {
-      raw: await requestApolloRecord(input, fetcher, {
+      raw: await requestApolloRecord(context, {
         path: "/api/v1/accounts/bulk_create",
         method: "POST",
-        body: { accounts, append_label_names: f.appendLabelNames, run_dedupe: f.runDedupe },
+        body: { accounts, append_label_names: input.appendLabelNames, run_dedupe: input.runDedupe },
       }),
     };
   },
-  async bulk_update_account_stage(input, fetcher) {
-    const f = input.input;
-    const attributes = f.accountAttributes as Record<string, unknown>[] | undefined;
+
+  async bulk_update_account_stage(input, context) {
+    const attributes = input.accountAttributes as Record<string, unknown>[] | undefined;
     return {
-      raw: await requestApolloRecord(input, fetcher, {
+      raw: await requestApolloRecord(context, {
         path: "/api/v1/accounts/bulk_update",
         method: "POST",
         body: {
-          account_ids: f.accountIds,
+          account_ids: input.accountIds,
           account_attributes: attributes?.map((a) => ({
             id: a.id,
             name: a.name,
@@ -99,29 +103,31 @@ export const apolloAccountHandlers: Record<string, ApolloActionHandler> = {
             account_stage_id: a.accountStageId,
             typed_custom_fields: a.typedCustomFields,
           })),
-          name: f.name,
-          owner_id: f.ownerId,
-          account_stage_id: f.accountStageId,
-          async: f.async,
+          name: input.name,
+          owner_id: input.ownerId,
+          account_stage_id: input.accountStageId,
+          async: input.async,
         },
       }),
     };
   },
-  async update_account_ownership(input, fetcher) {
+
+  async update_account_ownership(input, context) {
     return {
-      raw: await requestApolloRecord(input, fetcher, {
+      raw: await requestApolloRecord(context, {
         path: "/api/v1/accounts/update_owners",
         method: "POST",
         query: {
-          "account_ids[]": optionalStringArray(input.input.accountIds),
-          "owner_id": optionalRawString(input.input.ownerId),
+          "account_ids[]": optionalStringArray(input.accountIds),
+          "owner_id": optionalRawString(input.ownerId),
         },
       }),
     };
   },
-  async list_account_stages(input, fetcher) {
+
+  async list_account_stages(input, context) {
     return apolloListResult(
-      await requestApolloRecord(input, fetcher, { path: "/api/v1/account_stages" }),
+      await requestApolloRecord(context, { path: "/api/v1/account_stages" }),
       "account_stages",
       "accountStages",
     );

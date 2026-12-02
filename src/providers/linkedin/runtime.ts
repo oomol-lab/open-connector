@@ -19,8 +19,7 @@ export const linkedinApiBaseUrl = "https://api.linkedin.com";
 const linkedinUserinfoUrl = `${linkedinApiBaseUrl}/v2/userinfo`;
 const linkedinPostsUrl = `${linkedinApiBaseUrl}/rest/posts`;
 
-type LinkedinActionContext = OAuthProviderContext;
-type LinkedinActionHandler = (input: Record<string, unknown>, context: LinkedinActionContext) => Promise<unknown>;
+type LinkedinActionHandler = (input: Record<string, unknown>, context: OAuthProviderContext) => Promise<unknown>;
 
 export const linkedinActionHandlers: Record<string, LinkedinActionHandler> = {
   upload_image: uploadLinkedinImage,
@@ -68,7 +67,7 @@ export async function validateLinkedinCredential(
   };
 }
 
-async function getCurrentLinkedinMember(context: LinkedinActionContext): Promise<unknown> {
+async function getCurrentLinkedinMember(context: OAuthProviderContext): Promise<unknown> {
   return {
     member: normalizeLinkedinMember(
       await requestLinkedinJson(linkedinUserinfoUrl, context.accessToken, context.fetcher, context.signal),
@@ -76,16 +75,13 @@ async function getCurrentLinkedinMember(context: LinkedinActionContext): Promise
   };
 }
 
-async function createLinkedinTextPost(
-  input: Record<string, unknown>,
-  context: LinkedinActionContext,
-): Promise<unknown> {
+async function createLinkedinTextPost(input: Record<string, unknown>, context: OAuthProviderContext): Promise<unknown> {
   return createLinkedinPost(buildLinkedinPostBaseBody(input), context);
 }
 
 async function uploadLinkedinImage(
   input: Record<string, unknown>,
-  context: LinkedinActionContext,
+  context: OAuthProviderContext,
 ): Promise<{ imageUrn: string; uploaded: boolean }> {
   const owner = readLinkedinMemberAuthorUrn(input.authorUrn);
   return runProviderRequest({ label: "LinkedIn image upload", signal: context.signal }, async (signal) => {
@@ -145,7 +141,7 @@ async function uploadLinkedinImage(
 
 async function createLinkedinImagePost(
   input: Record<string, unknown>,
-  context: LinkedinActionContext,
+  context: OAuthProviderContext,
 ): Promise<{ postUrn: string; raw: Record<string, unknown> }> {
   return createLinkedinPost(
     {
@@ -161,7 +157,7 @@ async function createLinkedinImagePost(
   );
 }
 
-async function deleteLinkedinPost(input: Record<string, unknown>, context: LinkedinActionContext): Promise<unknown> {
+async function deleteLinkedinPost(input: Record<string, unknown>, context: OAuthProviderContext): Promise<unknown> {
   const postUrn = requiredInputString(input.postUrn, "postUrn");
   const response = await context.fetcher(`${linkedinPostsUrl}/${encodeURIComponent(postUrn)}`, {
     method: "DELETE",
@@ -181,7 +177,7 @@ async function deleteLinkedinPost(input: Record<string, unknown>, context: Linke
 
 async function createLinkedinArticlePost(
   input: Record<string, unknown>,
-  context: LinkedinActionContext,
+  context: OAuthProviderContext,
 ): Promise<unknown> {
   const article: Record<string, unknown> = {
     source: requiredInputString(input.sourceUrl, "sourceUrl"),
@@ -210,7 +206,7 @@ async function createLinkedinArticlePost(
   );
 }
 
-async function createLinkedinReshare(input: Record<string, unknown>, context: LinkedinActionContext): Promise<unknown> {
+async function createLinkedinReshare(input: Record<string, unknown>, context: OAuthProviderContext): Promise<unknown> {
   return createLinkedinPost(
     {
       author: readLinkedinMemberAuthorUrn(input.authorUrn),
@@ -229,7 +225,7 @@ async function createLinkedinReshare(input: Record<string, unknown>, context: Li
 
 async function createLinkedinPost(
   body: Record<string, unknown>,
-  context: LinkedinActionContext,
+  context: OAuthProviderContext,
 ): Promise<{ postUrn: string; raw: Record<string, unknown> }> {
   return runProviderRequest({ label: "LinkedIn post", signal: context.signal }, async (signal) => {
     const response = await context.fetcher(linkedinPostsUrl, {
