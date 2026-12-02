@@ -1120,7 +1120,7 @@ async function posthogMoveDashboardTile(input: PosthogProviderActionInput, fetch
     path: `/api/environments/${encodeURIComponent(projectId)}/dashboards/${encodeURIComponent(id)}/move_tile/`,
     body: {
       tile: asNullableObject(input.input.tile) ?? {},
-      toDashboard: asNumber(input.input.toDashboard),
+      to_dashboard: asNumber(input.input.toDashboard),
     },
     notFoundAsInvalidInput: true,
   });

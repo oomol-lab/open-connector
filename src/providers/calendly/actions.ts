@@ -107,7 +107,7 @@ const webhookEvent = s.stringEnum(["invitee.created", "invitee.canceled", "routi
   description: "One Calendly webhook event value supported by this connector.",
 });
 
-export type CalendlyActionName =
+type CalendlyActionName =
   | "get_current_user"
   | "get_user"
   | "get_organization"
@@ -147,15 +147,19 @@ export type CalendlyActionName =
   | "list_user_busy_times";
 
 export const calendlyProviderScopes: string[] = [
+  "availability:read",
   "availability:write",
   "event_types:read",
   "locations:read",
+  "organizations:read",
+  "organizations:write",
   "routing_forms:read",
-  "shares:write",
+  "scheduled_events:read",
   "scheduled_events:write",
   "scheduling_links:write",
-  "organizations:write",
+  "shares:write",
   "users:read",
+  "webhooks:read",
   "webhooks:write",
 ];
 

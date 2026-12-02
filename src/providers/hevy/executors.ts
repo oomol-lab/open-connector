@@ -3,7 +3,6 @@ import type { CredentialValidators, ProviderExecutors, ProviderProxyExecutor } f
 import type { ApiKeyProviderContext, ProviderActionHandlers } from "../provider-executors.ts";
 
 import {
-  looseArray,
   optionalInteger,
   optionalRawString,
   optionalRecord,
@@ -14,6 +13,7 @@ import { encodePathSegment, queryParams } from "../../core/request.ts";
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
 import {
+  encodeNonDotPathSegment,
   parseProviderJsonBodyText,
   ProviderRequestError,
   providerResponseError,
@@ -25,7 +25,7 @@ import {
 } from "../provider-runtime.ts";
 
 const baseUrl = "https://api.hevyapp.com";
-const planLimitErrors = new Set(["routine-limit-exceeded", "exceeds-custom-exercise-limit"]);
+
 // Hevy returns no events when since is omitted, although its spec documents this default.
 const allEventsSince = "1970-01-01T00:00:00Z";
 
@@ -38,13 +38,7 @@ interface HevyRequest {
   body?: unknown;
 }
 
-type HevyRequestPhase = "validate" | "execute";
-
-async function requestHevy(
-  context: ApiKeyProviderContext,
-  request: HevyRequest,
-  phase: HevyRequestPhase = "execute",
-): Promise<unknown> {
+async function requestHevy(context: ApiKeyProviderContext, request: HevyRequest): Promise<unknown> {
   const url = new URL(request.path, baseUrl);
   for (const [key, value] of Object.entries(queryParams(request.query ?? {}))) url.searchParams.set(key, value);
   return runProviderRequest({ signal: context.signal, label: "Hevy" }, async (signal) => {
@@ -74,12 +68,18 @@ async function requestHevy(
       optionalRawString(error?.error) ??
       optionalRawString(payload) ??
       `Hevy request failed (${response.status})`;
-    // A key rejected while connecting is a form error, not a reconnect prompt.
-    const rejectedKey = response.status === 401 || response.status === 403;
-    // Hevy also answers 403 when a free account hits its routine or custom exercise limit; the key is fine.
-    const planLimit = planLimitErrors.has(optionalRawString(error?.error) ?? "");
-    const status = (phase === "validate" && rejectedKey) || planLimit ? 400 : response.status;
-    throw new ProviderRequestError(status, `Hevy: ${message}`);
+    if (
+      response.status === 403 &&
+      (error?.error === "routine-limit-exceeded" || error?.error === "exceeds-custom-exercise-limit")
+    ) {
+      throw new ProviderRequestError(400, `Hevy: ${message}`, undefined, "invalid_input");
+    }
+    throw new ProviderRequestError(
+      response.status,
+      `Hevy: ${message}`,
+      undefined,
+      response.status === 400 ? "invalid_input" : response.status === 429 ? "rate_limited" : "provider_error",
+    );
   });
 }
 
@@ -89,7 +89,8 @@ function pagination(input: Record<string, unknown>): Record<string, QueryValue> 
 
 /** Creating or updating a workout returns it wrapped in a single-element array. */
 function savedWorkout(payload: unknown): Record<string, unknown> {
-  const [workout] = looseArray(requiredResponseRecord(payload, "Hevy saved workout").workout);
+  const envelope = requiredResponseRecord(payload, "Hevy saved workout");
+  const workout = Array.isArray(envelope.workout) ? envelope.workout[0] : (envelope.workout ?? envelope);
   return requiredResponseRecord(workout, "Hevy saved workout");
 }
 
@@ -111,7 +112,11 @@ const handlers: ProviderActionHandlers<"hevy", HevyActionHandler> = {
     });
   },
   async get_workout(input, context) {
-    return { workout: await requestHevy(context, { path: `/v1/workouts/${encodePathSegment(input.workoutId)}` }) };
+    return {
+      workout: await requestHevy(context, {
+        path: `/v1/workouts/${encodeNonDotPathSegment(requiredInputString(input.workoutId, "workoutId"))}`,
+      }),
+    };
   },
   async create_workout(input, context) {
     const payload = await requestHevy(context, {
@@ -133,7 +138,9 @@ const handlers: ProviderActionHandlers<"hevy", HevyActionHandler> = {
     return requestHevy(context, { path: "/v1/routines", query: pagination(input) });
   },
   get_routine(input, context) {
-    return requestHevy(context, { path: `/v1/routines/${encodePathSegment(input.routineId)}` });
+    return requestHevy(context, {
+      path: `/v1/routines/${encodeNonDotPathSegment(requiredInputString(input.routineId, "routineId"))}`,
+    });
   },
   create_routine(input, context) {
     return requestHevy(context, { method: "POST", path: "/v1/routines", body: { routine: input.routine } });
@@ -150,7 +157,7 @@ const handlers: ProviderActionHandlers<"hevy", HevyActionHandler> = {
   },
   async get_exercise_template(input, context) {
     const exerciseTemplate = await requestHevy(context, {
-      path: `/v1/exercise_templates/${encodePathSegment(input.exerciseTemplateId)}`,
+      path: `/v1/exercise_templates/${encodeNonDotPathSegment(requiredInputString(input.exerciseTemplateId, "exerciseTemplateId"))}`,
     });
     return { exercise_template: exerciseTemplate };
   },
@@ -184,7 +191,10 @@ const handlers: ProviderActionHandlers<"hevy", HevyActionHandler> = {
       path: "/v1/routine_folders",
       body: { routine_folder: { title: input.title } },
     });
-    return { routine_folder: requiredResponseRecord(payload, "Hevy created routine folder").routine_folder };
+    const envelope = requiredResponseRecord(payload, "Hevy created routine folder");
+    return {
+      routine_folder: requiredResponseRecord(envelope.routine_folder ?? envelope, "Hevy created routine folder"),
+    };
   },
   list_body_measurements(input, context) {
     return requestHevy(context, { path: "/v1/body_measurements", query: pagination(input) });
@@ -220,7 +230,6 @@ export const credentialValidators: CredentialValidators = {
       await requestHevy(
         { apiKey: requiredInputString(input.apiKey, "API Key"), fetcher, signal },
         { path: "/v1/user/info" },
-        "validate",
       ),
       "Hevy user info",
     );

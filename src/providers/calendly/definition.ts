@@ -25,6 +25,7 @@ export const provider: ProviderDefinition = {
       tokenUrl: calendlyOAuthTokenUrl,
       refreshTokenUrl: calendlyOAuthTokenUrl,
       scopes: calendlyProviderScopes,
+      requiredScopes: ["users:read"],
       tokenEndpointAuthMethod: "client_secret_basic",
       pkce: { method: "S256" },
     },

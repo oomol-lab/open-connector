@@ -9,24 +9,22 @@ import type { IntegrationDefinition } from "./common/integration.ts";
 import type { PollDefinition } from "./common/poll.ts";
 import type { ConnectorProxy } from "./common/proxy.ts";
 import type { TriggerRequest } from "./request.ts";
-import type { TriggerSubscription, TriggerStore } from "./store.ts";
+import type { TriggerStore, TriggerSubscription } from "./store.ts";
 
 import { ConnectionError } from "../connection-error.ts";
-import { optionalInteger, optionalRecord } from "../core/cast.ts";
-import { ExecutionError } from "../core/execution-error.ts";
-import { connectionExecutionError } from "../core/execution-error.ts";
+import { optionalInteger, optionalRecord, optionalString } from "../core/cast.ts";
+import { connectionExecutionError, ExecutionError } from "../core/execution-error.ts";
 import { withProviderHttpDispatch } from "../core/provider-http-dispatch.ts";
 import { withRuntimeExecution } from "../core/runtime-execution.ts";
 import { resolveExecutionTarget } from "../execution-target.ts";
 import { readOAuthClientConfigMetadata } from "../oauth/oauth-client-config-service.ts";
 import { withProviderHttpDispatchResult } from "../providers/provider-runtime.ts";
 import { resolveTriggerConfig } from "./common/config.ts";
-import { PermanentIntegrationError } from "./common/integration.ts";
-import { validateListenerPage } from "./common/integration.ts";
+import { PermanentIntegrationError, validateListenerPage } from "./common/integration.ts";
 import {
+  abandonResourceSubscription,
   executeResourceSubscription,
   executeResourceSubscriptionOperation,
-  abandonResourceSubscription,
 } from "./resources.ts";
 import { executeSubscription, executeSubscriptionOperation } from "./subscriptions.ts";
 
@@ -349,6 +347,12 @@ export class TriggerRunner {
               },
             };
         }
+      }
+      if (service === "tiktok_shop" && credential.authType === "oauth2") {
+        const clientId = optionalString(credential.providerSecret?.clientId);
+        const clientSecret = optionalString(credential.providerSecret?.clientSecret);
+        // Deliveries are signed by the app that issued this connection, even after app configuration changes.
+        if (clientId && clientSecret) oauthClientConfig = { clientId, clientSecret };
       }
       const proxy: ConnectorProxy = {
         authType: credential.authType,

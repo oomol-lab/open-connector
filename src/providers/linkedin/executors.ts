@@ -10,12 +10,8 @@ import {
   toProviderProxyError,
 } from "../provider-proxy.ts";
 import { createProviderFetch, ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
-import {
-  linkedinActionHandlers,
-  linkedinApiBaseUrl,
-  linkedinApiVersion,
-  validateLinkedinCredential,
-} from "./runtime.ts";
+import { linkedinActionHandlers, linkedinApiBaseUrl, validateLinkedinCredential } from "./runtime.ts";
+import { linkedinApiVersion } from "./shared/runtime.ts";
 
 const service = "linkedin";
 const linkedinFetch = createProviderFetch({ skipDnsValidation: true });

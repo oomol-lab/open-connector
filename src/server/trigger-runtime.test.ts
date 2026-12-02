@@ -1028,3 +1028,57 @@ it("forwards structured upstream errors from the proxy to trigger reconciliation
     request: { operation: "options", field: "events", config: {} },
   });
 });
+
+it.each([true, false])("binds TikTok Shop webhook signing to the issuing app (stored=%s)", async (stored) => {
+  const { provider } = await import("../providers/tiktok_shop/definition.ts");
+  const native = await import("../providers/tiktok_shop/executors.ts");
+  const { tiktokShopEvent } = await import("../providers/tiktok_shop/trigger-on-shop-event.ts");
+  let client: unknown;
+  const loader = new ProviderLoader({
+    tiktok_shop: async () => ({
+      ...native,
+      triggers: [
+        {
+          ...tiktokShopEvent,
+          configOptions: async (context) => {
+            client = context.connector.oauthClientConfig;
+            return [];
+          },
+        },
+      ],
+    }),
+  });
+  const connection = await database.connectionStore.set("tiktok_shop", "work", {
+    authType: "oauth2",
+    accessToken: "token",
+    tokenType: "Bearer",
+    providerSecret: stored ? { clientId: "issuing-app", clientSecret: "issuing-secret" } : undefined,
+    profile: { accountId: "seller", displayName: "Shop", grantedScopes: [] },
+    metadata: { providerAccountVerified: true },
+  });
+  const catalog = createCatalogStore([provider]);
+  const getConfig = vi.fn(async () => ({
+    service: "tiktok_shop",
+    clientId: "replacement-app",
+    clientSecret: "replacement-secret",
+    extra: {},
+    secretExtra: {},
+  }));
+  const runner = new TriggerRunner({
+    catalog,
+    providerLoader: loader,
+    store: database.triggerStore,
+    connections: new ConnectionService({ catalog, providerLoader: loader, store: database.connectionStore }),
+    oauthClientConfigs: { getConfig },
+  });
+  await runner.run({
+    service: "tiktok_shop",
+    triggerId: "tiktok_shop.on_shop_event",
+    connectionId: connection.id,
+    policy: new ActionPolicyService().createSnapshot(),
+    signal: new AbortController().signal,
+    request: { operation: "options", field: "shop_cipher", config: {} },
+  });
+  expect(client).toEqual(stored ? { clientId: "issuing-app", clientSecret: "issuing-secret" } : undefined);
+  expect(getConfig).not.toHaveBeenCalled();
+});

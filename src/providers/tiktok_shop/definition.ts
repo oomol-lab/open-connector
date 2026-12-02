@@ -1,11 +1,12 @@
 import type { ProviderDefinition } from "../../core/types.ts";
 
 import { actions } from "./actions.ts";
-
+import { snapshot } from "./trigger-on-shop-event.definition.ts";
+import { triggerPermissions } from "./trigger-permissions.ts";
 export const provider: ProviderDefinition = {
   service: "tiktok_shop",
   displayName: "TikTok Shop",
-  description: "Read authorized shops, product inventories and order details",
+  description: "Manage shops, products, orders, fulfillment, returns, finance, promotions, and shop webhooks",
   categories: ["Cross-border E-commerce"],
   authTypes: ["oauth2"],
   auth: [
@@ -38,5 +39,7 @@ export const provider: ProviderDefinition = {
     },
   ],
   homepageUrl: "https://shop.tiktok.com/",
-  actions: actions,
+  actions,
+  triggers: [snapshot],
+  triggerPermissions,
 };

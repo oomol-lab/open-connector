@@ -3,7 +3,7 @@ import type { ProviderRequestPhase } from "../http-json-runtime.ts";
 import type { ApiKeyProviderContext } from "../provider-executors.ts";
 
 import { optionalRecord, optionalString } from "../../core/cast.ts";
-import { arrayPayload, objectPayload, createJsonRequestError, requestJson } from "../http-json-runtime.ts";
+import { arrayPayload, createJsonRequestError, objectPayload, requestJson } from "../http-json-runtime.ts";
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
 import {
@@ -30,10 +30,18 @@ async function readMorseError(
   const error = createJsonRequestError(requestLabel, response.status, details, phase === "proxy" ? "execute" : phase);
   const nested = optionalRecord(optionalRecord(details)?.error);
   return new ProviderRequestError(
-    phase === "proxy" ? response.status : error.status,
+    phase === "validate" && response.status === 401 && optionalString(nested?.code) === "invalid_api_key"
+      ? 400
+      : response.status,
     optionalString(nested?.message) ?? error.message,
     details,
-    error.code,
+    response.status === 401 && optionalString(nested?.code) === "invalid_api_key"
+      ? phase === "validate"
+        ? "invalid_input"
+        : "authorization_failed"
+      : response.status === 401 || response.status === 403
+        ? "provider_error"
+        : error.code,
   );
 }
 
