@@ -9,7 +9,7 @@ export const blingHeaders: { "accept": string; "enable-jwt": string } = {
   "enable-jwt": "1",
 };
 export function requestBling(pathname: string, init: RequestInit, fetcher: typeof fetch): Promise<unknown> {
-  return runProviderRequest({ label: "Bling" }, async (signal) => {
+  return runProviderRequest({ label: "Bling", signal: init.signal ?? undefined }, async (signal) => {
     const response = await fetcher(`${blingApiBaseUrl}${pathname}`, {
       ...init,
       signal,

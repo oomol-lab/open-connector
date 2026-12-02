@@ -85,3 +85,20 @@ describe("staged provider uploads", () => {
     expect(f.files.size).toBe(0);
   });
 });
+
+it.each([false, true])("preserves the upload outcome when cleanup fails (upload failed: %s)", async (fails) => {
+  const f = fixture();
+  f.remove.mockRejectedValue(new Error("storage unavailable"));
+  const failure = new Error("upload rejected");
+  const result = withStagedUploadSource(
+    { url: "https://8.8.8.8/file", fieldName: "fileUrl", maximumBytes: 16 },
+    { fetcher: async () => new Response("payload"), transitFiles: f.store },
+    async () => {
+      if (fails) throw failure;
+      return "uploaded";
+    },
+  );
+  if (fails) await expect(result).rejects.toBe(failure);
+  else await expect(result).resolves.toBe("uploaded");
+  expect(f.remove).toHaveBeenCalledOnce();
+});

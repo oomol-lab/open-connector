@@ -217,6 +217,6 @@ export async function withStagedUploadSource<T>(
     return await upload({ body, size: staged.sizeBytes });
   } finally {
     if (body && !body.locked) await body.cancel().catch(() => undefined);
-    await store.delete(staged.fileId);
+    await store.delete(staged.fileId).catch(() => undefined);
   }
 }

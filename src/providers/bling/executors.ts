@@ -22,7 +22,7 @@ const handlers = Object.fromEntries(
       if (operation.name === "download_invoice" && !context.transitFiles)
         throw new ProviderRequestError(400, "File transit is not configured", undefined, "invalid_input");
       const { pathname, init } = buildBlingRequest(operation, parameters, context.accessToken);
-      const result = await requestBling(pathname, init, context.fetcher);
+      const result = await requestBling(pathname, { ...init, signal: context.signal }, context.fetcher);
       if (operation.name === "download_invoice") {
         const data = requiredResponseRecord(result, "Bling document response").data;
         if (!Array.isArray(data) || data.length === 0)
@@ -113,11 +113,11 @@ export const proxy: ProviderProxyExecutor = defineProviderProxy({
   skipDnsValidation: true,
 });
 export const credentialValidators: CredentialValidators = {
-  async oauth2(input, { fetcher }) {
+  async oauth2(input, { fetcher, signal }) {
     const payload = requiredResponseRecord(
       await requestBling(
         "/empresas/me/dados-basicos",
-        { headers: { ...blingHeaders, authorization: "Bearer " + input.accessToken } },
+        { headers: { ...blingHeaders, authorization: "Bearer " + input.accessToken }, signal },
         fetcher,
       ),
       "Bling company response",

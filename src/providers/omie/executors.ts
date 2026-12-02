@@ -50,6 +50,7 @@ async function execute(
   apiKey: string,
   fetcher: typeof fetch,
   credential: ApiKeyCredential,
+  signal?: AbortSignal,
 ) {
   const route = routes[actionName]!;
   if (actionName === "list_customers" || actionName === "list_products") {
@@ -62,16 +63,18 @@ async function execute(
     params,
     { apiKey, appSecret: requiredInputString(credential.values.appSecret, "appSecret") },
     fetcher,
+    signal,
   );
 }
 export const credentialValidators: CredentialValidators = {
-  async apiKey(input, { fetcher }) {
+  async apiKey(input, { fetcher, signal }) {
     const result = await requestOmie(
       "geral/empresas/",
       "ListarEmpresas",
       { pagina: 1, registros_por_pagina: 1 },
       { apiKey: input.apiKey, appSecret: requiredInputString(input.values.appSecret, "appSecret") },
       fetcher,
+      signal,
     );
     const company = optionalRecord(looseArray(result.empresas_cadastro)[0]);
     return {
@@ -93,12 +96,13 @@ export const executors: ProviderExecutors = defineProviderExecutors({
         context: {
           credential: ApiKeyCredential;
           fetcher: typeof fetch;
+          signal?: AbortSignal;
         },
-      ) => execute(name, input, context.credential.apiKey, context.fetcher, context.credential),
+      ) => execute(name, input, context.credential.apiKey, context.fetcher, context.credential, context.signal),
     ]),
   ),
   async createContext(context, fetcher) {
-    return { credential: await requireApiKeyCredential(context, "omie"), fetcher };
+    return { credential: await requireApiKeyCredential(context, "omie"), fetcher, signal: context.signal };
   },
   skipDnsValidation: true,
 });
@@ -125,8 +129,9 @@ async function requestOmie(
   params: Record<string, unknown>,
   credential: OmieCredentials,
   fetcher: typeof fetch,
+  parentSignal?: AbortSignal,
 ) {
-  return runProviderRequest({ label: "Omie" }, async (signal) => {
+  return runProviderRequest({ label: "Omie", signal: parentSignal }, async (signal) => {
     const response = await fetcher(new URL(endpoint, baseUrl), {
       method: "POST",
       signal,
