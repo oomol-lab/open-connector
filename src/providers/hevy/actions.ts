@@ -144,7 +144,7 @@ const routineInput = s.object(
                       start: s.nullableNumber("Lowest target repetition count."),
                       end: s.nullableNumber("Highest target repetition count."),
                     },
-                    { optional: [] },
+                    { optional: ["start", "end"] },
                   ),
                 ),
               },
