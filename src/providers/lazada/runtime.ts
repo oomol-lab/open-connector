@@ -198,7 +198,7 @@ export async function requestLazadaToken(
         method: "GET",
         headers: { accept: "application/json" },
         signal,
-        redirect: "error",
+        redirect: "manual",
       });
     } catch (error) {
       if (isAbortLikeError(error)) {
@@ -387,7 +387,7 @@ export async function requestLazadaApi(input: LazadaRequestInput): Promise<Recor
       headers,
       body,
       signal,
-      redirect: "error",
+      redirect: "manual",
     });
     return readLazadaResponse(response);
   });

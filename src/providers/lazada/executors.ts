@@ -45,7 +45,7 @@ export const proxy: ProviderProxyExecutor = defineProviderProxy({
   auth: { type: "none" },
   defaultHeaders: { accept: "application/json" },
   skipDnsValidation: true,
-  redirect: "error",
+  redirect: "manual",
   customizeRequest: applyLazadaProxyAuth,
 });
 export const credentialValidators: CredentialValidators = {

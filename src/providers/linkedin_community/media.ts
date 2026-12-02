@@ -57,7 +57,7 @@ async function upload(
     body,
     ...(body instanceof ReadableStream ? { duplex: "half" as const } : {}),
     signal,
-    redirect: "error",
+    redirect: "manual",
   });
   if (!response.ok) throw createLinkedinError(response.status, await readLinkedinResponse(response));
   const etag = response.headers.get("etag");

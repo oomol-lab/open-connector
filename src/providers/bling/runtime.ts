@@ -13,7 +13,7 @@ export function requestBling(pathname: string, init: RequestInit, fetcher: typeo
     const response = await fetcher(`${blingApiBaseUrl}${pathname}`, {
       ...init,
       signal,
-      redirect: "error",
+      redirect: "manual",
     });
     const text = await response.text();
     let payload: unknown = null;
