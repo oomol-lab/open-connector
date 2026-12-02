@@ -350,8 +350,10 @@ export const automActions: ActionDefinition[] = [
     inputSchema: s.actionInput(
       {
         query: s.nonEmptyString('Search query (e.g., "best electric cars").'),
-        market: s.nonEmptyString('Bing market code (e.g., "en-US").'),
-        page: s.integer("Page of results, starting at 1.", { minimum: 1 }),
+        country: s.nonEmptyString('Two-letter country code to search from (e.g., "us").'),
+        page: s.integer("Page of results, starting at 1. Pages after the first are not limited to the country.", {
+          minimum: 1,
+        }),
         numResults: s.integer("Number of results per page (e.g., 10).", { minimum: 1 }),
       },
       ["query"],
