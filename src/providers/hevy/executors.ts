@@ -78,7 +78,7 @@ async function requestHevy(context: ApiKeyProviderContext, request: HevyRequest)
       response.status,
       `Hevy: ${message}`,
       undefined,
-      response.status === 429 ? "rate_limited" : "provider_error",
+      response.status === 400 ? "invalid_input" : response.status === 429 ? "rate_limited" : "provider_error",
     );
   });
 }
