@@ -50,6 +50,7 @@ export const apolloActionHandlers: Record<string, ApolloActionHandler> = {
 async function getApiUsageStats(input: ApiKeyActionRequest, fetcher: typeof fetch) {
   const payload = await requestApolloJson({
     apiKey: input.apiKey,
+    signal: input.signal,
     path: "/api/v1/usage_stats/api_usage_stats",
     method: "POST",
     fetcher,
@@ -61,6 +62,7 @@ async function getApiUsageStats(input: ApiKeyActionRequest, fetcher: typeof fetc
 async function searchOrganizations(input: ApiKeyActionRequest, fetcher: typeof fetch) {
   const payload = await requestApolloJson({
     apiKey: input.apiKey,
+    signal: input.signal,
     path: "/api/v1/mixed_companies/search",
     method: "POST",
     query: buildOrganizationSearchQuery(input.input),
@@ -76,6 +78,7 @@ async function searchOrganizations(input: ApiKeyActionRequest, fetcher: typeof f
 async function searchPeople(input: ApiKeyActionRequest, fetcher: typeof fetch) {
   const payload = await requestApolloJson({
     apiKey: input.apiKey,
+    signal: input.signal,
     path: "/api/v1/mixed_people/api_search",
     method: "POST",
     query: buildPeopleSearchQuery(input.input),
@@ -91,6 +94,7 @@ async function searchPeople(input: ApiKeyActionRequest, fetcher: typeof fetch) {
 async function enrichOrganization(input: ApiKeyActionRequest, fetcher: typeof fetch) {
   const payload = await requestApolloJson({
     apiKey: input.apiKey,
+    signal: input.signal,
     path: "/api/v1/organizations/enrich",
     method: "GET",
     query: {
@@ -108,6 +112,7 @@ async function enrichOrganization(input: ApiKeyActionRequest, fetcher: typeof fe
 async function enrichPerson(input: ApiKeyActionRequest, fetcher: typeof fetch) {
   const payload = await requestApolloJson({
     apiKey: input.apiKey,
+    signal: input.signal,
     path: "/api/v1/people/match",
     method: "POST",
     query: { ...buildPeopleEnrichmentQuery(input.input), ...enrichmentQuery(input.input) },

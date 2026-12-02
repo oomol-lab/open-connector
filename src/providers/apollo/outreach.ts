@@ -28,6 +28,7 @@ async function createContact(input: ApiKeyActionRequest, fetcher: typeof fetch) 
   const payload = requiredResponseRecord(
     await requestApolloJson({
       apiKey: input.apiKey,
+      signal: input.signal,
       path: "/api/v1/contacts",
       method: "POST",
       fetcher,
@@ -45,6 +46,7 @@ async function searchContacts(input: ApiKeyActionRequest, fetcher: typeof fetch)
   const payload = requiredResponseRecord(
     await requestApolloJson({
       apiKey: input.apiKey,
+      signal: input.signal,
       path: "/api/v1/contacts/search",
       method: "POST",
       fetcher,
@@ -70,6 +72,7 @@ async function searchSequences(input: ApiKeyActionRequest, fetcher: typeof fetch
   const payload = requiredResponseRecord(
     await requestApolloJson({
       apiKey: input.apiKey,
+      signal: input.signal,
       path: "/api/v1/emailer_campaigns/search",
       method: "POST",
       fetcher,
@@ -91,6 +94,7 @@ async function listEmailAccounts(input: ApiKeyActionRequest, fetcher: typeof fet
   const payload = requiredResponseRecord(
     await requestApolloJson({
       apiKey: input.apiKey,
+      signal: input.signal,
       path: "/api/v1/email_accounts",
       fetcher,
     }),
@@ -117,6 +121,7 @@ async function addContactsToSequence(input: ApiKeyActionRequest, fetcher: typeof
   const payload = requiredResponseRecord(
     await requestApolloJson({
       apiKey: input.apiKey,
+      signal: input.signal,
       path: `/api/v1/emailer_campaigns/${pathId}/add_contact_ids`,
       method: "POST",
       fetcher,
@@ -153,6 +158,7 @@ async function updateContactStatusInSequence(input: ApiKeyActionRequest, fetcher
   const payload = requiredResponseRecord(
     await requestApolloJson({
       apiKey: input.apiKey,
+      signal: input.signal,
       path: "/api/v1/emailer_campaigns/remove_or_stop_contact_ids",
       method: "POST",
       fetcher,

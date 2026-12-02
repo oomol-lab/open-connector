@@ -86,6 +86,7 @@ export const apolloAdminHandlers: Record<string, ApolloActionHandler> = {
   async get_labels(input, fetcher) {
     const labels = await requestApolloJson({
       apiKey: input.apiKey,
+      signal: input.signal,
       fetcher,
       path: "/api/v1/labels",
     });

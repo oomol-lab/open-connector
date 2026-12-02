@@ -68,6 +68,12 @@ async function requestHevy(context: ApiKeyProviderContext, request: HevyRequest)
       optionalRawString(error?.error) ??
       optionalRawString(payload) ??
       `Hevy request failed (${response.status})`;
+    if (
+      response.status === 403 &&
+      (error?.error === "routine-limit-exceeded" || error?.error === "exceeds-custom-exercise-limit")
+    ) {
+      throw new ProviderRequestError(400, `Hevy: ${message}`, undefined, "invalid_input");
+    }
     throw new ProviderRequestError(
       response.status,
       `Hevy: ${message}`,

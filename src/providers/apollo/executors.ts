@@ -12,7 +12,8 @@ export const executors: ProviderExecutors = defineApiKeyProviderExecutors(
   Object.fromEntries(
     Object.entries(apolloActionHandlers).map(([name, handler]) => [
       name,
-      (input, context) => handler({ apiKey: context.apiKey, actionName: name, input }, context.fetcher),
+      (input, context) =>
+        handler({ apiKey: context.apiKey, actionName: name, input, signal: context.signal }, context.fetcher),
     ]),
   ),
 );

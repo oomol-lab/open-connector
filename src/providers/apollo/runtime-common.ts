@@ -25,6 +25,7 @@ export async function requestApolloRecord(
   return requiredResponseRecord(
     await requestApolloJson({
       apiKey: input.apiKey,
+      signal: input.signal,
       fetcher,
       path: operation.path,
       method: operation.method,
