@@ -71,6 +71,66 @@ describe("staged provider uploads", () => {
     expect(upload).not.toHaveBeenCalled();
     expect(f.files.size).toBe(0);
   });
+  it("cancels a pending source read through the context signal", async () => {
+    const f = fixture();
+    const controller = new AbortController();
+    const failure = new Error("execution cancelled");
+    const cancel = vi.fn();
+    const upload = vi.fn();
+    const result = withStagedUploadSource(
+      { url: "https://8.8.8.8/file", fieldName: "fileUrl", maximumBytes: 16 },
+      {
+        signal: controller.signal,
+        transitFiles: f.store,
+        fetcher: async (_url, init) => {
+          expect(init?.signal).toBe(controller.signal);
+          return new Response(
+            new ReadableStream(
+              {
+                pull() {
+                  controller.abort(failure);
+                },
+                cancel,
+              },
+              { highWaterMark: 0 },
+            ),
+          );
+        },
+      },
+      upload,
+    );
+    await expect(result).rejects.toBe(failure);
+    expect(cancel).toHaveBeenCalled();
+    expect(f.store.create).not.toHaveBeenCalled();
+    expect(upload).not.toHaveBeenCalled();
+  });
+
+  it("uploads from the storage response without materializing a File", async () => {
+    const f = fixture();
+    f.store.read = vi.fn();
+    f.store.response = async () => new Response("payload");
+    f.store.createFromStream = async (source) => {
+      const content = await new Response(source.body).text();
+      expect(content).toBe("payload");
+      return {
+        fileId: "streamed",
+        downloadUrl: "https://example.com/file",
+        sizeBytes: 7,
+        name: source.name,
+        mimeType: source.mimeType,
+      };
+    };
+    const result = await withStagedUploadSource(
+      { url: "https://8.8.8.8/file", fieldName: "fileUrl", maximumBytes: 16 },
+      { fetcher: async () => new Response("payload"), transitFiles: f.store },
+      async (file) => new Response(file.body).text(),
+    );
+    expect(result).toBe("payload");
+    expect(f.store.create).not.toHaveBeenCalled();
+    expect(f.store.read).not.toHaveBeenCalled();
+    expect(f.remove).toHaveBeenCalledWith("streamed");
+  });
+
   it("rejects private content URLs before fetching or storing", async () => {
     const f = fixture();
     const fetcher = vi.fn();

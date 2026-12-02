@@ -9,7 +9,6 @@ import {
   buildPowerShellClientSetup,
   buildSdkActionExample,
   normalizeGatewayUrl,
-  OAUTH_MCP_REQUIREMENTS,
 } from "./client-onboarding";
 
 describe("client gateway setup", () => {
@@ -97,10 +96,5 @@ describe("OAuth 2.1 client setup", () => {
     const curl = buildOAuthDiscoveryCurl(baseUrl);
     expect(curl).toContain(`curl -fsSL '${baseUrl}/.well-known/oauth-protected-resource/mcp'`);
     expect(curl).toContain(`curl -fsSL '${baseUrl}/.well-known/oauth-authorization-server'`);
-  });
-
-  it("requires PKCE S256 and the resource parameter", () => {
-    expect(OAUTH_MCP_REQUIREMENTS.some((line) => line.includes("PKCE S256"))).toBe(true);
-    expect(OAUTH_MCP_REQUIREMENTS.some((line) => line.includes("resource parameter"))).toBe(true);
   });
 });

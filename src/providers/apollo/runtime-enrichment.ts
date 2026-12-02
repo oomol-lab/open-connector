@@ -10,6 +10,7 @@ import {
 } from "../../core/cast.ts";
 import { ProviderRequestError, requiredResponseRecord } from "../provider-runtime.ts";
 import { apolloListResult, apolloPathId, apolloRecordResult, requestApolloRecord } from "./runtime-common.ts";
+
 function personMatchBody(f: Record<string, unknown>): {
   id: string | undefined;
   email: string | undefined;
@@ -33,6 +34,7 @@ function personMatchBody(f: Record<string, unknown>): {
     domain: optionalRawString(f.domain),
   };
 }
+
 export function enrichmentQuery(f: Record<string, unknown>): {
   reveal_personal_emails: boolean | undefined;
   reveal_phone_number: boolean | undefined;
@@ -58,6 +60,7 @@ export function enrichmentQuery(f: Record<string, unknown>): {
     poll_only: pollOnly,
   };
 }
+
 export function enrichmentRequestId(raw: Record<string, unknown>): string | undefined {
   const phoneStatus = optionalRecord(raw.phone_enrichment)?.status;
   const waterfallStatus = optionalRecord(raw.waterfall)?.status;
@@ -67,23 +70,24 @@ export function enrichmentRequestId(raw: Record<string, unknown>): string | unde
   const numeric = optionalNumber(raw.request_id);
   return numeric !== undefined && Number.isSafeInteger(numeric) ? String(numeric) : undefined;
 }
+
 export const apolloEnrichmentHandlers: Record<string, ApolloActionHandler> = {
-  async bulk_enrich_people(input, fetcher) {
-    const raw = await requestApolloRecord(input, fetcher, {
+  async bulk_enrich_people(input, context) {
+    const raw = await requestApolloRecord(context, {
       path: "/api/v1/people/bulk_match",
       method: "POST",
-      query: enrichmentQuery(input.input),
-      body: { details: (input.input.details as Record<string, unknown>[]).map(personMatchBody) },
+      query: enrichmentQuery(input),
+      body: { details: (input.details as Record<string, unknown>[]).map(personMatchBody) },
     });
     return { matches: looseArray(raw.matches), requestId: enrichmentRequestId(raw), raw };
   },
-  async bulk_enrich_organizations(input, fetcher) {
-    const f = input.input;
-    const details = f.details as Record<string, unknown>[] | undefined;
-    const raw = await requestApolloRecord(input, fetcher, {
+
+  async bulk_enrich_organizations(input, context) {
+    const details = input.details as Record<string, unknown>[] | undefined;
+    const raw = await requestApolloRecord(context, {
       path: "/api/v1/organizations/bulk_enrich",
       method: "POST",
-      query: { "domains[]": optionalStringArray(f.domains) },
+      query: { "domains[]": optionalStringArray(input.domains) },
       body: details
         ? {
             details: details.map((d) => ({
@@ -97,50 +101,53 @@ export const apolloEnrichmentHandlers: Record<string, ApolloActionHandler> = {
     });
     return { organizations: looseArray(raw.organizations), raw };
   },
-  async get_organization(input, fetcher) {
+
+  async get_organization(input, context) {
     return apolloRecordResult(
-      await requestApolloRecord(input, fetcher, {
-        path: `/api/v1/organizations/${apolloPathId(input.input.organizationId, "organizationId")}`,
+      await requestApolloRecord(context, {
+        path: `/api/v1/organizations/${apolloPathId(input.organizationId, "organizationId")}`,
       }),
       "organization",
     );
   },
-  async get_organization_job_postings(input, fetcher) {
+
+  async get_organization_job_postings(input, context) {
     return apolloListResult(
-      await requestApolloRecord(input, fetcher, {
-        path: `/api/v1/organizations/${apolloPathId(input.input.organizationId, "organizationId")}/job_postings`,
+      await requestApolloRecord(context, {
+        path: `/api/v1/organizations/${apolloPathId(input.organizationId, "organizationId")}/job_postings`,
         query: {
-          page: optionalNumber(input.input.page),
-          per_page: optionalNumber(input.input.perPage),
+          page: optionalNumber(input.page),
+          per_page: optionalNumber(input.perPage),
         },
       }),
       "organization_job_postings",
       "jobPostings",
     );
   },
-  async search_news_articles(input, fetcher) {
-    const f = input.input;
+
+  async search_news_articles(input, context) {
     return apolloListResult(
-      await requestApolloRecord(input, fetcher, {
+      await requestApolloRecord(context, {
         path: "/api/v1/news_articles/search",
         method: "POST",
         query: {
-          "organization_ids[]": optionalStringArray(f.organizationIds),
-          "categories[]": optionalStringArray(f.categories),
-          "published_at[min]": optionalRawString(f.publishedAfter),
-          "published_at[max]": optionalRawString(f.publishedBefore),
-          "page": optionalNumber(f.page),
-          "per_page": optionalNumber(f.perPage),
+          "organization_ids[]": optionalStringArray(input.organizationIds),
+          "categories[]": optionalStringArray(input.categories),
+          "published_at[min]": optionalRawString(input.publishedAfter),
+          "published_at[max]": optionalRawString(input.publishedBefore),
+          "page": optionalNumber(input.page),
+          "per_page": optionalNumber(input.perPage),
         },
       }),
       "news_articles",
       "articles",
     );
   },
-  async get_enrichment_result(input, fetcher) {
+
+  async get_enrichment_result(input, context) {
     try {
-      const raw = await requestApolloRecord(input, fetcher, {
-        path: `/api/v1/webhook_result/${apolloPathId(input.input.requestId, "requestId")}`,
+      const raw = await requestApolloRecord(context, {
+        path: `/api/v1/webhook_result/${apolloPathId(input.requestId, "requestId")}`,
       });
       const result = optionalRecord(raw.webhook_result);
       if (!result && raw.webhook_status === "in_progress") return { status: "running", raw };

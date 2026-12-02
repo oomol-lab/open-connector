@@ -2,6 +2,7 @@ import type { ApolloActionHandler } from "./runtime-common.ts";
 
 import { optionalRawString, optionalStringArray } from "../../core/cast.ts";
 import { apolloListResult, apolloPathId, apolloRecordResult, requestApolloRecord } from "./runtime-common.ts";
+
 export function contactBody(f: Record<string, unknown>): Record<string, unknown> {
   return {
     first_name: f.firstName,
@@ -22,6 +23,7 @@ export function contactBody(f: Record<string, unknown>): Record<string, unknown>
     typed_custom_fields: f.typedCustomFields,
   };
 }
+
 function contactChanges(f: Record<string, unknown>): Record<string, unknown> {
   return {
     owner_id: f.ownerId,
@@ -36,28 +38,30 @@ function contactChanges(f: Record<string, unknown>): Record<string, unknown> {
     typed_custom_fields: f.typedCustomFields,
   };
 }
+
 export const apolloContactHandlers: Record<string, ApolloActionHandler> = {
-  async get_contact(input, fetcher) {
+  async get_contact(input, context) {
     return apolloRecordResult(
-      await requestApolloRecord(input, fetcher, {
-        path: `/api/v1/contacts/${apolloPathId(input.input.contactId, "contactId")}`,
+      await requestApolloRecord(context, {
+        path: `/api/v1/contacts/${apolloPathId(input.contactId, "contactId")}`,
       }),
       "contact",
     );
   },
-  async update_contact(input, fetcher) {
+
+  async update_contact(input, context) {
     return apolloRecordResult(
-      await requestApolloRecord(input, fetcher, {
-        path: `/api/v1/contacts/${apolloPathId(input.input.contactId, "contactId")}`,
+      await requestApolloRecord(context, {
+        path: `/api/v1/contacts/${apolloPathId(input.contactId, "contactId")}`,
         method: "PATCH",
-        body: contactBody(input.input),
+        body: contactBody(input),
       }),
       "contact",
     );
   },
-  async bulk_create_contacts(input, fetcher) {
-    const f = input.input;
-    const contacts = (f.contacts as Record<string, unknown>[]).map((c) => ({
+
+  async bulk_create_contacts(input, context) {
+    const contacts = (input.contacts as Record<string, unknown>[]).map((c) => ({
       first_name: c.firstName,
       last_name: c.lastName,
       email: c.email,
@@ -89,64 +93,67 @@ export const apolloContactHandlers: Record<string, ApolloActionHandler> = {
       })),
     }));
     return {
-      raw: await requestApolloRecord(input, fetcher, {
+      raw: await requestApolloRecord(context, {
         path: "/api/v1/contacts/bulk_create",
         method: "POST",
         body: {
           contacts,
-          append_label_names: f.appendLabelNames,
-          owner_id: f.ownerId,
-          run_dedupe: f.runDedupe,
+          append_label_names: input.appendLabelNames,
+          owner_id: input.ownerId,
+          run_dedupe: input.runDedupe,
         },
       }),
     };
   },
-  async bulk_update_contacts(input, fetcher) {
-    const f = input.input;
+
+  async bulk_update_contacts(input, context) {
     return {
-      raw: await requestApolloRecord(input, fetcher, {
+      raw: await requestApolloRecord(context, {
         path: "/api/v1/contacts/bulk_update",
         method: "POST",
         body: {
-          ...contactChanges(f),
-          contact_ids: f.contactIds,
-          contact_attributes: (f.contactAttributes as Record<string, unknown>[] | undefined)?.map((c) => ({
+          ...contactChanges(input),
+          contact_ids: input.contactIds,
+          contact_attributes: (input.contactAttributes as Record<string, unknown>[] | undefined)?.map((c) => ({
             id: c.id,
             ...contactChanges(c),
           })),
-          async: f.async,
-          visible_entity_ids: f.visibleEntityIds,
+          async: input.async,
+          visible_entity_ids: input.visibleEntityIds,
         },
       }),
     };
   },
-  async update_contact_stage(input, fetcher) {
+
+  async update_contact_stage(input, context) {
     return {
-      raw: await requestApolloRecord(input, fetcher, {
+      raw: await requestApolloRecord(context, {
         path: "/api/v1/contacts/update_stages",
         method: "POST",
         query: {
-          "contact_ids[]": optionalStringArray(input.input.contactIds),
-          "contact_stage_id": optionalRawString(input.input.contactStageId),
+          "contact_ids[]": optionalStringArray(input.contactIds),
+          "contact_stage_id": optionalRawString(input.contactStageId),
         },
       }),
     };
   },
-  async update_contact_ownership(input, fetcher) {
+
+  async update_contact_ownership(input, context) {
     return {
-      raw: await requestApolloRecord(input, fetcher, {
+      raw: await requestApolloRecord(context, {
         path: "/api/v1/contacts/update_owners",
         method: "POST",
         query: {
-          "contact_ids[]": optionalStringArray(input.input.contactIds),
-          "owner_id": optionalRawString(input.input.ownerId),
+          "contact_ids[]": optionalStringArray(input.contactIds),
+          "owner_id": optionalRawString(input.ownerId),
         },
       }),
     };
   },
-  async list_contact_stages(input, fetcher) {
+
+  async list_contact_stages(input, context) {
     return apolloListResult(
-      await requestApolloRecord(input, fetcher, { path: "/api/v1/contact_stages" }),
+      await requestApolloRecord(context, { path: "/api/v1/contact_stages" }),
       "contact_stages",
       "contactStages",
     );

@@ -1,4 +1,5 @@
-import type { ApiKeyActionRequest } from "../provider-executors.ts";
+import type { ApiKeyProviderContext } from "../provider-executors.ts";
+import type { ApolloActionHandler } from "./runtime-common.ts";
 
 import {
   looseArray,
@@ -12,10 +13,8 @@ import { requiredInputString, requiredResponseRecord, requiredResponseString } f
 import { requestApolloJson } from "./request.ts";
 import { apolloPathId } from "./runtime-common.ts";
 import { contactBody } from "./runtime-contacts.ts";
-export const apolloOutreachHandlers: Record<
-  string,
-  (input: ApiKeyActionRequest, fetcher: typeof fetch) => Promise<unknown>
-> = {
+
+export const apolloOutreachHandlers: Record<string, ApolloActionHandler> = {
   create_contact: createContact,
   search_contacts: searchContacts,
   search_sequences: searchSequences,
@@ -23,41 +22,35 @@ export const apolloOutreachHandlers: Record<
   add_contacts_to_sequence: addContactsToSequence,
   update_contact_status_in_sequence: updateContactStatusInSequence,
 };
-async function createContact(input: ApiKeyActionRequest, fetcher: typeof fetch) {
-  const fields = input.input;
+
+async function createContact(input: Record<string, unknown>, context: ApiKeyProviderContext) {
   const payload = requiredResponseRecord(
-    await requestApolloJson({
-      apiKey: input.apiKey,
-      signal: input.signal,
+    await requestApolloJson(context, {
       path: "/api/v1/contacts",
       method: "POST",
-      fetcher,
       body: {
-        ...contactBody(fields),
-        run_dedupe: fields.runDedupe,
+        ...contactBody(input),
+        run_dedupe: input.runDedupe,
       },
     }),
     "Apollo create contact response",
   );
   return { contact: requiredResponseRecord(payload.contact, "Apollo contact"), raw: payload };
 }
-async function searchContacts(input: ApiKeyActionRequest, fetcher: typeof fetch) {
-  const fields = input.input;
+
+async function searchContacts(input: Record<string, unknown>, context: ApiKeyProviderContext) {
   const payload = requiredResponseRecord(
-    await requestApolloJson({
-      apiKey: input.apiKey,
-      signal: input.signal,
+    await requestApolloJson(context, {
       path: "/api/v1/contacts/search",
       method: "POST",
-      fetcher,
       body: {
-        q_keywords: fields.keywords,
-        contact_stage_ids: fields.contactStageIds,
-        contact_label_ids: fields.contactLabelIds,
-        sort_by_field: fields.sortByField,
-        sort_ascending: fields.sortAscending,
-        page: fields.page,
-        per_page: fields.perPage,
+        q_keywords: input.keywords,
+        contact_stage_ids: input.contactStageIds,
+        contact_label_ids: input.contactLabelIds,
+        sort_by_field: input.sortByField,
+        sort_ascending: input.sortAscending,
+        page: input.page,
+        per_page: input.perPage,
       },
     }),
     "Apollo contact search response",
@@ -68,18 +61,16 @@ async function searchContacts(input: ApiKeyActionRequest, fetcher: typeof fetch)
     raw: payload,
   };
 }
-async function searchSequences(input: ApiKeyActionRequest, fetcher: typeof fetch) {
+
+async function searchSequences(input: Record<string, unknown>, context: ApiKeyProviderContext) {
   const payload = requiredResponseRecord(
-    await requestApolloJson({
-      apiKey: input.apiKey,
-      signal: input.signal,
+    await requestApolloJson(context, {
       path: "/api/v1/emailer_campaigns/search",
       method: "POST",
-      fetcher,
       query: {
-        q_name: optionalRawString(input.input.name),
-        page: optionalNumber(input.input.page),
-        per_page: optionalNumber(input.input.perPage),
+        q_name: optionalRawString(input.name),
+        page: optionalNumber(input.page),
+        per_page: optionalNumber(input.perPage),
       },
     }),
     "Apollo sequence search response",
@@ -90,13 +81,11 @@ async function searchSequences(input: ApiKeyActionRequest, fetcher: typeof fetch
     raw: payload,
   };
 }
-async function listEmailAccounts(input: ApiKeyActionRequest, fetcher: typeof fetch) {
+
+async function listEmailAccounts(input: Record<string, unknown>, context: ApiKeyProviderContext) {
   const payload = requiredResponseRecord(
-    await requestApolloJson({
-      apiKey: input.apiKey,
-      signal: input.signal,
+    await requestApolloJson(context, {
       path: "/api/v1/email_accounts",
-      fetcher,
     }),
     "Apollo email accounts response",
   );
@@ -113,37 +102,34 @@ async function listEmailAccounts(input: ApiKeyActionRequest, fetcher: typeof fet
     }),
   };
 }
-async function addContactsToSequence(input: ApiKeyActionRequest, fetcher: typeof fetch) {
-  const fields = input.input;
-  const sequenceId = requiredInputString(fields.sequenceId, "sequenceId");
+
+async function addContactsToSequence(input: Record<string, unknown>, context: ApiKeyProviderContext) {
+  const sequenceId = requiredInputString(input.sequenceId, "sequenceId");
   const pathId = apolloPathId(sequenceId, "sequenceId");
-  const accounts = optionalStringArray(fields.emailAccountIds) ?? [];
+  const accounts = optionalStringArray(input.emailAccountIds) ?? [];
   const payload = requiredResponseRecord(
-    await requestApolloJson({
-      apiKey: input.apiKey,
-      signal: input.signal,
+    await requestApolloJson(context, {
       path: `/api/v1/emailer_campaigns/${pathId}/add_contact_ids`,
       method: "POST",
-      fetcher,
       query: {
         "emailer_campaign_id": sequenceId,
-        "contact_ids[]": optionalStringArray(fields.contactIds),
-        "label_names[]": optionalStringArray(fields.labelNames),
+        "contact_ids[]": optionalStringArray(input.contactIds),
+        "label_names[]": optionalStringArray(input.labelNames),
         "send_email_from_email_account_id": accounts.length === 1 ? accounts[0] : undefined,
         "send_email_from_email_account_id[]": accounts.length > 1 ? accounts : undefined,
-        "send_email_from_email_address": optionalRawString(fields.sendEmailFromEmailAddress),
-        "sequence_no_email": optionalBoolean(fields.sequenceNoEmail),
-        "sequence_unverified_email": optionalBoolean(fields.sequenceUnverifiedEmail),
-        "sequence_job_change": optionalBoolean(fields.sequenceJobChange),
-        "sequence_active_in_other_campaigns": optionalBoolean(fields.sequenceActiveInOtherCampaigns),
-        "sequence_finished_in_other_campaigns": optionalBoolean(fields.sequenceFinishedInOtherCampaigns),
-        "sequence_same_company_in_same_campaign": optionalBoolean(fields.sequenceSameCompanyInSameCampaign),
-        "contacts_without_ownership_permission": optionalBoolean(fields.contactsWithoutOwnershipPermission),
-        "add_if_in_queue": optionalBoolean(fields.addIfInQueue),
-        "contact_verification_skipped": optionalBoolean(fields.contactVerificationSkipped),
-        "user_id": optionalRawString(fields.userId),
-        "status": optionalRawString(fields.status),
-        "auto_unpause_at": optionalRawString(fields.autoUnpauseAt),
+        "send_email_from_email_address": optionalRawString(input.sendEmailFromEmailAddress),
+        "sequence_no_email": optionalBoolean(input.sequenceNoEmail),
+        "sequence_unverified_email": optionalBoolean(input.sequenceUnverifiedEmail),
+        "sequence_job_change": optionalBoolean(input.sequenceJobChange),
+        "sequence_active_in_other_campaigns": optionalBoolean(input.sequenceActiveInOtherCampaigns),
+        "sequence_finished_in_other_campaigns": optionalBoolean(input.sequenceFinishedInOtherCampaigns),
+        "sequence_same_company_in_same_campaign": optionalBoolean(input.sequenceSameCompanyInSameCampaign),
+        "contacts_without_ownership_permission": optionalBoolean(input.contactsWithoutOwnershipPermission),
+        "add_if_in_queue": optionalBoolean(input.addIfInQueue),
+        "contact_verification_skipped": optionalBoolean(input.contactVerificationSkipped),
+        "user_id": optionalRawString(input.userId),
+        "status": optionalRawString(input.status),
+        "auto_unpause_at": optionalRawString(input.autoUnpauseAt),
       },
     }),
     "Apollo sequence enrollment response",
@@ -154,18 +140,16 @@ async function addContactsToSequence(input: ApiKeyActionRequest, fetcher: typeof
     raw: payload,
   };
 }
-async function updateContactStatusInSequence(input: ApiKeyActionRequest, fetcher: typeof fetch) {
+
+async function updateContactStatusInSequence(input: Record<string, unknown>, context: ApiKeyProviderContext) {
   const payload = requiredResponseRecord(
-    await requestApolloJson({
-      apiKey: input.apiKey,
-      signal: input.signal,
+    await requestApolloJson(context, {
       path: "/api/v1/emailer_campaigns/remove_or_stop_contact_ids",
       method: "POST",
-      fetcher,
       query: {
-        "emailer_campaign_ids[]": optionalStringArray(input.input.sequenceIds),
-        "contact_ids[]": optionalStringArray(input.input.contactIds),
-        "mode": optionalRawString(input.input.mode),
+        "emailer_campaign_ids[]": optionalStringArray(input.sequenceIds),
+        "contact_ids[]": optionalStringArray(input.contactIds),
+        "mode": optionalRawString(input.mode),
       },
     }),
     "Apollo sequence contact status response",

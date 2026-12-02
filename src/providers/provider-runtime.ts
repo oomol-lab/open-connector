@@ -174,6 +174,11 @@ export function requiredInputNumber(value: unknown, fieldName: string): number {
   return requiredNumber(value, fieldName, providerInputError);
 }
 
+/** Read a required upstream string and report malformed responses as 502. */
+export function requiredResponseString(value: unknown, label: string): string {
+  return requiredString(value, label, providerResponseError);
+}
+
 /**
  * Read a record out of an upstream response, raising the 502 error providers
  * map malformed payloads to. Example: `requiredResponseRecord([], "payload")`
@@ -550,9 +555,4 @@ export function toProviderExecutionError(error: unknown, fallbackMessage: string
 function describeTransportCauseCode(error: unknown): string {
   const code = optionalString(optionalRecord(optionalRecord(error)?.cause)?.code);
   return code ? ` (${code})` : "";
-}
-
-/** Read a required upstream string and report malformed responses as 502. */
-export function requiredResponseString(value: unknown, label: string): string {
-  return requiredString(value, label, providerResponseError);
 }

@@ -1,34 +1,39 @@
+import type { ApiKeyProviderContext } from "../provider-executors.ts";
+
 import { optionalRecord, optionalString } from "../../core/cast.ts";
 import { ProviderRequestError, providerUserAgent, runProviderRequest } from "../provider-runtime.ts";
+
 export const apolloApiBaseUrl = "https://api.apollo.io";
+
 type ApolloQueryValue = string | number | boolean | string[] | undefined;
+
 export interface ApolloRequestInput {
-  apiKey: string;
   path: string;
   query?: Record<string, ApolloQueryValue>;
   method?: "GET" | "POST" | "PUT" | "PATCH";
   body?: Record<string, unknown>;
-  fetcher: typeof fetch;
-  signal?: AbortSignal;
 }
-export async function requestApolloJson(input: ApolloRequestInput): Promise<unknown> {
+
+export async function requestApolloJson(context: ApiKeyProviderContext, input: ApolloRequestInput): Promise<unknown> {
   const url = new URL(input.path, apolloApiBaseUrl);
   for (const [key, value] of Object.entries(input.query ?? {})) {
     appendApolloQueryValue(url, key, value);
   }
-  return runProviderRequest({ label: "Apollo", signal: input.signal }, async (signal) => {
+
+  return runProviderRequest({ label: "Apollo", signal: context.signal }, async (signal) => {
     const headers = new Headers({
       "accept": "application/json",
-      "x-api-key": input.apiKey,
+      "x-api-key": context.apiKey,
       "user-agent": providerUserAgent,
     });
     if (input.body !== undefined) headers.set("content-type", "application/json");
-    const response = await input.fetcher(url.toString(), {
+    const response = await context.fetcher(url.toString(), {
       method: input.method ?? "GET",
       headers,
       signal,
       body: input.body === undefined ? undefined : JSON.stringify(input.body),
     });
+
     const text = await response.text();
     let payload: unknown = null;
     if (text) {
@@ -38,10 +43,12 @@ export async function requestApolloJson(input: ApolloRequestInput): Promise<unkn
         payload = text;
       }
     }
+
     if (!response.ok) throw createApolloError(response.status, payload);
     return payload;
   });
 }
+
 function appendApolloQueryValue(url: URL, key: string, value: ApolloQueryValue) {
   if (value === undefined) {
     return;
@@ -57,10 +64,12 @@ function appendApolloQueryValue(url: URL, key: string, value: ApolloQueryValue) 
   }
   url.searchParams.set(key, String(value));
 }
+
 export function createApolloError(status: number, payload: unknown): ProviderRequestError {
   const message = extractApolloErrorMessage(payload) ?? `Apollo request failed with ${status}`;
   const upstreamCode = optionalString(optionalRecord(optionalRecord(payload)?.error_details)?.code);
   const data = upstreamCode ? { upstreamCode } : undefined;
+
   if (status === 429) {
     return new ProviderRequestError(429, message, data, "rate_limited");
   }
@@ -71,6 +80,7 @@ export function createApolloError(status: number, payload: unknown): ProviderReq
     status === 401 || status === 403 ? "provider_error" : undefined,
   );
 }
+
 function extractApolloErrorMessage(payload: unknown) {
   if (typeof payload === "string" && payload.trim() !== "") {
     return payload;

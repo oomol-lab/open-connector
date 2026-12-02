@@ -1,4 +1,4 @@
-import type { ApiKeyActionRequest } from "../provider-executors.ts";
+import type { ApiKeyProviderContext } from "../provider-executors.ts";
 import type { ApolloActionHandler } from "./runtime-common.ts";
 
 import { compactObject, optionalNumber, optionalRawString, optionalRecord } from "../../core/cast.ts";
@@ -17,6 +17,7 @@ import { apolloReportHandlers } from "./runtime-reports.ts";
 import { apolloSequenceHandlers } from "./runtime-sequences.ts";
 import { apolloTaskHandlers } from "./runtime-tasks.ts";
 import { apolloWorkflowHandlers } from "./runtime-workflows.ts";
+
 export const apolloActionHandlers: Record<string, ApolloActionHandler> = {
   ...apolloOutreachHandlers,
   ...apolloWorkflowHandlers,
@@ -31,42 +32,28 @@ export const apolloActionHandlers: Record<string, ApolloActionHandler> = {
   ...apolloAdminHandlers,
   ...apolloReportHandlers,
   ...apolloEnrichmentHandlers,
-  get_api_usage_stats(input, fetcher) {
-    return getApiUsageStats(input, fetcher);
-  },
-  search_organizations(input, fetcher) {
-    return searchOrganizations(input, fetcher);
-  },
-  search_people(input, fetcher) {
-    return searchPeople(input, fetcher);
-  },
-  enrich_organization(input, fetcher) {
-    return enrichOrganization(input, fetcher);
-  },
-  enrich_person(input, fetcher) {
-    return enrichPerson(input, fetcher);
-  },
+  get_api_usage_stats: getApiUsageStats,
+  search_organizations: searchOrganizations,
+  search_people: searchPeople,
+  enrich_organization: enrichOrganization,
+  enrich_person: enrichPerson,
 };
-async function getApiUsageStats(input: ApiKeyActionRequest, fetcher: typeof fetch) {
-  const payload = await requestApolloJson({
-    apiKey: input.apiKey,
-    signal: input.signal,
+
+async function getApiUsageStats(_input: Record<string, unknown>, context: ApiKeyProviderContext) {
+  const payload = await requestApolloJson(context, {
     path: "/api/v1/usage_stats/api_usage_stats",
     method: "POST",
-    fetcher,
   });
   return {
     usage: normalizeUsageStats(payload),
   };
 }
-async function searchOrganizations(input: ApiKeyActionRequest, fetcher: typeof fetch) {
-  const payload = await requestApolloJson({
-    apiKey: input.apiKey,
-    signal: input.signal,
+
+async function searchOrganizations(input: Record<string, unknown>, context: ApiKeyProviderContext) {
+  const payload = await requestApolloJson(context, {
     path: "/api/v1/mixed_companies/search",
     method: "POST",
-    query: buildOrganizationSearchQuery(input.input),
-    fetcher,
+    query: buildOrganizationSearchQuery(input),
   });
   const record = requiredResponseRecord(payload, "Apollo organization search response");
   return {
@@ -75,14 +62,12 @@ async function searchOrganizations(input: ApiKeyActionRequest, fetcher: typeof f
     breadcrumbs: Array.isArray(record.breadcrumbs) ? record.breadcrumbs : undefined,
   };
 }
-async function searchPeople(input: ApiKeyActionRequest, fetcher: typeof fetch) {
-  const payload = await requestApolloJson({
-    apiKey: input.apiKey,
-    signal: input.signal,
+
+async function searchPeople(input: Record<string, unknown>, context: ApiKeyProviderContext) {
+  const payload = await requestApolloJson(context, {
     path: "/api/v1/mixed_people/api_search",
     method: "POST",
-    query: buildPeopleSearchQuery(input.input),
-    fetcher,
+    query: buildPeopleSearchQuery(input),
   });
   const record = requiredResponseRecord(payload, "Apollo people search response");
   return {
@@ -91,32 +76,28 @@ async function searchPeople(input: ApiKeyActionRequest, fetcher: typeof fetch) {
     pagination: optionalRecord(record.pagination),
   };
 }
-async function enrichOrganization(input: ApiKeyActionRequest, fetcher: typeof fetch) {
-  const payload = await requestApolloJson({
-    apiKey: input.apiKey,
-    signal: input.signal,
+
+async function enrichOrganization(input: Record<string, unknown>, context: ApiKeyProviderContext) {
+  const payload = await requestApolloJson(context, {
     path: "/api/v1/organizations/enrich",
     method: "GET",
     query: {
-      domain: optionalRawString(input.input.domain),
-      linkedin_url: optionalRawString(input.input.linkedinUrl),
-      name: optionalRawString(input.input.name),
-      website: optionalRawString(input.input.website),
+      domain: optionalRawString(input.domain),
+      linkedin_url: optionalRawString(input.linkedinUrl),
+      name: optionalRawString(input.name),
+      website: optionalRawString(input.website),
     },
-    fetcher,
   });
   return {
     organization: unwrapApolloEntity(payload, "organization"),
   };
 }
-async function enrichPerson(input: ApiKeyActionRequest, fetcher: typeof fetch) {
-  const payload = await requestApolloJson({
-    apiKey: input.apiKey,
-    signal: input.signal,
+
+async function enrichPerson(input: Record<string, unknown>, context: ApiKeyProviderContext) {
+  const payload = await requestApolloJson(context, {
     path: "/api/v1/people/match",
     method: "POST",
-    query: { ...buildPeopleEnrichmentQuery(input.input), ...enrichmentQuery(input.input) },
-    fetcher,
+    query: { ...buildPeopleEnrichmentQuery(input), ...enrichmentQuery(input) },
   });
   return {
     person: unwrapApolloEntity(payload, "person"),
@@ -124,6 +105,7 @@ async function enrichPerson(input: ApiKeyActionRequest, fetcher: typeof fetch) {
     raw: payload,
   };
 }
+
 function buildOrganizationSearchQuery(input: Record<string, unknown>) {
   return compactObject({
     "page": optionalNumber(input.page),
@@ -139,6 +121,7 @@ function buildOrganizationSearchQuery(input: Record<string, unknown>) {
     "revenue_range[max]": optionalNumber(input.organizationRevenueMax),
   });
 }
+
 function buildPeopleSearchQuery(input: Record<string, unknown>) {
   return compactObject({
     "page": optionalNumber(input.page),
@@ -157,6 +140,7 @@ function buildPeopleSearchQuery(input: Record<string, unknown>) {
     "revenue_range[max]": optionalNumber(input.organizationRevenueMax),
   });
 }
+
 function buildPeopleEnrichmentQuery(input: Record<string, unknown>) {
   return compactObject({
     id: optionalRawString(input.id),
@@ -171,6 +155,7 @@ function buildPeopleEnrichmentQuery(input: Record<string, unknown>) {
     reveal_personal_emails: typeof input.revealPersonalEmails === "boolean" ? input.revealPersonalEmails : undefined,
   });
 }
+
 function normalizeUsageStats(payload: unknown) {
   const record = requiredResponseRecord(payload, "Apollo usage stats response");
   const creditsRecord = optionalRecord(record.credits) ?? {};
@@ -187,11 +172,13 @@ function normalizeUsageStats(payload: unknown) {
     raw: record,
   };
 }
+
 function unwrapApolloEntity(payload: unknown, entityKey: string) {
   const record = requiredResponseRecord(payload, `Apollo ${entityKey} response`);
   const nested = optionalRecord(record[entityKey]);
   return nested ?? record;
 }
+
 function asStringList(value: unknown) {
   if (!Array.isArray(value)) {
     return undefined;

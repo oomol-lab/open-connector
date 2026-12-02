@@ -138,7 +138,6 @@ export interface ApiKeyProviderContext extends ProviderRequestContext {
  * narrower request.
  */
 export interface ApiKeyActionRequest {
-  signal?: AbortSignal;
   apiKey: string;
   actionName: string;
   input: Record<string, unknown>;
