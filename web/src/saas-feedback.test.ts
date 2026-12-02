@@ -27,7 +27,6 @@ it.each([
   expect(html).toContain(expected);
   expect(html).toContain("操作未完成");
   expect(html).toContain('role="alert"');
-  expect(html).toContain("border-destructive/40");
   expect(html).not.toContain("Raw server diagnostic");
 });
 

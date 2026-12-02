@@ -8,17 +8,20 @@ import { createAppI18n } from "./i18n";
 import { OAuthScopeEditor, useOAuthScopeSelection } from "./oauth-scope-editor";
 
 it.each([
-  { defaults: undefined },
-  { defaults: [] },
-  { defaults: ["https://www.googleapis.com/auth/gmail.send", "openid"] },
-])("includes connection prerequisites in the displayed and submitted scopes: %j", ({ defaults }) => {
+  { defaults: undefined, expected: ["openid", "email"] },
+  { defaults: [], expected: ["openid", "email"] },
+  {
+    defaults: ["https://www.googleapis.com/auth/gmail.send", "openid"],
+    expected: ["https://www.googleapis.com/auth/gmail.send", "openid", "email"],
+  },
+])("includes connection prerequisites in the displayed and submitted scopes: %j", ({ defaults, expected }) => {
   let selected: string[] = [];
   function Probe(): ReactNode {
     selected = useOAuthScopeSelection(defaults, ["openid", "email"]).selectedScopes;
     return null;
   }
   renderToStaticMarkup(createElement(Probe));
-  expect(selected).toEqual([...new Set([...(defaults ?? []), "openid", "email"])]);
+  expect(selected).toEqual(expected);
 });
 
 it.each([{ businessScopes: [] }, { businessScopes: ["https://www.googleapis.com/auth/gmail.send"] }])(
