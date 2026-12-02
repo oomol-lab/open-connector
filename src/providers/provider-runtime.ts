@@ -551,3 +551,8 @@ function describeTransportCauseCode(error: unknown): string {
   const code = optionalString(optionalRecord(optionalRecord(error)?.cause)?.code);
   return code ? ` (${code})` : "";
 }
+
+/** Read a required upstream string and report malformed responses as 502. */
+export function requiredResponseString(value: unknown, label: string): string {
+  return requiredString(value, label, providerResponseError);
+}

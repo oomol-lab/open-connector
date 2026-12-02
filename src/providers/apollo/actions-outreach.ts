@@ -2,7 +2,7 @@ import type { ActionDefinition } from "../../core/types.ts";
 
 import { s } from "../../core/json-schema.ts";
 import { defineProviderAction } from "../../core/provider-definition.ts";
-
+import { contactFields } from "./contact-fields.ts";
 export const apolloOutreachActions: ActionDefinition[] = [
   defineProviderAction("apollo", {
     name: "create_contact",
@@ -10,33 +10,7 @@ export const apolloOutreachActions: ActionDefinition[] = [
     requiredScopes: [],
     description:
       "Save a contact in your Apollo workspace. Enrichment is separate. Deduplication is off by default; runDedupe=true can overwrite an existing contact.",
-    inputSchema: s.object(
-      "Parameters for create_contact.",
-      {
-        firstName: s.string("Contact first name."),
-        lastName: s.string("Contact last name."),
-        organizationName: s.string("Employer name."),
-        title: s.string("Current job title."),
-        accountId: s.string("Existing Apollo account ID."),
-        email: s.string(
-          "Contact email address; an empty value can clear an existing value when deduplication is enabled.",
-        ),
-        websiteUrl: s.string("Corporate website URL."),
-        labelNames: s.array("List names to assign to the contact.", s.nonEmptyString("An Apollo identifier or label.")),
-        contactStageId: s.string("Contact stage ID."),
-        presentRawAddress: s.string("Contact location."),
-        directPhone: s.string("Primary phone number."),
-        corporatePhone: s.string("Office phone number."),
-        mobilePhone: s.string("Mobile phone number."),
-        homePhone: s.string("Home phone number."),
-        otherPhone: s.string("Alternative phone number."),
-        typedCustomFields: s.looseObject("Custom field IDs mapped to their values for this workspace."),
-        runDedupe: s.boolean(
-          "Whether to match and update an existing contact. Defaults to false. Supplied fields overwrite matching records; omitted fields remain unchanged.",
-        ),
-      },
-      { required: [] },
-    ),
+    inputSchema: s.object("Parameters for create_contact.", contactFields, { required: [] }),
     outputSchema: s.requiredObject("Results for create_contact.", {
       contact: s.looseObject("The created or matched contact, including its ID."),
       raw: s.looseObject("The complete Apollo response, including skipped records and upstream metadata."),

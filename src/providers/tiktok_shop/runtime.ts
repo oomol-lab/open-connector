@@ -10,26 +10,27 @@ import {
   runProviderRequest,
 } from "../provider-runtime.ts";
 export const apiBaseUrl = "https://open-api.tiktokglobalshop.com";
-
 export interface TikTokShopClient {
   clientId: string;
   clientSecret: string;
 }
-
 export function requireClient(config: Partial<OAuthClientConfig> | undefined): TikTokShopClient {
   if (!config?.clientId || !config.clientSecret) {
     throw new ProviderRequestError(400, "TikTok Shop requires your app key and app secret", undefined, "invalid_input");
   }
   return { clientId: config.clientId, clientSecret: config.clientSecret };
 }
-
 export function signRequest(url: URL, body: string, secret: string): string {
   const keys = [...new Set(url.searchParams.keys())].filter((key) => key !== "sign" && key !== "access_token").sort();
   const query = keys.map((key) => `${key}${url.searchParams.get(key)}`).join("");
   return hmacHex(secret, `${secret}${decodeURIComponent(url.pathname)}${query}${body}${secret}`);
 }
-
-async function readResponse(response: Response): Promise<Record<string, unknown>> {
+async function readResponse(
+  response: Response,
+  options?: {
+    allowEmptyData?: boolean;
+  },
+): Promise<Record<string, unknown>> {
   let payload: Record<string, unknown>;
   try {
     payload = requiredResponseRecord(await response.json(), "TikTok Shop response");
@@ -52,9 +53,9 @@ async function readResponse(response: Response): Promise<Record<string, unknown>
       "provider_error",
     );
   }
+  if (options?.allowEmptyData && payload.data == null) return {};
   return requiredResponseRecord(payload.data, "TikTok Shop response data");
 }
-
 export async function requestApi(
   accessToken: string,
   clientConfig: Partial<OAuthClientConfig> | undefined,
@@ -62,6 +63,10 @@ export async function requestApi(
   query: Record<string, unknown>,
   body: Record<string, unknown> | undefined,
   fetcher: typeof fetch,
+  method: "GET" | "POST" | "PUT" | "DELETE" = body !== undefined ? "POST" : "GET",
+  options?: {
+    allowEmptyData?: boolean;
+  },
 ): Promise<Record<string, unknown>> {
   const url = new URL(pathname, apiBaseUrl);
   for (const [key, value] of Object.entries(query)) {
@@ -74,16 +79,15 @@ export async function requestApi(
     url.searchParams.set("timestamp", String(Math.floor(Date.now() / 1000)));
     url.searchParams.set("sign", signRequest(url, payload, config.clientSecret));
     const response = await fetcher(url, {
-      method: body ? "POST" : "GET",
+      method,
       headers: { "x-tts-access-token": accessToken, "content-type": "application/json" },
       body: body ? payload : undefined,
       signal,
       redirect: "manual",
     });
-    return readResponse(response);
+    return readResponse(response, options);
   });
 }
-
 export async function requestToken(
   config: OAuthClientConfig,
   params: Record<string, string>,

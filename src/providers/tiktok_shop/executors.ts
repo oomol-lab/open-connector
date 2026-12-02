@@ -1,12 +1,15 @@
 import type { CredentialValidators, ProviderExecutors, ProviderProxyExecutor } from "../../core/types.ts";
+import type { IntegrationDefinition } from "../../triggers/common/integration.ts";
 import type { TikTokShopClient } from "./runtime.ts";
 
 import { optionalString } from "../../core/cast.ts";
 import { requireOAuthCredential } from "../provider-credentials.ts";
 import { defineProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
-import { ProviderRequestError, requiredInputString } from "../provider-runtime.ts";
-import { apiBaseUrl, requestApi, signRequest } from "./runtime.ts";
+import { requiredInputString } from "../provider-runtime.ts";
+import { actionHandlers } from "./handlers.ts";
+import { apiBaseUrl, signRequest } from "./runtime.ts";
+import { tiktokShopEvent } from "./trigger-on-shop-event.ts";
 export { oauth } from "./oauth.ts";
 function signingConfig(secret: Record<string, unknown> | undefined): TikTokShopClient {
   return {
@@ -14,12 +17,6 @@ function signingConfig(secret: Record<string, unknown> | undefined): TikTokShopC
     clientSecret: requiredInputString(secret?.clientSecret, "TikTok Shop app secret"),
   };
 }
-interface TikTokShopContext {
-  accessToken: string;
-  clientConfig: TikTokShopClient;
-  fetcher: typeof fetch;
-}
-
 export const executors: ProviderExecutors = defineProviderExecutors({
   service: "tiktok_shop",
   skipDnsValidation: true,
@@ -27,76 +24,7 @@ export const executors: ProviderExecutors = defineProviderExecutors({
     const credential = await requireOAuthCredential(context, "tiktok_shop");
     return { accessToken: credential.accessToken, clientConfig: signingConfig(credential.providerSecret), fetcher };
   },
-  handlers: Object.fromEntries(
-    ["list_authorized_shops", "search_products", "get_product", "search_orders", "get_orders"].map((name) => [
-      name,
-      async (values: Record<string, unknown>, context: TikTokShopContext) => {
-        const { shop_cipher, page_size, page_token, product_id, sort_order, sort_field, ...filters } = values;
-        const fetcher = context.fetcher;
-        if (name === "list_authorized_shops") {
-          return requestApi(
-            context.accessToken,
-            context.clientConfig,
-            "/authorization/202309/shops",
-            {},
-            undefined,
-            fetcher,
-          );
-        }
-        if (name === "search_products") {
-          if (
-            Array.isArray(filters.listing_platforms) &&
-            filters.listing_platforms.length &&
-            (!filters.status || filters.status === "ALL")
-          ) {
-            throw new ProviderRequestError(
-              400,
-              "listing_platforms requires an explicit product status other than ALL",
-              undefined,
-              "invalid_input",
-            );
-          }
-          return requestApi(
-            context.accessToken,
-            context.clientConfig,
-            "/product/202502/products/search",
-            { shop_cipher, page_size: page_size ?? 20, page_token },
-            filters,
-            fetcher,
-          );
-        }
-        if (name === "get_product") {
-          const product = await requestApi(
-            context.accessToken,
-            context.clientConfig,
-            `/product/202309/products/${encodeURIComponent(String(product_id))}`,
-            { shop_cipher, ...filters },
-            undefined,
-            fetcher,
-          );
-          return { product };
-        }
-        if (name === "search_orders") {
-          return requestApi(
-            context.accessToken,
-            context.clientConfig,
-            "/order/202309/orders/search",
-            { shop_cipher, page_size: page_size ?? 20, page_token, sort_order, sort_field },
-            filters,
-            fetcher,
-          );
-        }
-        return requestApi(
-          context.accessToken,
-          context.clientConfig,
-          "/order/202507/orders",
-          { shop_cipher, ids: values.ids },
-          undefined,
-          fetcher,
-        );
-      },
-    ]),
-  ),
+  handlers: actionHandlers,
 });
 export const proxy: ProviderProxyExecutor = defineProviderProxy({
   service: "tiktok_shop",
@@ -135,3 +63,4 @@ export const credentialValidators: CredentialValidators = {
     };
   },
 };
+export const triggers: IntegrationDefinition[] = [tiktokShopEvent];

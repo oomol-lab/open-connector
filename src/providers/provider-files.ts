@@ -2,16 +2,17 @@ import type { TransitFileWriter } from "../core/types.ts";
 import type { ProviderRequestContext } from "./provider-runtime.ts";
 
 import { optionalRecord, optionalString, requiredString } from "../core/cast.ts";
-import { readBoundedResponseBytes } from "../core/request.ts";
+import { readBoundedResponseBytes, storeResponseInTransit } from "../core/request.ts";
 import {
-  createProviderFetch,
-  providerUserAgent,
   ProviderRequestError,
-  providerInputError,
+  createProviderFetch,
   isAbortLikeError,
   isAbortSignalError,
-  runProviderRequest,
+  providerInputError,
+  providerResponseError,
+  providerUserAgent,
   readProviderErrorTextBody,
+  runProviderRequest,
 } from "./provider-runtime.ts";
 
 interface FileTransferContext extends ProviderRequestContext {
@@ -176,4 +177,46 @@ export async function readTransitFileInput(
     mimeType,
     sizeBytes: stored.sizeBytes,
   };
+}
+
+interface StagedUploadSourceInput {
+  url: string;
+  fieldName: string;
+  maximumBytes: number;
+  signal?: AbortSignal;
+}
+
+/** Stage an unknown-length upload in scoped transit storage and remove it after use. */
+export async function withStagedUploadSource<T>(
+  input: StagedUploadSourceInput,
+  context: FileTransferContext,
+  upload: (file: { body: ReadableStream<Uint8Array>; size: number }) => Promise<T>,
+): Promise<T> {
+  const store = context.transitFiles;
+  if (!store) throw providerInputError("This upload requires transit file storage.");
+  const response = await createProviderFetch({ fetch: context.fetcher })(input.url, { signal: input.signal });
+  if (!response.ok || !response.body) {
+    await response.body?.cancel();
+    throw providerInputError(`${input.fieldName} download failed with HTTP ${response.status}`);
+  }
+  const staged = await storeResponseInTransit(response, store, {
+    maxBytes: input.maximumBytes,
+    name: "provider-upload",
+    mimeType: "application/octet-stream",
+    fieldName: input.fieldName,
+    createError: providerInputError,
+    signal: input.signal,
+  });
+  let body: ReadableStream<Uint8Array> | null | undefined;
+  try {
+    if (!staged.sizeBytes) throw providerInputError(`${input.fieldName} returned an empty file`);
+    body = store.response
+      ? (await store.response(staged.fileId)).body
+      : (await store.read(staged.fileId)).file.stream();
+    if (!body) throw providerResponseError("Staged upload is missing its body.");
+    return await upload({ body, size: staged.sizeBytes });
+  } finally {
+    if (body && !body.locked) await body.cancel().catch(() => undefined);
+    await store.delete(staged.fileId);
+  }
 }
