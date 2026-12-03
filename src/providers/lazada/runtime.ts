@@ -142,7 +142,10 @@ async function readLazadaResponse(
     const requestId = optionalRawString(payload.request_id);
     const label = code ?? String(response.status);
     const detail = requestId ? `Lazada ${label}: ${message} (request_id: ${requestId})` : `Lazada ${label}: ${message}`;
-    if (response.status === 429 || code === "ApiCallLimit") {
+    if (
+      response.status === 429 ||
+      ["ApiCallLimit", "SellerCallLimit", "AppCallLimit", "AppApiCallLimit"].includes(code ?? "")
+    ) {
       throw new ProviderRequestError(429, detail, undefined, "rate_limited");
     }
     throw new ProviderRequestError(response.ok ? 502 : response.status, detail, undefined, "provider_error");

@@ -34,8 +34,6 @@ interface WeKnoraRequestOptions {
 }
 
 const requestLabel = "WeKnora";
-const invalidApiKeyMessagePattern =
-  /invalid api key|missing authentication|invalid or expired token|invalid api key scope|api key service is not configured/iu;
 const workspaceMismatchMessagePattern = /cannot switch workspaces|invalid x-tenant-id/iu;
 const tenantRequiredCode = "TENANT_REQUIRED";
 
@@ -100,7 +98,7 @@ export function createWeKnoraContext(
  * Parses a failed WeKnora HTTP response across actions, proxy calls, and credential validation.
  *
  * WeKnora returns either `AppError` envelopes (`{ success: false, error: { code, message, details } }`)
- * or middleware JSON (`{ error, code? }`). Only documented invalid-credential 401 responses map to
+ * or middleware JSON (`{ error, code? }`). Only the middleware's explicit invalid-key response maps to
  * `authorization_failed`; scoped capability/KB-allowlist 403 denials remain `provider_error`.
  */
 export async function readWeKnoraError(
@@ -119,8 +117,7 @@ export async function readWeKnoraError(
     optionalString(details) ??
     `${requestLabel} request failed with HTTP ${response.status}`;
 
-  const isDocumentedInvalidKey =
-    response.status === 401 && (upstreamErrorCode === 1001 || invalidApiKeyMessagePattern.test(message));
+  const isDocumentedInvalidKey = response.status === 401 && root?.error === "Unauthorized: invalid API key";
 
   if (isDocumentedInvalidKey) {
     if (phase === "validate") {
