@@ -954,12 +954,9 @@ function productPayload(input: Record<string, unknown>): Record<string, unknown>
     throw providerInputError("deliverAcctType is required when deliverMethod is 3");
   }
   const body = mapKeys(input, productFieldMap);
-  if (body.after_sale_info !== undefined) {
-    const addressId = positiveInteger(
-      optionalRecord(body.after_sale_info)?.after_sale_address_id,
-      "afterSaleInfo.after_sale_address_id",
-      providerInputError,
-    );
+  const returnAddressId = optionalRecord(body.after_sale_info)?.after_sale_address_id;
+  if (returnAddressId !== undefined) {
+    const addressId = positiveInteger(returnAddressId, "afterSaleInfo.after_sale_address_id", providerInputError);
     if (!Number.isSafeInteger(addressId)) {
       throw providerInputError("afterSaleInfo.after_sale_address_id must be a safe positive integer");
     }

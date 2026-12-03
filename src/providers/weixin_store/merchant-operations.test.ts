@@ -321,7 +321,23 @@ describe("WeChat Store merchant operation contracts", () => {
     },
   );
 
-  it.each([{}, { after_sale_address_id: "" }, { after_sale_address_id: 0 }, { after_sale_address_id: 2 ** 53 }])(
+  it.each(["add_product", "update_product"])("preserves an explicit empty after-sale object for %s", async (name) => {
+    const input = {
+      ...productInput,
+      ...(name === "update_product" ? { productId: "123" } : {}),
+      afterSaleInfo: {},
+    };
+    const action = actionFor(name);
+    expect(validateActionInput(action, input).valid).toBe(true);
+    expect(validateActionInput(action, { ...input, after_sale_info: { after_sale_address_id: 456 } }).valid).toBe(
+      false,
+    );
+    const fetcher = stubWechatResponse({ errcode: 0 });
+    expect(await executors[`weixin_store.${name}`]!(input, createContext())).toMatchObject({ ok: true });
+    expect(JSON.parse(String(fetcher.mock.calls[1]![1]?.body)).after_sale_info).toEqual({});
+  });
+
+  it.each([{ after_sale_address_id: "" }, { after_sale_address_id: 0 }, { after_sale_address_id: 2 ** 53 }])(
     "rejects an invalid product return-address binding %j",
     (afterSaleInfo) => {
       expect(validateActionInput(actionFor("add_product"), { ...productInput, afterSaleInfo }).valid).toBe(false);

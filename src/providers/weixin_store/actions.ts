@@ -314,7 +314,7 @@ const productPayloadProperties = {
     description: "Pass 1 to submit the product for review and list it directly instead of saving a draft.",
   }),
   aftersaleDesc: s.nonEmptyString("The after-sale description shown to buyers."),
-  afterSaleInfo: s.requiredObject("The product's return-address binding in WeChat snake_case.", {
+  afterSaleInfo: s.object("The product's return-address binding in WeChat snake_case.", {
     after_sale_address_id: numericIdInput(
       "An existing address_id from list_addresses, from 1 through 9007199254740991. Sent as a JSON number.",
       Number.MAX_SAFE_INTEGER,
