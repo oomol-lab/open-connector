@@ -11,7 +11,8 @@ import {
 } from "../provider-runtime.ts";
 
 export const geminiApiBaseUrl = "https://generativelanguage.googleapis.com/v1beta";
-export const geminiDefaultTextModel = "gemini-2.5-flash";
+// gemini-2.5-flash was retired on 2026-12-01 and is rerouted to a Flash-Lite model.
+export const geminiDefaultTextModel = "gemini-3.6-flash";
 export const geminiDefaultEmbeddingModel = "gemini-embedding-001";
 export const geminiDefaultTokenCountModel = "gemini-3.6-flash";
 export const geminiDefaultImageModel = "gemini-3-pro-image-preview";
