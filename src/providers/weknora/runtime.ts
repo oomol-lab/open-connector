@@ -34,8 +34,6 @@ interface WeKnoraRequestOptions {
 }
 
 const requestLabel = "WeKnora";
-const invalidApiKeyMessagePattern =
-  /invalid api key|missing authentication|invalid or expired token|invalid api key scope|api key service is not configured/iu;
 const workspaceMismatchMessagePattern = /cannot switch workspaces|invalid x-tenant-id/iu;
 const tenantRequiredCode = "TENANT_REQUIRED";
 
@@ -100,8 +98,8 @@ export function createWeKnoraContext(
  * Parses a failed WeKnora HTTP response across actions, proxy calls, and credential validation.
  *
  * WeKnora returns either `AppError` envelopes (`{ success: false, error: { code, message, details } }`)
- * or middleware JSON (`{ error, code? }`). Only documented invalid-credential 401 responses map to
- * `authorization_failed`; scoped capability/KB-allowlist 403 denials remain `provider_error`.
+ * or middleware JSON (`{ error, code? }`). Authentication responses are ambiguous with tenant lookup
+ * failures; both 401 responses and scoped capability/KB-allowlist 403 denials remain `provider_error`.
  */
 export async function readWeKnoraError(
   response: Response,
@@ -119,16 +117,7 @@ export async function readWeKnoraError(
     optionalString(details) ??
     `${requestLabel} request failed with HTTP ${response.status}`;
 
-  const isDocumentedInvalidKey =
-    response.status === 401 && (upstreamErrorCode === 1001 || invalidApiKeyMessagePattern.test(message));
-
-  if (isDocumentedInvalidKey) {
-    if (phase === "validate") {
-      return new ProviderRequestError(400, message, details, "invalid_input");
-    }
-    return new ProviderRequestError(401, message, details, "authorization_failed");
-  }
-
+  // Tenant lookup failures use the same invalid-key response, so it cannot prove credential failure.
   if (response.status === 401) {
     return new ProviderRequestError(401, message, details, "provider_error");
   }

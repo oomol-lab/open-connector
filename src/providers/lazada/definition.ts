@@ -13,7 +13,7 @@ export const provider: ProviderDefinition = {
       authorizationUrl: "https://auth.lazada.com/oauth/authorize",
       authorizationParams: { force_auth: "true" },
       tokenUrl: "https://auth.lazada.com/rest/auth/token/create",
-      tokenEndpointAuthMethod: "none",
+      tokenEndpointAuthMethod: "client_secret_post",
       scopes: [],
       clientConfigFields: [
         {

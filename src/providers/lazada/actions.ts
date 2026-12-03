@@ -14,6 +14,7 @@ const limitField = (max: number, description: string) =>
   s.integer(description, { minimum: 1, maximum: max, default: 20 });
 const offsetField = s.nonNegativeInteger("Zero-based offset of records to skip for pagination.");
 const orderIdOutputSchema = { description: "Unique Lazada order ID.", type: ["string", "integer"] };
+const orderNumberOutputSchema = { description: "Display order number.", type: ["string", "integer"] };
 const orderItemIdOutputSchema = { description: "Unique order item ID.", type: ["string", "integer"] };
 const multiWarehouseStockSchema = s.object(
   "Stock allocation for one warehouse.",
@@ -389,7 +390,7 @@ export const lazadaActions: readonly ActionDefinition[] = [
           "Orders matching the query.",
           s.looseObject("A Lazada order summary.", {
             order_id: orderIdOutputSchema,
-            order_number: s.string("Display order number."),
+            order_number: orderNumberOutputSchema,
             price: s.string("Order item subtotal price."),
             created_at: s.string("Order creation timestamp."),
             updated_at: s.string("Order last-updated timestamp."),
@@ -419,7 +420,7 @@ export const lazadaActions: readonly ActionDefinition[] = [
         ...requestIdField,
         order: s.looseObject("Detailed Lazada order record.", {
           order_id: orderIdOutputSchema,
-          order_number: s.string("Display order number."),
+          order_number: orderNumberOutputSchema,
           price: s.string("Order item subtotal price."),
         }),
       },
