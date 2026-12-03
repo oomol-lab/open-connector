@@ -77,9 +77,9 @@ const productBody = {
 const requestCases: RequestCase[] = [
   {
     name: "add_product",
-    input: { ...productInput, afterSaleInfo: { after_sale_address_id: "9007199254740993" } },
+    input: { ...productInput, afterSaleInfo: { after_sale_address_id: "9007199254740991" } },
     path: "/channels/ec/product/add",
-    body: { ...productBody, after_sale_info: { after_sale_address_id: "9007199254740993" } },
+    body: { ...productBody, after_sale_info: { after_sale_address_id: Number.MAX_SAFE_INTEGER } },
     output: { product_id: "123" },
     write: true,
   },
@@ -304,6 +304,23 @@ const requestCases: RequestCase[] = [
 ];
 
 describe("WeChat Store merchant operation contracts", () => {
+  it.each(["add_product", "update_product"])(
+    "rejects an oversized return address before %s sends a request",
+    async (name) => {
+      const fetcher = stubWechatResponse({ errcode: 0 });
+      const input = {
+        ...productInput,
+        ...(name === "update_product" ? { productId: "123" } : {}),
+        afterSaleInfo: { after_sale_address_id: "9007199254740993" },
+      };
+      expect(await executors[`weixin_store.${name}`]!(input, createContext())).toMatchObject({
+        ok: false,
+        error: { code: "invalid_input" },
+      });
+      expect(fetcher).not.toHaveBeenCalled();
+    },
+  );
+
   it.each([{}, { after_sale_address_id: "" }, { after_sale_address_id: 0 }, { after_sale_address_id: 2 ** 53 }])(
     "rejects an invalid product return-address binding %j",
     (afterSaleInfo) => {
