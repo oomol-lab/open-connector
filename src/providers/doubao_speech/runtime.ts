@@ -1,7 +1,14 @@
 import type { CredentialValidationResult } from "../../core/types.ts";
 import type { ApiKeyProviderContext, ProviderActionHandlers, ProviderRuntimeHandler } from "../provider-executors.ts";
 
-import { compactObject, optionalInteger, optionalRecord, optionalString, requiredString } from "../../core/cast.ts";
+import {
+  compactObject,
+  optionalInteger,
+  optionalRecord,
+  optionalString,
+  requiredRawString,
+  requiredString,
+} from "../../core/cast.ts";
 import { randomUUIDv7 } from "../../core/uuid-v7.ts";
 import {
   ProviderRequestError,
@@ -9,6 +16,7 @@ import {
   providerUserAgent,
   readProviderJsonBody,
   requiredInputString,
+  requiredResponseRecord,
   runProviderRequest,
 } from "../provider-runtime.ts";
 
@@ -16,6 +24,7 @@ export const doubaoSpeechApiBaseUrl = "https://openspeech.bytedance.com/api/v3";
 const ttsResourceId = "seed-tts-2.0";
 const sttResourceId = "volc.seedasr.auc";
 const successCode = 20000000;
+const mutedCode = 20000003;
 
 export const doubaoSpeechActionHandlers: ProviderActionHandlers<
   "doubao_speech",
@@ -35,9 +44,9 @@ export const doubaoSpeechActionHandlers: ProviderActionHandlers<
       },
       { requestId, resourceId: ttsResourceId },
     );
-    const response = requireRecord(payload, "TTS submit response");
+    const response = requiredResponseRecord(payload, "TTS submit response");
     handleTtsCode(response);
-    const data = requireRecord(response.data, "TTS submit data");
+    const data = requiredResponseRecord(response.data, "TTS submit data");
     return { taskId: requiredString(data.task_id, "data.task_id", providerResponseError) };
   },
   async get_tts(input, context): Promise<unknown> {
@@ -48,9 +57,9 @@ export const doubaoSpeechActionHandlers: ProviderActionHandlers<
       { task_id: taskId },
       { requestId: randomUUIDv7(), resourceId: ttsResourceId },
     );
-    const response = requireRecord(payload, "TTS query response");
+    const response = requiredResponseRecord(payload, "TTS query response");
     handleTtsCode(response);
-    const data = requireRecord(response.data, "TTS query data");
+    const data = requiredResponseRecord(response.data, "TTS query data");
     if (optionalInteger(data.task_status) !== 2) return { taskId, state: "processing" };
     return compactObject({
       taskId,
@@ -95,13 +104,17 @@ export const doubaoSpeechActionHandlers: ProviderActionHandlers<
       { requestId: taskId, resourceId: sttResourceId },
     );
     if (response.statusCode === 20000001 || response.statusCode === 20000002) return { taskId, state: "processing" };
-    const body = requireRecord(response.payload, "STT query response");
-    const result = requireRecord(body.result, "STT query result");
+    // No speech is a terminal result: https://docs.volcengine.com/docs/doubao-voice/error-code-query
+    if (response.statusCode === mutedCode) {
+      return { taskId, state: "failed", error: { code: response.statusCode, message: response.message } };
+    }
+    const body = requiredResponseRecord(response.payload, "STT query response");
+    const result = requiredResponseRecord(body.result, "STT query result");
     const utterances = Array.isArray(result.utterances)
       ? result.utterances.map((item) => {
-          const utterance = requireRecord(item, "STT utterance");
+          const utterance = requiredResponseRecord(item, "STT utterance");
           return {
-            text: requiredString(utterance.text, "utterance.text", providerResponseError),
+            text: requiredRawString(utterance.text, "utterance.text", providerResponseError),
             startTime: optionalInteger(utterance.start_time) ?? 0,
             endTime: optionalInteger(utterance.end_time) ?? 0,
           };
@@ -111,7 +124,7 @@ export const doubaoSpeechActionHandlers: ProviderActionHandlers<
     return compactObject({
       taskId,
       state: "succeeded",
-      text: requiredString(result.text, "result.text", providerResponseError),
+      text: requiredRawString(result.text, "result.text", providerResponseError),
       utterances,
       duration: optionalInteger(audioInfo?.duration),
     });
@@ -163,14 +176,18 @@ async function requestStt(
   path: string,
   body: Record<string, unknown>,
   headers: RequestHeaders,
-): Promise<{ payload: unknown; statusCode: number }> {
+): Promise<{ payload: unknown; statusCode: number; message: string }> {
   const { response, payload } = await requestAndReadJson(context, path, body, headers);
   if (!response.ok) throw httpError(response.status, payload);
   const statusCode = Number(response.headers.get("x-api-status-code"));
   if (!Number.isInteger(statusCode)) throw providerResponseError("Doubao Speech returned no X-Api-Status-Code header");
-  if (statusCode < successCode || statusCode > 20000002)
-    throw speechCodeError(statusCode, response.headers.get("x-api-message") ?? "Doubao Speech request failed");
-  return { payload, statusCode };
+  const message =
+    response.headers.get("x-api-message") ??
+    optionalString(optionalRecord(payload)?.message) ??
+    (statusCode === mutedCode ? "No valid speech in audio" : "Doubao Speech request failed");
+  const mutedResult = path === "auc/bigmodel/query" && statusCode === mutedCode;
+  if (!mutedResult && (statusCode < successCode || statusCode > 20000002)) throw speechCodeError(statusCode, message);
+  return { payload, statusCode, message };
 }
 
 async function requestAndReadJson(
@@ -231,12 +248,6 @@ function httpError(status: number, payload: unknown): ProviderRequestError {
     return new ProviderRequestError(status === 404 ? 404 : 400, message, { status }, "invalid_input");
   if (status === 429) return new ProviderRequestError(429, message, { status });
   return new ProviderRequestError(status >= 500 ? 502 : status, message, { status });
-}
-
-function requireRecord(value: unknown, label: string): Record<string, unknown> {
-  const record = optionalRecord(value);
-  if (!record) throw providerResponseError(`${label} must be an object`);
-  return record;
 }
 
 function compactHeaders(input: Record<string, string | undefined>): Headers {

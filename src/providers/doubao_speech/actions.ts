@@ -76,6 +76,22 @@ const sttTaskSchema: JsonSchema = s.oneOf(
       },
       { required: ["taskId", "state", "text"], optional: ["utterances", "duration"] },
     ),
+    s.object(
+      "A failed speech recognition task.",
+      {
+        taskId: taskIdSchema,
+        state: s.literal("failed", { description: "The task failed." }),
+        error: s.object(
+          "The terminal speech recognition error.",
+          {
+            code: s.integer("The upstream speech recognition status code."),
+            message: s.string("The upstream error message."),
+          },
+          { required: ["code", "message"] },
+        ),
+      },
+      { required: ["taskId", "state", "error"] },
+    ),
   ],
   { description: "The normalized Doubao speech recognition task state." },
 );

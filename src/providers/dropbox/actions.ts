@@ -367,7 +367,6 @@ const uploadFileInputSchema = s.object(
     path: pathLikeField,
     text: textSchema("Inline UTF-8 text content to upload."),
     contentBase64: textSchema("Base64-encoded binary content to upload."),
-    mimeType: textSchema("Optional MIME type override for inline text or base64 content."),
     mode: s.stringEnum([...writeModes], {
       description: "How Dropbox should handle conflicts at the destination path.",
     }),
