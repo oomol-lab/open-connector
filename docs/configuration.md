@@ -628,7 +628,3 @@ For `url_verification`, `challenge` contains the validated string, and your ingr
 | 404  | `connection_not_found`              | The selected connection does not exist                         |
 | 409  | `event_verification_not_configured` | The connection lacks App ID, verification token or Encrypt Key |
 | 413  | `webhook_request_too_large`         | Body exceeds 64 KiB                                            |
-
-### Lazada OAuth upgrade requirement
-
-Deployments that set `OAUTH_LAZADA_CLIENT_ID` must also set `OAUTH_LAZADA_CLIENT_SECRET` before upgrading. Lazada requires the secret for its signed token exchange, and incomplete environment configuration fails runtime initialization. If you cannot supply the secret, remove `OAUTH_LAZADA_CLIENT_ID` before upgrading and configure Lazada later. This applies to Node environment loading and Cloudflare Workers bindings.
