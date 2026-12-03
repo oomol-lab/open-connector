@@ -55,11 +55,6 @@ type ActionContext = OAuthProviderContext;
 
 type ActionHandler = (input: Record<string, unknown>, context: ActionContext) => Promise<unknown>;
 
-type DropboxUploadSource = {
-  bytes: Uint8Array;
-  mimeType: string;
-};
-
 type SharedLinkFileArg = {
   url: string;
   path?: string;
@@ -384,8 +379,8 @@ async function downloadFile(input: Record<string, unknown>, context: ActionConte
 }
 
 async function uploadFile(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
-  const source = resolveUploadContent(input);
-  if (source.bytes.byteLength > dropboxMaxSimpleUploadBytes) {
+  const bytes = resolveUploadContent(input);
+  if (bytes.byteLength > dropboxMaxSimpleUploadBytes) {
     throw new ProviderRequestError(400, "dropbox upload_file only supports files up to 150 MiB in this first pass");
   }
 
@@ -406,10 +401,11 @@ async function uploadFile(input: Record<string, unknown>, accessToken: string, f
     method: "POST",
     headers: {
       ...dropboxAuthHeaders(accessToken),
-      "Content-Type": source.mimeType || "application/octet-stream",
+      // https://docs.dropboxapi.com/dropbox-api/api-reference/user-endpoints/files/upload
+      "Content-Type": "application/octet-stream",
       "Dropbox-API-Arg": dropboxApiArg(arg),
     },
-    body: Buffer.from(source.bytes),
+    body: Buffer.from(bytes),
   });
 
   if (!response.ok) {
@@ -1020,16 +1016,10 @@ function resolveUploadContent(input: Record<string, unknown>) {
   }
 
   if (inlineText !== undefined) {
-    return {
-      bytes: Uint8Array.from(Buffer.from(inlineText)),
-      mimeType: optionalString(input.mimeType) ?? "application/octet-stream",
-    } satisfies DropboxUploadSource;
+    return Uint8Array.from(Buffer.from(inlineText));
   }
 
-  return {
-    bytes: decodeBase64Content(contentBase64 ?? ""),
-    mimeType: optionalString(input.mimeType) ?? "application/octet-stream",
-  } satisfies DropboxUploadSource;
+  return decodeBase64Content(contentBase64 ?? "");
 }
 
 function decodeBase64Content(value: string) {
