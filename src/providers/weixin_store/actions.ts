@@ -314,6 +314,15 @@ const productPayloadProperties = {
     description: "Pass 1 to submit the product for review and list it directly instead of saving a draft.",
   }),
   aftersaleDesc: s.nonEmptyString("The after-sale description shown to buyers."),
+  afterSaleInfo: s.requiredObject("The product's return-address binding in WeChat snake_case.", {
+    after_sale_address_id: s.union(
+      [
+        s.positiveInteger("The merchant return address ID as a number.", { maximum: Number.MAX_SAFE_INTEGER }),
+        s.stringPattern("^[1-9][0-9]*$", { description: "The merchant return address ID as a decimal string." }),
+      ],
+      { description: "An existing address_id from list_addresses. Use a string to preserve large IDs." },
+    ),
+  }),
   limitedInfo: s.looseObject("The purchase-limit settings in WeChat snake_case, passed through unchanged."),
   sizeChart: s.looseObject("The size chart in WeChat snake_case, passed through unchanged."),
 };

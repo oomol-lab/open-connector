@@ -68,6 +68,7 @@ const productFieldMap: Record<string, string> = {
   brandId: "brand_id",
   expressInfo: "express_info",
   aftersaleDesc: "aftersale_desc",
+  afterSaleInfo: "after_sale_info",
   limitedInfo: "limited_info",
   sizeChart: "size_chart",
 };
