@@ -318,7 +318,7 @@ const deleteKnowledgeBase = defineProviderAction(service, {
   operationType: "destructive",
   description: "Permanently delete a WeKnora knowledge base and its indexed contents.",
   requiredScopes: [capabilityManageKbs],
-  inputSchema: s.object("Parameters for deleting a knowledge base.", {
+  inputSchema: s.requiredObject("Parameters for deleting a knowledge base.", {
     knowledgeBaseId: knowledgeBaseIdSchema,
   }),
   outputSchema: s.object(
@@ -388,7 +388,7 @@ const getKnowledge = defineProviderAction(service, {
   description: "Get detailed metadata and parsing status for a single WeKnora knowledge entry.",
   requiredScopes: [capabilityRetrieve],
   followUpActions: ["weknora.list_chunks", "weknora.update_knowledge", "weknora.reparse_knowledge"],
-  inputSchema: s.object("Knowledge lookup parameters.", {
+  inputSchema: s.requiredObject("Knowledge lookup parameters.", {
     knowledgeId: knowledgeIdSchema,
   }),
   outputSchema: s.object("The requested knowledge entry.", {
@@ -402,21 +402,21 @@ const searchKnowledgeFiles = defineProviderAction(service, {
   description: "Search knowledge files across accessible knowledge bases by filename/title keyword or recent activity.",
   requiredScopes: [capabilityRetrieve],
   followUpActions: ["weknora.get_knowledge", "weknora.search_knowledge"],
-  inputSchema: s.requireAnyProperty(
-    s.object(
-      "Cross-KB document search parameters. Provide keyword or set recent=true.",
-      {
-        keyword: s.nonEmptyString("Keyword to match against document titles and file names."),
-        recent: s.boolean("Return recently updated documents when keyword is omitted."),
-        fileTypes: s.stringArray("Optional list of file extensions to include (for example pdf, md)."),
-        offset: s.nonNegativeInteger("Pagination offset."),
-        limit: s.positiveInteger("Maximum number of files to return (1 to 100).", { maximum: 100 }),
-        agentId: s.nonEmptyString("Optional shared agent scope."),
-        agentSourceTenantId: s.positiveInteger("Source workspace ID for disambiguating a shared agent."),
-      },
-      { optional: ["keyword", "recent", "fileTypes", "offset", "limit", "agentId", "agentSourceTenantId"] },
-    ),
-    ["keyword", "recent"],
+  inputSchema: s.object(
+    "Cross-KB document search parameters. Provide keyword or set recent=true.",
+    {
+      keyword: s.nonWhitespaceString("Keyword to match against document titles and file names."),
+      recent: s.boolean("Return recently updated documents when keyword is omitted."),
+      fileTypes: s.stringArray("Optional list of file extensions to include (for example pdf, md)."),
+      offset: s.nonNegativeInteger("Pagination offset."),
+      limit: s.positiveInteger("Maximum number of files to return (1 to 100).", { maximum: 100 }),
+      agentId: s.nonEmptyString("Optional shared agent scope."),
+      agentSourceTenantId: s.positiveInteger("Source workspace ID for disambiguating a shared agent."),
+    },
+    {
+      optional: ["keyword", "recent", "fileTypes", "offset", "limit", "agentId", "agentSourceTenantId"],
+      anyOf: [{ required: ["keyword"] }, { required: ["recent"], properties: { recent: s.literal(true) } }],
+    },
   ),
   outputSchema: s.object("Matching knowledge files.", {
     items: s.array("Matched knowledge entries.", knowledgeSchema),
@@ -495,7 +495,10 @@ const uploadKnowledgeFile = defineProviderAction(service, {
         fileName: s.nonEmptyString(
           "Optional custom file name or relative folder path inside the knowledge base, for example docs/spec/design.md.",
         ),
-        metadata: s.unknownObject("Optional JSON metadata object serialized into the multipart metadata field."),
+        metadata: s.record(
+          "Optional string-valued metadata stored with the knowledge entry.",
+          s.string("Metadata value."),
+        ),
         enableMultimodel: s.boolean("Whether to enable multimodal processing for this file."),
         tagIds: s.stringArray("Optional tag IDs to associate with the uploaded document."),
         channel: s.nonEmptyString("Optional ingestion channel identifier."),
@@ -553,7 +556,7 @@ const updateManualKnowledge = defineProviderAction(service, {
         "publish",
       ]),
     },
-    { optional: ["title", "status"] },
+    { optional: ["title"] },
   ),
   outputSchema: s.object("The updated manual knowledge entry.", {
     knowledge: knowledgeSchema,
@@ -589,7 +592,7 @@ const deleteKnowledge = defineProviderAction(service, {
   operationType: "destructive",
   description: "Submit an asynchronous deletion task for a WeKnora knowledge entry and its chunks.",
   requiredScopes: [capabilityIngest],
-  inputSchema: s.object("Parameters for deleting a knowledge entry.", {
+  inputSchema: s.requiredObject("Parameters for deleting a knowledge entry.", {
     knowledgeId: knowledgeIdSchema,
   }),
   outputSchema: s.object(
@@ -624,7 +627,7 @@ const searchKnowledge = defineProviderAction(service, {
         knowledgeIds: s.stringArray(
           "Specific document IDs to search. Omit their parent knowledgeBaseIds when searching only those files.",
         ),
-        tagIds: s.stringArray("Optional tag IDs to filter retrieval."),
+        tagIds: s.stringArray("Tag IDs to filter retrieval; requires exactly one target knowledge base."),
         vectorThreshold: s.number("Minimum vector similarity threshold."),
         keywordThreshold: s.number("Minimum keyword match threshold."),
         matchCount: s.positiveInteger("Maximum number of results to return (1 to 200).", { maximum: 200 }),
@@ -635,6 +638,15 @@ const searchKnowledge = defineProviderAction(service, {
         resourceUrls: resourceUrlsSchema,
       },
       {
+        allOf: [
+          {
+            anyOf: [
+              { required: ["knowledgeBaseId"] },
+              { required: ["knowledgeBaseIds"], properties: { knowledgeBaseIds: { minItems: 1 } } },
+              { required: ["knowledgeIds"], properties: { knowledgeIds: { minItems: 1 } } },
+            ],
+          },
+        ],
         optional: [
           "query",
           "queryImage",
@@ -678,7 +690,7 @@ const hybridSearch = defineProviderAction(service, {
       {
         knowledgeBaseId: knowledgeBaseIdSchema,
         queryText: s.nonWhitespaceString(
-          "Query text (required unless using precomputed queryEmbedding without rerank).",
+          "Query text; omitting it requires queryEmbedding, disableKeywordsMatch=true, vector recall enabled, and rerank disabled.",
         ),
         queryEmbedding: s.array("Precomputed query embedding vector.", s.number("Embedding vector element."), {
           minItems: 1,
@@ -797,7 +809,7 @@ const getChunk = defineProviderAction(service, {
   description: "Fetch a single WeKnora chunk by chunk ID.",
   requiredScopes: [capabilityRetrieve],
   followUpActions: ["weknora.update_chunk", "weknora.get_knowledge"],
-  inputSchema: s.object("Chunk lookup parameters.", {
+  inputSchema: s.requiredObject("Chunk lookup parameters.", {
     chunkId: chunkIdSchema,
   }),
   outputSchema: s.object("The requested chunk.", {
@@ -840,7 +852,7 @@ const deleteChunk = defineProviderAction(service, {
   operationType: "destructive",
   description: "Delete a single chunk from a WeKnora knowledge entry.",
   requiredScopes: [capabilityIngest],
-  inputSchema: s.object("Parameters for deleting a chunk.", {
+  inputSchema: s.requiredObject("Parameters for deleting a chunk.", {
     knowledgeId: knowledgeIdSchema,
     chunkId: chunkIdSchema,
   }),
@@ -999,7 +1011,7 @@ const createFaqEntry = defineProviderAction(service, {
       standardQuestion: s.nonWhitespaceString("The standard question."),
       similarQuestions: s.stringArray("Alternative phrasings of the question."),
       negativeQuestions: s.stringArray("Negative example questions that should not match."),
-      answers: s.stringArray("Candidate answers for this question."),
+      answers: s.stringArray("Candidate answers for this question.", { minItems: 1 }),
       answerStrategy: s.stringEnum("How answers are returned when multiple exist.", ["all", "random"]),
       tagId: s.integer("Optional integer tag seq_id."),
       tagName: s.nonEmptyString("Optional tag name."),
@@ -1010,7 +1022,6 @@ const createFaqEntry = defineProviderAction(service, {
       optional: [
         "similarQuestions",
         "negativeQuestions",
-        "answers",
         "answerStrategy",
         "tagId",
         "tagName",
@@ -1027,7 +1038,8 @@ const createFaqEntry = defineProviderAction(service, {
 const updateFaqEntry = defineProviderAction(service, {
   name: "update_faq_entry",
   operationType: "write",
-  description: "Update an existing FAQ entry in a WeKnora FAQ knowledge base.",
+  description:
+    "Replace an existing FAQ entry. Send all content, question lists, answer strategy, and tag ID; empty lists and tagId 0 explicitly clear those fields.",
   requiredScopes: [capabilityIngest],
   followUpActions: ["weknora.list_faq_entries"],
   inputSchema: s.object(
@@ -1038,24 +1050,14 @@ const updateFaqEntry = defineProviderAction(service, {
       standardQuestion: s.nonWhitespaceString("The updated standard question."),
       similarQuestions: s.stringArray("Updated alternative phrasings."),
       negativeQuestions: s.stringArray("Updated negative example questions."),
-      answers: s.stringArray("Updated candidate answers."),
+      answers: s.stringArray("Replacement candidate answers.", { minItems: 1 }),
       answerStrategy: s.stringEnum("How answers are returned when multiple exist.", ["all", "random"]),
-      tagId: s.integer("Optional integer tag seq_id."),
-      tagName: s.nonEmptyString("Optional tag name."),
+      tagId: s.nonNegativeInteger("Replacement tag seq_id; 0 removes the tag."),
       isEnabled: s.boolean("Whether the entry is enabled."),
       isRecommended: s.boolean("Whether the entry is marked as recommended."),
     },
     {
-      optional: [
-        "similarQuestions",
-        "negativeQuestions",
-        "answers",
-        "answerStrategy",
-        "tagId",
-        "tagName",
-        "isEnabled",
-        "isRecommended",
-      ],
+      optional: ["isEnabled", "isRecommended"],
     },
   ),
   outputSchema: s.object("The updated FAQ entry.", {
@@ -1068,7 +1070,7 @@ const deleteFaqEntries = defineProviderAction(service, {
   operationType: "destructive",
   description: "Batch delete one or more FAQ entries from a WeKnora FAQ knowledge base.",
   requiredScopes: [capabilityIngest],
-  inputSchema: s.object("Parameters for deleting FAQ entries.", {
+  inputSchema: s.requiredObject("Parameters for deleting FAQ entries.", {
     knowledgeBaseId: knowledgeBaseIdSchema,
     ids: s.array("Positive integer FAQ entry IDs to delete.", s.positiveInteger("A FAQ entry seq_id."), {
       minItems: 1,
@@ -1156,7 +1158,7 @@ const getWikiPage = defineProviderAction(service, {
   description: "Fetch a single wiki page by slug from a WeKnora wiki-enabled knowledge base.",
   requiredScopes: [capabilityRetrieve],
   followUpActions: ["weknora.update_wiki_page"],
-  inputSchema: s.object("Wiki page lookup parameters.", {
+  inputSchema: s.requiredObject("Wiki page lookup parameters.", {
     knowledgeBaseId: knowledgeBaseIdSchema,
     slug: wikiSlugSchema,
   }),
@@ -1194,7 +1196,7 @@ const updateWikiPage = defineProviderAction(service, {
   description:
     "Update an existing wiki page in a WeKnora wiki-enabled knowledge base (automatically snapshots a revision).",
   requiredScopes: [capabilityIngest],
-  followUpActions: ["weknora.get_wiki_page"],
+  followUpActions: ["weknora.get_wiki_page", "weknora.move_wiki_page"],
   inputSchema: s.object(
     "Parameters for updating a wiki page. Provide at least one field besides knowledgeBaseId and slug.",
     {
@@ -1202,14 +1204,27 @@ const updateWikiPage = defineProviderAction(service, {
       slug: wikiSlugSchema,
       title: s.nonWhitespaceString("Updated page title."),
       content: s.string("Updated Markdown body."),
-      folderId: s.string("Updated folder ID; empty string moves to root."),
       pageType: s.nonEmptyString("Updated page type."),
     },
-    { optional: ["title", "content", "folderId", "pageType"] },
+    { optional: ["title", "content", "pageType"] },
   ),
   outputSchema: s.object("The updated wiki page.", {
     page: wikiPageSchema,
   }),
+});
+
+const moveWikiPage = defineProviderAction(service, {
+  name: "move_wiki_page",
+  operationType: "write",
+  description: "Move a wiki page to a folder in the same knowledge base without changing its content.",
+  requiredScopes: [capabilityIngest],
+  followUpActions: ["weknora.get_wiki_page"],
+  inputSchema: s.requiredObject("Wiki page move parameters.", {
+    knowledgeBaseId: knowledgeBaseIdSchema,
+    slug: wikiSlugSchema,
+    folderId: s.string("Target folder ID; empty string moves the page to the root."),
+  }),
+  outputSchema: s.requiredObject("The moved wiki page.", { page: wikiPageSchema }),
 });
 
 const deleteWikiPage = defineProviderAction(service, {
@@ -1217,7 +1232,7 @@ const deleteWikiPage = defineProviderAction(service, {
   operationType: "destructive",
   description: "Delete a wiki page by slug from a WeKnora wiki-enabled knowledge base.",
   requiredScopes: [capabilityIngest],
-  inputSchema: s.object("Parameters for deleting a wiki page.", {
+  inputSchema: s.requiredObject("Parameters for deleting a wiki page.", {
     knowledgeBaseId: knowledgeBaseIdSchema,
     slug: wikiSlugSchema,
   }),
@@ -1319,7 +1334,7 @@ const getSession = defineProviderAction(service, {
   description: "Fetch metadata for a single WeKnora conversation session.",
   requiredScopes: [capabilityChat],
   followUpActions: ["weknora.load_session_messages", "weknora.ask_knowledge"],
-  inputSchema: s.object("Session lookup parameters.", {
+  inputSchema: s.requiredObject("Session lookup parameters.", {
     sessionId: sessionIdSchema,
   }),
   outputSchema: s.object("The requested session.", {
@@ -1332,7 +1347,7 @@ const deleteSession = defineProviderAction(service, {
   operationType: "destructive",
   description: "Delete a WeKnora conversation session and its message history.",
   requiredScopes: [capabilityChat],
-  inputSchema: s.object("Parameters for deleting a session.", {
+  inputSchema: s.requiredObject("Parameters for deleting a session.", {
     sessionId: sessionIdSchema,
   }),
   outputSchema: s.object(
@@ -1469,6 +1484,7 @@ export const weknoraActions: readonly ActionDefinition[] = [
   getWikiPage,
   createWikiPage,
   updateWikiPage,
+  moveWikiPage,
   deleteWikiPage,
   searchWiki,
   listAgents,

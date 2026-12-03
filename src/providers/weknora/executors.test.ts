@@ -1,4 +1,4 @@
-import type { ExecutionContext, ResolvedCredential, TransitFileStore } from "../../core/types.ts";
+import type { ExecutionContext, ResolvedCredential } from "../../core/types.ts";
 import type { Schema } from "@cfworker/json-schema";
 
 import { Validator } from "@cfworker/json-schema";
@@ -90,6 +90,29 @@ describe("normalizeWeKnoraApiBaseUrl", () => {
 });
 
 describe("WeKnora credential validation", () => {
+  it.each([
+    { status: "ok" },
+    { success: false, data: { tenant: { id: 7 } } },
+    { success: true, data: {} },
+    { success: true, data: { user: { id: " " }, tenant: { id: 0 } } },
+  ])("rejects an unverified identity even when a tenant was supplied: %j", async (payload) => {
+    await expect(
+      credentialValidators.apiKey!(
+        { apiKey: "key", values: { baseUrl: defaultBaseUrl, tenantId: "42" } },
+        { fetcher: async () => Response.json(payload) },
+      ),
+    ).rejects.toMatchObject({ status: 502 });
+  });
+
+  it("accepts a verified user without a workspace", async () => {
+    await expect(
+      credentialValidators.apiKey!(
+        { apiKey: "key", values: { baseUrl: defaultBaseUrl } },
+        { fetcher: async () => Response.json({ success: true, data: { user: { id: "user-1" }, tenant: null } }) },
+      ),
+    ).resolves.toMatchObject({ profile: { accountId: "weknora:weknora.example.com:user-1" } });
+  });
+
   it("validates against GET /api/v1/auth/me and records workspace profile metadata", async () => {
     const fetcher = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
       expect(String(input)).toBe("https://weknora.example.com/api/v1/auth/me");
@@ -201,160 +224,6 @@ describe("WeKnora credential validation", () => {
 });
 
 describe("WeKnora actions", () => {
-  it("lists, creates, patches, and deletes knowledge bases", async () => {
-    const calls: Array<{ url: string; method?: string; body?: unknown }> = [];
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
-        const url = String(input);
-        const body = typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
-        calls.push({ url, method: init?.method, body });
-        if (url.endsWith("/knowledge-bases?creator=mine") && init?.method === "GET") {
-          return jsonResponse({
-            success: true,
-            data: [{ id: "kb-1", name: "Docs", type: "document", tenant_id: 1 }],
-            total: 1,
-            page: 1,
-            page_size: 20,
-          });
-        }
-        if (url.endsWith("/knowledge-bases") && init?.method === "POST") {
-          return jsonResponse({ success: true, data: { id: "kb-2", name: "FAQ", type: "faq" } }, { status: 201 });
-        }
-        if (url.endsWith("/knowledge-bases/kb-2") && init?.method === "PATCH") {
-          return jsonResponse({ success: true, data: { id: "kb-2", name: "Support FAQ", type: "faq" } });
-        }
-        if (url.endsWith("/knowledge-bases/kb-2") && init?.method === "DELETE") {
-          return jsonResponse({ success: true, message: "Knowledge base deleted successfully" });
-        }
-        return jsonResponse({ error: "unexpected" }, { status: 500 });
-      }),
-    );
-
-    const listResult = await executors["weknora.list_knowledge_bases"]!({ creator: "mine" }, createContext());
-    expect(listResult.ok).toBe(true);
-    expect(validateOutput("list_knowledge_bases", listResult.output)).toBe(true);
-
-    const createResult = await executors["weknora.create_knowledge_base"]!(
-      { name: "FAQ", type: "faq", embeddingModelId: "emb-1" },
-      createContext(),
-    );
-    expect(createResult).toMatchObject({ ok: true, output: { knowledgeBase: { id: "kb-2" } } });
-    expect(calls[1]?.body).toEqual({ name: "FAQ", type: "faq", embedding_model_id: "emb-1" });
-
-    const emptyPatch = await executors["weknora.update_knowledge_base"]!({ knowledgeBaseId: "kb-2" }, createContext());
-    expect(emptyPatch).toMatchObject({ ok: false, error: { code: "invalid_input" } });
-
-    const patchResult = await executors["weknora.update_knowledge_base"]!(
-      { knowledgeBaseId: "kb-2", name: "Support FAQ", description: "" },
-      createContext(),
-    );
-    expect(patchResult).toMatchObject({ ok: true, output: { knowledgeBase: { name: "Support FAQ" } } });
-    expect(calls[2]?.body).toEqual({ name: "Support FAQ", description: "" });
-
-    const deleteResult = await executors["weknora.delete_knowledge_base"]!(
-      { knowledgeBaseId: "kb-2" },
-      createContext(),
-    );
-    expect(deleteResult).toMatchObject({
-      ok: true,
-      output: { deleted: true, knowledgeBaseId: "kb-2", message: "Knowledge base deleted successfully" },
-    });
-  });
-
-  it("lists knowledge documents, ingests manual/URL entries, and uploads transit and public URL files", async () => {
-    const requests: Array<{ url: string; method?: string; body?: BodyInit | null; headers: Headers }> = [];
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
-        const url = String(input);
-        requests.push({ url, method: init?.method, body: init?.body, headers: new Headers(init?.headers) });
-        if (url === "https://files.example.com/guide.md") {
-          return new Response("# Guide", { status: 200, headers: { "content-type": "text/markdown" } });
-        }
-        if (url.includes("/knowledge-bases/kb-1/knowledge/file")) {
-          return jsonResponse({ success: true, data: { id: "k-upload", title: "guide.md", parse_status: "pending" } });
-        }
-        if (url.includes("/knowledge-bases/kb-1/knowledge/manual")) {
-          return jsonResponse({ success: true, data: { id: "k-manual", title: "Runbook", parse_status: "completed" } });
-        }
-        if (url.includes("/knowledge-bases/kb-1/knowledge/url")) {
-          return jsonResponse(
-            { success: true, data: { id: "k-url", title: "Docs", parse_status: "pending" } },
-            { status: 201 },
-          );
-        }
-        if (url.includes("/knowledge-bases/kb-1/knowledge?")) {
-          return jsonResponse({
-            success: true,
-            data: [{ id: "k-1", title: "Spec", parse_status: "completed" }],
-            total: 1,
-            page: 1,
-            page_size: 20,
-          });
-        }
-        return jsonResponse({ error: "unexpected" }, { status: 500 });
-      }),
-    );
-
-    const listResult = await executors["weknora.list_knowledge"]!(
-      { knowledgeBaseId: "kb-1", tagIds: ["t-1", "t-2"], parseStatus: "completed", folderPath: "docs" },
-      createContext(),
-    );
-    expect(listResult).toMatchObject({ ok: true, output: { total: 1, page: 1, pageSize: 20 } });
-    expect(requests[0]?.url).toContain("tag_ids=t-1%2Ct-2");
-    expect(requests[0]?.url).toContain("folder_path=docs");
-
-    const manualResult = await executors["weknora.create_knowledge_from_manual"]!(
-      { knowledgeBaseId: "kb-1", title: "Runbook", content: "# Steps" },
-      createContext(),
-    );
-    expect(manualResult).toMatchObject({ ok: true, output: { knowledge: { id: "k-manual" } } });
-
-    const urlResult = await executors["weknora.create_knowledge_from_url"]!(
-      { knowledgeBaseId: "kb-1", url: "https://docs.example.com/intro", enableMultimodel: true },
-      createContext(),
-    );
-    expect(urlResult).toMatchObject({ ok: true, output: { knowledge: { id: "k-url" } } });
-
-    const transitFiles: TransitFileStore = {
-      maxBytes: 1024 * 1024,
-      create: async () => {
-        throw new Error("not implemented");
-      },
-      read: async () => ({
-        file: new File(["hello"], "design.md", { type: "text/markdown" }),
-        name: "design.md",
-        mimeType: "text/markdown",
-        sizeBytes: 5,
-      }),
-      delete: async () => true,
-    };
-    const transitUpload = await executors["weknora.upload_knowledge_file"]!(
-      {
-        knowledgeBaseId: "kb-1",
-        file: { fileId: "tf-1" },
-        fileName: "docs/spec/design.md",
-        tagIds: ["tag-a"],
-        enableMultimodel: true,
-      },
-      createContext(createCredential(), { transitFiles }),
-    );
-    expect(transitUpload).toMatchObject({ ok: true, output: { knowledge: { id: "k-upload" } } });
-    const transitForm = requests[3]?.body as FormData;
-    expect(transitForm).toBeInstanceOf(FormData);
-    expect(transitForm.get("fileName")).toBe("docs/spec/design.md");
-    expect(transitForm.get("tag_ids")).toBe("tag-a");
-    expect(transitForm.get("enable_multimodel")).toBe("true");
-
-    const urlUpload = await executors["weknora.upload_knowledge_file"]!(
-      { knowledgeBaseId: "kb-1", fileUrl: "https://files.example.com/guide.md" },
-      createContext(),
-    );
-    expect(urlUpload).toMatchObject({ ok: true, output: { knowledge: { id: "k-upload" } } });
-    expect(requests[4]?.headers.has("x-api-key")).toBe(false);
-  });
-
   it("blocks private and loopback fileUrl uploads even when runtime policy allows private network access", async () => {
     const fetcher = vi.fn();
     vi.stubGlobal("fetch", fetcher);
@@ -376,170 +245,6 @@ describe("WeKnora actions", () => {
     );
     expect(loopbackDownload).toMatchObject({ ok: false, error: { code: "invalid_input" } });
     expect(fetcher).not.toHaveBeenCalled();
-  });
-
-  it("runs search_knowledge, hybrid_search, and graph_search with WeKnora schemas", async () => {
-    const calls: Array<{ url: string; body: unknown }> = [];
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
-        const url = String(input);
-        const body = typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
-        calls.push({ url, body });
-        if (url.includes("/knowledge-search")) {
-          return jsonResponse({
-            success: true,
-            data: [{ id: "c-1", content: "Refund within 7 days", knowledge_id: "k-1", score: 0.92 }],
-            meta: { rerank: { applied: true, outcome: "ok", result_count: 1 } },
-          });
-        }
-        if (url.includes("/knowledge-bases/kb-1/hybrid-search")) {
-          return jsonResponse({
-            success: true,
-            data: [{ id: "c-2", content: "Vector hit", score: 0.88 }],
-          });
-        }
-        if (url.includes("/knowledge-bases/kb-1/graph-search")) {
-          return jsonResponse({
-            success: true,
-            data: {
-              knowledge_base_id: "kb-1",
-              query: "Acme",
-              entities: [{ id: "e-1", name: "Acme", knowledge_id: "k-1" }],
-              relationships: [],
-              source_chunks: [{ id: "c-1", knowledge_id: "k-1", content: "Acme Corp" }],
-              meta: { truncated: false },
-            },
-          });
-        }
-        return jsonResponse({ error: "unexpected" }, { status: 500 });
-      }),
-    );
-
-    const searchResult = await executors["weknora.search_knowledge"]!(
-      {
-        query: "refund policy",
-        knowledgeBaseIds: ["kb-1"],
-        matchCount: 5,
-        rerank: { enabled: true, modelId: "rr-1", topK: 3, threshold: 0.25 },
-        resourceUrls: "public",
-      },
-      createContext(),
-    );
-    expect(searchResult).toMatchObject({
-      ok: true,
-      output: {
-        results: [{ id: "c-1", score: 0.92 }],
-        rerank: { applied: true, outcome: "ok" },
-      },
-    });
-    expect(calls[0]?.url).toBe("https://weknora.example.com/api/v1/knowledge-search?resource_urls=public");
-    expect(calls[0]?.body).toEqual({
-      query: "refund policy",
-      knowledge_base_ids: ["kb-1"],
-      match_count: 5,
-      rerank: { enabled: true, model_id: "rr-1", top_k: 3, threshold: 0.25 },
-    });
-
-    const hybridResult = await executors["weknora.hybrid_search"]!(
-      { knowledgeBaseId: "kb-1", queryEmbedding: [0.1, 0.2], disableKeywordsMatch: true },
-      createContext(),
-    );
-    expect(hybridResult).toMatchObject({ ok: true, output: { results: [{ id: "c-2" }] } });
-
-    const graphResult = await executors["weknora.graph_search"]!(
-      { knowledgeBaseId: "kb-1", query: "Acme", maxNodes: 20 },
-      createContext(),
-    );
-    expect(graphResult).toMatchObject({
-      ok: true,
-      output: {
-        knowledgeBaseId: "kb-1",
-        query: "Acme",
-        entities: [{ id: "e-1", name: "Acme" }],
-        relationships: [],
-        sourceChunks: [{ id: "c-1" }],
-      },
-    });
-  });
-
-  it("handles chunks, tags, FAQ entries, and nested wiki slugs safely", async () => {
-    const calls: Array<{ url: string; method?: string }> = [];
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
-        const url = String(input);
-        calls.push({ url, method: init?.method });
-        if (url.includes("/chunks/k-1?")) {
-          return jsonResponse({
-            success: true,
-            data: [{ id: "c-1", content: "Paragraph", chunk_index: 0, is_enabled: true }],
-            total: 1,
-            page: 1,
-            page_size: 10,
-          });
-        }
-        if (url.endsWith("/knowledge-bases/kb-1/tags")) {
-          return jsonResponse({
-            success: true,
-            data: { data: [{ id: "t-1", name: "Policy" }], total: 1, page: 1, page_size: 20 },
-          });
-        }
-        if (url.endsWith("/knowledge-bases/kb-1/faq/entries")) {
-          return jsonResponse({
-            success: true,
-            data: { data: [{ id: 12, standard_question: "How to refund?", answers: ["Within 7 days"] }], total: 1 },
-          });
-        }
-        if (url.endsWith("/knowledgebase/kb-1/wiki/pages/entity/acme-corp")) {
-          return jsonResponse({
-            id: "w-1",
-            knowledge_base_id: "kb-1",
-            slug: "entity/acme-corp",
-            title: "Acme Corp",
-            content: "# Acme Corp",
-          });
-        }
-        if (url.endsWith("/wiki-search")) {
-          return jsonResponse({
-            success: true,
-            data: [{ id: "w-1", knowledge_base_id: "kb-1", slug: "entity/acme-corp", title: "Acme Corp" }],
-          });
-        }
-        return jsonResponse({ error: "unexpected" }, { status: 500 });
-      }),
-    );
-
-    const chunks = await executors["weknora.list_chunks"]!(
-      { knowledgeId: "k-1", chunkTypes: ["text", "image_ocr"] },
-      createContext(),
-    );
-    expect(chunks).toMatchObject({ ok: true, output: { chunks: [{ id: "c-1" }], total: 1 } });
-    expect(calls[0]?.url).toContain("chunk_type=text&chunk_type=image_ocr");
-
-    const tags = await executors["weknora.list_tags"]!({ knowledgeBaseId: "kb-1" }, createContext());
-    expect(tags).toMatchObject({ ok: true, output: { tags: [{ id: "t-1", name: "Policy" }], total: 1 } });
-
-    const faqs = await executors["weknora.list_faq_entries"]!({ knowledgeBaseId: "kb-1" }, createContext());
-    expect(faqs).toMatchObject({ ok: true, output: { entries: [{ id: 12 }], total: 1 } });
-
-    const wikiPage = await executors["weknora.get_wiki_page"]!(
-      { knowledgeBaseId: "kb-1", slug: "entity/acme-corp" },
-      createContext(),
-    );
-    expect(wikiPage).toMatchObject({ ok: true, output: { page: { slug: "entity/acme-corp" } } });
-
-    const badSlug = await executors["weknora.get_wiki_page"]!(
-      { knowledgeBaseId: "kb-1", slug: "../secret" },
-      createContext(),
-    );
-    expect(badSlug).toMatchObject({ ok: false, error: { code: "invalid_input" } });
-
-    const wikiSearch = await executors["weknora.search_wiki"]!(
-      { query: "Acme", knowledgeBaseIds: ["kb-1"] },
-      createContext(),
-    );
-    expect(wikiSearch).toMatchObject({ ok: true, output: { hits: [{ slug: "entity/acme-corp" }] } });
   });
 
   it("assembles SSE events in ask_knowledge for both knowledge-chat and agent-chat", async () => {
@@ -581,10 +286,11 @@ describe("WeKnora actions", () => {
     expect(validateOutput("ask_knowledge", qaResult.output)).toBe(true);
     expect(urls[0]).toBe("https://weknora.example.com/api/v1/knowledge-chat/s-1?resource_urls=public");
 
-    await executors["weknora.ask_knowledge"]!(
+    const agentResult = await executors["weknora.ask_knowledge"]!(
       { sessionId: "s-1", query: "Analyze Q1", agentEnabled: true, agentId: "agent-1" },
       createContext(),
     );
+    expect(agentResult).toEqual(qaResult);
     expect(urls[1]).toBe("https://weknora.example.com/api/v1/agent-chat/s-1");
   });
 

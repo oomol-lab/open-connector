@@ -13,13 +13,9 @@ import { requireApiKeyCredential } from "../provider-credentials.ts";
 import { defineProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
 import { createProviderFetch, ProviderRequestError } from "../provider-runtime.ts";
-import {
-  createWeKnoraContext,
-  normalizeWeKnoraApiBaseUrl,
-  readWeKnoraError,
-  validateWeKnoraCredential,
-  weknoraActionHandlers,
-} from "./runtime.ts";
+import { validateWeKnoraCredential } from "./credentials.ts";
+import { weknoraActionHandlers } from "./handlers.ts";
+import { createWeKnoraContext, normalizeWeKnoraApiBaseUrl, readWeKnoraError } from "./runtime.ts";
 
 const service = "weknora";
 
