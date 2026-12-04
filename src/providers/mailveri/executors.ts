@@ -99,8 +99,8 @@ async function mailveriRequest(
       const response = await context.fetcher(new URL(request.path, apiBaseUrl).toString(), {
         method: request.method,
         headers: {
-          accept: "application/json",
-          authorization: `Bearer ${context.apiKey}`,
+          "accept": "application/json",
+          "authorization": `Bearer ${context.apiKey}`,
           "user-agent": providerUserAgent,
           ...(request.body ? { "content-type": "application/json" } : {}),
         },
