@@ -342,7 +342,7 @@ function sanitizeKlingErrorMessage(value: unknown): string | undefined {
   if (!raw) return undefined;
   const cleaned = raw
     .replace(/\s+/g, " ")
-    .replace(/https?:\/\/[^\s"'<>\uff0c\u3002\uff1b]+/gi, "<redacted_url>")
+    .replace(/https?:\/\/\S+/gi, "<redacted_url>")
     .replace(
       /(["']?\b(?:(?:api|access|secret)[-_]?key|(?:access|refresh|session|id)[-_]?token|client[-_]?secret|token|secret|signature|password|authorization)\b["']?\s*[=:]\s*)(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|(?:(?:Bearer|Basic)\s+)?[^\s,;)}\]]+)/gi,
       "$1<redacted>",
