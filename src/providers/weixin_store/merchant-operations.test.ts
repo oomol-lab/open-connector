@@ -57,7 +57,48 @@ interface RequestCase {
   write?: boolean;
 }
 
+const productInput = {
+  title: "Test keychain",
+  headImgs: ["https://example.com/a", "https://example.com/b", "https://example.com/c"],
+  catsV2: [{ cat_id: "123" }],
+  deliverMethod: 0,
+  extraService: { seven_day_return: 1 },
+  skus: [{ stock_num: 1, sale_price: 1000 }],
+};
+const productBody = {
+  title: productInput.title,
+  head_imgs: productInput.headImgs,
+  cats_v2: productInput.catsV2,
+  deliver_method: productInput.deliverMethod,
+  extra_service: productInput.extraService,
+  skus: productInput.skus,
+};
+
 const requestCases: RequestCase[] = [
+  {
+    name: "add_product",
+    input: { ...productInput, afterSaleInfo: { after_sale_address_id: "9007199254740991" } },
+    path: "/channels/ec/product/add",
+    body: { ...productBody, after_sale_info: { after_sale_address_id: Number.MAX_SAFE_INTEGER } },
+    output: { product_id: "123" },
+    write: true,
+  },
+  {
+    name: "update_product",
+    input: { ...productInput, productId: "123", listing: 1, afterSaleInfo: { after_sale_address_id: 456 } },
+    path: "/channels/ec/product/update",
+    body: { ...productBody, product_id: "123", listing: 1, after_sale_info: { after_sale_address_id: 456 } },
+    output: {},
+    write: true,
+  },
+  {
+    name: "add_product",
+    input: productInput,
+    path: "/channels/ec/product/add",
+    body: productBody,
+    output: { product_id: "123" },
+    write: true,
+  },
   {
     name: "get_product_qr_code",
     input: { productId: "10000000000000001", qrcodeType: 3, wecomCorpId: "corp", wecomUserId: "member" },
@@ -263,6 +304,46 @@ const requestCases: RequestCase[] = [
 ];
 
 describe("WeChat Store merchant operation contracts", () => {
+  it.each(["add_product", "update_product"])(
+    "rejects an oversized return address before %s sends a request",
+    async (name) => {
+      const fetcher = stubWechatResponse({ errcode: 0 });
+      const input = {
+        ...productInput,
+        ...(name === "update_product" ? { productId: "123" } : {}),
+        afterSaleInfo: { after_sale_address_id: "9007199254740993" },
+      };
+      expect(await executors[`weixin_store.${name}`]!(input, createContext())).toMatchObject({
+        ok: false,
+        error: { code: "invalid_input" },
+      });
+      expect(fetcher).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["add_product", "update_product"])("preserves an explicit empty after-sale object for %s", async (name) => {
+    const input = {
+      ...productInput,
+      ...(name === "update_product" ? { productId: "123" } : {}),
+      afterSaleInfo: {},
+    };
+    const action = actionFor(name);
+    expect(validateActionInput(action, input).valid).toBe(true);
+    expect(validateActionInput(action, { ...input, after_sale_info: { after_sale_address_id: 456 } }).valid).toBe(
+      false,
+    );
+    const fetcher = stubWechatResponse({ errcode: 0 });
+    expect(await executors[`weixin_store.${name}`]!(input, createContext())).toMatchObject({ ok: true });
+    expect(JSON.parse(String(fetcher.mock.calls[1]![1]?.body)).after_sale_info).toEqual({});
+  });
+
+  it.each([{ after_sale_address_id: "" }, { after_sale_address_id: 0 }, { after_sale_address_id: 2 ** 53 }])(
+    "rejects an invalid product return-address binding %j",
+    (afterSaleInfo) => {
+      expect(validateActionInput(actionFor("add_product"), { ...productInput, afterSaleInfo }).valid).toBe(false);
+    },
+  );
+
   it.each(requestCases)(
     "maps $name to the documented endpoint without losing data",
     async ({ name, input, path, body, output, write }) => {

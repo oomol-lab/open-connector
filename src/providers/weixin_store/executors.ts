@@ -68,6 +68,7 @@ const productFieldMap: Record<string, string> = {
   brandId: "brand_id",
   expressInfo: "express_info",
   aftersaleDesc: "aftersale_desc",
+  afterSaleInfo: "after_sale_info",
   limitedInfo: "limited_info",
   sizeChart: "size_chart",
 };
@@ -592,21 +593,19 @@ const weixinStoreActionHandlers: ProviderActionHandlers<typeof service, WeixinSt
     });
   },
   add_product(input, context) {
-    checkProductPayload(input);
     return callWechatApi(context, {
       method: "POST",
       path: "/channels/ec/product/add",
-      body: mapKeys(input, productFieldMap),
+      body: productPayload(input),
     });
   },
   update_product(input, context) {
-    checkProductPayload(input);
     const { productId, ...payload } = input;
     return callWechatApi(context, {
       method: "POST",
       path: "/channels/ec/product/update",
       // The validated product_id wins over any raw snake_case key in the payload.
-      body: { ...mapKeys(payload, productFieldMap), product_id: readIdString(productId, "productId") },
+      body: { ...productPayload(payload), product_id: readIdString(productId, "productId") },
     });
   },
   get_product(input, context) {
@@ -948,11 +947,21 @@ function mapCategoryApplication(categoryInfo: Record<string, unknown>): Record<s
   };
 }
 
-/** WeChat only reads deliver_acct_type when deliver_method is 3, and then it is required. */
-function checkProductPayload(input: Record<string, unknown>): void {
+/** Build the shared create/update payload, including fields with conditional or numeric wire requirements. */
+function productPayload(input: Record<string, unknown>): Record<string, unknown> {
   if (optionalInteger(input.deliverMethod) === 3 && input.deliverAcctType === undefined) {
     throw providerInputError("deliverAcctType is required when deliverMethod is 3");
   }
+  const body = mapKeys(input, productFieldMap);
+  const returnAddressId = optionalRecord(body.after_sale_info)?.after_sale_address_id;
+  if (returnAddressId !== undefined) {
+    const addressId = positiveInteger(returnAddressId, "afterSaleInfo.after_sale_address_id", providerInputError);
+    if (!Number.isSafeInteger(addressId)) {
+      throw providerInputError("afterSaleInfo.after_sale_address_id must be a safe positive integer");
+    }
+    body.after_sale_info = { after_sale_address_id: addressId };
+  }
+  return body;
 }
 
 /** Map one camelCase delivery package to WeChat's snake_case, checking the express-only fields. */
