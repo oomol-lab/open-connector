@@ -342,12 +342,13 @@ function sanitizeKlingErrorMessage(value: unknown): string | undefined {
   if (!raw) return undefined;
   const cleaned = raw
     .replace(/\s+/g, " ")
-    .replace(/https?:\/\/\S+/gi, "<redacted_url>")
+    .replace(/https?:\/\/[^\s"'<>，。；]+/gi, "<redacted_url>")
     .replace(
-      /(["']?\b(?:api[-_]?key|access[-_]?token|token|secret|signature|password|authorization)\b["']?\s*[=:]\s*)(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|(?:(?:Bearer|Basic)\s+)?[^\s,;)}\]]+)/gi,
+      /(["']?\b(?:(?:api|access|secret)[-_]?key|(?:access|refresh|session|id)[-_]?token|client[-_]?secret|token|secret|signature|password|authorization)\b["']?\s*[=:]\s*)(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|(?:(?:Bearer|Basic)\s+)?[^\s,;)}\]]+)/gi,
       "$1<redacted>",
     )
     .replace(/\b(Bearer|Basic)\s+[^\s"',}\])]+/gi, "$1 <redacted>")
+    .replace(/\beyJ[\w-]+\.[\w-]+\.[\w-]+/g, "<redacted>")
     .trim()
     .slice(0, 400);
   return cleaned || undefined;
