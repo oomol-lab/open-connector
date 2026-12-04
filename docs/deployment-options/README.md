@@ -157,14 +157,13 @@ path that includes managed OAuth.
     </tr>
     <tr>
       <td valign="middle" align="center">
-        <a href="https://weeny.cloud"><strong>Weeny.Cloud</strong></a>
+        <a href="https://weeny.cloud"><strong>Weeny Cloud</strong></a>
       </td>
-      <td valign="top">
-        Runs the Apache 2.0 release v1.9.4 on your own VM with persistent SQLite and private HTTPS.
-        The deployment generates separate admin and runtime tokens on the VM.
-      </td>
+      <td valign="top">Run OpenConnector on your own VM with private HTTPS and persistent SQLite storage. Weeny Cloud maintains the deployment template.</td>
       <td valign="middle" align="center">
-        <a href="https://weeny.cloud/deploy/open-connector"><img src="https://weeny.cloud/deploy-on-weeny-cloud.svg" alt="Deploy on Weeny.Cloud"></a>
+        <a href="https://weeny.cloud/deploy/open-connector"><strong>Deploy</strong></a><br>
+        <a href="https://weeny.cloud/recipes/open-connector">Setup guide</a><br>
+        <a href="https://weeny.cloud/pricing">VM pricing</a>
       </td>
     </tr>
     <tr>

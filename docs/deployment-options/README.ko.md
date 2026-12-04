@@ -144,6 +144,17 @@ platform에서는 OAuth app을 직접 등록해야 합니다. 관리형 OAuth가
     </tr>
     <tr>
       <td valign="middle" align="center">
+        <a href="https://weeny.cloud"><strong>Weeny Cloud</strong></a>
+      </td>
+      <td valign="top">전용 HTTPS와 영구 SQLite 스토리지를 제공하는 자신의 VM에서 OpenConnector를 실행합니다. 배포 템플릿은 Weeny Cloud에서 관리합니다.</td>
+      <td valign="middle" align="center">
+        <a href="https://weeny.cloud/deploy/open-connector"><strong>배포</strong></a><br>
+        <a href="https://weeny.cloud/recipes/open-connector">설정 가이드</a><br>
+        <a href="https://weeny.cloud/pricing">VM 요금</a>
+      </td>
+    </tr>
+    <tr>
+      <td valign="middle" align="center">
         <a href="https://zop.dev/"><img src="../../assets/deployment-options/zopday.svg" alt="ZopDay" width="140"></a>
       </td>
       <td valign="top">
