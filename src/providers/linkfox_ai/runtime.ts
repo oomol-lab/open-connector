@@ -29,7 +29,7 @@ import {
 
 export const apiBaseUrl = "https://ai-api.linkfox.com";
 const planPath = "/v1/userPlan/info";
-const inputErrorKeys = new Set(["ERR_FILED_VALIDATE", "ERR_VALIDATE_FAIL", "ERR_VIDEO_IMAGE_DIMENSION_INVALID"]);
+const inputErrorKeys = new Set(["ERR_FILED_VALIDATE", "ERR_VALIDATE_FAIL"]);
 
 function responseError(response: Response, payload: Record<string, unknown> | undefined, validating: boolean) {
   const code = payload?.code;
@@ -57,7 +57,11 @@ function responseError(response: Response, payload: Record<string, unknown> | un
       details,
       validating ? "invalid_input" : "authorization_failed",
     );
-  if (msgKey && inputErrorKeys.has(msgKey)) return new ProviderRequestError(400, message, details, "invalid_input");
+  if (
+    msgKey &&
+    (inputErrorKeys.has(msgKey) || msgKey.startsWith("ERR_VIDEO_IMAGE_") || msgKey.startsWith("ERR_VIDEO_MEDIA_"))
+  )
+    return new ProviderRequestError(400, message, details, "invalid_input");
   return new ProviderRequestError(
     response.ok ? 502 : response.status,
     message,

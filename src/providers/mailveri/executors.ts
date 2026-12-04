@@ -1,8 +1,7 @@
 import type { CredentialValidators, ProviderExecutors, ProviderProxyExecutor } from "../../core/types.ts";
-import type { ProviderRequestPhase } from "../http-json-runtime.ts";
 import type { ApiKeyProviderContext, ProviderActionHandlers, ProviderRuntimeHandler } from "../provider-executors.ts";
 
-import { createHash } from "node:crypto";
+import { sha256Hex } from "../../core/aws-sigv4.ts";
 import { compactObject, optionalBoolean, optionalInteger, optionalRecord, optionalString } from "../../core/cast.ts";
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
@@ -10,8 +9,12 @@ import {
   ProviderRequestError,
   providerUserAgent,
   readProviderTextBody,
+  parseProviderJsonBodyText,
+  requiredResponseRecord,
+  readProviderErrorBody,
   requiredInputString,
   runProviderRequest,
+  withRetryAfterSeconds,
 } from "../provider-runtime.ts";
 
 const service = "mailveri";
@@ -20,7 +23,7 @@ const apiBaseUrl = "https://api.mailveri.com";
 type Handler = ProviderRuntimeHandler<ApiKeyProviderContext>;
 type RequestContext = Pick<ApiKeyProviderContext, "apiKey" | "fetcher" | "signal">;
 
-export const mailveriActionHandlers: ProviderActionHandlers<"mailveri", Handler> = {
+const mailveriActionHandlers: ProviderActionHandlers<"mailveri", Handler> = {
   async verify_email(input, context) {
     const email = requiredInputString(input.email, "email");
     const result = await mailveriRequest(context, { path: "/v1/verify-mail/", method: "POST", body: { email } });
@@ -68,7 +71,6 @@ export const credentialValidators: CredentialValidators = {
     const balance = await mailveriRequest(
       { apiKey: input.apiKey, fetcher, signal },
       { path: "/v1/get-balance/", method: "GET" },
-      "validate",
     );
     const remaining = optionalInteger(balance.balance);
     if (remaining === undefined) {
@@ -76,7 +78,7 @@ export const credentialValidators: CredentialValidators = {
     }
     return {
       profile: {
-        accountId: `mailveri:api_key:${createHash("sha256").update(input.apiKey).digest("hex").slice(0, 16)}`,
+        accountId: `mailveri:api_key:${sha256Hex(input.apiKey).slice(0, 16)}`,
         displayName: "MailVeri API Key",
       },
       metadata: {
@@ -91,7 +93,6 @@ export const credentialValidators: CredentialValidators = {
 async function mailveriRequest(
   context: RequestContext,
   request: { path: string; method: "GET" | "POST"; body?: Record<string, unknown> },
-  phase: ProviderRequestPhase = "execute",
 ): Promise<Record<string, unknown>> {
   const { response, payload } = await runProviderRequest(
     { signal: context.signal, label: "MailVeri" },
@@ -102,24 +103,26 @@ async function mailveriRequest(
           "accept": "application/json",
           "authorization": `Bearer ${context.apiKey}`,
           "user-agent": providerUserAgent,
-          ...(request.body ? { "content-type": "application/json" } : {}),
+          "content-type": "application/json",
         },
         body: request.body ? JSON.stringify(request.body) : undefined,
         signal,
       });
-      const text = await readProviderTextBody(response, "MailVeri response", undefined, signal);
-      return { response, payload: parseMailveriPayload(text) };
+      const payload = response.ok
+        ? parseProviderJsonBodyText(await readProviderTextBody(response, "MailVeri response", undefined, signal), {
+            emptyBody: null,
+            invalidJsonMessage: "MailVeri returned an invalid JSON response",
+          })
+        : await readProviderErrorBody(response, "MailVeri", signal);
+      return { response, payload };
     },
   );
 
   if (!response.ok) {
-    throw createMailveriHttpError(response, payload, phase);
+    throw createMailveriHttpError(response, payload);
   }
 
-  const record = optionalRecord(payload);
-  if (!record) {
-    throw new ProviderRequestError(502, `MailVeri response for ${request.path} was not a JSON object`, payload);
-  }
+  const record = requiredResponseRecord(payload, "MailVeri response");
 
   // MailVeri reports request-level failures with HTTP 200 and a non-zero `error` code.
   const errorCode = optionalInteger(record.error) ?? 0;
@@ -130,35 +133,20 @@ async function mailveriRequest(
   return record;
 }
 
-function parseMailveriPayload(text: string): unknown {
-  // Rejected keys answer with a plain-text 403 body, so JSON parsing must be optional.
-  if (!text.trim()) {
-    return null;
-  }
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return text;
-  }
-}
-
-function createMailveriHttpError(
-  response: Response,
-  payload: unknown,
-  phase: ProviderRequestPhase,
-): ProviderRequestError {
+function createMailveriHttpError(response: Response, payload: unknown): ProviderRequestError {
   const message = extractMailveriMessage(payload) ?? `MailVeri request failed with HTTP ${response.status}`;
+  const details = withRetryAfterSeconds(response, payload);
   if (response.status === 429) {
-    return new ProviderRequestError(429, message, payload);
+    return new ProviderRequestError(429, message, details, "rate_limited");
   }
   if (response.status === 401 || response.status === 403) {
-    // A missing, invalid, revoked or expired key answers 403.
-    return new ProviderRequestError(phase === "validate" ? 400 : 401, message, payload);
+    // Disabled accounts also return 403; the response does not prove that replacing the key helps.
+    return new ProviderRequestError(response.status, message, details, "provider_error");
   }
   if (response.status >= 500) {
-    return new ProviderRequestError(502, message, payload);
+    return new ProviderRequestError(502, message, details);
   }
-  return new ProviderRequestError(response.status, message, payload);
+  return new ProviderRequestError(response.status, message, details);
 }
 
 function createMailveriEnvelopeError(errorCode: number, record: Record<string, unknown>): ProviderRequestError {

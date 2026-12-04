@@ -5,9 +5,13 @@ import { defineProviderAction } from "../../core/provider-definition.ts";
 
 const service = "mailveri";
 
-const verifyEmailInputSchema = s.object("The input payload for verifying a single email address with MailVeri.", {
-  email: s.email("The email address to verify."),
-});
+const verifyEmailInputSchema = s.object(
+  "The input payload for verifying a single email address with MailVeri.",
+  {
+    email: s.email("The email address to verify."),
+  },
+  { required: ["email"] },
+);
 
 const verificationStatusSchema = s.stringEnum("The deliverability status returned by MailVeri.", [
   "VALID",
@@ -27,9 +31,7 @@ const verifyEmailOutputSchema = s.object(
     message: s.string("The human-readable message returned by MailVeri."),
     quality_score: s.integer("Deliverability score between 0 and 100.", { minimum: 0, maximum: 100 }),
     is_forwarding: s.boolean("Whether the recipient domain routes incoming mail through an email forwarding relay."),
-    credits_used: s.integer(
-      "Credits charged for this call: 1 on conclusive statuses, 0 on UNKNOWN results and error responses.",
-    ),
+    credits_used: s.integer("Credits charged for this result: 1 on conclusive statuses and 0 on UNKNOWN results."),
     balance: s.integer("Remaining account verification credit balance after this call."),
   },
   { optional: ["message", "quality_score", "is_forwarding", "credits_used", "balance"] },
