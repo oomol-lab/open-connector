@@ -337,6 +337,23 @@ async function requestKlingJson(options: KlingRequestOptions): Promise<unknown> 
   });
 }
 
+function sanitizeKlingErrorMessage(value: unknown): string | undefined {
+  const raw = optionalString(value);
+  if (!raw) return undefined;
+  const cleaned = raw
+    .replace(/\s+/g, " ")
+    .replace(/https?:\/\/[^\s"'<>\uff0c\u3002\uff1b]+/gi, "<redacted_url>")
+    .replace(
+      /(["']?\b(?:(?:api|access|secret)[-_]?key|(?:access|refresh|session|id)[-_]?token|client[-_]?secret|token|secret|signature|password|authorization)\b["']?\s*[=:]\s*)(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|(?:(?:Bearer|Basic)\s+)?[^\s,;)}\]]+)/gi,
+      "$1<redacted>",
+    )
+    .replace(/\b(Bearer|Basic)\s+[^\s"',}\])]+/gi, "$1 <redacted>")
+    .replace(/\beyJ[\w-]+\.[\w-]+\.[\w-]+/g, "<redacted>")
+    .trim()
+    .slice(0, 400);
+  return cleaned || undefined;
+}
+
 function handleKlingError(
   response: Response,
   payload: Record<string, unknown> | undefined,
@@ -344,6 +361,7 @@ function handleKlingError(
 ): never {
   const httpStatus = response.status;
   const businessCode = readBusinessCode(payload?.code);
+  const detail = sanitizeKlingErrorMessage(payload?.message);
   const details = withRetryAfterSeconds(response, compactObject({ businessCode, status: httpStatus }));
   if (businessCode !== undefined && businessCode >= 1000 && businessCode <= 1004) {
     if (phase === "validate") {
@@ -354,7 +372,9 @@ function handleKlingError(
   if (businessCode === 1200 || businessCode === 1201 || businessCode === 1300 || businessCode === 1301) {
     throw new ProviderRequestError(
       400,
-      `Kling AI rejected the request with code ${businessCode}`,
+      detail
+        ? `Kling AI rejected the request with code ${businessCode}: ${detail}`
+        : `Kling AI rejected the request with code ${businessCode}`,
       details,
       "invalid_input",
     );
@@ -368,16 +388,18 @@ function handleKlingError(
   if (businessCode === undefined && (httpStatus === 400 || httpStatus === 404 || httpStatus === 422)) {
     throw new ProviderRequestError(
       httpStatus === 404 ? 404 : 400,
-      `Kling AI rejected the request with HTTP ${httpStatus}`,
+      detail
+        ? `Kling AI rejected the request with HTTP ${httpStatus}: ${detail}`
+        : `Kling AI rejected the request with HTTP ${httpStatus}`,
       details,
       "invalid_input",
     );
   }
   throw new ProviderRequestError(
     502,
-    businessCode === undefined
+    (businessCode === undefined
       ? `Kling AI request failed with HTTP ${httpStatus}`
-      : `Kling AI request failed with code ${businessCode}`,
+      : `Kling AI request failed with code ${businessCode}`) + (detail ? `: ${detail}` : ""),
     details,
     "provider_error",
   );
