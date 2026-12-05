@@ -26,7 +26,11 @@ type RequestContext = Pick<ApiKeyProviderContext, "apiKey" | "fetcher" | "signal
 const mailveriActionHandlers: ProviderActionHandlers<"mailveri", Handler> = {
   async verify_email(input, context) {
     const email = requiredInputString(input.email, "email");
-    const result = await mailveriRequest(context, { path: "/v1/verify-mail/", method: "POST", body: { email } });
+    const result = await mailveriRequest(context, {
+      path: "/v1/verify-mail/",
+      method: "POST",
+      form: { mail: email },
+    });
     const status = optionalString(result.status);
     if (!status) {
       throw new ProviderRequestError(502, "MailVeri verify_email returned no status", result);
@@ -92,20 +96,24 @@ export const credentialValidators: CredentialValidators = {
 
 async function mailveriRequest(
   context: RequestContext,
-  request: { path: string; method: "GET" | "POST"; body?: Record<string, unknown> },
+  request: { path: string; method: "GET" | "POST"; form?: Record<string, string> },
 ): Promise<Record<string, unknown>> {
   const { response, payload } = await runProviderRequest(
     { signal: context.signal, label: "MailVeri" },
     async (signal) => {
+      const headers = new Headers({
+        "accept": "application/json",
+        "authorization": `Bearer ${context.apiKey}`,
+        "user-agent": providerUserAgent,
+      });
+      const formBody = request.form ? new URLSearchParams(request.form).toString() : undefined;
+      if (formBody !== undefined) {
+        headers.set("content-type", "application/x-www-form-urlencoded");
+      }
       const response = await context.fetcher(new URL(request.path, apiBaseUrl).toString(), {
         method: request.method,
-        headers: {
-          "accept": "application/json",
-          "authorization": `Bearer ${context.apiKey}`,
-          "user-agent": providerUserAgent,
-          "content-type": "application/json",
-        },
-        body: request.body ? JSON.stringify(request.body) : undefined,
+        headers,
+        body: formBody,
         signal,
       });
       const payload = response.ok
