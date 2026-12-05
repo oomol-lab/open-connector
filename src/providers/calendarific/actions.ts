@@ -74,7 +74,9 @@ const holidaySchema = s.object("A normalized Calendarific holiday.", {
     "The holiday type list returned by Calendarific.",
     s.string("One holiday type returned by Calendarific."),
   ),
-  primaryType: s.nullableString("The first holiday type when available."),
+  primaryType: s.nullableString(
+    "The primary holiday type reported by Calendarific, falling back to the first type when absent.",
+  ),
   locations: s.nullableString("The locations string returned by Calendarific."),
   states: s.nullableString("The states string returned by Calendarific."),
   uuid: s.nullableString("The holiday UUID when requested and available."),
