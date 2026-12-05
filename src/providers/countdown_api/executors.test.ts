@@ -1,6 +1,7 @@
 import type { ProviderFetch } from "../provider-runtime.ts";
 
 import { describe, expect, it } from "vitest";
+import { executeAction } from "../../core/execution.ts";
 import { countdownApiActions } from "./actions.ts";
 import { countdownApiActionHandlers } from "./executors.ts";
 
@@ -116,29 +117,42 @@ describe("countdown_api query parameters", () => {
 });
 
 describe("countdown_api action schemas", () => {
-  it("accepts the documented listing, condition, and sort values", () => {
-    const search = countdownApiActions.find((action) => action.name === "search_products");
-    const properties = search?.inputSchema.properties as Record<string, { enum?: string[] }>;
+  it.each([
+    {
+      name: "documented",
+      filters: { listing_type: "buy_it_now", condition: "open_box", sort_by: "price_high_to_low" },
+    },
+    {
+      name: "legacy",
+      filters: {
+        listing_type: "buy it now",
+        condition: "open box",
+        sort_by: "price high to low",
+        sold_items: true,
+        completed_items: false,
+      },
+    },
+  ])("accepts $name filters and sends only documented parameters", async ({ filters }) => {
+    const search = countdownApiActions.find((action) => action.name === "search_products")!;
+    const { fetcher, urls } = stubCountdownApi({ request_info: { success: true } });
 
-    expect(properties.listing_type?.enum).toEqual(["all", "buy_it_now", "auction", "accepts_offers"]);
-    expect(properties.condition?.enum).toEqual([
-      "all",
-      "new",
-      "used",
-      "open_box",
-      "manufacturer_refurbished",
-      "seller_refurbished",
-      "parts_or_not_working",
-      "not_specified",
-    ]);
-    expect(properties.sort_by?.enum).toEqual([
-      "best_match",
-      "price_high_to_low",
-      "price_low_to_high",
-      "price_high_to_low_plus_postage",
-      "price_low_to_high_plus_postage",
-      "newly_listed",
-      "ending_soonest",
-    ]);
+    const input = { search_term: "memory cards", ...filters };
+    const result = await executeAction(
+      search,
+      async () => ({
+        ok: true,
+        output: await countdownApiActionHandlers.search_products!(input, context(fetcher)),
+      }),
+      input,
+      { getCredential: async () => undefined },
+    );
+
+    expect(result.ok).toBe(true);
+    const params = urls[0]!.searchParams;
+    expect(params.get("listing_type")).toBe("buy_it_now");
+    expect(params.get("condition")).toBe("open_box");
+    expect(params.get("sort_by")).toBe("price_high_to_low");
+    expect(params.has("sold_items")).toBe(false);
+    expect(params.has("completed_items")).toBe(false);
   });
 });
