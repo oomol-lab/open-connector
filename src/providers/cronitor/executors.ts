@@ -34,7 +34,7 @@ const cronitorApiVersion = "2025-11-28";
 const cronitorFetch = createProviderFetch({ skipDnsValidation: true });
 
 type CronitorPhase = "validate" | "execute";
-type CronitorMethod = "GET" | "POST" | "DELETE";
+type CronitorMethod = "GET" | "POST" | "PUT" | "DELETE";
 type CronitorActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
 export const cronitorActionHandlers: ProviderActionHandlers<"cronitor", CronitorActionHandler> = {
@@ -63,18 +63,25 @@ export const cronitorActionHandlers: ProviderActionHandlers<"cronitor", Cronitor
   },
   async update_monitor(input, context) {
     const key = requiredString(input.key, "key", providerInputError);
-    const body = buildMonitorMutationBody(input, { skipKey: true });
-    if (Object.keys(body).length === 0) {
+    const body = buildMonitorMutationBody(input);
+    if (Object.keys(body).length <= 1) {
       throw new ProviderRequestError(400, "At least one monitor update field must be provided.");
     }
+    // The collection PUT creates unknown keys, so check that the monitor exists first.
+    await requestCronitorJson({ context, path: `/monitors/${encodeURIComponent(key)}`, phase: "execute" });
     const payload = await requestCronitorJson({
       context,
-      path: `/monitors/${encodeURIComponent(key)}`,
-      method: "POST",
-      body,
+      path: "/monitors",
+      method: "PUT",
+      body: [body],
       phase: "execute",
     });
-    return { monitor: requiredResponseRecord(payload, "Cronitor update monitor response") };
+    const monitors = readMonitorsPayload(payload);
+    const updated = monitors.find((monitor) => optionalString(optionalRecord(monitor)?.key) === key);
+    if (updated === undefined) {
+      throw new ProviderRequestError(502, "Cronitor update monitor response did not include the monitor");
+    }
+    return { monitor: requiredResponseRecord(updated, "Cronitor update monitor response") };
   },
   async delete_monitor(input, context) {
     const key = requiredString(input.key, "key", providerInputError);
@@ -149,7 +156,7 @@ async function requestCronitorJson(input: {
   path: string;
   phase: CronitorPhase;
   method?: CronitorMethod;
-  body?: Record<string, unknown>;
+  body?: unknown;
 }): Promise<unknown> {
   return runProviderRequest({ signal: input.context.signal, label: "Cronitor" }, async (signal) => {
     const response = await input.context.fetcher(buildCronitorUrl(input.path), {
@@ -222,28 +229,24 @@ function firstStringArrayValue(record: Record<string, unknown> | undefined): str
   return undefined;
 }
 
-function buildMonitorMutationBody(
-  input: Record<string, unknown>,
-  options: { skipKey?: boolean } = {},
-): Record<string, unknown> {
-  const body: Record<string, unknown> = compactObject({
-    type: optionalString(input.type),
-    name: optionalString(input.name),
-    schedules: Array.isArray(input.schedules) ? input.schedules : undefined,
-    timezone: optionalString(input.timezone),
-    assertions: Array.isArray(input.assertions) ? input.assertions : undefined,
-    notify: Array.isArray(input.notify) ? input.notify : optionalRecord(input.notify),
-    note: typeof input.note === "string" ? input.note : undefined,
-    platform: optionalString(input.platform),
-    group: optionalString(input.group),
-    request: optionalRecord(input.request),
-    grace_seconds: typeof input.grace_seconds === "number" ? input.grace_seconds : undefined,
-    failure_tolerance: typeof input.failure_tolerance === "number" ? input.failure_tolerance : undefined,
-  });
-  if (!options.skipKey) {
-    body.key = requiredString(input.key, "key", providerInputError);
-  }
-  return body;
+function buildMonitorMutationBody(input: Record<string, unknown>): Record<string, unknown> {
+  return {
+    ...compactObject({
+      type: optionalString(input.type),
+      name: optionalString(input.name),
+      schedules: Array.isArray(input.schedules) ? input.schedules : undefined,
+      timezone: optionalString(input.timezone),
+      assertions: Array.isArray(input.assertions) ? input.assertions : undefined,
+      notify: Array.isArray(input.notify) ? input.notify : optionalRecord(input.notify),
+      note: typeof input.note === "string" ? input.note : undefined,
+      platform: optionalString(input.platform),
+      group: optionalString(input.group),
+      request: optionalRecord(input.request),
+      grace_seconds: typeof input.grace_seconds === "number" ? input.grace_seconds : undefined,
+      failure_tolerance: typeof input.failure_tolerance === "number" ? input.failure_tolerance : undefined,
+    }),
+    key: requiredString(input.key, "key", providerInputError),
+  };
 }
 
 function readMonitorsPayload(payload: unknown): unknown[] {
