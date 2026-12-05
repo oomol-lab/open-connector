@@ -121,7 +121,7 @@ export const proxy: ProviderProxyExecutor = defineProviderProxy({
   baseUrl: foursquareApiBaseUrl,
   auth: {
     type: "api_key_authorization",
-    prefix: "fsq3 ",
+    prefix: "Bearer ",
   },
 });
 
@@ -204,7 +204,7 @@ function buildFoursquareUrl(path: string, query: Record<string, string | number 
 function foursquareHeaders(apiKey: string): Headers {
   return new Headers({
     "accept": "application/json",
-    "authorization": `fsq3 ${apiKey}`,
+    "authorization": `Bearer ${apiKey}`,
     "user-agent": providerUserAgent,
   });
 }
