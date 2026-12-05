@@ -1,6 +1,7 @@
 import type { ExecutionContext, ResolvedCredential } from "../../core/types.ts";
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setDefaultGuardedFetchDnsLookup } from "../../core/guarded-fetch.ts";
 import { executors } from "./executors.ts";
 
 const credential: Extract<ResolvedCredential, { authType: "api_key" }> = {
@@ -15,7 +16,12 @@ const context: ExecutionContext = {
   getCredential: async () => credential,
 };
 
+beforeEach(() => {
+  setDefaultGuardedFetchDnsLookup(null);
+});
+
 afterEach(() => {
+  setDefaultGuardedFetchDnsLookup(undefined);
   vi.unstubAllGlobals();
 });
 
