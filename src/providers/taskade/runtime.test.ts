@@ -94,3 +94,20 @@ it("reports a rejected token during validation as an input error", async () => {
   });
   expect(String(fetcher.mock.calls[0]![0])).toBe("https://www.taskade.com/api/v2/listSpaces");
 });
+
+it("sends Markdown text and returns the agent reply without trimming", async () => {
+  const fetcher = vi.fn<typeof fetch>(async () => Response.json({ ok: true, summary: "    print('OK')\n" }));
+  const output = await taskadeActionHandlers.prompt_agent!(
+    { workspaceId: "w1", agentId: "a1", prompt: "  Show the code.\n" },
+    { apiKey, fetcher },
+  );
+  expect(output).toEqual({ summary: "    print('OK')\n" });
+  expect(JSON.parse(String(fetcher.mock.calls[0]![1]?.body))).toEqual({
+    spaceId: "w1",
+    agentId: "a1",
+    prompt: "  Show the code.\n",
+  });
+  await expect(
+    taskadeActionHandlers.create_project!({ workspaceId: "w1", content: "   " }, { apiKey, fetcher }),
+  ).rejects.toMatchObject({ status: 400 });
+});

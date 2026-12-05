@@ -1,7 +1,15 @@
 import type { CredentialValidationResult } from "../../core/types.ts";
 import type { ApiKeyProviderContext, ProviderActionHandlers } from "../provider-executors.ts";
 
-import { looseArray, optionalBoolean, optionalInteger, optionalRecord, optionalString } from "../../core/cast.ts";
+import {
+  looseArray,
+  optionalBoolean,
+  optionalInteger,
+  optionalRawString,
+  optionalRecord,
+  optionalString,
+  requiredRawString,
+} from "../../core/cast.ts";
 import {
   ProviderRequestError,
   providerInputError,
@@ -44,7 +52,7 @@ export const taskadeActionHandlers: ProviderActionHandlers<"taskade", TaskadeAct
     const payload = await requestTaskade(context, "/createProject", {
       spaceId: requiredInputString(input.workspaceId, "workspaceId"),
       contentType: "text/markdown",
-      content: requiredInputString(input.content, "content"),
+      content: requiredText(input.content, "content"),
       view: optionalString(input.view),
     });
     return { project: readItem(payload) };
@@ -70,7 +78,7 @@ export const taskadeActionHandlers: ProviderActionHandlers<"taskade", TaskadeAct
       tasks: [
         {
           contentType: optionalString(input.contentType) ?? "text/markdown",
-          content: requiredInputString(input.content, "content"),
+          content: requiredText(input.content, "content"),
           taskId,
           placement,
         },
@@ -84,7 +92,7 @@ export const taskadeActionHandlers: ProviderActionHandlers<"taskade", TaskadeAct
       projectId: requiredInputString(input.projectId, "projectId"),
       taskId: requiredInputString(input.taskId, "taskId"),
       contentType: optionalString(input.contentType) ?? "text/markdown",
-      content: requiredInputString(input.content, "content"),
+      content: requiredText(input.content, "content"),
     });
     return { task: readItem(payload) };
   },
@@ -105,9 +113,9 @@ export const taskadeActionHandlers: ProviderActionHandlers<"taskade", TaskadeAct
     const payload = await requestTaskade(context, "/promptAgent", {
       spaceId: requiredInputString(input.workspaceId, "workspaceId"),
       agentId: requiredInputString(input.agentId, "agentId"),
-      prompt: requiredInputString(input.prompt, "prompt"),
+      prompt: requiredText(input.prompt, "prompt"),
     });
-    return { summary: optionalString(payload.summary) ?? "" };
+    return { summary: optionalRawString(payload.summary) ?? "" };
   },
 };
 
@@ -128,6 +136,12 @@ export async function validateTaskadeCredential(
     profile: { accountId: "taskade-personal-access-token", displayName: "Taskade Personal Access Token" },
     metadata: { apiBaseUrl: taskadeApiBaseUrl, validationEndpoint: validationPath },
   };
+}
+
+/** Reject blank text but send it unchanged, because leading spaces are meaningful in Markdown. */
+function requiredText(value: unknown, fieldName: string): string {
+  requiredInputString(value, fieldName);
+  return requiredRawString(value, fieldName, providerInputError);
 }
 
 function readItems(payload: Record<string, unknown>): Array<Record<string, unknown>> {
