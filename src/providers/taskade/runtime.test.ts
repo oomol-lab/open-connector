@@ -111,3 +111,37 @@ it("sends Markdown text and returns the agent reply without trimming", async () 
     taskadeActionHandlers.create_project!({ workspaceId: "w1", content: "   " }, { apiKey, fetcher }),
   ).rejects.toMatchObject({ status: 400 });
 });
+
+it("rejects an ok envelope without the required items or summary", async () => {
+  const fetcher: typeof fetch = async () => Response.json({ ok: true });
+  await expect(taskadeActionHandlers.list_workspaces!({}, { apiKey, fetcher })).rejects.toMatchObject({
+    status: 502,
+  });
+  await expect(
+    taskadeActionHandlers.prompt_agent!({ workspaceId: "w1", agentId: "a1", prompt: "Hi" }, { apiKey, fetcher }),
+  ).rejects.toMatchObject({ status: 502 });
+});
+
+it("gives an agent prompt more than the default 30 second budget", async () => {
+  vi.useFakeTimers();
+  try {
+    const fetcher: typeof fetch = (_url, init) =>
+      new Promise((resolve, reject) => {
+        const timer = setTimeout(() => resolve(Response.json({ ok: true, summary: "Done" })), 60_000);
+        init?.signal?.addEventListener("abort", () => {
+          clearTimeout(timer);
+          reject(new DOMException("The operation was aborted.", "AbortError"));
+        });
+      });
+    const output = expect(
+      taskadeActionHandlers.prompt_agent!(
+        { workspaceId: "w1", agentId: "a1", prompt: "Run the report." },
+        { apiKey, fetcher },
+      ),
+    ).resolves.toEqual({ summary: "Done" });
+    await vi.advanceTimersByTimeAsync(60_000);
+    await output;
+  } finally {
+    vi.useRealTimers();
+  }
+});

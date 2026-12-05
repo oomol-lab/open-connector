@@ -5,7 +5,6 @@ import {
   looseArray,
   optionalBoolean,
   optionalInteger,
-  optionalRawString,
   optionalRecord,
   optionalString,
   requiredRawString,
@@ -13,6 +12,7 @@ import {
 import {
   ProviderRequestError,
   providerInputError,
+  providerResponseError,
   providerUserAgent,
   readProviderErrorBody,
   readProviderJsonBody,
@@ -26,6 +26,8 @@ export const taskadeApiBaseUrl = "https://www.taskade.com/api/v2";
 
 const validationPath = "/listSpaces";
 const rootPlacements = new Set(["afterbegin", "beforeend"]);
+// An agent can run tools before it replies, so a prompt gets the inference budget that peers use.
+const agentPromptTimeoutMs = 300_000;
 
 type TaskadePhase = "validate" | "execute";
 type TaskadeActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
@@ -110,12 +112,18 @@ export const taskadeActionHandlers: ProviderActionHandlers<"taskade", TaskadeAct
     return { agents: readItems(payload) };
   },
   async prompt_agent(input, context) {
-    const payload = await requestTaskade(context, "/promptAgent", {
-      spaceId: requiredInputString(input.workspaceId, "workspaceId"),
-      agentId: requiredInputString(input.agentId, "agentId"),
-      prompt: requiredText(input.prompt, "prompt"),
-    });
-    return { summary: optionalRawString(payload.summary) ?? "" };
+    const payload = await requestTaskade(
+      context,
+      "/promptAgent",
+      {
+        spaceId: requiredInputString(input.workspaceId, "workspaceId"),
+        agentId: requiredInputString(input.agentId, "agentId"),
+        prompt: requiredText(input.prompt, "prompt"),
+      },
+      "execute",
+      agentPromptTimeoutMs,
+    );
+    return { summary: requiredRawString(payload.summary, "Taskade agent reply", providerResponseError) };
   },
 };
 
@@ -145,6 +153,9 @@ function requiredText(value: unknown, fieldName: string): string {
 }
 
 function readItems(payload: Record<string, unknown>): Array<Record<string, unknown>> {
+  if (!Array.isArray(payload.items)) {
+    throw providerResponseError("Taskade response items must be an array");
+  }
   return looseArray(payload.items).flatMap((item) => {
     const record = optionalRecord(item);
     return record ? [record] : [];
@@ -160,6 +171,7 @@ async function requestTaskade(
   path: string,
   body: Record<string, unknown>,
   phase: TaskadePhase = "execute",
+  timeoutMs?: number,
 ): Promise<Record<string, unknown>> {
   const url = new URL(`${taskadeApiBaseUrl}${path}`);
   const headers = new Headers({
@@ -168,7 +180,7 @@ async function requestTaskade(
     "content-type": "application/json",
     "user-agent": providerUserAgent,
   });
-  return runProviderRequest({ signal: context.signal, label: "Taskade" }, async (signal) => {
+  return runProviderRequest({ signal: context.signal, label: "Taskade", timeoutMs }, async (signal) => {
     // Every Action API operation is a POST with a JSON body.
     const response = await context.fetcher(url, { method: "POST", headers, body: JSON.stringify(body), signal });
     if (!response.ok) {
