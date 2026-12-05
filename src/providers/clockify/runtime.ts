@@ -514,7 +514,7 @@ function buildTimeEntryBody(input: Record<string, unknown>): Record<string, unkn
     description: typeof input.description === "string" ? input.description : undefined,
     billable: optionalBoolean(input.billable),
     tagIds: Array.isArray(input.tagIds) ? input.tagIds : undefined,
-    customFieldValues: Array.isArray(input.customFieldValues) ? input.customFieldValues : undefined,
+    customFields: Array.isArray(input.customFieldValues) ? input.customFieldValues : undefined,
   });
 }
 
