@@ -1,7 +1,12 @@
 import type { ExecutionContext, ResolvedCredential } from "../../core/types.ts";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { executeAction } from "../../core/execution.ts";
+import { cronitorActions } from "./actions.ts";
 import { executors } from "./executors.ts";
+
+const updateAction = cronitorActions.find((action) => action.name === "update_monitor")!;
+const updateInput = { key: "nightly-backup", type: "job", name: "Nightly database backup" };
 
 interface RecordedRequest {
   method: string;
@@ -49,35 +54,58 @@ afterEach(() => {
 });
 
 describe("Cronitor executors", () => {
-  it("updates a monitor through the collection upsert endpoint", async () => {
-    const requests = mockCronitor(() =>
-      Response.json([{ key: "nightly-backup", type: "job", name: "Nightly database backup" }]),
+  it("updates the existing monitor through the collection endpoint", async () => {
+    const requests = mockCronitor(({ method }) =>
+      method === "GET" ? Response.json({ key: updateInput.key }) : Response.json([updateInput]),
     );
 
-    const result = await executors["cronitor.update_monitor"]!(
-      { key: "nightly-backup", name: "Nightly database backup" },
+    const result = await executeAction(
+      updateAction,
+      executors["cronitor.update_monitor"],
+      updateInput,
       executionContext(),
     );
 
-    expect(result).toEqual({
-      ok: true,
-      output: { monitor: { key: "nightly-backup", type: "job", name: "Nightly database backup" } },
-    });
-    expect(requests).toHaveLength(1);
-    expect(requests[0]!.method).toBe("PUT");
-    expect(requests[0]!.url).toBe("https://cronitor.io/api/monitors");
-    expect(requests[0]!.body).toEqual([{ key: "nightly-backup", name: "Nightly database backup" }]);
+    expect(result).toEqual({ ok: true, output: { monitor: updateInput } });
+    expect(requests).toMatchObject([
+      { method: "GET", url: "https://cronitor.io/api/monitors/nightly-backup" },
+      { method: "PUT", url: "https://cronitor.io/api/monitors", body: [updateInput] },
+    ]);
   });
 
-  it("rejects an update that only supplies the monitor key", async () => {
-    const requests = mockCronitor(() => Response.json([]));
+  it("does not upsert when the requested monitor does not exist", async () => {
+    const requests = mockCronitor(({ method }) =>
+      method === "GET"
+        ? Response.json({ message: "Monitor not found" }, { status: 404 })
+        : Response.json([updateInput]),
+    );
 
-    const result = await executors["cronitor.update_monitor"]!({ key: "nightly-backup" }, executionContext());
+    const result = await executeAction(
+      updateAction,
+      executors["cronitor.update_monitor"],
+      updateInput,
+      executionContext(),
+    );
+
+    expect(result).toMatchObject({ ok: false, error: { message: "Monitor not found" } });
+    expect(requests.map(({ method }) => method)).toEqual(["GET"]);
+  });
+
+  it("rejects an update response containing only another monitor", async () => {
+    mockCronitor(({ method }) =>
+      method === "GET" ? Response.json({ key: updateInput.key }) : Response.json([{ key: "other-monitor" }]),
+    );
+
+    const result = await executeAction(
+      updateAction,
+      executors["cronitor.update_monitor"],
+      updateInput,
+      executionContext(),
+    );
 
     expect(result).toMatchObject({
       ok: false,
-      error: { message: "At least one monitor update field must be provided." },
+      error: { message: "Cronitor update monitor response did not include the monitor" },
     });
-    expect(requests).toHaveLength(0);
   });
 });

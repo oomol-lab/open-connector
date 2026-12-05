@@ -67,6 +67,8 @@ export const cronitorActionHandlers: ProviderActionHandlers<"cronitor", Cronitor
     if (Object.keys(body).length <= 1) {
       throw new ProviderRequestError(400, "At least one monitor update field must be provided.");
     }
+    // The collection PUT creates unknown keys, so check that the monitor exists first.
+    await requestCronitorJson({ context, path: `/monitors/${encodeURIComponent(key)}`, phase: "execute" });
     const payload = await requestCronitorJson({
       context,
       path: "/monitors",
@@ -75,7 +77,7 @@ export const cronitorActionHandlers: ProviderActionHandlers<"cronitor", Cronitor
       phase: "execute",
     });
     const monitors = readMonitorsPayload(payload);
-    const updated = monitors.find((monitor) => optionalString(optionalRecord(monitor)?.key) === key) ?? monitors[0];
+    const updated = monitors.find((monitor) => optionalString(optionalRecord(monitor)?.key) === key);
     if (updated === undefined) {
       throw new ProviderRequestError(502, "Cronitor update monitor response did not include the monitor");
     }
