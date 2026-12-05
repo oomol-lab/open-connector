@@ -8,10 +8,12 @@ const service = "assetfeed";
 const fractionSchema = s.nullable(s.number("A share between 0 and 1.", { minimum: 0, maximum: 1 }));
 
 const segmentSchema = s.requiredObject("Scores for one group of paragraphs.", {
-  paragraphs: s.nullable(s.string("The paragraph range this segment covers, as returned by AssetFeed.")),
+  paragraphs: s.nullable(
+    s.array("The paragraph indexes this segment covers.", s.integer("A zero-based paragraph index.")),
+  ),
   words: s.nullable(s.integer("The number of words in this segment.")),
   score: fractionSchema,
-  verdict: s.nullable(s.string("The classification for this segment: ai, human or unsure.")),
+  verdict: s.nullable(s.string("The classification for this segment: AI, HUMAN or UNSURE.")),
 });
 
 export const assetfeedActions: ActionDefinition[] = [
@@ -32,7 +34,7 @@ export const assetfeedActions: ActionDefinition[] = [
     outputSchema: s.requiredObject("The AI text check result.", {
       aiFraction: fractionSchema,
       unsureFraction: fractionSchema,
-      verdict: s.nullable(s.string("The overall classification: ai, human or unsure.")),
+      verdict: s.nullable(s.string("The overall classification: AI, HUMAN or UNSURE.")),
       words: s.nullable(s.integer("The number of words in the checked text.")),
       segments: s.array("Per-segment scores, in text order.", segmentSchema),
       note: s.string("A reminder that the result is an estimate and not proof."),

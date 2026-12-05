@@ -2,13 +2,14 @@ import { describe, expect, it } from "vitest";
 import { assetfeedActionHandlers, credentialValidators } from "./executors.ts";
 
 const okBody = {
+  success: true,
   data: {
     status: "ok",
     ai_fraction: 0.62,
     unsure_fraction: 0.1,
-    verdict: "ai",
+    verdict: "AI",
     words: 120,
-    windows: [{ paragraphs: "1-2", words: 120, score: 0.62, verdict: "ai" }],
+    windows: [{ paragraphs: [0, 2, 3], words: 120, score: 0.62, verdict: "AI" }],
   },
 };
 
@@ -35,9 +36,9 @@ describe("AssetFeed detector", () => {
     expect(JSON.parse(String(seen[0]?.init?.body))).toEqual({ text: "some words" });
     expect(result).toMatchObject({
       aiFraction: 0.62,
-      verdict: "ai",
+      verdict: "AI",
       words: 120,
-      segments: [{ paragraphs: "1-2", words: 120, score: 0.62, verdict: "ai" }],
+      segments: [{ paragraphs: [0, 2, 3], words: 120, score: 0.62, verdict: "AI" }],
     });
   });
 
@@ -67,5 +68,68 @@ describe("AssetFeed detector", () => {
         context(() => Response.json({ message: "Unauthenticated." }, { status: 401 })),
       ),
     ).rejects.toMatchObject({ status: 400 });
+  });
+  it.each([
+    [401, undefined],
+    [402, "insufficient_credit"],
+    [429, undefined],
+    [503, undefined],
+  ])("preserves HTTP %s for non-JSON errors", async (status, code) => {
+    await expect(
+      assetfeedActionHandlers.detect_ai_text(
+        { text: "x" },
+        context(() => new Response("Upstream failure", { status })),
+      ),
+    ).rejects.toMatchObject({ status: status >= 500 ? 502 : status, code, message: "Upstream failure" });
+  });
+
+  it("keeps strict JSON parsing for successful responses", async () => {
+    await expect(
+      assetfeedActionHandlers.detect_ai_text(
+        { text: "x" },
+        context(() => new Response("invalid JSON")),
+      ),
+    ).rejects.toMatchObject({ status: 502, message: "AssetFeed returned invalid JSON" });
+  });
+
+  it("preserves nested upstream error messages", async () => {
+    await expect(
+      assetfeedActionHandlers.detect_ai_text(
+        { text: "x" },
+        context(() =>
+          Response.json({ success: false, error: { message: "Not enough credits for this check." } }, { status: 402 }),
+        ),
+      ),
+    ).rejects.toMatchObject({ status: 402, message: "Not enough credits for this check." });
+  });
+
+  it.each([{ ai_fraction: -0.1 }, { unsure_fraction: 1.1 }, { windows: [{ paragraphs: [0], score: 2 }] }])(
+    "rejects out-of-range detector scores: %j",
+    async (data) => {
+      await expect(
+        assetfeedActionHandlers.detect_ai_text(
+          { text: "x" },
+          context(() => Response.json({ ...okBody, data: { ...okBody.data, ...data } })),
+        ),
+      ).rejects.toMatchObject({ status: 502 });
+    },
+  );
+
+  it("accepts the unscored short-text result when validating a key", async () => {
+    await expect(
+      credentialValidators.apiKey!(
+        { apiKey: "valid", values: {} },
+        context(() => Response.json({ success: true, data: { status: "too_short" } })),
+      ),
+    ).resolves.toMatchObject({ profile: { displayName: "AssetFeed API Key" } });
+  });
+
+  it("maps a non-JSON authentication failure to a validation field error", async () => {
+    await expect(
+      credentialValidators.apiKey!(
+        { apiKey: "bad", values: {} },
+        context(() => new Response("Unauthenticated.", { status: 401 })),
+      ),
+    ).rejects.toMatchObject({ status: 400, message: "Unauthenticated." });
   });
 });

@@ -11,8 +11,11 @@ import { optionalInteger, optionalNumber, optionalRawString, optionalRecord, opt
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
 import {
+  providerInputError,
+  providerResponseError,
   providerUserAgent,
   ProviderRequestError,
+  readProviderErrorBody,
   readProviderJsonBody,
   runProviderRequest,
 } from "../provider-runtime.ts";
@@ -72,13 +75,13 @@ async function requestAssetfeedDetector(
       body: JSON.stringify({ text }),
       signal,
     });
+    if (!response.ok) {
+      throw createAssetfeedError(response.status, await readProviderErrorBody(response, "AssetFeed", signal), phase);
+    }
     const payload = await readProviderJsonBody(response, {
       emptyBody: null,
       invalidJsonMessage: "AssetFeed returned invalid JSON",
     });
-    if (!response.ok) {
-      throw createAssetfeedError(response.status, payload, phase);
-    }
     return payload;
   });
 }
@@ -87,21 +90,21 @@ function normalizeDetectorPayload(payload: unknown): Record<string, unknown> {
   const data = optionalRecord(optionalRecord(payload)?.data);
   const status = optionalString(data?.status);
   if (!data || !status) {
-    throw new ProviderRequestError(502, "AssetFeed response did not include a detector result");
+    throw providerResponseError("AssetFeed response did not include a detector result");
   }
   if (status === "too_short") {
-    throw new ProviderRequestError(400, "The text is too short. The detector needs at least 50 words.");
+    throw providerInputError("The text is too short. The detector needs at least 50 words.");
   }
   if (status === "unsupported_language") {
-    throw new ProviderRequestError(400, "The detector supports English text only.");
+    throw providerInputError("The detector supports English text only.");
   }
   if (status !== "ok") {
-    throw new ProviderRequestError(400, `The detector could not score this text (${status}).`);
+    throw providerInputError(`The detector could not score this text (${status}).`);
   }
   const windows = Array.isArray(data.windows) ? data.windows : [];
   return {
-    aiFraction: optionalNumber(data.ai_fraction) ?? null,
-    unsureFraction: optionalNumber(data.unsure_fraction) ?? null,
+    aiFraction: detectorFraction(data.ai_fraction),
+    unsureFraction: detectorFraction(data.unsure_fraction),
     verdict: optionalRawString(data.verdict) ?? null,
     words: optionalInteger(data.words) ?? null,
     segments: windows.flatMap((window) => {
@@ -109,9 +112,9 @@ function normalizeDetectorPayload(payload: unknown): Record<string, unknown> {
       return record
         ? [
             {
-              paragraphs: optionalPlainString(record.paragraphs),
+              paragraphs: Array.isArray(record.paragraphs) ? record.paragraphs : null,
               words: optionalInteger(record.words) ?? null,
-              score: optionalNumber(record.score) ?? null,
+              score: detectorFraction(record.score),
               verdict: optionalRawString(record.verdict) ?? null,
             },
           ]
@@ -121,12 +124,12 @@ function normalizeDetectorPayload(payload: unknown): Record<string, unknown> {
   };
 }
 
-// The paragraph range may arrive as text or as a [start, end] pair.
-function optionalPlainString(value: unknown): string | null {
-  if (typeof value === "string") {
-    return value;
+function detectorFraction(value: unknown): number | null {
+  const fraction = optionalNumber(value);
+  if (fraction != null && (fraction < 0 || fraction > 1)) {
+    throw providerResponseError("AssetFeed returned a score outside the range 0 to 1");
   }
-  return Array.isArray(value) ? value.join("-") : null;
+  return fraction ?? null;
 }
 
 function createAssetfeedError(status: number, payload: unknown, phase: AssetfeedRequestPhase): ProviderRequestError {
@@ -148,5 +151,10 @@ function createAssetfeedError(status: number, payload: unknown, phase: Assetfeed
 
 function extractAssetfeedErrorMessage(payload: unknown): string | undefined {
   const record = optionalRecord(payload);
-  return record ? (optionalString(record.message) ?? optionalString(record.error)) : undefined;
+  return (
+    optionalString(optionalRecord(record?.error)?.message) ??
+    optionalString(record?.message) ??
+    optionalString(record?.error) ??
+    optionalString(payload)
+  );
 }
