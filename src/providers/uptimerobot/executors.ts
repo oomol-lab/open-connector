@@ -272,9 +272,11 @@ function readUptimerobotErrorType(payload: unknown): string | undefined {
 }
 
 function readPagination(payload: Record<string, unknown>): Record<string, unknown> | null {
-  const limit = readUnknownAsInteger(payload.limit);
-  const offset = readUnknownAsInteger(payload.offset);
-  const total = readUnknownAsInteger(payload.total);
+  // getMonitors nests the counters under "pagination", while getAlertContacts returns them at the top level.
+  const source = optionalRecord(payload.pagination) ?? payload;
+  const limit = readUnknownAsInteger(source.limit);
+  const offset = readUnknownAsInteger(source.offset);
+  const total = readUnknownAsInteger(source.total);
   if (limit === undefined && offset === undefined && total === undefined) return null;
   return compactObject({ limit, offset, total });
 }
