@@ -25,11 +25,11 @@ export const instatusActionHandlers: ProviderActionHandlers<"instatus", Instatus
   },
   list_components(input, context) {
     let query = paginationQuery(input);
-    let path = `/v2/pages/${pathSegment(input.pageId)}/components`;
+    let path = `/v2/${pathSegment(input.pageId)}/components`;
     return requestList(path, "components", query, context);
   },
   get_component(input, context) {
-    let path = `/v2/pages/${pathSegment(input.pageId)}/components/${pathSegment(input.componentId)}`;
+    let path = `/v2/${pathSegment(input.pageId)}/components/${pathSegment(input.componentId)}`;
     return requestWrapped(path, "GET", "component", context);
   },
   create_component(input, context) {
@@ -38,7 +38,7 @@ export const instatusActionHandlers: ProviderActionHandlers<"instatus", Instatus
     return requestWrapped(path, "POST", "component", context, body);
   },
   update_component(input, context) {
-    let path = `/v2/pages/${pathSegment(input.pageId)}/components/${pathSegment(input.componentId)}`;
+    let path = `/v2/${pathSegment(input.pageId)}/components/${pathSegment(input.componentId)}`;
     let body = compactFields(input, componentUpdateBodyFields);
     return requestWrapped(path, "PUT", "component", context, body);
   },
