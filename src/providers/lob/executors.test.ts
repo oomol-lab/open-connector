@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { validateActionInput } from "../../core/validation.ts";
+import { lobActions } from "./actions.ts";
 import { lobActionHandlers } from "./executors.ts";
 
 function context(respond: () => Response, seen: URL[] = []) {
@@ -12,6 +14,18 @@ function context(respond: () => Response, seen: URL[] = []) {
 }
 
 describe("Lob bulk address verification", () => {
+  it.each([
+    { name: "bulk_verify_us_addresses", address: { primary_line: "123 Test St", zip_code: "94107" } },
+    {
+      name: "bulk_verify_international_addresses",
+      address: { primary_line: "123 Test St", city: "Toronto", country: "CA" },
+    },
+  ])("applies the 20-address limit to $name", ({ name, address }) => {
+    const action = lobActions.find((action) => action.name === name)!;
+    expect(validateActionInput(action, { addresses: Array(20).fill(address) }).valid).toBe(true);
+    expect(validateActionInput(action, { addresses: Array(21).fill(address) }).valid).toBe(false);
+  });
+
   it("posts US addresses to the documented bulk endpoint", async () => {
     const seen: URL[] = [];
     await lobActionHandlers.bulk_verify_us_addresses(
