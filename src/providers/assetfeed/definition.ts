@@ -16,7 +16,7 @@ export const provider: ProviderDefinition = {
       label: "API Key",
       placeholder: "YOUR_ASSETFEED_API_KEY",
       description:
-        "AssetFeed API key sent as a Bearer token. Create one at https://assetfeed.com/api-keys?utm_source=oomol-lab-open-connector&utm_medium=integration. A free AssetFeed account is enough to start; see pricing for limits.",
+        "AssetFeed API key sent as a Bearer token. Create one at https://assetfeed.com/api-keys?utm_source=oomol-lab-open-connector&utm_medium=integration. Plans and limits: https://assetfeed.com/pricing?utm_source=oomol-lab-open-connector&utm_medium=integration.",
     },
   ],
   homepageUrl: "https://assetfeed.com/ai-content-detector?utm_source=oomol-lab-open-connector&utm_medium=integration",
