@@ -15,7 +15,7 @@ export const provider: ProviderDefinition = {
       label: "Countdown API Key",
       placeholder: "COUNTDOWN_API_KEY",
       description:
-        "Countdown API key sent as the api key query parameter. Get one from the Countdown API sign-up page: https://app.countdownapi.com/signup",
+        "Countdown API key sent as the api_key query parameter. Get one from the Countdown API sign-up page: https://app.countdownapi.com/signup",
     },
   ],
   homepageUrl: "https://countdownapi.com/",
