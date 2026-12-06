@@ -190,7 +190,7 @@ export const airbrakeActionHandlers: ProviderActionHandlers<"airbrake", Airbrake
     );
     const raw = ensureObject(payload, "Airbrake notice status response");
     return {
-      status: readString(raw, "status"),
+      status: readString(raw, "code"),
       groupId: readInteger(raw, "groupId", "group_id"),
       message: readString(raw, "message", "error"),
       raw,
