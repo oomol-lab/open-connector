@@ -157,6 +157,17 @@ path that includes managed OAuth.
     </tr>
     <tr>
       <td valign="middle" align="center">
+        <a href="https://weeny.cloud"><strong>Weeny Cloud</strong></a>
+      </td>
+      <td valign="top">Run OpenConnector on your own VM with private HTTPS and persistent SQLite storage. Weeny Cloud maintains the deployment template.</td>
+      <td valign="middle" align="center">
+        <a href="https://weeny.cloud/deploy/open-connector"><strong>Deploy</strong></a><br>
+        <a href="https://weeny.cloud/recipes/open-connector">Setup guide</a><br>
+        <a href="https://weeny.cloud/pricing">VM pricing</a>
+      </td>
+    </tr>
+    <tr>
+      <td valign="middle" align="center">
         <a href="https://zop.dev/"><img src="../../assets/deployment-options/zopday.svg" alt="ZopDay" width="140"></a>
       </td>
       <td valign="top">

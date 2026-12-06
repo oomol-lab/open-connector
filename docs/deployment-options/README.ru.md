@@ -159,6 +159,17 @@
     </tr>
     <tr>
       <td valign="middle" align="center">
+        <a href="https://weeny.cloud"><strong>Weeny Cloud</strong></a>
+      </td>
+      <td valign="top">Запустите OpenConnector на своей виртуальной машине с приватным HTTPS и постоянным хранилищем SQLite. Шаблон развёртывания поддерживает Weeny Cloud.</td>
+      <td valign="middle" align="center">
+        <a href="https://weeny.cloud/deploy/open-connector"><strong>Развернуть</strong></a><br>
+        <a href="https://weeny.cloud/recipes/open-connector">Руководство по настройке</a><br>
+        <a href="https://weeny.cloud/pricing">Стоимость ВМ</a>
+      </td>
+    </tr>
+    <tr>
+      <td valign="middle" align="center">
         <a href="https://zop.dev/"><img src="../../assets/deployment-options/zopday.svg" alt="ZopDay" width="140"></a>
       </td>
       <td valign="top">
