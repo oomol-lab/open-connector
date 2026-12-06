@@ -6,7 +6,7 @@ import { limrunInstanceActions } from "./instance-actions.ts";
 
 const service = "limrun";
 
-const organizationIdSchema = s.nonEmptyString(
+const organizationIdSchema = s.nonWhitespaceString(
   "Organization to act in. Defaults to the organization the API key belongs to.",
 );
 
@@ -478,9 +478,9 @@ const secretActions: ActionDefinition[] = [
     inputSchema: s.actionInput(
       {
         secretId: secretIdSchema,
-        value: s.string("The secret value, up to 64 KiB of UTF-8 text.", { minLength: 1 }),
+        secretValue: s.string("The secret value, up to 64 KiB of UTF-8 text.", { minLength: 1 }),
       },
-      ["secretId", "value"],
+      ["secretId", "secretValue"],
       "Which secret to write and its new value.",
     ),
     outputSchema: s.actionOutput(

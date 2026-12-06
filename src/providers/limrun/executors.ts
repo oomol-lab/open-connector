@@ -18,14 +18,14 @@ const limrunActionHandlers: ProviderActionHandlers<typeof service, LimrunActionH
   limrunOrganizationHandlers,
 );
 
-// DNS validation stays on: asset uploads go to a storage host the API returns, not a literal.
+// DNS validation stays on for the whole provider: asset uploads go to a storage host the API
+// returns, and the proxy follows whatever redirect the API answers with.
 export const executors: ProviderExecutors = defineApiKeyProviderExecutors(service, limrunActionHandlers);
 
 export const proxy: ProviderProxyExecutor = defineProviderProxy({
   service,
   baseUrl: limrunApiBaseUrl,
   auth: { type: "api_key_authorization", prefix: "Bearer " },
-  skipDnsValidation: true,
 });
 
 export const credentialValidators: CredentialValidators = {

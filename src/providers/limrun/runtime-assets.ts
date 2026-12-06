@@ -1,7 +1,7 @@
 import type { ApiKeyProviderContext, ProviderActionHandlerSubset } from "../provider-executors.ts";
 import type { LimrunActionHandler } from "./runtime.ts";
 
-import { booleanString, compactObject, optionalInteger, optionalString } from "../../core/cast.ts";
+import { booleanString, compactObject, optionalInteger, optionalString, requiredArray } from "../../core/cast.ts";
 import { encodePathSegment } from "../../core/request.ts";
 import { readTransitFileInput } from "../provider-files.ts";
 import {
@@ -37,8 +37,7 @@ export const limrunAssetHandlers: ProviderActionHandlerSubset<typeof service, Li
         limit: limit === undefined ? undefined : String(limit),
       },
     });
-    if (!Array.isArray(payload)) throw providerResponseError("Limrun asset list must be an array");
-    return { assets: payload };
+    return { assets: requiredArray(payload, "Limrun asset list", providerResponseError) };
   },
   async get_asset(input, context) {
     const { payload } = await requestLimrun(context, {

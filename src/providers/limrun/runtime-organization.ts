@@ -12,7 +12,6 @@ import {
 import { encodePathSegment } from "../../core/request.ts";
 import {
   providerInputError,
-  ProviderRequestError,
   providerResponseError,
   readProviderErrorTextBody,
   requiredInputString,
@@ -135,9 +134,10 @@ export const limrunOrganizationHandlers: ProviderActionHandlerSubset<typeof serv
   },
   async set_secret_value(input, context) {
     const secretId = requiredInputString(input.secretId, "secretId");
-    const bytes = new TextEncoder().encode(optionalRawString(input.value) ?? "");
+    // The field name keeps the value out of the run audit, which redacts inputs by key.
+    const bytes = new TextEncoder().encode(optionalRawString(input.secretValue) ?? "");
     if (bytes.byteLength === 0 || bytes.byteLength > maxSecretValueBytes) {
-      throw providerInputError("value must contain between 1 byte and 64 KiB");
+      throw providerInputError("secretValue must contain between 1 byte and 64 KiB");
     }
     const { payload } = await requestLimrun(context, {
       method: "POST",
@@ -150,10 +150,8 @@ export const limrunOrganizationHandlers: ProviderActionHandlerSubset<typeof serv
     if (grant.action !== "write" || !secretStorageResource.test(resource) || !resource.endsWith(`/${secretId}`)) {
       throw providerResponseError("Limrun returned a storage grant that does not match the secret");
     }
-    await addSecretVersion(resource, requiredResponseString(grant.accessToken, "Limrun secret storage token"), {
-      bytes,
-      context,
-    });
+    const storageToken = requiredResponseString(grant.accessToken, "Limrun secret storage token");
+    await addSecretVersion(resource, storageToken, bytes, context);
     return { secretId, written: true };
   },
 };
@@ -240,15 +238,16 @@ async function organizationPath(
 
 async function addSecretVersion(
   resource: string,
-  accessToken: string,
-  options: { bytes: Uint8Array; context: ApiKeyProviderContext },
+  storageToken: string,
+  bytes: Uint8Array,
+  context: ApiKeyProviderContext,
 ): Promise<void> {
-  await runProviderRequest({ signal: options.context.signal, label: "Limrun secret storage" }, async (signal) => {
+  await runProviderRequest({ signal: context.signal, label: "Limrun secret storage" }, async (signal) => {
     // The storage grant, not the API key, authorizes this hop.
-    const response = await options.context.fetcher(`${secretStorageBaseUrl}/v1/${resource}:addVersion`, {
+    const response = await context.fetcher(`${secretStorageBaseUrl}/v1/${resource}:addVersion`, {
       method: "POST",
-      headers: { "authorization": `Bearer ${accessToken}`, "content-type": "application/json" },
-      body: JSON.stringify({ payload: { data: Buffer.from(options.bytes).toString("base64") } }),
+      headers: { "authorization": `Bearer ${storageToken}`, "content-type": "application/json" },
+      body: JSON.stringify({ payload: { data: Buffer.from(bytes).toString("base64") } }),
       // The storage API never redirects; a 3xx is refused below rather than followed with the grant.
       redirect: "manual",
       signal,
@@ -256,7 +255,7 @@ async function addSecretVersion(
     if (!response.ok) {
       // Drain without surfacing the body: it can echo the storage resource and grant details.
       await readProviderErrorTextBody(response, "Limrun secret storage error response", signal);
-      throw new ProviderRequestError(502, `Limrun secret storage rejected the value with HTTP ${response.status}`);
+      throw providerResponseError(`Limrun secret storage rejected the value with HTTP ${response.status}`);
     }
     await response.body?.cancel().catch(() => undefined);
   });

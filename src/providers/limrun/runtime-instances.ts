@@ -4,11 +4,11 @@ import type { LimrunActionHandler } from "./runtime.ts";
 import {
   booleanString,
   compactObject,
-  looseArray,
   optionalBoolean,
   optionalInteger,
   optionalRecord,
   optionalString,
+  requiredArray,
 } from "../../core/cast.ts";
 import { encodePathSegment } from "../../core/request.ts";
 import {
@@ -117,8 +117,8 @@ async function listInstances(
       endingBefore: optionalString(input.endingBefore),
     },
   });
-  if (!Array.isArray(payload)) throw providerResponseError("Limrun instance list must be an array");
-  return { instances: payload.map((instance) => readInstance(instance, input)) };
+  const instances = requiredArray(payload, "Limrun instance list", providerResponseError);
+  return { instances: instances.map((instance) => readInstance(instance, input)) };
 }
 
 async function getInstance(
@@ -185,7 +185,7 @@ async function listSessionArtifacts(
     path: `${instancePath(collection, input)}/session_artifacts`,
     query: { kind: optionalString(input.kind) },
   });
-  return { artifacts: looseArray(payload) };
+  return { artifacts: requiredArray(payload, "Limrun session artifact list", providerResponseError) };
 }
 
 async function listBuildLogs(
@@ -198,7 +198,7 @@ async function listBuildLogs(
     method: "GET",
     path: `${instancePath(collection, input)}/${resource}`,
   });
-  return { buildLogs: looseArray(payload) };
+  return { buildLogs: requiredArray(payload, "Limrun build log list", providerResponseError) };
 }
 
 function instancePath(collection: LimrunInstanceCollection, input: Record<string, unknown>): string {

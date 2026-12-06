@@ -1,4 +1,8 @@
-import type { CredentialValidationResult, CredentialValidatorOptions } from "../../core/types.ts";
+import type {
+  CredentialProfileInput,
+  CredentialValidationResult,
+  CredentialValidatorOptions,
+} from "../../core/types.ts";
 import type { McpClientToolResult } from "../mcp-tools.ts";
 import type {
   BearerProviderContext,
@@ -8,7 +12,6 @@ import type {
 } from "../provider-executors.ts";
 import type { ProviderTransitFile } from "../provider-files.ts";
 
-import { sha256Hex } from "../../core/aws-sigv4.ts";
 import { base64Bytes, optionalInteger, optionalRecord, optionalString } from "../../core/cast.ts";
 import { readLimrunIdentity } from "../limrun/runtime.ts";
 import { listMcpTools, withMcpToolClient } from "../mcp-tools.ts";
@@ -121,23 +124,20 @@ export async function validateLimrunMcpCredential(
 
 /**
  * Name the organization behind the credential. An API key can read its identity from the
- * control plane; an OAuth grant is limited to the MCP surface, so it falls back to a stable hash.
+ * control plane. An OAuth grant is limited to the MCP surface and exposes no stable identity,
+ * so it reports none and the connection keeps the profile it already has.
  */
-async function readLimrunMcpProfile(
-  context: BearerProviderContext,
-): Promise<{ accountId: string; displayName: string }> {
+async function readLimrunMcpProfile(context: BearerProviderContext): Promise<CredentialProfileInput | undefined> {
   try {
     const identity = await readLimrunIdentity({ ...context, apiKey: context.accessToken }, "validate");
     const organization = optionalRecord(identity.organization);
     const organizationId = optionalString(organization?.id);
-    if (organizationId) {
-      return { accountId: organizationId, displayName: optionalString(organization?.displayName) ?? "Limrun MCP" };
-    }
+    if (!organizationId) return undefined;
+    return { accountId: organizationId, displayName: optionalString(organization?.displayName) ?? "Limrun MCP" };
   } catch (error) {
-    if (!(error instanceof ProviderRequestError)) throw error;
+    if (error instanceof ProviderRequestError) return undefined;
+    throw error;
   }
-  const tokenHash = sha256Hex(context.accessToken).slice(0, 16);
-  return { accountId: `limrun-mcp:${tokenHash}`, displayName: `Limrun MCP · ${tokenHash.slice(-6)}` };
 }
 
 async function callLimrunMcpTool(
@@ -197,7 +197,7 @@ async function readLimrunMcpToolResult(
     const message = text.slice(0, 500) || "empty error content";
     // The server validates arguments itself and reports a mismatch as a tool error.
     if (message.startsWith("Input validation error")) throw providerInputError(message);
-    throw new ProviderRequestError(502, `Limrun MCP tool ${toolName} failed: ${message}`);
+    throw providerResponseError(`Limrun MCP tool ${toolName} failed: ${message}`);
   }
   // Lifecycle tools answer with typed data; device tools answer with text and screenshots.
   if (result.structuredContent !== undefined) return result.structuredContent;
@@ -205,29 +205,28 @@ async function readLimrunMcpToolResult(
   const images: LimrunMcpImage[] = [];
   for (const item of result.content) {
     if (item.type === "image") {
-      images.push(await storeLimrunMcpImage(toolName, images.length + 1, item, context));
+      const name = `limrun-${toolName}-${images.length + 1}`;
+      images.push(await storeLimrunMcpImage(name, item.data, item.mimeType, context));
     }
   }
   return { text, images };
 }
 
 async function storeLimrunMcpImage(
-  toolName: string,
-  index: number,
-  image: { data: string; mimeType: string },
+  name: string,
+  data: string,
+  mimeType: string,
   context: BearerProviderContext,
 ): Promise<LimrunMcpImage> {
-  if (!context.transitFiles) return { mimeType: image.mimeType, file: null, data: image.data };
-  const bytes = base64Bytes(image.data, `Limrun MCP tool ${toolName} image`, providerResponseError);
+  if (!context.transitFiles) return { mimeType, file: null, data };
+  const bytes = base64Bytes(data, `${name} image`, providerResponseError);
   if (bytes.byteLength > context.transitFiles.maxBytes) {
     throw new ProviderRequestError(413, "A Limrun screenshot exceeds the local transit file size limit.");
   }
-  const extension = image.mimeType === "image/png" ? "png" : "jpg";
-  const stored = await context.transitFiles.create(
-    new File([bytes], `limrun-${toolName}-${index}.${extension}`, { type: image.mimeType }),
-  );
+  const extension = mimeType === "image/png" ? "png" : "jpg";
+  const stored = await context.transitFiles.create(new File([bytes], `${name}.${extension}`, { type: mimeType }));
   return {
-    mimeType: image.mimeType,
+    mimeType,
     file: {
       fileId: stored.fileId,
       downloadUrl: stored.downloadUrl,

@@ -22,7 +22,7 @@ export type LimrunActionHandler = ProviderRuntimeHandler<ApiKeyProviderContext>;
 
 type LimrunPhase = "validate" | "execute";
 
-export interface LimrunRequest {
+interface LimrunRequest {
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   path: string;
   /** Another Limrun service origin, such as the token service; defaults to the control plane. */
@@ -35,7 +35,7 @@ export interface LimrunRequest {
   phase?: LimrunPhase;
 }
 
-export interface LimrunResponse {
+interface LimrunResponse {
   /** Parsed JSON body, or `null` when the endpoint answers without one. */
   payload: unknown;
   /** Version tag of a live instance, as the `If-Match` value an update needs. */

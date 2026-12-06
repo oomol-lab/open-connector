@@ -450,7 +450,7 @@ const sessionArtifactSchema = s.looseRequiredObject(
   { optional: ["bundleId", "startedAt", "stoppedAt", "expiresAt", "sizeBytes"] },
 );
 
-const sessionArtifactActions = (key: string, noun: string, kinds: string[]): ActionDefinition =>
+const sessionArtifactActions = (key: string, noun: string): ActionDefinition =>
   defineProviderAction(service, {
     name: `list_${key}_session_artifacts`,
     operationType: "read",
@@ -458,7 +458,13 @@ const sessionArtifactActions = (key: string, noun: string, kinds: string[]): Act
     inputSchema: s.actionInput(
       {
         id: instanceIdSchema(noun),
-        kind: s.stringEnum("Only artifacts of this kind.", kinds),
+        kind: s.stringEnum("Only artifacts of this kind.", [
+          "recording",
+          "appLog",
+          "eventLog",
+          "networkLog",
+          "performance",
+        ]),
       },
       ["id"],
       "Which session to read artifacts from.",
@@ -502,8 +508,8 @@ const gradleInstanceSnapshotSchema = s.looseObject(
 
 export const limrunInstanceActions: readonly ActionDefinition[] = [
   ...deviceKinds.flatMap(instanceActions),
-  sessionArtifactActions("ios", "iOS simulator", ["recording", "appLog", "eventLog", "networkLog", "performance"]),
-  sessionArtifactActions("android", "Android emulator", ["recording", "appLog", "eventLog", "networkLog"]),
+  sessionArtifactActions("ios", "iOS simulator"),
+  sessionArtifactActions("android", "Android emulator"),
   buildLogAction(
     "list_xcode_build_logs",
     "Xcode build sandbox",

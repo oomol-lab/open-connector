@@ -1,7 +1,7 @@
 import type { ProviderDefinition } from "../../core/types.ts";
 
 import { limrunMcpActions } from "./actions.ts";
-import { limrunMcpIssuer } from "./endpoints.ts";
+import { limrunMcpEndpoint, limrunMcpIssuer } from "./endpoints.ts";
 
 const service = "limrun_mcp";
 
@@ -28,6 +28,7 @@ export const provider: ProviderDefinition = {
       scopes: ["mcp"],
       tokenEndpointAuthMethod: "none",
       pkce: { method: "S256" },
+      authorizationParams: { resource: limrunMcpEndpoint },
       clientSetup: {
         docsUrl: "https://docs.limrun.com/agents/remote-mcp",
         steps: [
