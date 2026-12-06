@@ -278,7 +278,7 @@ function normalizeHolidayList(value: unknown): Array<Record<string, unknown>> {
           },
         },
         type: holidayTypes,
-        primaryType: holidayTypes[0] ?? null,
+        primaryType: optionalString(item.primary_type) ?? holidayTypes[0] ?? null,
         locations: optionalString(item.locations) ?? null,
         states: optionalString(item.states) ?? null,
         uuid: optionalString(item.uuid) ?? null,
