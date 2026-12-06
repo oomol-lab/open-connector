@@ -18,6 +18,7 @@ import {
   hashIdempotencyKey,
   readIdempotencyKey,
 } from "../actions/action-idempotency.ts";
+import { readRedactInputPaths } from "../actions/run-log-summary.ts";
 import { readRuntimeGrant } from "./auth.ts";
 import { HttpRequestError, readConnectionName, readJsonBody } from "./http-utils.ts";
 import {
@@ -52,6 +53,7 @@ export function createRuntimeExecutionRoutes({
   const executeRuntimeAction = async (
     actionId: string,
     input: unknown,
+    redactInputPaths: string[] | undefined,
     connectionName: string | undefined,
     policy: ActionPolicySnapshot,
     runtimeGrant: RuntimeGrant | undefined,
@@ -62,6 +64,7 @@ export function createRuntimeExecutionRoutes({
       const run = await actions.run({
         actionId,
         input,
+        redactInputPaths,
         caller: "http",
         connectionName,
         connectionId,
@@ -106,6 +109,16 @@ export function createRuntimeExecutionRoutes({
 
     const body = await readJsonBody(context);
     const input = body.input ?? {};
+    // The list stays outside `input`: the provider never sees it and the idempotency fingerprint ignores it.
+    const redactInputPaths = readRedactInputPaths(body.redactInputPaths);
+    if (!redactInputPaths.ok) {
+      return writeRuntimeFailure(context, {
+        status: 400,
+        errorCode: "invalid_input",
+        message: redactInputPaths.message,
+        meta: { actionId },
+      });
+    }
     const connectionName = readConnectionName(context, body);
     const connectionId = optionalString(context.req.header("x-oo-connector-app-id"));
     const runtimeGrant = readRuntimeGrant(context);
@@ -126,6 +139,7 @@ export function createRuntimeExecutionRoutes({
         await executeRuntimeAction(
           actionId,
           input,
+          redactInputPaths.paths,
           connectionName,
           policy,
           runtimeGrant,
@@ -150,6 +164,7 @@ export function createRuntimeExecutionRoutes({
         await executeRuntimeAction(
           actionId,
           input,
+          redactInputPaths.paths,
           connectionName,
           policy,
           runtimeGrant,
@@ -213,6 +228,7 @@ export function createRuntimeExecutionRoutes({
     const result = await executeRuntimeAction(
       actionId,
       input,
+      redactInputPaths.paths,
       connectionName,
       policy,
       runtimeGrant,

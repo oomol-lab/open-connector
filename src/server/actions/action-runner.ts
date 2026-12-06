@@ -23,7 +23,7 @@ import {
 } from "../../providers/provider-runtime.ts";
 import { SaasError, saasExecutionFailureKind } from "../../saas/saas-client.ts";
 import { bindTransitFilesToScope } from "../files/transit-file-store.ts";
-import { safeRunLogError, summarizeForRunLog } from "./run-log-summary.ts";
+import { createRunLogRedaction, safeRunLogError, summarizeForRunLog } from "./run-log-summary.ts";
 
 export interface ActionRunnerOptions extends RuntimeExecutionOptions {
   catalog: CatalogStore;
@@ -39,6 +39,11 @@ export interface ActionRunnerOptions extends RuntimeExecutionOptions {
 export interface RunActionInput {
   actionId: string;
   input: unknown;
+  /**
+   * Validated RFC 6901 JSON Pointers into `input` whose values the run log entry hides. The action
+   * receives `input` unchanged and never sees this list.
+   */
+  redactInputPaths?: readonly string[];
   caller: RunLogCaller;
   connectionName?: string;
   connectionId?: string;
@@ -216,6 +221,7 @@ export class ActionRunner {
     const completedAtMs = Date.now();
     const durationMs = completedAtMs - startedAtMs;
     const auditError = safeRunLogError(result.error);
+    const redaction = createRunLogRedaction(input.input, input.redactInputPaths);
     const runLog: RunLog = {
       id: executionId,
       remoteExecutionId,
@@ -231,8 +237,8 @@ export class ActionRunner {
       runtimeTokenId: input.runtimeTokenId,
       ...(input.scope === undefined ? {} : { scope: input.scope }),
       policy,
-      inputSummary: summarizeForRunLog(input.input),
-      outputSummary: result.ok ? summarizeForRunLog(result.output) : undefined,
+      inputSummary: summarizeForRunLog(input.input, redaction.input),
+      outputSummary: result.ok ? summarizeForRunLog(result.output, redaction.output) : undefined,
       ...auditError,
     };
 
