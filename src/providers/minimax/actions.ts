@@ -369,13 +369,40 @@ const videoGenerationV2InputSchema = s.object(
     resolution: s.stringEnum(["768P", "2K"], { description: "Generated video resolution.", default: "2K" }),
     duration: s.integer("Generated video duration in seconds.", { minimum: 4, maximum: 15 }),
     ratio: s.stringEnum(["adaptive", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"], {
-      description: "Generated video aspect ratio.",
-      default: "adaptive",
+      description:
+        "Generated video aspect ratio. Text-only generation requires an explicit non-adaptive ratio; media-guided generation defaults to adaptive when omitted.",
     }),
     callback_url: videoCallbackUrlSchema,
     aigc_watermark: s.boolean("Whether to add an AIGC watermark to the generated video."),
   },
-  { optional: ["ratio", "callback_url", "aigc_watermark"] },
+  {
+    optional: ["ratio", "callback_url", "aigc_watermark"],
+    allOf: [
+      {
+        if: {
+          not: {
+            required: ["content"],
+            properties: {
+              content: {
+                type: "array",
+                contains: {
+                  type: "object",
+                  required: ["type"],
+                  properties: { type: { enum: ["image_url", "video_url", "audio_url"] } },
+                },
+              },
+            },
+          },
+        },
+        then: {
+          required: ["ratio"],
+          properties: {
+            ratio: { enum: ["21:9", "16:9", "4:3", "1:1", "3:4", "9:16"] },
+          },
+        },
+      },
+    ],
+  },
 );
 
 const textToVideoInputSchema = s.object(
