@@ -71,7 +71,7 @@ export const lobActions: ActionDefinition[] = [
     operationType: "read",
     description: "Verify and standardize multiple US addresses with Lob Address Verification.",
     inputSchema: s.object("Input for verifying multiple US addresses with Lob.", {
-      addresses: s.array("The US addresses to verify.", usVerificationInputSchema, { minItems: 1, maxItems: 100 }),
+      addresses: s.array("The US addresses to verify.", usVerificationInputSchema, { minItems: 1, maxItems: 20 }),
     }),
     outputSchema: s.object("The normalized Lob bulk US address verification result.", {
       verifications: s.array("The Lob US address verification objects.", verificationSchema),
@@ -104,7 +104,7 @@ export const lobActions: ActionDefinition[] = [
     inputSchema: s.object("Input for verifying multiple international addresses with Lob.", {
       addresses: s.array("The international addresses to verify.", internationalVerificationInputSchema, {
         minItems: 1,
-        maxItems: 100,
+        maxItems: 20,
       }),
     }),
     outputSchema: s.object("The normalized Lob bulk international verification result.", {
