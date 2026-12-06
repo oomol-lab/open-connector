@@ -302,6 +302,15 @@ describe("caller-named run log redaction", () => {
     });
   });
 
+  it("checks the stored URL origin, which normalizes the host", () => {
+    const input = { sensitiveData: { x_login: "alice" } };
+    const redaction = createRunLogRedaction(input, ["/sensitiveData/x_login"]);
+
+    expect(
+      summarizeForRunLog({ upper: "https://ALICE.example/", encoded: "https://%61lice.example/" }, redaction.output),
+    ).toEqual({ upper: "[redacted]", encoded: "[redacted]" });
+  });
+
   it("applies listed paths to the input summary only", () => {
     const input = { sensitiveData: { x_login: "alice" } };
     const redaction = createRunLogRedaction(input, ["/sensitiveData/x_login"]);

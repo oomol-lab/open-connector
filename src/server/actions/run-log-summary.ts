@@ -41,6 +41,7 @@ export const maxRedactInputPaths = 64;
 // Walking the listed paths and matching summarized strings against their values cost their size,
 // so past this budget the entry hides both summaries instead.
 const maxRedactedNodes = 1024;
+// Counted in UTF-16 code units, which is what matching costs.
 const maxRedactedValueLength = 64 * 1024;
 
 export type RedactInputPathsResult = { ok: true; paths: string[] | undefined } | { ok: false; message: string };
