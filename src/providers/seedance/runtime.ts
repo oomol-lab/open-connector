@@ -26,10 +26,11 @@ import {
   requiredResponseRecord,
   runProviderRequest,
 } from "../provider-runtime.ts";
-import { defaultSeedanceModel, fastSeedanceModel } from "./actions.ts";
+import { defaultSeedanceModel } from "./actions.ts";
 
 export const seedanceApiBaseUrl = "https://ark.cn-beijing.volces.com/api/v3";
 const seedanceTasksPath = "contents/generations/tasks";
+const retiredSeedance20Pattern = /^doubao-seedance-2-0(?:$|[-_])/i;
 
 interface SeedanceImageInput {
   url: string;
@@ -158,29 +159,41 @@ export function readSeedanceSubmitInput(input: Record<string, unknown>): Seedanc
   const videos = readVideos(input.videos);
   const audios = readAudios(input.audios);
   const prompt = optionalString(input.prompt);
+  if (prompt && prompt.length > 10000) {
+    throw new ProviderRequestError(400, "prompt must not exceed 10000 characters");
+  }
   if (!prompt && images.length === 0 && videos.length === 0 && audios.length === 0) {
     throw new ProviderRequestError(400, "prompt or media input is required");
   }
-  if (audios.length > 0 && images.length === 0 && videos.length === 0) {
-    throw new ProviderRequestError(400, "audios require at least one image or video");
-  }
-  validateImageModes(images, videos, audios);
 
   const model = optionalString(input.model) ?? defaultSeedanceModel;
-  const resolution = readEnum(input.resolution, "resolution", ["480p", "720p", "1080p"], "720p");
-  if (model === fastSeedanceModel && resolution === "1080p") {
-    throw new ProviderRequestError(400, "Seedance 2.0 fast does not support 1080p resolution");
+  if (retiredSeedance20Pattern.test(model)) {
+    throw new ProviderRequestError(
+      400,
+      `Seedance 2.0 model ${model} is no longer supported; use ${defaultSeedanceModel}`,
+    );
   }
+  const resolution = readEnum(input.resolution, "resolution", ["480p", "720p", "1080p"], "720p");
+  const ratio = readEnum(input.ratio, "ratio", ["16:9", "4:3", "1:1", "3:4", "9:16", "21:9", "adaptive"], "adaptive");
+  const omniReferenceTaskType = readEnum(input.omniReferenceTaskType, "omniReferenceTaskType", [
+    "auto",
+    "reference",
+    "edit",
+    "extend",
+  ]);
+  if (input.duration !== undefined && optionalInteger(input.duration) === undefined) {
+    throw new ProviderRequestError(400, "duration must be an integer");
+  }
+  const duration = optionalInteger(input.duration) ?? (omniReferenceTaskType === "edit" ? -1 : 5);
+  if (duration !== -1 && (duration < 4 || duration > 30)) {
+    throw new ProviderRequestError(400, "Seedance 2.5 duration must be -1 or an integer between 4 and 30");
+  }
+  validateImageModes(images, videos, audios, ratio, omniReferenceTaskType, duration);
 
   return {
     model,
     prompt,
-    omniReferenceTaskType: readEnum(input.omniReferenceTaskType, "omniReferenceTaskType", [
-      "auto",
-      "reference",
-      "edit",
-      "extend",
-    ]),
+    omniReferenceTaskType,
     outputFormat: readEnum(input.outputFormat, "outputFormat", ["mp4", "mov"]),
     images,
     videos,
@@ -191,8 +204,8 @@ export function readSeedanceSubmitInput(input: Record<string, unknown>): Seedanc
     tools: readTools(input.tools),
     safetyIdentifier: optionalString(input.safetyIdentifier),
     resolution,
-    ratio: readEnum(input.ratio, "ratio", ["16:9", "4:3", "1:1", "3:4", "9:16", "21:9", "adaptive"], "adaptive"),
-    duration: optionalInteger(input.duration) ?? 5,
+    ratio,
+    duration,
     seed: optionalInteger(input.seed),
     watermark: optionalBoolean(input.watermark) ?? false,
   };
@@ -351,6 +364,9 @@ function validateImageModes(
   images: SeedanceImageInput[],
   videos: SeedanceVideoInput[],
   audios: SeedanceAudioInput[],
+  ratio: SeedanceSubmitInput["ratio"],
+  omniReferenceTaskType: SeedanceSubmitInput["omniReferenceTaskType"],
+  duration: number,
 ): void {
   const firstFrames = images.filter((image) => image.role === "first_frame");
   const lastFrames = images.filter((image) => image.role === "last_frame");
@@ -360,12 +376,26 @@ function validateImageModes(
   if (frameMode && referenceMode) {
     throw new ProviderRequestError(400, "frame images cannot be mixed with reference images, videos, or audios");
   }
+  if (frameMode && ratio !== "adaptive") {
+    throw new ProviderRequestError(400, "Seedance 2.5 first/last frame mode only supports adaptive ratio");
+  }
   if (frameMode && images.length > 2) throw new ProviderRequestError(400, "frame mode supports at most two images");
   if (lastFrames.length > 0 && (images.length !== 2 || firstFrames.length !== 1 || lastFrames.length !== 1)) {
     throw new ProviderRequestError(400, "last frame mode requires one first_frame image and one last_frame image");
   }
   if (!referenceMode && images.length > 1 && lastFrames.length === 0) {
     throw new ProviderRequestError(400, "multiple frame images require first_frame and last_frame roles");
+  }
+  if (omniReferenceTaskType === "edit" || omniReferenceTaskType === "extend") {
+    if (videos.length === 0) {
+      throw new ProviderRequestError(400, "edit and extend tasks require at least one reference video");
+    }
+    if (ratio !== "adaptive") {
+      throw new ProviderRequestError(400, "edit and extend tasks require adaptive ratio");
+    }
+    if (omniReferenceTaskType === "edit" && duration !== -1) {
+      throw new ProviderRequestError(400, "edit tasks require duration -1");
+    }
   }
 }
 

@@ -2655,8 +2655,8 @@ export const fusionApiOperations: FusionApiOperation[] = [
         kind: "string",
         required: false,
         description: "Video generation model",
-        enumValues: ["doubao-seedance-2-0-260128", "doubao-seedance-2-0-fast-260128", "doubao-seedance-2-5-260628"],
-        defaultValue: "doubao-seedance-2-0-260128",
+        enumValues: ["doubao-seedance-2-5-260628"],
+        defaultValue: "doubao-seedance-2-5-260628",
       },
       {
         name: "prompt",
@@ -2751,7 +2751,7 @@ export const fusionApiOperations: FusionApiOperation[] = [
         kind: "integer",
         required: false,
         description:
-          "Video duration in seconds. Supported values depend on the selected model; use -1 to let the model choose automatically. Unsupported values are rejected by the upstream API.",
+          "Video duration in seconds. Seedance 2.5 supports 4 to 30 seconds or -1 (auto; edit mode requires -1).",
         defaultValue: 5,
       },
       {
