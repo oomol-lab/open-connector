@@ -174,7 +174,7 @@ export async function generateGeminiContent(
     },
     context,
     "generate_content",
-    geminiDefaultRequestTimeoutMs,
+    resolveGeminiTimeoutMs(input.timeout, geminiDefaultRequestTimeoutMs),
   );
 
   await assertGeminiResponse(response, "execute", "generate_content");
