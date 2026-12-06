@@ -30,6 +30,7 @@ import {
 export const apiBaseUrl = "https://ai-api.linkfox.com";
 const planPath = "/v1/userPlan/info";
 const inputErrorKeys = new Set(["ERR_FILED_VALIDATE", "ERR_VALIDATE_FAIL"]);
+const videoInputErrorPrefixes = ["ERR_VIDEO_IMAGE_", "ERR_VIDEO_VIDEO_", "ERR_VIDEO_AUDIO_", "ERR_VIDEO_MEDIA_"];
 
 function responseError(response: Response, payload: Record<string, unknown> | undefined, validating: boolean) {
   const code = payload?.code;
@@ -57,10 +58,13 @@ function responseError(response: Response, payload: Record<string, unknown> | un
       details,
       validating ? "invalid_input" : "authorization_failed",
     );
+  // Transient upstream media-probe/processing timeouts are retryable provider errors, not 400 invalid_input.
   if (
     msgKey &&
-    (inputErrorKeys.has(msgKey) || msgKey.startsWith("ERR_VIDEO_IMAGE_") || msgKey.startsWith("ERR_VIDEO_MEDIA_"))
+    (msgKey === "ERR_VIDEO_MEDIA_PROBE_TIMEOUT" || (msgKey.startsWith("ERR_VIDEO_") && msgKey.endsWith("_TIMEOUT")))
   )
+    return new ProviderRequestError(504, message, details, "provider_error");
+  if (msgKey && (inputErrorKeys.has(msgKey) || videoInputErrorPrefixes.some((prefix) => msgKey.startsWith(prefix))))
     return new ProviderRequestError(400, message, details, "invalid_input");
   return new ProviderRequestError(
     response.ok ? 502 : response.status,
