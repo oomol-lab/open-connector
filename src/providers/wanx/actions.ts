@@ -130,7 +130,10 @@ export const wanxActions: ProviderActionDefinition[] = [
             "adaptive",
           ),
           duration: s.withDefault(
-            s.integer("The video duration in seconds, or -1 for automatic selection.", { minimum: -1, maximum: 30 }),
+            s.anyOf("The video duration in seconds (2-30), or -1 for automatic selection.", [
+              { type: "integer", const: -1, description: "Automatic duration selection." },
+              s.integer("Fixed video duration in seconds.", { minimum: 2, maximum: 30 }),
+            ]),
             5,
           ),
           audio: s.withDefault(s.boolean("Whether the generated video contains audio."), true),

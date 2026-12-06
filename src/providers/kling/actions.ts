@@ -138,11 +138,29 @@ const submitCrossFieldConstraints: JsonSchema[] = [
         duration: { maximum: 15 },
         prompt: { maxLength: 2500 },
         media: { maxItems: 9 },
-        aspectRatio: { enum: ["16:9", "9:16", "1:1", "adaptive"] },
       },
       not: {
         anyOf: [{ required: ["dynamicRange"] }, { required: ["elements"] }, { required: ["voices"] }],
       },
+      allOf: [
+        {
+          if: {
+            required: ["media"],
+            properties: {
+              media: {
+                type: "array",
+                contains: {
+                  type: "object",
+                  properties: { role: { enum: ["first_frame", "source_video"] } },
+                  required: ["role"],
+                },
+              },
+            },
+          },
+          then: { properties: { aspectRatio: { enum: ["16:9", "9:16", "1:1", "adaptive"] } } },
+          else: { properties: { aspectRatio: { enum: ["16:9", "9:16", "1:1"] } } },
+        },
+      ],
     },
   },
   ...multimodalModels.map((model): JsonSchema => {

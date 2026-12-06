@@ -1,7 +1,11 @@
 import type { ExecutionContext, ResolvedCredential } from "../../core/types.ts";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { validateActionInput } from "../../core/validation.ts";
+import { minimaxActions } from "./actions.ts";
 import { executors } from "./executors.ts";
+
+const createVideoV2Action = minimaxActions.find((item) => item.name === "create_video_generation_v2")!;
 
 const credential: Extract<ResolvedCredential, { authType: "api_key" }> = {
   authType: "api_key",
@@ -39,24 +43,33 @@ function stubCreateFetch() {
 }
 
 describe("MiniMax create_video_generation_v2 validation", () => {
-  it("rejects omitted ratio and adaptive on text-only requests", async () => {
-    const omitted = await executeCreateVideoV2({
+  it("rejects omitted ratio and adaptive on text-only requests in both schema and runtime", async () => {
+    const omittedInput = {
       model: "MiniMax-H3",
+      resolution: "2K",
+      duration: 5,
       content: [{ type: "text", text: "A calm ocean wave" }],
-    });
+    };
+    expect(validateActionInput(createVideoV2Action, omittedInput).valid).toBe(false);
+    const omitted = await executeCreateVideoV2(omittedInput);
     expect(omitted).toMatchObject({ ok: false, error: { code: "invalid_input", details: { status: 400 } } });
 
-    const adaptive = await executeCreateVideoV2({
+    const adaptiveInput = {
       model: "MiniMax-H3",
+      resolution: "2K",
+      duration: 5,
       ratio: "adaptive",
       content: [{ type: "text", text: "A calm ocean wave" }],
-    });
+    };
+    expect(validateActionInput(createVideoV2Action, adaptiveInput).valid).toBe(false);
+    const adaptive = await executeCreateVideoV2(adaptiveInput);
     expect(adaptive).toMatchObject({ ok: false, error: { code: "invalid_input", details: { status: 400 } } });
   });
 
   it("rejects mixed frame and reference media and more than 9 reference images", async () => {
     const mixed = await executeCreateVideoV2({
       model: "MiniMax-H3",
+      duration: 5,
       ratio: "16:9",
       content: [
         { type: "text", text: "Animate" },
@@ -68,6 +81,7 @@ describe("MiniMax create_video_generation_v2 validation", () => {
 
     const tooManyRefs = await executeCreateVideoV2({
       model: "MiniMax-H3",
+      duration: 5,
       ratio: "16:9",
       content: [
         { type: "text", text: "Too many refs" },
@@ -81,25 +95,44 @@ describe("MiniMax create_video_generation_v2 validation", () => {
     expect(tooManyRefs).toMatchObject({ ok: false, error: { code: "invalid_input", details: { status: 400 } } });
   });
 
-  it("forwards valid text-only 16:9 and reference adaptive requests", async () => {
+  it("accepts and forwards valid text-only 16:9 and media-guided omitted or adaptive requests", async () => {
     const bodies = stubCreateFetch();
 
-    const t2vResult = await executeCreateVideoV2({
+    const t2vInput = {
       model: "MiniMax-H3",
+      resolution: "2K",
+      duration: 5,
       ratio: "16:9",
       content: [{ type: "text", text: "A calm ocean wave" }],
-    });
-    expect(t2vResult).toMatchObject({ ok: true });
+    };
+    expect(validateActionInput(createVideoV2Action, t2vInput).valid).toBe(true);
+    expect(await executeCreateVideoV2(t2vInput)).toMatchObject({ ok: true });
 
-    const refResult = await executeCreateVideoV2({
+    const refAdaptiveInput = {
       model: "MiniMax-H3",
+      resolution: "2K",
+      duration: 5,
       ratio: "adaptive",
       content: [
         { type: "text", text: "Keep character consistent" },
         { type: "image_url", role: "reference_image", image_url: { url: "https://example.com/ref.png" } },
       ],
-    });
-    expect(refResult).toMatchObject({ ok: true });
-    expect(bodies).toHaveLength(2);
+    };
+    expect(validateActionInput(createVideoV2Action, refAdaptiveInput).valid).toBe(true);
+    expect(await executeCreateVideoV2(refAdaptiveInput)).toMatchObject({ ok: true });
+
+    const refOmittedInput = {
+      model: "MiniMax-H3",
+      resolution: "2K",
+      duration: 5,
+      content: [
+        { type: "text", text: "Keep character consistent" },
+        { type: "image_url", role: "reference_image", image_url: { url: "https://example.com/ref.png" } },
+      ],
+    };
+    expect(validateActionInput(createVideoV2Action, refOmittedInput).valid).toBe(true);
+    expect(await executeCreateVideoV2(refOmittedInput)).toMatchObject({ ok: true });
+
+    expect(bodies).toHaveLength(3);
   });
 });

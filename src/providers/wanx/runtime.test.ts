@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { validateActionInput } from "../../core/validation.ts";
+import { wanxActions } from "./actions.ts";
 import { buildVideoBody, normalizeVideoTask } from "./runtime.ts";
+
+const submitVideoAction = wanxActions.find((item) => item.name === "submit_video_generation")!;
 
 describe("Wanx video runtime", () => {
   it("normalizes usage.SR resolutions to uppercase", () => {
@@ -34,7 +38,11 @@ describe("Wanx video runtime", () => {
     ).toMatchObject({ resolution: "1080P" });
   });
 
-  it("allows duration -1 and up to 10 reference images", () => {
+  it("allows duration -1, 2, and 30 in schema and up to 10 reference images", () => {
+    for (const duration of [-1, 2, 30]) {
+      expect(validateActionInput(submitVideoAction, { prompt: "Valid duration", duration }).valid).toBe(true);
+    }
+
     const media = Array.from({ length: 10 }, (_, i) => ({
       type: "reference_image",
       url: `https://example.com/ref-${i}.png`,
@@ -53,8 +61,11 @@ describe("Wanx video runtime", () => {
     });
   });
 
-  it("rejects out-of-range duration, excessive refs, orphan last_frame, mixed frame/ref, and file without promptExtend", () => {
+  it("rejects out-of-range duration in schema and runtime plus invalid media combinations", () => {
     for (const invalidDuration of [0, 1, 31]) {
+      expect(validateActionInput(submitVideoAction, { prompt: "Test duration", duration: invalidDuration }).valid).toBe(
+        false,
+      );
       expect(() =>
         buildVideoBody({
           model: "wan3.0-video",
