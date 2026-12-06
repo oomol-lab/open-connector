@@ -12,6 +12,7 @@ import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod/v4";
 import { ConnectionError } from "./connection-error.ts";
 import { createActionSearchIndexProvider, searchActions as searchActionIndex } from "./core/action-search.ts";
+import { maxRedactInputPaths, readRedactInputPaths } from "./server/actions/run-log-summary.ts";
 import { renderActionMarkdown } from "./server/api/action-markdown.ts";
 
 /**
@@ -150,6 +151,12 @@ const mcpToolConfigs = {
         .record(z.string(), z.unknown())
         .default({})
         .describe("Action input object matching the selected action guide."),
+      redactInputPaths: z
+        .array(z.string())
+        .optional()
+        .describe(
+          `Optional JSON Pointers (RFC 6901) into input, at most ${maxRedactInputPaths}, such as /sensitiveData/x_login. The run log stores [redacted] at each path, whatever the key is called, and replaces any logged output string that contains a string found there. The action still receives input unchanged.`,
+        ),
       connectionName: optionalConnectionNameSchema,
     }),
   },
@@ -200,8 +207,11 @@ export function createMcpServer(options: IMcpServerOptions): McpServer {
     toolResult(await getActionGuide(options, actionId, connectionName), options.outputMode),
   );
 
-  server.registerTool("execute_action", mcpToolConfigs.execute_action, async ({ actionId, input, connectionName }) =>
-    toolResult(await executeAction(options, actionId, input, connectionName), options.outputMode),
+  server.registerTool(
+    "execute_action",
+    mcpToolConfigs.execute_action,
+    async ({ actionId, input, redactInputPaths, connectionName }) =>
+      toolResult(await executeAction(options, actionId, input, redactInputPaths, connectionName), options.outputMode),
   );
 
   return server;
@@ -367,11 +377,16 @@ async function executeAction(
   options: IMcpServerOptions,
   actionId: string,
   input: Record<string, unknown>,
+  redactInputPaths: string[] | undefined,
   connectionName: string | undefined,
 ): Promise<ToolPayload> {
   const action = options.catalog.actionsById.get(actionId);
   if (!action) {
     return errorPayload("unknown_action", `Unknown action: ${actionId}`);
+  }
+  const redaction = readRedactInputPaths(redactInputPaths);
+  if (!redaction.ok) {
+    return errorPayload("invalid_input", redaction.message);
   }
 
   let policy: ActionPolicySnapshot;
@@ -394,6 +409,7 @@ async function executeAction(
   const run = await options.actions.run({
     actionId,
     input,
+    redactInputPaths: redaction.paths,
     caller: "mcp",
     connectionName,
     policy,

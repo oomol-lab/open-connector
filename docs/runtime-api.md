@@ -302,6 +302,23 @@ account identity fields and never include stored credentials. Persistent tokens 
 `list_apps` contains no account identity. `get_action_guide` and `execute_action` deny ungranted credential connections before lookup.
 No-auth actions remain executable without selecting a connection.
 
+`execute_action` also accepts the optional `redactInputPaths` list described in
+[Hiding Input Values in the Run Log](#hiding-input-values-in-the-run-log), with the same meaning as
+over HTTP:
+
+```json
+{
+  "actionId": "example.sign_in",
+  "input": {
+    "sensitiveData": { "x_login": "alice@example.com" }
+  },
+  "redactInputPaths": ["/sensitiveData/x_login"]
+}
+```
+
+A list with more than 64 entries or an entry that is not a JSON Pointer returns `invalid_input`
+before the action runs; a value that is not an array of strings fails the tool's input schema.
+
 Action input validation runs before credential resolution and provider executor loading. Schema
 errors return `invalid_input` without refreshing OAuth credentials. MCP validation errors include
 execution and audit metadata but omit the unresolved `connection` field.
@@ -368,7 +385,7 @@ unless that connection's ID is listed. The denial is HTTP `403` with `connection
 credential lookup. `/v1/apps` discovery for that token is filtered to granted credential connections.
 
 Unknown Action ids return `404 unknown_action` on both `/v1` and MCP `execute_action` /
-`get_action_guide`. Schema and idempotency-key failures stay `400 invalid_input`.
+`get_action_guide`. Schema, idempotency-key and `redactInputPaths` failures stay `400 invalid_input`.
 
 ### OAuth Authorization Requests
 
@@ -462,6 +479,39 @@ recorded request boundary; it does not guarantee exactly-once execution across t
 
 SaaS deletion is asynchronous after local removal. Scheduling, key-error pause recovery and
 offline clone reset procedures are documented in [SaaS maintenance](saas-maintenance.md).
+
+### Hiding Input Values in the Run Log
+
+Every Action execution adds a run log entry that keeps a bounded summary of the input and the
+output. The summary always hides values under keys that look sensitive, such as `password`,
+`apiKey` or `token`, and values that look like bearer tokens. A caller that passes a secret under
+any other key can name it with the optional `redactInputPaths` list: JSON Pointers
+([RFC 6901](https://www.rfc-editor.org/rfc/rfc6901)) into `input`.
+
+```bash
+curl -s -X POST http://localhost:3000/v1/actions/example.sign_in \
+  -H 'content-type: application/json' \
+  -d '{"input":{"sensitiveData":{"x_login":"alice@example.com"}},"redactInputPaths":["/sensitiveData/x_login"]}'
+```
+
+- The input summary stores `[redacted]` at every listed path, whatever the key is called. A path
+  that points at an object or an array hides all of it; the empty pointer `""` hides the whole input.
+- Any string in the input or output summary that contains a string found at a listed path is
+  replaced by `[redacted]`, so an action that echoes its input does not put the value back into
+  the log. An object key that contains such a string is replaced the same way.
+- A path that points at nothing in the input is ignored.
+- When the listed paths hold more than 1,024 JSON values together, or their strings hold more than
+  65,536 characters together, the entry stores `[redacted]` for the whole input and output summaries
+  instead.
+- The action receives `input` exactly as sent and never sees `redactInputPaths`.
+- The list is not part of `input`, so it does not change the `Idempotency-Key` request identity. A
+  replayed response is the stored response of the first request.
+- A value that is not an array of strings, that lists more than 64 paths, or that holds an entry
+  that is not a JSON Pointer returns `400 invalid_input`, and the Action is not executed.
+- Without the field, the run log behaves exactly as before.
+
+The list changes only the run log entry. The HTTP response, and the response stored for an
+`Idempotency-Key` replay, still carry the action output as the provider returned it.
 
 ### Idempotent Action Retries
 

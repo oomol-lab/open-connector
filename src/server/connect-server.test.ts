@@ -3289,6 +3289,168 @@ describe("ConnectServer", () => {
     });
   });
 
+  it("hides caller-named input paths in the HTTP run log and keeps them from the action", async () => {
+    const runs = new MemoryRunLogStore();
+    const { entries, logger } = createTestLogger();
+    const received: unknown[] = [];
+    const providerLoader = new ActionProviderLoader(async (input, context) => {
+      received.push(input);
+      await context.getCredential("example");
+      return { ok: true, output: { greeting: "Signed in as alice@example.com", echoed: input } };
+    });
+    const app = createTestServer([{ ...apiKeyProvider, actions: [echoAction] }], {
+      logger,
+      providerLoader,
+      runs,
+    }).createApp();
+    await app.request("/api/connections/example", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ authType: "api_key", values: { apiKey: "example-key" } }),
+    });
+    const input = {
+      task: "Open the dashboard",
+      sensitiveData: { x_login: "alice@example.com", x_site: "example.com" },
+    };
+
+    const response = await app.request("/v1/actions/example.echo", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ input, redactInputPaths: ["/sensitiveData/x_login", "/missing/path"] }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(received).toEqual([input]);
+    const [run] = (await runs.list()).items;
+    expect(run).toMatchObject({
+      inputSummary: {
+        task: "Open the dashboard",
+        sensitiveData: { x_login: "[redacted]", x_site: "example.com" },
+      },
+      outputSummary: {
+        greeting: "[redacted]",
+        echoed: { task: "Open the dashboard", sensitiveData: { x_login: "[redacted]", x_site: "example.com" } },
+      },
+    });
+    expect(JSON.stringify(run)).not.toContain("alice@example.com");
+    expect(JSON.stringify(entries)).not.toContain("alice@example.com");
+
+    const unlisted = await app.request("/v1/actions/example.echo", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ input }),
+    });
+
+    expect(unlisted.status).toBe(200);
+    expect((await runs.list()).items[0]).toMatchObject({
+      inputSummary: { sensitiveData: { x_login: "alice@example.com" } },
+      outputSummary: { greeting: "Signed in as alice@example.com" },
+    });
+  });
+
+  it("hides a listed value that the action moves out of its input", async () => {
+    const runs = new MemoryRunLogStore();
+    const providerLoader = new ActionProviderLoader(async (input, context) => {
+      await context.getCredential("example");
+      const sensitiveData = (input as { sensitiveData: Record<string, unknown> }).sensitiveData;
+      const login = sensitiveData.x_login;
+      delete sensitiveData.x_login;
+      return { ok: true, output: { moved: login } };
+    });
+    const app = createTestServer([{ ...apiKeyProvider, actions: [echoAction] }], { providerLoader, runs }).createApp();
+    await app.request("/api/connections/example", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ authType: "api_key", values: { apiKey: "example-key" } }),
+    });
+
+    const response = await app.request("/v1/actions/example.echo", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        input: { sensitiveData: { x_login: "alice@example.com" } },
+        redactInputPaths: ["/sensitiveData/x_login"],
+      }),
+    });
+
+    expect(response.status).toBe(200);
+    const [run] = (await runs.list()).items;
+    expect(run).toMatchObject({ outputSummary: { moved: "[redacted]" } });
+    expect(JSON.stringify(run)).not.toContain("alice@example.com");
+  });
+
+  it.each([
+    { name: "a string", redactInputPaths: "/sensitiveData/x_login" },
+    { name: "null", redactInputPaths: null },
+    { name: "a non-string entry", redactInputPaths: ["/sensitiveData/x_login", 7] },
+    { name: "too many entries", redactInputPaths: Array.from({ length: 65 }, (_, index) => `/field${index}`) },
+    { name: "an entry that is no JSON Pointer", redactInputPaths: ["sensitiveData/x_login"] },
+  ])("rejects a redactInputPaths list with $name before dispatching an action", async ({ redactInputPaths }) => {
+    let executions = 0;
+    const runs = new MemoryRunLogStore();
+    const providerLoader = new ActionProviderLoader(async (input) => {
+      executions += 1;
+      return { ok: true, output: input };
+    });
+    const app = createTestServer([{ ...apiKeyProvider, actions: [echoAction] }], { providerLoader, runs }).createApp();
+
+    const response = await app.request("/v1/actions/example.echo", {
+      method: "POST",
+      headers: { "content-type": "application/json", "idempotency-key": "invalid-redaction" },
+      body: JSON.stringify({ input: { sensitiveData: { x_login: "alice@example.com" } }, redactInputPaths }),
+    });
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({
+      success: false,
+      errorCode: "invalid_input",
+      meta: { actionId: "example.echo" },
+    });
+    expect(executions).toBe(0);
+    expect((await runs.list()).items).toHaveLength(0);
+  });
+
+  it("keeps the idempotency fingerprint independent of redactInputPaths", async () => {
+    let executions = 0;
+    const providerLoader = new ActionProviderLoader(async (input, context) => {
+      executions += 1;
+      await context.getCredential("example");
+      return { ok: true, output: input };
+    });
+    const app = createTestServer([{ ...apiKeyProvider, actions: [echoAction] }], { providerLoader }).createApp();
+    await app.request("/api/connections/example", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ authType: "api_key", values: { apiKey: "example-key" } }),
+    });
+    const headers = { "content-type": "application/json", "idempotency-key": "redaction-fingerprint" };
+    const input = { sensitiveData: { x_login: "alice@example.com" } };
+
+    const first = await app.request("/v1/actions/example.echo", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ input, redactInputPaths: ["/sensitiveData/x_login"] }),
+    });
+    const firstBody = await first.json();
+    const withoutList = await app.request("/v1/actions/example.echo", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ input }),
+    });
+    const otherList = await app.request("/v1/actions/example.echo", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ input, redactInputPaths: ["/sensitiveData"] }),
+    });
+
+    expect(first.status).toBe(200);
+    expect(withoutList.status).toBe(200);
+    expect(otherList.status).toBe(200);
+    await expect(withoutList.json()).resolves.toEqual(firstBody);
+    await expect(otherList.json()).resolves.toEqual(firstBody);
+    expect(executions).toBe(1);
+  });
+
   it("returns action results when audit persistence fails", async () => {
     const runs = new MemoryRunLogStore(new Error("audit unavailable"));
     const app = createTestServer(

@@ -9,6 +9,7 @@ import {
   idempotencyKeyMaxBytes,
   idempotencyRetentionHours,
 } from "../actions/action-idempotency.ts";
+import { maxRedactInputPaths } from "../actions/run-log-summary.ts";
 import {
   oauthConnectionInput,
   apiKeyConnectionInput,
@@ -198,6 +199,11 @@ const catalogLocaleParameters = [
       "Weighted language preferences used only when locale is absent. The selected language is returned in Content-Language.",
   },
 ];
+
+const redactInputPathsProperty = jsonSchema.array(jsonSchema.string(), {
+  maxItems: maxRedactInputPaths,
+  description: `Optional JSON Pointers (RFC 6901) into input whose values the run log must hide, such as /sensitiveData/x_login. The run log stores [redacted] at each listed path whatever the key is called, hides all of an object or array a path points at, and replaces any logged output string that contains a string found there. A path that points at nothing is ignored. The action receives input unchanged and never sees this list, and the list is not part of the Idempotency-Key request identity. A value that is not an array of at most ${maxRedactInputPaths} JSON Pointer strings returns 400 invalid_input before the action runs.`,
+});
 
 const namedConnectionProperties = {
   connectionName: jsonSchema.string({ description: namedConnectionDescription }),
@@ -2224,6 +2230,7 @@ function actionRunBody(input: JsonSchema, description: string): Record<string, u
         schema: jsonSchema.object(
           {
             input,
+            redactInputPaths: redactInputPathsProperty,
             ...namedConnectionProperties,
           },
           { description },
