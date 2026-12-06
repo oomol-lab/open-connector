@@ -10,6 +10,10 @@ const searchTermSchema = s.nonEmptyString("The eBay search term to query.");
 const ebayUrlSchema = s.url("The eBay page URL to retrieve through Countdown API.");
 const fieldListSchema = s.nonEmptyString("A comma-separated list of response field paths.");
 
+function withLegacySpellings(values: string[]): string[] {
+  return [...new Set(values.flatMap((value) => [value, value.replaceAll("_", " ")]))];
+}
+
 const actionResultSchema = s.object(
   {
     data: s.looseObject("The Countdown API response payload returned by the action."),
@@ -52,35 +56,39 @@ export const countdownApiActions: ActionDefinition[] = [
         page: s.positiveInteger("The result page number to request, starting at 1."),
         max_page: s.positiveInteger("The maximum result page number to retrieve when supported."),
         category_id: s.nonEmptyString("The eBay category ID used to narrow the search."),
-        listing_type: s.stringEnum("The eBay listing type filter to apply.", [
-          "all",
-          "buy it now",
-          "auction",
-          "accepts offers",
-        ]),
-        condition: s.stringEnum("The eBay item condition filter to apply.", [
-          "all",
-          "new",
-          "used",
-          "open box",
-          "manufacturer refurbished",
-          "seller refurbished",
-          "parts or not working",
-          "not specified",
-        ]),
-        sort_by: s.stringEnum("The Countdown API sort option for product search results.", [
-          "best match",
-          "price high to low",
-          "price low to high",
-          "price high to low plus postage",
-          "price low to high plus postage",
-          "newly listed",
-          "ending soonest",
-        ]),
+        listing_type: s.stringEnum(
+          "The eBay listing type filter to apply. Prefer the underscore spelling.",
+          withLegacySpellings(["all", "buy_it_now", "auction", "accepts_offers"]),
+        ),
+        condition: s.stringEnum(
+          "The eBay item condition filter to apply. Prefer the underscore spelling.",
+          withLegacySpellings([
+            "all",
+            "new",
+            "used",
+            "open_box",
+            "manufacturer_refurbished",
+            "seller_refurbished",
+            "parts_or_not_working",
+            "not_specified",
+          ]),
+        ),
+        sort_by: s.stringEnum(
+          "The Countdown API sort option for product search results. Prefer the underscore spelling.",
+          withLegacySpellings([
+            "best_match",
+            "price_high_to_low",
+            "price_low_to_high",
+            "price_high_to_low_plus_postage",
+            "price_low_to_high_plus_postage",
+            "newly_listed",
+            "ending_soonest",
+          ]),
+        ),
         num: s.integer("The number of search results to request. Valid values are 60, 120, or 240."),
         facets: s.nonEmptyString("Comma-separated eBay search facets, such as brand=sandisk,format=microsd."),
-        sold_items: s.boolean("Whether to filter search results to sold items."),
-        completed_items: s.boolean("Whether to filter search results to completed items."),
+        sold_items: s.boolean("Deprecated and ignored. Countdown API does not document this filter."),
+        completed_items: s.boolean("Deprecated and ignored. Countdown API does not document this filter."),
         authorized_sellers: s.boolean("Whether to filter search results to authorized seller items."),
         returns_accepted: s.boolean("Whether to filter search results to returns accepted items."),
         free_returns: s.boolean("Whether to filter search results to free return items."),
