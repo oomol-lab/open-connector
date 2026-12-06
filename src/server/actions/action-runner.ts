@@ -107,6 +107,8 @@ export class ActionRunner {
       requestId: getExecutionTimings()?.requestId,
     };
     this.options.logger?.info(logContext, "action run started");
+    // Resolve before the action runs: an executor may change the input object it receives.
+    const redaction = createRunLogRedaction(input.input, input.redactInputPaths);
     const startedAtMs = Date.now();
     const startedAt = new Date(startedAtMs).toISOString();
     let policy: ActionPolicyDecision = input.policy.evaluate(action);
@@ -221,7 +223,6 @@ export class ActionRunner {
     const completedAtMs = Date.now();
     const durationMs = completedAtMs - startedAtMs;
     const auditError = safeRunLogError(result.error);
-    const redaction = createRunLogRedaction(input.input, input.redactInputPaths);
     const runLog: RunLog = {
       id: executionId,
       remoteExecutionId,

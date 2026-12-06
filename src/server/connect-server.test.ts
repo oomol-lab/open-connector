@@ -3348,6 +3348,37 @@ describe("ConnectServer", () => {
     });
   });
 
+  it("hides a listed value that the action moves out of its input", async () => {
+    const runs = new MemoryRunLogStore();
+    const providerLoader = new ActionProviderLoader(async (input, context) => {
+      await context.getCredential("example");
+      const sensitiveData = (input as { sensitiveData: Record<string, unknown> }).sensitiveData;
+      const login = sensitiveData.x_login;
+      delete sensitiveData.x_login;
+      return { ok: true, output: { moved: login } };
+    });
+    const app = createTestServer([{ ...apiKeyProvider, actions: [echoAction] }], { providerLoader, runs }).createApp();
+    await app.request("/api/connections/example", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ authType: "api_key", values: { apiKey: "example-key" } }),
+    });
+
+    const response = await app.request("/v1/actions/example.echo", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        input: { sensitiveData: { x_login: "alice@example.com" } },
+        redactInputPaths: ["/sensitiveData/x_login"],
+      }),
+    });
+
+    expect(response.status).toBe(200);
+    const [run] = (await runs.list()).items;
+    expect(run).toMatchObject({ outputSummary: { moved: "[redacted]" } });
+    expect(JSON.stringify(run)).not.toContain("alice@example.com");
+  });
+
   it.each([
     { name: "a string", redactInputPaths: "/sensitiveData/x_login" },
     { name: "null", redactInputPaths: null },

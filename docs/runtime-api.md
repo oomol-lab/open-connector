@@ -500,8 +500,8 @@ curl -s -X POST http://localhost:3000/v1/actions/example.sign_in \
   replaced by `[redacted]`, so an action that echoes its input does not put the value back into
   the log. An object key that contains such a string is replaced the same way.
 - A path that points at nothing in the input is ignored.
-- When the strings found under the listed paths number more than 1,024, or are longer than 64 KiB
-  together, the entry stores `[redacted]` for the whole input and output summaries instead.
+- When the listed paths hold more than 1,024 JSON values together, or their strings are longer than
+  64 KiB together, the entry stores `[redacted]` for the whole input and output summaries instead.
 - The action receives `input` exactly as sent and never sees `redactInputPaths`.
 - The list is not part of `input`, so it does not change the `Idempotency-Key` request identity. A
   replayed response is the stored response of the first request.

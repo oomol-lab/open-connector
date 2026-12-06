@@ -279,6 +279,29 @@ describe("caller-named run log redaction", () => {
     expect(summarizeForRunLog({ status: "done" }, redaction.output)).toBe("[redacted]");
   });
 
+  it("counts every node under the listed paths against the budget, not only distinct strings", () => {
+    const input = { sensitiveData: Array.from({ length: 2000 }, () => "same") };
+    const redaction = createRunLogRedaction(input, ["/sensitiveData"]);
+
+    expect(summarizeForRunLog({ status: "done" }, redaction.output)).toBe("[redacted]");
+  });
+
+  it("walks a repeated pointer once", () => {
+    const input = { sensitiveData: Array.from({ length: 600 }, (_, index) => `value-${index}`) };
+    const redaction = createRunLogRedaction(input, ["/sensitiveData", "/sensitiveData"]);
+
+    expect(summarizeForRunLog({ status: "done" }, redaction.output)).toEqual({ status: "done" });
+  });
+
+  it("keeps a long output string whose listed value lies past the stored prefix", () => {
+    const input = { sensitiveData: { x_login: "alice@example.com" } };
+    const redaction = createRunLogRedaction(input, ["/sensitiveData/x_login"]);
+
+    expect(summarizeForRunLog({ log: `${"a".repeat(400)}alice@example.com` }, redaction.output)).toEqual({
+      log: `${"a".repeat(256)}[truncated]`,
+    });
+  });
+
   it("applies listed paths to the input summary only", () => {
     const input = { sensitiveData: { x_login: "alice" } };
     const redaction = createRunLogRedaction(input, ["/sensitiveData/x_login"]);

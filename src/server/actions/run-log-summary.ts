@@ -38,9 +38,9 @@ const safeErrorMessages: Record<string, string> = {
 
 /** Most JSON Pointers one execution request may list in `redactInputPaths`. */
 export const maxRedactInputPaths = 64;
-// Matching every summarized string against the named values costs their count times their length,
+// Walking the listed paths and matching summarized strings against their values cost their size,
 // so past this budget the entry hides both summaries instead.
-const maxRedactedValues = 1024;
+const maxRedactedNodes = 1024;
 const maxRedactedValueLength = 64 * 1024;
 
 export type RedactInputPathsResult = { ok: true; paths: string[] | undefined } | { ok: false; message: string };
@@ -69,6 +69,7 @@ interface RedactedPathNode {
 interface SummaryState {
   nodes: number;
   values: readonly string[];
+  longestValue: number;
 }
 
 /**
@@ -100,7 +101,8 @@ export function readRedactInputPaths(value: unknown): RedactInputPathsResult {
 export function createRunLogRedaction(input: unknown, pointers: readonly string[] | undefined): RunLogRedaction {
   const root: RedactedPathNode = { redacted: false, children: new Map() };
   const values = new Set<string>();
-  for (const pointer of pointers ?? []) {
+  let remainingNodes = maxRedactedNodes;
+  for (const pointer of new Set(pointers)) {
     // Entry points reject invalid pointers; hide the whole input if one slips through.
     const tokens = parseJsonPointer(pointer) ?? [];
     let node = root;
@@ -113,13 +115,10 @@ export function createRunLogRedaction(input: unknown, pointers: readonly string[
       node = child;
     }
     node.redacted = true;
-    collectStrings(resolveJsonPointer(input, tokens), values);
+    if (remainingNodes >= 0) remainingNodes = collectStrings(resolveJsonPointer(input, tokens), values, remainingNodes);
   }
   const redactValues = [...values];
-  if (
-    redactValues.length > maxRedactedValues ||
-    redactValues.reduce((length, value) => length + value.length, 0) > maxRedactedValueLength
-  ) {
+  if (remainingNodes < 0 || redactValues.reduce((length, value) => length + value.length, 0) > maxRedactedValueLength) {
     const hidden: RedactedPathNode = { redacted: true, children: new Map() };
     return { input: { redactPaths: hidden }, output: { redactPaths: hidden } };
   }
@@ -129,7 +128,12 @@ export function createRunLogRedaction(input: unknown, pointers: readonly string[
 /** Return a bounded, redacted value suitable for run audit storage. */
 export function summarizeForRunLog(value: unknown, options: RunLogSummaryOptions = {}): unknown {
   try {
-    const state: SummaryState = { nodes: 0, values: options.redactValues ?? [] };
+    const values = options.redactValues ?? [];
+    const state: SummaryState = {
+      nodes: 0,
+      values,
+      longestValue: values.reduce((longest, value) => Math.max(longest, value.length), 0),
+    };
     const summary = summarize(value, [], 0, state, options.redactPaths);
     return new TextEncoder().encode(JSON.stringify(summary)).byteLength <= maxBytes ? summary : "[truncated]";
   } catch {
@@ -218,13 +222,17 @@ function summarizeObject(
 }
 
 function summarizeString(value: string, path: string[], state: SummaryState): string {
-  if (credentialValuePattern.test(value) || containsRedactedValue(value, state)) {
+  // Only the first maxStringLength characters are kept, so a listed value can reach the log only by starting there.
+  if (
+    credentialValuePattern.test(value) ||
+    containsRedactedValue(value.slice(0, maxStringLength + state.longestValue), state)
+  ) {
     return "[redacted]";
   }
   if (urlWithAuthorityPattern.test(value)) {
     const urlSummary = summarizeUrl(value, path);
     if (urlSummary != null) {
-      return urlSummary;
+      return containsRedactedValue(urlSummary, state) ? "[redacted]" : urlSummary;
     }
   }
   return value.length > maxStringLength ? `${value.slice(0, maxStringLength)}[truncated]` : value;
@@ -264,21 +272,28 @@ function resolveJsonPointer(value: unknown, tokens: readonly string[]): unknown 
   return current;
 }
 
-/** Collect every non-empty string inside a JSON value, iteratively so deep input cannot exhaust the stack. */
-function collectStrings(value: unknown, strings: Set<string>): void {
+/**
+ * Collect every non-empty string inside a JSON value, iteratively so deep input cannot exhaust the
+ * stack. Returns how many of `budget` nodes remain, or -1 once the value holds more than that.
+ */
+function collectStrings(value: unknown, strings: Set<string>, budget: number): number {
   const pending = [value];
-  while (pending.length > 0 && strings.size <= maxRedactedValues) {
+  let remaining = budget;
+  while (pending.length > 0) {
     const current = pending.pop();
+    remaining -= 1;
     if (typeof current === "string") {
       if (current) strings.add(current);
     } else if (Array.isArray(current)) {
+      if (current.length > remaining - pending.length) return -1;
       for (const item of current) pending.push(item);
     } else if (isPlainRecord(current)) {
-      for (const key of Object.keys(current)) {
-        pending.push(ownDataValue(current, key));
-      }
+      const keys = Object.keys(current);
+      if (keys.length > remaining - pending.length) return -1;
+      for (const key of keys) pending.push(ownDataValue(current, key));
     }
   }
+  return remaining;
 }
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
