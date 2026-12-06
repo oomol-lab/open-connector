@@ -58,7 +58,10 @@ export function collectKlingSubmitInputIssues(input: KlingSubmitInput): KlingInp
 
   if (input.dynamicRange || input.elements?.length || input.voices?.length)
     addIssue(["model"], "dynamicRange, elements and voices require Kling 4 models");
-  if (!["16:9", "9:16", "1:1"].includes(input.aspectRatio))
+  // Kling 3 omits aspect_ratio upstream when first_frame or source_video is supplied, so adaptive is valid.
+  const inheritsMediaAspect = input.media.some((item) => item.role === "first_frame" || item.role === "source_video");
+  const allowedAspectRatios = inheritsMediaAspect ? ["16:9", "9:16", "1:1", "adaptive"] : ["16:9", "9:16", "1:1"];
+  if (!allowedAspectRatios.includes(input.aspectRatio))
     addIssue(["aspectRatio"], "This aspect ratio requires Kling 4 models");
   if (input.media.some((item) => item.role === "middle_frame")) addIssue(["media"], "middle_frame requires kling-4.0");
   if (input.prompt !== undefined) {

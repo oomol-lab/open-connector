@@ -138,7 +138,7 @@ const submitCrossFieldConstraints: JsonSchema[] = [
         duration: { maximum: 15 },
         prompt: { maxLength: 2500 },
         media: { maxItems: 9 },
-        aspectRatio: { enum: ["16:9", "9:16", "1:1"] },
+        aspectRatio: { enum: ["16:9", "9:16", "1:1", "adaptive"] },
       },
       not: {
         anyOf: [{ required: ["dynamicRange"] }, { required: ["elements"] }, { required: ["voices"] }],

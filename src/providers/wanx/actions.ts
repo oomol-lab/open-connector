@@ -129,7 +129,10 @@ export const wanxActions: ProviderActionDefinition[] = [
             s.stringEnum("The generated video aspect ratio.", ["adaptive", "16:9", "4:3", "1:1", "3:4", "9:16"]),
             "adaptive",
           ),
-          duration: s.withDefault(s.integer("The video duration in seconds, or -1 for automatic selection."), 5),
+          duration: s.withDefault(
+            s.integer("The video duration in seconds, or -1 for automatic selection.", { minimum: -1, maximum: 30 }),
+            5,
+          ),
           audio: s.withDefault(s.boolean("Whether the generated video contains audio."), true),
           promptExtend: s.withDefault(s.boolean("Whether Wanx should enhance the prompt."), true),
           watermark: s.withDefault(s.boolean("Whether the generated video includes a watermark."), false),
