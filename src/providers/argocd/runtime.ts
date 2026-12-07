@@ -510,7 +510,7 @@ async function readApplicationLogs(input: Record<string, unknown>, context: Argo
     },
   };
   const filter = optionalRawString(input.filter)?.toLowerCase();
-  // A filter returns only what matches, so it may search through more than would be returned without one.
+  // A filter usually returns little of what it reads, so it may search through more than could be returned.
   const maxBytes = filter === undefined ? maxLogBytes : defaultProviderJsonMaxResponseBytes;
   const text = await sendApplicationRequest(context, input, request, (context, request) =>
     sendArgocdRequest(context, request, (response, signal) =>
@@ -522,12 +522,14 @@ async function readApplicationLogs(input: Record<string, unknown>, context: Argo
     throw new ProviderRequestError(404, "No pods were found. Use get_resource_tree to see what the application runs.");
   }
   const { lines, errors } = parseLogStream(text);
+  // Argo CD's own filter reads a leading ! as "not" and also drops the errors, so match the text here instead.
+  const matches = lines.filter((line) => filter === undefined || line.content.toLowerCase().includes(filter));
+  if (matches.reduce((total, line) => total + line.content.length, 0) > maxLogBytes) {
+    throw new ProviderRequestError(413, "The matching log lines are too large. Narrow the filter or lower tailLines.");
+  }
   return {
-    // Argo CD's own filter reads a leading ! as "not" and also drops the errors, so match the text here instead.
     // Argo CD merges the pods' lines as they arrive, so a slow pod's can come late. The sort keeps each pod's own order.
-    lines: lines
-      .filter((line) => filter === undefined || line.content.toLowerCase().includes(filter))
-      .sort((left, right) => compareLogTimestamps(left.timestamp, right.timestamp)),
+    lines: matches.sort((left, right) => compareLogTimestamps(left.timestamp, right.timestamp)),
     errors,
   };
 }

@@ -58,6 +58,9 @@ it("searches through more log than it would return", async () => {
   const whole = await run("get_application_logs", { application: "web" }, values);
   const filtered = await run("get_application_logs", { application: "web", filter: "needle" }, values);
 
+  const broad = await run("get_application_logs", { application: "web", filter: "x" }, values);
+
   expect(whole.error).toMatchObject({ details: { status: 413 } });
   expect(filtered.output).toMatchObject({ lines: [{ content: "needle" }] });
+  expect(broad.error).toMatchObject({ details: { status: 413 } });
 });
