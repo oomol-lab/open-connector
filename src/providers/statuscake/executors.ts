@@ -407,7 +407,7 @@ function buildUptimeFormBody(
   appendFormArray(body, "contact_groups[]", input.contact_groups);
   appendFormValue(body, "follow_redirects", optionalBoolean(input.follow_redirects));
   appendFormValue(body, "include_header", optionalBoolean(input.include_header));
-  appendFormArray(body, "status_codes[]", input.status_codes);
+  appendFormCsv(body, "status_codes_csv", input.status_codes);
   return body;
 }
 
@@ -431,6 +431,17 @@ function appendFormArray(body: URLSearchParams, key: string, value: unknown): vo
     if (item !== undefined && item !== null && item !== "") {
       body.append(key, String(item));
     }
+  }
+}
+
+/** StatusCake documents the accepted status codes as one comma separated string, unlike the bracketed arrays. */
+function appendFormCsv(body: URLSearchParams, key: string, value: unknown): void {
+  if (!Array.isArray(value)) {
+    return;
+  }
+  const items = value.filter((item) => item !== undefined && item !== null && item !== "").map((item) => String(item));
+  if (items.length > 0) {
+    body.append(key, items.join(","));
   }
 }
 
