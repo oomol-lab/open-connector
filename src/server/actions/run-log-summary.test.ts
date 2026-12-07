@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { safeRunLogError, summarizeForRunLog } from "./run-log-summary.ts";
+import {
+  createRunLogRedaction,
+  maxRedactInputPaths,
+  readRedactInputPaths,
+  safeRunLogError,
+  summarizeForRunLog,
+} from "./run-log-summary.ts";
 
 describe("summarizeForRunLog", () => {
   it("redacts credentials by path, value pattern, and URL", () => {
@@ -176,6 +182,213 @@ describe("summarizeForRunLog", () => {
 
   it("redacts sensitive query keys in non-http URLs", () => {
     expect(summarizeForRunLog({ url: "s3://bucket/key?token=SECRET" })).toEqual({ url: "[redacted-url]" });
+  });
+});
+
+describe("caller-named run log redaction", () => {
+  function summarizeInput(input: unknown, paths: string[]): unknown {
+    return summarizeForRunLog(input, createRunLogRedaction(input, paths).input);
+  }
+
+  it("redacts a listed path under a key the sensitive pattern does not match", () => {
+    const input = { sensitiveData: { x_login: "alice@example.com", x_site: "example.com" }, task: "Log in" };
+
+    expect(summarizeForRunLog(input)).toEqual(input);
+    expect(summarizeInput(input, ["/sensitiveData/x_login"])).toEqual({
+      sensitiveData: { x_login: "[redacted]", x_site: "example.com" },
+      task: "Log in",
+    });
+  });
+
+  it("hides all of an object or array a listed path points at", () => {
+    const input = { sensitiveData: { x_login: "alice", x_pin: 1234 }, steps: ["open", { field: "pin" }], keep: 1 };
+
+    expect(summarizeInput(input, ["/sensitiveData", "/steps"])).toEqual({
+      sensitiveData: "[redacted]",
+      steps: "[redacted]",
+      keep: 1,
+    });
+  });
+
+  it("follows array indexes and unescapes ~0 and ~1", () => {
+    const input = { "a/b": { "m~n": "one" }, "items": [{ code: "first" }, { code: "second" }] };
+
+    expect(summarizeInput(input, ["/a~1b/m~0n", "/items/1/code"])).toEqual({
+      "a/b": { "m~n": "[redacted]" },
+      "items": [{ code: "first" }, { code: "[redacted]" }],
+    });
+  });
+
+  it("hides the whole input for the empty pointer", () => {
+    expect(summarizeInput({ note: "hidden" }, [""])).toBe("[redacted]");
+  });
+
+  it("ignores a path that points at nothing", () => {
+    const input = { sensitiveData: { x_login: "alice" }, items: ["one"] };
+
+    for (const path of ["/missing", "/sensitiveData/x_login/deeper", "/items/1", "/items/-", "/items/01"]) {
+      expect(summarizeInput(input, [path])).toEqual(input);
+    }
+  });
+
+  it("replaces output strings that contain a listed value", () => {
+    const input = { sensitiveData: { x_login: "alice@example.com", nested: { code: "pin-7731" } } };
+    const redaction = createRunLogRedaction(input, ["/sensitiveData/x_login", "/sensitiveData/nested"]);
+
+    expect(
+      summarizeForRunLog(
+        {
+          "message": "Logged in as alice@example.com",
+          "echoed": { list: ["pin-7731", "other"] },
+          "alice@example.com": "profile",
+          "status": "done",
+        },
+        redaction.output,
+      ),
+    ).toEqual({
+      "message": "[redacted]",
+      "echoed": { list: ["[redacted]", "other"] },
+      "[redacted]": "[redacted]",
+      "status": "done",
+    });
+  });
+
+  it("redacts a listed value that a long output string carries past the retained prefix", () => {
+    const input = { sensitiveData: { x_login: "alice@example.com" } };
+    const redaction = createRunLogRedaction(input, ["/sensitiveData/x_login"]);
+
+    expect(summarizeForRunLog({ log: `${"a".repeat(250)}alice@example.com` }, redaction.output)).toEqual({
+      log: "[redacted]",
+    });
+  });
+
+  it("does not treat an empty listed value as contained in every string", () => {
+    const input = { sensitiveData: { x_login: "" } };
+    const redaction = createRunLogRedaction(input, ["/sensitiveData/x_login"]);
+
+    expect(summarizeForRunLog({ status: "done" }, redaction.output)).toEqual({
+      status: "done",
+    });
+  });
+
+  it("hides both summaries when the listed values exceed the matching budget", () => {
+    const input = { sensitiveData: Array.from({ length: 1025 }, (_, index) => `value-${index}`), task: "Log in" };
+    const redaction = createRunLogRedaction(input, ["/sensitiveData"]);
+
+    expect(summarizeForRunLog(input, redaction.input)).toBe("[redacted]");
+    expect(summarizeForRunLog({ status: "done" }, redaction.output)).toBe("[redacted]");
+  });
+
+  it("counts every node under the listed paths against the budget, not only distinct strings", () => {
+    const input = { sensitiveData: Array.from({ length: 2000 }, () => "same") };
+    const redaction = createRunLogRedaction(input, ["/sensitiveData"]);
+
+    expect(summarizeForRunLog({ status: "done" }, redaction.output)).toBe("[redacted]");
+  });
+
+  it("walks a repeated pointer once", () => {
+    const input = { sensitiveData: Array.from({ length: 600 }, (_, index) => `value-${index}`) };
+    const redaction = createRunLogRedaction(input, ["/sensitiveData", "/sensitiveData"]);
+
+    expect(summarizeForRunLog({ status: "done" }, redaction.output)).toEqual({ status: "done" });
+  });
+
+  it("keeps a long output string whose listed value lies past the stored prefix", () => {
+    const input = { sensitiveData: { x_login: "alice@example.com", blob: "x".repeat(1000) } };
+    const redaction = createRunLogRedaction(input, ["/sensitiveData/x_login", "/sensitiveData/blob"]);
+
+    expect(
+      summarizeForRunLog(
+        {
+          overlapping: `${"a".repeat(255)}alice@example.com`,
+          justPast: `${"a".repeat(256)}alice@example.com`,
+          farPast: `${"a".repeat(400)}alice@example.com`,
+        },
+        redaction.output,
+      ),
+    ).toEqual({
+      overlapping: "[redacted]",
+      justPast: `${"a".repeat(256)}[truncated]`,
+      farPast: `${"a".repeat(256)}[truncated]`,
+    });
+  });
+
+  it("hides both summaries when resolving listed paths hits a throwing proxy", () => {
+    const proxy = new Proxy(
+      {},
+      {
+        ownKeys: () => {
+          throw new Error("secret-in-proxy");
+        },
+      },
+    );
+    const redaction = createRunLogRedaction(proxy, [""]);
+
+    expect(summarizeForRunLog(proxy, redaction.input)).toBe("[redacted]");
+    expect(summarizeForRunLog({ status: "done" }, redaction.output)).toBe("[redacted]");
+  });
+
+  it("truncates an object with an oversized key before scanning it against listed values", () => {
+    const input = { sensitiveData: { x_login: "alice@example.com" } };
+    const redaction = createRunLogRedaction(input, ["/sensitiveData/x_login"]);
+
+    expect(summarizeForRunLog({ ["k".repeat(20_000)]: "value" }, redaction.output)).toBe("[truncated]");
+  });
+
+  it("checks the stored URL origin, which normalizes the host", () => {
+    const input = { sensitiveData: { x_login: "alice" } };
+    const redaction = createRunLogRedaction(input, ["/sensitiveData/x_login"]);
+
+    expect(
+      summarizeForRunLog({ upper: "https://ALICE.example/", encoded: "https://%61lice.example/" }, redaction.output),
+    ).toEqual({ upper: "[redacted]", encoded: "[redacted]" });
+  });
+
+  it("applies listed paths to the input summary only", () => {
+    const input = { sensitiveData: { x_login: "alice" } };
+    const redaction = createRunLogRedaction(input, ["/sensitiveData/x_login"]);
+
+    expect(summarizeForRunLog({ sensitiveData: { x_login: "other" } }, redaction.output)).toEqual({
+      sensitiveData: { x_login: "other" },
+    });
+  });
+
+  it("does not change the input it summarizes", () => {
+    const input = { sensitiveData: { x_login: "alice" } };
+    summarizeInput(input, ["/sensitiveData/x_login"]);
+
+    expect(input).toEqual({ sensitiveData: { x_login: "alice" } });
+  });
+});
+
+describe("readRedactInputPaths", () => {
+  it("treats an absent field as no redaction", () => {
+    expect(readRedactInputPaths(undefined)).toEqual({ ok: true, paths: undefined });
+  });
+
+  it("accepts JSON Pointers up to the limit", () => {
+    const paths = Array.from({ length: maxRedactInputPaths }, (_, index) => `/field${index}`);
+
+    expect(readRedactInputPaths(["", "/a", "/a~0b/~1c", "/"])).toEqual({
+      ok: true,
+      paths: ["", "/a", "/a~0b/~1c", "/"],
+    });
+    expect(readRedactInputPaths(paths)).toEqual({ ok: true, paths });
+  });
+
+  it.each([
+    { value: null, message: "redactInputPaths must be an array of JSON Pointer strings." },
+    { value: "/a", message: "redactInputPaths must be an array of JSON Pointer strings." },
+    { value: ["/a", 1], message: "redactInputPaths must be an array of JSON Pointer strings." },
+    {
+      value: Array.from({ length: maxRedactInputPaths + 1 }, () => "/a"),
+      message: `redactInputPaths must not list more than ${maxRedactInputPaths} paths.`,
+    },
+    { value: ["/a", "a/b"], message: "redactInputPaths[1] is not a JSON Pointer (RFC 6901)." },
+    { value: ["/a~2"], message: "redactInputPaths[0] is not a JSON Pointer (RFC 6901)." },
+    { value: ["/a~"], message: "redactInputPaths[0] is not a JSON Pointer (RFC 6901)." },
+  ])("rejects $value", ({ value, message }) => {
+    expect(readRedactInputPaths(value)).toEqual({ ok: false, message });
   });
 });
 

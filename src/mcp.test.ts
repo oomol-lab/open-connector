@@ -368,6 +368,78 @@ describe("MCP server", () => {
     });
   });
 
+  it("hides caller-named input paths in the run log of execute_action", async () => {
+    const runs = new MemoryRunLogStore();
+    await withMcpClient(
+      async (client) => {
+        const result = await client.callTool({
+          name: "execute_action",
+          arguments: {
+            actionId: "example.echo",
+            input: { message: "Sign in as alice@example.com" },
+            redactInputPaths: ["/message", "/missing"],
+          },
+        });
+
+        expect(result.isError).toBeUndefined();
+        expect(result.structuredContent).toMatchObject({
+          ok: true,
+          data: { message: "Sign in as alice@example.com" },
+        });
+      },
+      { runs },
+    );
+
+    expect(runs.runs).toHaveLength(1);
+    expect(runs.runs[0]).toMatchObject({
+      caller: "mcp",
+      inputSummary: { message: "[redacted]" },
+      outputSummary: { message: "[redacted]" },
+    });
+    expect(JSON.stringify(runs.runs)).not.toContain("alice@example.com");
+  });
+
+  it.each([
+    { name: "too many entries", redactInputPaths: Array.from({ length: 65 }, () => "/message") },
+    { name: "an entry that is no JSON Pointer", redactInputPaths: ["message"] },
+  ])("rejects a redactInputPaths list with $name before executing", async ({ redactInputPaths }) => {
+    const runs = new MemoryRunLogStore();
+    await withMcpClient(
+      async (client) => {
+        const result = await client.callTool({
+          name: "execute_action",
+          arguments: { actionId: "example.echo", input: { message: "hello" }, redactInputPaths },
+        });
+
+        expect(result.isError).toBe(true);
+        expect(result.structuredContent).toMatchObject({ ok: false, error: { code: "invalid_input" } });
+      },
+      { runs },
+    );
+
+    expect(runs.runs).toHaveLength(0);
+  });
+
+  it("rejects a redactInputPaths value that is no array of strings through the tool schema", async () => {
+    const runs = new MemoryRunLogStore();
+    await withMcpClient(
+      async (client) => {
+        const result = await client.callTool({
+          name: "execute_action",
+          arguments: { actionId: "example.echo", input: { message: "hello" }, redactInputPaths: "/message" },
+        });
+
+        expect(result.isError).toBe(true);
+        expect(result.content).toEqual([
+          expect.objectContaining({ type: "text", text: expect.stringContaining("redactInputPaths") }),
+        ]);
+      },
+      { runs },
+    );
+
+    expect(runs.runs).toHaveLength(0);
+  });
+
   it("renders an execute_action example in action guides instead of HTTP requests", async () => {
     await withMcpClient(async (client) => {
       const guide = await client.callTool({ name: "get_action_guide", arguments: { actionId: "example.echo" } });
@@ -864,6 +936,7 @@ interface McpPolicyOptions {
 }
 
 interface McpClientOptions extends McpPolicyOptions {
+  runs?: MemoryRunLogStore;
   signal?: AbortSignal;
   catalog?: CatalogStore;
   outputMode?: McpOutputMode;
@@ -877,7 +950,10 @@ function policySnapshotFor(policy: McpPolicyOptions): () => Promise<ActionPolicy
   );
 }
 
-async function withMcpClient(run: (client: Client) => Promise<void>, policy: McpClientOptions = {}): Promise<void> {
+async function withMcpClient(
+  run: (client: Client) => Promise<void>,
+  { runs = new MemoryRunLogStore(), ...policy }: McpClientOptions = {},
+): Promise<void> {
   const catalog =
     policy.catalog ??
     createCatalogStore([exampleProvider], {
@@ -893,7 +969,7 @@ async function withMcpClient(run: (client: Client) => Promise<void>, policy: Mcp
     catalog,
     providerLoader,
     connections,
-    runs: new MemoryRunLogStore(),
+    runs,
   });
   const server = createMcpServer({
     catalog,
