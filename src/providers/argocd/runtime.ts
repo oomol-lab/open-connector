@@ -410,8 +410,11 @@ async function sendApplicationRequest<T>(
     if (!isPermissionDenied(error)) throw error;
     // Any token that may read the application may read its sync windows, which also tell a deploy freeze apart.
     const syncWindows = { path: `${applicationPath}/syncwindows`, query: scope };
-    throw await explainPermissionDenied(error, name, request.path === "/sync", () =>
-      requestArgocdJson(context, syncWindows),
+    throw await explainPermissionDenied(
+      error,
+      name,
+      request.path === "/sync",
+      request.path === "/syncwindows" ? () => Promise.reject(error) : () => requestArgocdJson(context, syncWindows),
     );
   }
 }
@@ -509,9 +512,18 @@ async function readApplicationLogs(input: Record<string, unknown>, context: Argo
     // Argo CD merges the pods' lines as they arrive, so a slow pod's can come late. The sort keeps each pod's own order.
     lines: lines
       .filter((line) => filter === undefined || line.content.toLowerCase().includes(filter))
-      .sort((left, right) => Date.parse(left.timestamp ?? "") - Date.parse(right.timestamp ?? "")),
+      .sort((left, right) => compareLogTimestamps(left.timestamp, right.timestamp)),
     errors,
   };
+}
+
+function compareLogTimestamps(left: string | null, right: string | null): number {
+  const leftMs = left ? Date.parse(left) : Number.NaN;
+  const rightMs = right ? Date.parse(right) : Number.NaN;
+  const leftOrder = Number.isFinite(leftMs) ? leftMs : Number.POSITIVE_INFINITY;
+  const rightOrder = Number.isFinite(rightMs) ? rightMs : Number.POSITIVE_INFINITY;
+  if (leftOrder === rightOrder) return 0;
+  return leftOrder < rightOrder ? -1 : 1;
 }
 
 interface ArgocdLogLine {

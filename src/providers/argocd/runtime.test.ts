@@ -176,6 +176,15 @@ describe("argocd permission errors", () => {
 
     expect(result.error).toMatchObject({ code: "authorization_failed", message: "permission denied" });
   });
+
+  it("does not repeat the sync windows request when get_sync_windows itself gets 403", async () => {
+    const fetcher = stubArgocd({ "/syncwindows": permissionDenied });
+
+    const result = await run("get_sync_windows", { application: "web" });
+
+    expect(result.error).toMatchObject({ code: "invalid_input", details: { status: 404 } });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("argocd requests", () => {
@@ -476,6 +485,24 @@ describe("get_application_logs", () => {
 
     expect(result.output).toMatchObject({
       lines: [{ content: "first" }, { content: "second" }, { content: "third" }, { content: "fourth" }],
+    });
+  });
+
+  it("keeps log ordering transitive when a line has no valid timestamp", async () => {
+    stubArgocd({
+      "/logs": {
+        body: [
+          JSON.stringify({ result: { podName: "web-1", content: "later", timeStampStr: "2026-01-01T00:00:02Z" } }),
+          JSON.stringify({ result: { podName: "web-1", content: "untimed" } }),
+          JSON.stringify({ result: { podName: "web-2", content: "earlier", timeStampStr: "2026-01-01T00:00:01Z" } }),
+        ].join("\n"),
+      },
+    });
+
+    const result = await run("get_application_logs", { application: "web" });
+
+    expect(result.output).toMatchObject({
+      lines: [{ content: "earlier" }, { content: "later" }, { content: "untimed", timestamp: null }],
     });
   });
 
