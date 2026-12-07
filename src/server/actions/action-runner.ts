@@ -107,8 +107,9 @@ export class ActionRunner {
       requestId: getExecutionTimings()?.requestId,
     };
     this.options.logger?.info(logContext, "action run started");
-    // Resolve before the action runs: an executor may change the input object it receives.
+    // Resolve and summarize input before the action runs: an executor may change the input object it receives.
     const redaction = createRunLogRedaction(input.input, input.redactInputPaths);
+    const inputSummary = summarizeForRunLog(input.input, redaction.input);
     const startedAtMs = Date.now();
     const startedAt = new Date(startedAtMs).toISOString();
     let policy: ActionPolicyDecision = input.policy.evaluate(action);
@@ -238,7 +239,7 @@ export class ActionRunner {
       runtimeTokenId: input.runtimeTokenId,
       ...(input.scope === undefined ? {} : { scope: input.scope }),
       policy,
-      inputSummary: summarizeForRunLog(input.input, redaction.input),
+      inputSummary,
       outputSummary: result.ok ? summarizeForRunLog(result.output, redaction.output) : undefined,
       ...auditError,
     };

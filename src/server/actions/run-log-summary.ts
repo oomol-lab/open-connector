@@ -70,7 +70,6 @@ interface RedactedPathNode {
 interface SummaryState {
   nodes: number;
   values: readonly string[];
-  longestValue: number;
 }
 
 /**
@@ -94,6 +93,11 @@ export function readRedactInputPaths(value: unknown): RedactInputPathsResult {
   return { ok: true, paths: value };
 }
 
+function hiddenRunLogRedaction(): RunLogRedaction {
+  const hidden: RedactedPathNode = { redacted: true, children: new Map() };
+  return { input: { redactPaths: hidden }, output: { redactPaths: hidden } };
+}
+
 /**
  * Resolve caller-named JSON Pointers against the action input. A pointer that
  * matches nothing is ignored; one that names an object or array hides all of it.
@@ -103,25 +107,29 @@ export function createRunLogRedaction(input: unknown, pointers: readonly string[
   const root: RedactedPathNode = { redacted: false, children: new Map() };
   const values = new Set<string>();
   let remainingNodes = maxRedactedNodes;
-  for (const pointer of new Set(pointers)) {
-    // Entry points reject invalid pointers; hide the whole input if one slips through.
-    const tokens = parseJsonPointer(pointer) ?? [];
-    let node = root;
-    for (const token of tokens) {
-      let child = node.children.get(token);
-      if (!child) {
-        child = { redacted: false, children: new Map() };
-        node.children.set(token, child);
+  try {
+    for (const pointer of new Set(pointers)) {
+      // Entry points reject invalid pointers; hide the whole input if one slips through.
+      const tokens = parseJsonPointer(pointer) ?? [];
+      let node = root;
+      for (const token of tokens) {
+        let child = node.children.get(token);
+        if (!child) {
+          child = { redacted: false, children: new Map() };
+          node.children.set(token, child);
+        }
+        node = child;
       }
-      node = child;
+      node.redacted = true;
+      if (remainingNodes >= 0)
+        remainingNodes = collectStrings(resolveJsonPointer(input, tokens), values, remainingNodes);
     }
-    node.redacted = true;
-    if (remainingNodes >= 0) remainingNodes = collectStrings(resolveJsonPointer(input, tokens), values, remainingNodes);
+  } catch {
+    return hiddenRunLogRedaction();
   }
   const redactValues = [...values];
   if (remainingNodes < 0 || redactValues.reduce((length, value) => length + value.length, 0) > maxRedactedValueLength) {
-    const hidden: RedactedPathNode = { redacted: true, children: new Map() };
-    return { input: { redactPaths: hidden }, output: { redactPaths: hidden } };
+    return hiddenRunLogRedaction();
   }
   return { input: { redactPaths: root, redactValues }, output: { redactValues } };
 }
@@ -129,11 +137,9 @@ export function createRunLogRedaction(input: unknown, pointers: readonly string[
 /** Return a bounded, redacted value suitable for run audit storage. */
 export function summarizeForRunLog(value: unknown, options: RunLogSummaryOptions = {}): unknown {
   try {
-    const values = options.redactValues ?? [];
     const state: SummaryState = {
       nodes: 0,
-      values,
-      longestValue: values.reduce((longest, value) => Math.max(longest, value.length), 0),
+      values: options.redactValues ?? [],
     };
     const summary = summarize(value, [], 0, state, options.redactPaths);
     return new TextEncoder().encode(JSON.stringify(summary)).byteLength <= maxBytes ? summary : "[truncated]";
@@ -203,6 +209,9 @@ function summarizeObject(
       const descriptor = Object.getOwnPropertyDescriptor(value, key);
       if (!descriptor?.enumerable) continue;
       const nextPath = [...path, key];
+      if (key.length > maxBytes) {
+        return "[truncated]";
+      }
       if (containsRedactedValue(key, state)) {
         entries.push(["[redacted]", "[redacted]"]);
       } else if (sensitiveKeyPattern.test(key) || sensitiveContextPattern.test(nextPath.join("."))) {
@@ -224,10 +233,7 @@ function summarizeObject(
 
 function summarizeString(value: string, path: string[], state: SummaryState): string {
   // Only the first maxStringLength characters are kept, so a listed value can reach the log only by starting there.
-  if (
-    credentialValuePattern.test(value) ||
-    containsRedactedValue(value.slice(0, maxStringLength + state.longestValue), state)
-  ) {
+  if (credentialValuePattern.test(value) || containsRedactedValue(value, state, maxStringLength)) {
     return "[redacted]";
   }
   if (urlWithAuthorityPattern.test(value)) {
@@ -239,8 +245,11 @@ function summarizeString(value: string, path: string[], state: SummaryState): st
   return value.length > maxStringLength ? `${value.slice(0, maxStringLength)}[truncated]` : value;
 }
 
-function containsRedactedValue(value: string, state: SummaryState): boolean {
-  return state.values.some((redacted) => value.includes(redacted));
+function containsRedactedValue(value: string, state: SummaryState, maxStartIndex = value.length): boolean {
+  return state.values.some((redacted) => {
+    const end = maxStartIndex + redacted.length - 1;
+    return value.length <= end ? value.includes(redacted) : value.slice(0, end).includes(redacted);
+  });
 }
 
 /** Split an RFC 6901 JSON Pointer into unescaped reference tokens, or return undefined when it is not one. */

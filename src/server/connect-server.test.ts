@@ -3352,9 +3352,11 @@ describe("ConnectServer", () => {
     const runs = new MemoryRunLogStore();
     const providerLoader = new ActionProviderLoader(async (input, context) => {
       await context.getCredential("example");
-      const sensitiveData = (input as { sensitiveData: Record<string, unknown> }).sensitiveData;
-      const login = sensitiveData.x_login;
-      delete sensitiveData.x_login;
+      const payload = input as { sensitiveData: Record<string, unknown>; movedPin?: unknown };
+      const login = payload.sensitiveData.x_login;
+      payload.movedPin = payload.sensitiveData.x_pin;
+      delete payload.sensitiveData.x_login;
+      delete payload.sensitiveData.x_pin;
       return { ok: true, output: { moved: login } };
     });
     const app = createTestServer([{ ...apiKeyProvider, actions: [echoAction] }], { providerLoader, runs }).createApp();
@@ -3368,15 +3370,19 @@ describe("ConnectServer", () => {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
-        input: { sensitiveData: { x_login: "alice@example.com" } },
-        redactInputPaths: ["/sensitiveData/x_login"],
+        input: { sensitiveData: { x_login: "alice@example.com", x_pin: 7731 } },
+        redactInputPaths: ["/sensitiveData/x_login", "/sensitiveData/x_pin"],
       }),
     });
 
     expect(response.status).toBe(200);
     const [run] = (await runs.list()).items;
-    expect(run).toMatchObject({ outputSummary: { moved: "[redacted]" } });
+    expect(run).toMatchObject({
+      inputSummary: { sensitiveData: { x_login: "[redacted]", x_pin: "[redacted]" } },
+      outputSummary: { moved: "[redacted]" },
+    });
     expect(JSON.stringify(run)).not.toContain("alice@example.com");
+    expect(JSON.stringify(run)).not.toContain("7731");
   });
 
   it.each([

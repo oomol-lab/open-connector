@@ -294,12 +294,45 @@ describe("caller-named run log redaction", () => {
   });
 
   it("keeps a long output string whose listed value lies past the stored prefix", () => {
+    const input = { sensitiveData: { x_login: "alice@example.com", blob: "x".repeat(1000) } };
+    const redaction = createRunLogRedaction(input, ["/sensitiveData/x_login", "/sensitiveData/blob"]);
+
+    expect(
+      summarizeForRunLog(
+        {
+          overlapping: `${"a".repeat(255)}alice@example.com`,
+          justPast: `${"a".repeat(256)}alice@example.com`,
+          farPast: `${"a".repeat(400)}alice@example.com`,
+        },
+        redaction.output,
+      ),
+    ).toEqual({
+      overlapping: "[redacted]",
+      justPast: `${"a".repeat(256)}[truncated]`,
+      farPast: `${"a".repeat(256)}[truncated]`,
+    });
+  });
+
+  it("hides both summaries when resolving listed paths hits a throwing proxy", () => {
+    const proxy = new Proxy(
+      {},
+      {
+        ownKeys: () => {
+          throw new Error("secret-in-proxy");
+        },
+      },
+    );
+    const redaction = createRunLogRedaction(proxy, [""]);
+
+    expect(summarizeForRunLog(proxy, redaction.input)).toBe("[redacted]");
+    expect(summarizeForRunLog({ status: "done" }, redaction.output)).toBe("[redacted]");
+  });
+
+  it("truncates an object with an oversized key before scanning it against listed values", () => {
     const input = { sensitiveData: { x_login: "alice@example.com" } };
     const redaction = createRunLogRedaction(input, ["/sensitiveData/x_login"]);
 
-    expect(summarizeForRunLog({ log: `${"a".repeat(400)}alice@example.com` }, redaction.output)).toEqual({
-      log: `${"a".repeat(256)}[truncated]`,
-    });
+    expect(summarizeForRunLog({ ["k".repeat(20_000)]: "value" }, redaction.output)).toBe("[truncated]");
   });
 
   it("checks the stored URL origin, which normalizes the host", () => {
