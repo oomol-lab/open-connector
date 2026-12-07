@@ -117,26 +117,50 @@ describe("bitbucket_data_center connection", () => {
     });
   });
 
-  it("identifies the user only by an exact username match", async () => {
-    respond = () =>
-      Response.json({
-        isLastPage: true,
-        values: [
-          { id: 1, name: "jane.other", slug: "jane.other", displayName: "Not Jane" },
-          { id: 2, name: "Jane", slug: "jane", displayName: "Jane Citizen" },
-        ],
-      });
+  it("identifies a token's user from Bitbucket's response, matching the username exactly", async () => {
+    respond = ({ url }) => {
+      if (!url.includes("/users")) return Response.json({ values: [] }, { headers: { "x-ausername": "jane" } });
+      return url.includes("start=0")
+        ? Response.json({
+            isLastPage: false,
+            nextPageStart: 130,
+            values: [{ id: 1, name: "jane.other", slug: "jane.other", displayName: "Not Jane" }],
+          })
+        : Response.json({ values: [{ id: 2, name: "Jane", slug: "jane", displayName: "Jane Citizen" }] });
+    };
 
-    expect(await validate({ baseUrl: instanceUrl, username: "jane" })).toEqual({
+    expect(await validate({ baseUrl: instanceUrl })).toEqual({
       profile: {
         accountId: "bitbucket_data_center:bitbucket.example.com/git:2",
         displayName: "Jane Citizen (bitbucket.example.com/git)",
       },
       metadata: { userSlug: "jane" },
     });
-    expect(await validate({ baseUrl: instanceUrl })).toEqual({
-      profile: { displayName: "bitbucket.example.com/git" },
+    expect(sent.map(({ url }) => url)).toEqual([
+      `${restUrl}/api/latest/repos?permission=REPO_READ&limit=1`,
+      `${restUrl}/api/latest/users?filter=jane&start=0&limit=100`,
+      `${restUrl}/api/latest/users?filter=jane&start=130&limit=100`,
+    ]);
+  });
+
+  it("connects a repository token that may not look users up", async () => {
+    respond = ({ url }) =>
+      url.includes("/users")
+        ? bitbucketError(401, [{ message: "Not permitted." }])
+        : Response.json({ values: [{ id: 1 }] }, { headers: { "x-ausername": "access-token-user" } });
+
+    expect(await validate({ baseUrl: instanceUrl })).toMatchObject({
+      profile: { displayName: "access-token-user (bitbucket.example.com/git)" },
+      metadata: { userSlug: undefined },
     });
+  });
+
+  it("does not mistake an anonymous answer for a working credential", async () => {
+    respond = () => Response.json({ values: [] });
+    await expect(validate({ baseUrl: instanceUrl })).rejects.toMatchObject({ status: 400 });
+
+    respond = () => Response.json({ values: [{ id: 1 }] });
+    expect(await validate({ baseUrl: instanceUrl })).toEqual({ profile: { displayName: "bitbucket.example.com/git" } });
   });
 
   it("reports a rejected credential as a form error while connecting and as an auth error later", async () => {

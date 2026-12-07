@@ -617,7 +617,7 @@ const pullRequestActions: ActionDefinition[] = [
           "Commit that was reviewed, from fromRef.latestCommit. Bitbucket rejects the review with a 409 if newer commits were pushed.",
         ),
         userSlug: s.nonWhitespaceString(
-          "Slug of the connected account. Only needed if the connection has no username.",
+          "Slug of the connected account. Only needed if Bitbucket did not identify it when connecting.",
         ),
       },
       ["userSlug"],
@@ -663,6 +663,7 @@ const integrationActions: ActionDefinition[] = [
     name: "get_build_summary",
     operationType: "read",
     description: "Count a commit's successful, failed, in-progress, cancelled, and unknown builds.",
+    providerPermissions: ["LICENSED"],
     inputSchema: input({ commitId: s.nonWhitespaceString("Full commit ID.") }),
     outputSchema: s.looseObject("Build counts.", {
       successful: s.integer("Successful builds."),
