@@ -144,17 +144,6 @@ platform에서는 OAuth app을 직접 등록해야 합니다. 관리형 OAuth가
     </tr>
     <tr>
       <td valign="middle" align="center">
-        <a href="https://weeny.cloud"><strong>Weeny Cloud</strong></a>
-      </td>
-      <td valign="top">전용 HTTPS와 영구 SQLite 스토리지를 제공하는 자신의 VM에서 OpenConnector를 실행합니다. 배포 템플릿은 Weeny Cloud에서 관리합니다.</td>
-      <td valign="middle" align="center">
-        <a href="https://weeny.cloud/deploy/open-connector"><strong>배포</strong></a><br>
-        <a href="https://weeny.cloud/recipes/open-connector">설정 가이드</a><br>
-        <a href="https://weeny.cloud/pricing">VM 요금</a>
-      </td>
-    </tr>
-    <tr>
-      <td valign="middle" align="center">
         <a href="https://zop.dev/"><img src="../../assets/deployment-options/zopday.svg" alt="ZopDay" width="140"></a>
       </td>
       <td valign="top">
@@ -168,6 +157,18 @@ platform에서는 OAuth app을 직접 등록해야 합니다. 관리형 OAuth가
       </td>
       <td valign="middle" align="center">
         <a href="../zopday.md"><strong>배포 가이드 (영어)</strong></a>
+      </td>
+    </tr>
+    <tr>
+      <td valign="middle" align="center">
+        <a href="https://weeny.cloud/"><img src="../../assets/deployment-options/weeny-cloud.svg" alt="Weeny Cloud" width="140"></a>
+      </td>
+      <td valign="top"><strong>장점:</strong> 전용 HTTPS와 영구 SQLite 스토리지를 제공하는 자신의 VM에서 OpenConnector를 실행합니다. 배포 템플릿은 Weeny Cloud에서 관리합니다.<br><br>
+        <strong>가격:</strong> <a href="https://weeny.cloud/pricing">VM 요금</a>
+      </td>
+      <td valign="middle" align="center">
+        <a href="https://weeny.cloud/deploy/open-connector"><strong>배포</strong></a><br>
+        <a href="https://weeny.cloud/recipes/open-connector">설정 가이드</a>
       </td>
     </tr>
   </tbody>

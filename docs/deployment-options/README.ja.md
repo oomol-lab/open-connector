@@ -146,17 +146,6 @@ platform では OAuth app を自分で登録する必要があります。マネ
     </tr>
     <tr>
       <td valign="middle" align="center">
-        <a href="https://weeny.cloud"><strong>Weeny Cloud</strong></a>
-      </td>
-      <td valign="top">プライベート HTTPS と永続化された SQLite ストレージを備えたご自身の VM で OpenConnector を実行します。デプロイテンプレートは Weeny Cloud が管理します。</td>
-      <td valign="middle" align="center">
-        <a href="https://weeny.cloud/deploy/open-connector"><strong>デプロイ</strong></a><br>
-        <a href="https://weeny.cloud/recipes/open-connector">セットアップガイド</a><br>
-        <a href="https://weeny.cloud/pricing">VM の料金</a>
-      </td>
-    </tr>
-    <tr>
-      <td valign="middle" align="center">
         <a href="https://zop.dev/"><img src="../../assets/deployment-options/zopday.svg" alt="ZopDay" width="140"></a>
       </td>
       <td valign="top">
@@ -170,6 +159,18 @@ platform では OAuth app を自分で登録する必要があります。マネ
       </td>
       <td valign="middle" align="center">
         <a href="../zopday.md"><strong>デプロイガイド（英語）</strong></a>
+      </td>
+    </tr>
+    <tr>
+      <td valign="middle" align="center">
+        <a href="https://weeny.cloud/"><img src="../../assets/deployment-options/weeny-cloud.svg" alt="Weeny Cloud" width="140"></a>
+      </td>
+      <td valign="top"><strong>メリット:</strong> プライベート HTTPS と永続化された SQLite ストレージを備えたご自身の VM で OpenConnector を実行します。デプロイテンプレートは Weeny Cloud が管理します。<br><br>
+        <strong>料金:</strong> <a href="https://weeny.cloud/pricing">VM の料金</a>
+      </td>
+      <td valign="middle" align="center">
+        <a href="https://weeny.cloud/deploy/open-connector"><strong>デプロイ</strong></a><br>
+        <a href="https://weeny.cloud/recipes/open-connector">セットアップガイド</a>
       </td>
     </tr>
   </tbody>
