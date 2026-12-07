@@ -9,6 +9,8 @@ export const provider: ProviderDefinition = {
   triggers: [snapshot],
   triggerPermissions,
   displayName: "Bitbucket",
+  description:
+    "Bitbucket Cloud (bitbucket.org): manage repositories, pull requests, issues and Pipelines, plus a repository event trigger. For a self-hosted instance, use Bitbucket Data Center.",
   categories: ["Developer Tools"],
   authTypes: ["oauth2"],
   auth: [
