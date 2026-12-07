@@ -13,7 +13,7 @@ type Json = Record<string, JsonValue>;
 const lastPoll = Date.parse("2026-12-06T11:00:00Z");
 const thisPoll = "2026-12-06T12:00:00Z";
 const everyEvent = ["sync_succeeded", "sync_failed", "health_degraded", "became_healthy"];
-const started: JsonValue = { since: lastPoll, seen: [] };
+const started: JsonValue = { since: lastPoll, seen: {} };
 
 interface ApplicationState {
   phase?: string;
@@ -179,6 +179,21 @@ describe("argocd.on_application_event", () => {
     const after = await poll(argocd([late]).connector, before.checkpoint);
 
     expect(after.events).toHaveLength(1);
+  });
+
+  it.each([
+    ["on the first poll", null, 0],
+    ["and reported", started, 1],
+  ])("stays quiet about a change seen %s when its application drops out of a list and returns", async (...test) => {
+    const [, checkpoint, reported] = test;
+    const { connector } = argocd([application("web", { phase: "Failed", finishedAt: "2026-12-06T11:58:00Z" })]);
+
+    const seen = await poll(connector, checkpoint);
+    const missing = await poll(argocd([]).connector, seen.checkpoint);
+    const returned = await poll(connector, missing.checkpoint);
+
+    expect(seen.events).toHaveLength(reported);
+    expect(returned.events).toEqual([]);
   });
 
   it.each([

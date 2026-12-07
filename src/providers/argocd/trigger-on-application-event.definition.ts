@@ -3,14 +3,7 @@ import type { TriggerKeySnapshot } from "../../triggers/common/types.ts";
 import { s } from "../../core/json-schema.ts";
 import { applicationSummaryOutput, lastOperationOutput } from "./actions.ts";
 
-export const argocdApplicationEvents: readonly string[] = [
-  "sync_succeeded",
-  "sync_failed",
-  "health_degraded",
-  "became_healthy",
-];
-
-export const argocdDefaultApplicationEvents: readonly string[] = ["sync_failed", "health_degraded"];
+const applicationEvents = ["sync_succeeded", "sync_failed", "health_degraded", "became_healthy"];
 
 export const snapshot: TriggerKeySnapshot & { readonly type: "poll" } = {
   key: "argocd.on_application_event",
@@ -26,9 +19,9 @@ export const snapshot: TriggerKeySnapshot & { readonly type: "poll" } = {
       handle: "eventTypes",
       description:
         "The events to report. Syncs include rollbacks but not dry runs. An application usually becomes healthy again after each deployment.",
-      jsonSchema: s.array(s.stringEnum(argocdApplicationEvents), { minItems: 1, uniqueItems: true }),
+      jsonSchema: s.array(s.stringEnum(applicationEvents), { minItems: 1, uniqueItems: true }),
       nullable: false,
-      value: [...argocdDefaultApplicationEvents],
+      value: ["sync_failed", "health_degraded"],
     },
     {
       handle: "project",
@@ -49,7 +42,7 @@ export const snapshot: TriggerKeySnapshot & { readonly type: "poll" } = {
       jsonSchema: s.array(
         s.actionOutput(
           {
-            event: s.stringEnum("What happened.", argocdApplicationEvents),
+            event: s.stringEnum("What happened.", applicationEvents),
             occurredAt: s.string("When Argo CD recorded it."),
             application: applicationSummaryOutput,
             lastOperation: lastOperationOutput,

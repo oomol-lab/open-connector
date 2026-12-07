@@ -3,14 +3,7 @@ import type { ConnectorProxyRequest, ConnectorProxyResult } from "../../triggers
 import type { JsonValue } from "../../triggers/common/types.ts";
 
 import { sha256Hex } from "../../core/aws-sigv4.ts";
-import {
-  looseArray,
-  optionalRecord,
-  optionalString,
-  optionalStringArray,
-  recordOrEmpty,
-  requiredRecord,
-} from "../../core/cast.ts";
+import { looseArray, optionalRecord, optionalString, recordOrEmpty, requiredRecord } from "../../core/cast.ts";
 import { encodePathSegment } from "../../core/request.ts";
 import { isJsonObject } from "../../triggers/common/json.ts";
 import {
@@ -20,14 +13,14 @@ import {
   TransientPollError,
 } from "../../triggers/common/poll.ts";
 import { summarizeApplication, summarizeOperation } from "./runtime-responses.ts";
-import { argocdDefaultApplicationEvents, snapshot } from "./trigger-on-application-event.definition.ts";
+import { snapshot } from "./trigger-on-application-event.definition.ts";
 
 /** Allowance for clock differences, and for a change that shows up a while after the time Argo CD recorded for it. */
 const changeTimeMarginMs = 5 * 60 * 1000;
 /** Each change costs one more request, so a burst is spread over several reads. */
 const maximumChangesPerPoll = 25;
-/** Keeps the checkpoint well under the shared 64 KiB limit. */
-const maximumSeenChanges = 3000;
+/** Keeps the checkpoint under the shared 64 KiB limit. */
+const maximumSeenChanges = 2000;
 
 /** The least that shows what changed. Every name is in the fixed set described at `applicationSummaryFields`. */
 const changeFields = [
@@ -60,11 +53,12 @@ interface ApplicationChange {
 
 /**
  * Changes recorded before `since`, less the margin, are settled. Those after it
- * are new unless their digest is in `seen`.
+ * are new unless `seen` has their digest. It keeps each digest's time, and drops
+ * it only once settled: an application can be missing from a list and come back.
  */
 interface Checkpoint {
   readonly since: number;
-  readonly seen: ReadonlySet<string>;
+  readonly seen: ReadonlyMap<string, number>;
 }
 
 export const argocdApplicationEvent: PollDefinition = {
@@ -78,42 +72,49 @@ export const argocdApplicationEvent: PollDefinition = {
       .filter((change) => change.time >= since - changeTimeMarginMs)
       .sort((left, right) => left.time - right.time);
     // The first poll only records what has already happened.
-    if (!checkpoint) return { events: [], hasMore: false, checkpoint: createCheckpoint(since, recent) };
+    if (!checkpoint) return { events: [], hasMore: false, checkpoint: createCheckpoint(since, new Map(), recent) };
 
     const unseen = recent.filter((change) => !checkpoint.seen.has(digest(change)));
+    const handled = unseen.slice(0, maximumChangesPerPoll);
     const deferred = unseen.slice(maximumChangesPerPoll);
     const events: PollEvent[] = [];
-    for (const change of unseen.slice(0, maximumChangesPerPoll)) {
+    for (const change of handled) {
       const event = await readEvent(context, change);
       if (event) events.push(event);
     }
     // Move on only as far as the oldest change still waiting to be reported.
     const nextSince = Math.max(since, deferred[0]?.time ?? now);
-    const waiting = new Set(deferred);
-    const settled = recent.filter((change) => !waiting.has(change));
-    return { events, hasMore: deferred.length > 0, checkpoint: createCheckpoint(nextSince, settled) };
+    return {
+      events,
+      hasMore: deferred.length > 0,
+      checkpoint: createCheckpoint(nextSince, checkpoint.seen, handled),
+    };
   },
 };
 
-function createCheckpoint(since: number, changes: readonly ApplicationChange[]): JsonValue {
-  const seen = changes.filter((change) => change.time >= since - changeTimeMarginMs).map(digest);
-  if (seen.length > maximumSeenChanges) {
+function createCheckpoint(
+  since: number,
+  seen: ReadonlyMap<string, number>,
+  handled: readonly ApplicationChange[],
+): JsonValue {
+  const added = handled.map((change): [string, number] => [digest(change), change.time]);
+  const kept = [...seen, ...added].filter(([, time]) => time >= since - changeTimeMarginMs);
+  if (kept.length > maximumSeenChanges) {
     throw new PermanentPollError("Too many applications changed at once. Limit the Trigger to one project.");
   }
-  return { since, seen };
+  return { since, seen: Object.fromEntries(kept) };
 }
 
 function readCheckpoint(value: JsonValue): Checkpoint | undefined {
   if (value === null) return undefined;
-  const seen = isJsonObject(value) ? optionalStringArray(value.seen) : undefined;
-  if (!isJsonObject(value) || typeof value.since !== "number" || !seen) {
+  if (!isJsonObject(value) || typeof value.since !== "number" || !isJsonObject(value.seen)) {
     throw new PermanentPollError("Argo CD checkpoint is invalid; recreate the Trigger to start again from now.");
   }
-  return { since: value.since, seen: new Set(seen) };
+  return { since: value.since, seen: new Map(Object.entries(value.seen).map(([key, time]) => [key, Number(time)])) };
 }
 
 function digest(change: ApplicationChange): string {
-  return sha256Hex(change.id).slice(0, 16);
+  return sha256Hex(change.id).slice(0, 12);
 }
 
 async function listChanges(context: PollContext): Promise<ApplicationChange[]> {
@@ -141,7 +142,7 @@ function readChanges(context: PollContext, application: Record<string, unknown>)
   const status = recordOrEmpty(application.status);
   const operation = recordOrEmpty(status.operationState);
   const health = recordOrEmpty(status.health);
-  const eventTypes = optionalStringArray(context.config.eventTypes) ?? argocdDefaultApplicationEvents;
+  const eventTypes = looseArray(context.config.eventTypes);
   // A failed sync waiting to retry has a finish time while its phase is still Running, which is no event.
   return [
     { event: operationEvents[optionalString(operation.phase) ?? ""], occurredAt: operation.finishedAt },
