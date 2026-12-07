@@ -30,8 +30,10 @@ export const bitbucketDataCenterRepoEvent: IntegrationDefinition = {
     return reconcileManagedWebhook(context, {
       async find() {
         const found: ManagedWebhook[] = [];
-        let start: number | undefined = 0;
-        for (let page = 0; page < maximumWebhookPages && start !== undefined; page += 1) {
+        // The saved ID still identifies the webhook after someone edits its URL.
+        const savedId = context.state?.subscription.hookId;
+        let start = 0;
+        for (let page = 0; page < maximumWebhookPages; page += 1) {
           const { data } = await webhookRequest(context, {
             endpoint: webhooksEndpoint,
             method: "GET",
@@ -42,13 +44,18 @@ export const bitbucketDataCenterRepoEvent: IntegrationDefinition = {
             throw new TransientIntegrationError("Bitbucket returned an invalid webhook list.");
           }
           for (const item of body.values) {
-            if (optionalRecord(item)?.url === context.endpointUrl) {
-              found.push({ id: webhookId(item), secret: context.callbackSecret });
+            const id = webhookId(item);
+            if (id === savedId || optionalRecord(item)?.url === context.endpointUrl) {
+              found.push({ id, secret: context.callbackSecret });
             }
           }
-          start = body.isLastPage === false ? optionalInteger(body.nextPageStart) : undefined;
+          if (body.isLastPage !== false) return found;
+          const nextPageStart = optionalInteger(body.nextPageStart);
+          if (nextPageStart === undefined) break;
+          start = nextPageStart;
         }
-        return found;
+        // Acting on a partial list could create a second webhook or leave one behind.
+        throw new TransientIntegrationError("Bitbucket returned an incomplete webhook list.");
       },
       async create() {
         const { data } = await webhookRequest(context, { endpoint: webhooksEndpoint, method: "POST", body: webhook });

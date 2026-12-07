@@ -7,6 +7,7 @@ import { createHmac } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { optionalInteger, optionalRecord } from "../../core/cast.ts";
 import { setDefaultGuardedFetchDnsLookup } from "../../core/guarded-fetch.ts";
+import { TransientIntegrationError } from "../../triggers/common/integration.ts";
 import { unexpectedConnector } from "../../triggers/webhook-test-fixtures.ts";
 import { proxy } from "./executors.ts";
 import { bitbucketDataCenterRepoEvent } from "./trigger-on-repo-event.ts";
@@ -62,6 +63,7 @@ afterEach(() => {
 async function reconcile(
   active: boolean,
   saved: Array<Readonly<Record<string, JsonValue>>> = [],
+  subscription: Readonly<Record<string, JsonValue>> = {},
 ): Promise<IntegrationReconcileResult> {
   return bitbucketDataCenterRepoEvent.reconcile({
     active,
@@ -73,7 +75,7 @@ async function reconcile(
     now: new Date(0),
     state: {
       checkpoint: null,
-      subscription: {},
+      subscription,
       saveCheckpoint: async () => {},
       saveSubscription: async (value) => {
         saved.push(value);
@@ -136,6 +138,31 @@ describe("bitbucket_data_center.on_repo_event webhook", () => {
       { method: "GET", url: `${webhooksUrl}?start=40`, body: undefined },
       { method: "PUT", url: `${webhooksUrl}/10`, body: desiredWebhook },
     ]);
+  });
+
+  it("still recognizes its webhook after someone edits the URL", async () => {
+    const edited = { isLastPage: true, values: [{ id: 10, url: "https://edited.example.com" }] };
+    pages = [edited, edited];
+    const subscription = { hookId: "10", secret: "hook-secret" };
+
+    expect(await reconcile(true, [], subscription)).toEqual({ outcome: "ready" });
+    expect(await reconcile(false, [], subscription)).toEqual({ outcome: "ready" });
+
+    expect(sent.filter(({ method }) => method !== "GET")).toEqual([
+      { method: "PUT", url: `${webhooksUrl}/10`, body: desiredWebhook },
+      { method: "DELETE", url: `${webhooksUrl}/10`, body: undefined },
+    ]);
+  });
+
+  it.each([true, false])("changes nothing when the webhook list is incomplete (active=%s)", async (active) => {
+    pages = [{ isLastPage: false, values: [] }];
+    await expect(reconcile(active)).rejects.toThrow(TransientIntegrationError);
+    expect(sent).toHaveLength(1);
+
+    sent = [];
+    pages = Array.from({ length: 50 }, (_, page) => ({ isLastPage: false, nextPageStart: page + 1, values: [] }));
+    await expect(reconcile(active)).rejects.toThrow(TransientIntegrationError);
+    expect(sent.every(({ method }) => method === "GET")).toBe(true);
   });
 
   it("removes only its own webhook when the trigger is turned off", async () => {
