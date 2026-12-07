@@ -14,12 +14,36 @@ import { providerResponseError } from "../provider-runtime.ts";
 
 const failedHookPhases = ["Failed", "Error"];
 
+/**
+ * The parts of an Application that {@link summarizeApplication} reads, for the
+ * list request's `fields` parameter. Argo CD's API reference leaves `fields`
+ * out, but its own web UI depends on it: complete Applications run to tens of
+ * kilobytes each, and lists are not paginated.
+ *
+ * The server knows a fixed set of names and silently drops any other, so a new
+ * field here must be in `appFields` in its `forwarder_overwrite.go` for every
+ * supported release. `spec` is requested whole because its parts were only added
+ * in v3.5. A server that ignores `fields` sends complete Applications, which
+ * summarize the same.
+ */
+export const applicationSummaryFields: string = [
+  "metadata.name",
+  "metadata.namespace",
+  "metadata.labels",
+  "spec",
+  "operation.sync",
+  "status.sync.status",
+  "status.health",
+  "status.summary",
+]
+  .map((field) => `items.${field}`)
+  .join(",");
+
 /** Summarize an Application for lists and for the result of starting an operation. */
 export function summarizeApplication(application: Record<string, unknown>): Record<string, unknown> {
   const metadata = recordOrEmpty(application.metadata);
   const spec = recordOrEmpty(application.spec);
   const status = recordOrEmpty(application.status);
-  const sync = recordOrEmpty(status.sync);
   const health = recordOrEmpty(status.health);
   const destination = recordOrEmpty(spec.destination);
   return {
@@ -34,10 +58,7 @@ export function summarizeApplication(application: Record<string, unknown>): Reco
       namespace: optionalStringOrNull(destination.namespace),
     },
     autoSync: isAutoSyncEnabled(spec),
-    syncStatus: optionalStringOrNull(sync.status),
-    comparedRevisions: readRevisions(sync),
-    // Argo CD appends to the history, so the last entry is the newest.
-    deployedRevisions: readRevisions(recordOrEmpty(looseArray(status.history).at(-1))),
+    syncStatus: optionalStringOrNull(recordOrEmpty(status.sync).status),
     ...summarizeHealth(health),
     healthChangedAt: optionalStringOrNull(health.lastTransitionTime),
     // Argo CD keeps the requested operation here until it finishes, and clears the previous result when it accepts one.
@@ -51,6 +72,9 @@ export function describeApplication(application: Record<string, unknown>): Recor
   const status = recordOrEmpty(application.status);
   return {
     ...summarizeApplication(application),
+    comparedRevisions: readRevisions(recordOrEmpty(status.sync)),
+    // Argo CD appends to the history, so the last entry is the newest.
+    deployedRevisions: readRevisions(recordOrEmpty(looseArray(status.history).at(-1))),
     conditions: looseArray(status.conditions)
       .map(recordOrEmpty)
       .map((condition) => ({
@@ -162,13 +186,18 @@ function compareValues(live: unknown, desired: unknown, path: string): ValueDiff
   if (liveRecord && desiredRecord) {
     const keys = new Set([...Object.keys(liveRecord), ...Object.keys(desiredRecord)]);
     return [...keys].flatMap((key) =>
-      compareValues(liveRecord[key], desiredRecord[key], `${path}/${escapeJsonPointer(key)}`),
+      compareValues(readOwn(liveRecord, key), readOwn(desiredRecord, key), `${path}/${escapeJsonPointer(key)}`),
     );
   }
   if (Array.isArray(live) && Array.isArray(desired) && live.length === desired.length) {
     return live.flatMap((item, index) => compareValues(item, desired[index], `${path}/${index}`));
   }
   return [{ path, live: live ?? null, desired: desired ?? null }];
+}
+
+/** Keys come from user data such as ConfigMaps, so one named `constructor` must not read an inherited property. */
+function readOwn(record: Record<string, unknown>, key: string): unknown {
+  return Object.hasOwn(record, key) ? record[key] : undefined;
 }
 
 function escapeJsonPointer(key: string): string {

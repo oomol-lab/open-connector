@@ -259,6 +259,10 @@ describe("list_applications", () => {
     });
 
     expect(requestUrl(fetcher).searchParams.getAll("projects")).toEqual(["one", "two"]);
+    // v3.4 silently drops parts of spec, so only the whole of it may be requested.
+    const fields = requestUrl(fetcher).searchParams.get("fields")!.split(",");
+    expect(fields).toContain("items.spec");
+    expect(fields.filter((field) => field.startsWith("items.spec."))).toEqual([]);
     expect(result.output).toMatchObject({ applications: [{ name: "b" }], total: 2 });
   });
 });
@@ -372,6 +376,30 @@ describe("get_application_diff", () => {
     });
   });
 
+  it("treats a key named like an inherited property as absent", async () => {
+    const state = (data: Record<string, string>) => JSON.stringify({ data });
+    stubArgocd({
+      "/managed-resources": {
+        body: {
+          items: [
+            {
+              modified: true,
+              targetState: "{}",
+              normalizedLiveState: state({ constructor: "x" }),
+              predictedLiveState: state({}),
+            },
+          ],
+        },
+      },
+    });
+
+    const result = await run("get_application_diff", { application: "web" });
+
+    expect(result.output).toMatchObject({
+      resources: [{ differences: [{ path: "/data/constructor", live: "x", desired: null }] }],
+    });
+  });
+
   it("escapes field names into JSON Pointers", async () => {
     const state = (value: string) => JSON.stringify({ metadata: { annotations: { "example.com/a~b": value } } });
     stubArgocd({
@@ -412,10 +440,49 @@ describe("get_application_logs", () => {
     });
   });
 
-  it("returns no lines when pods were read but nothing matched", async () => {
+  it("matches the filter literally and keeps the errors", async () => {
+    const fetcher = stubArgocd({
+      "/logs": {
+        body: [
+          entry("", "not started"),
+          entry("web-1", "Ready!Now"),
+          entry("web-1", "ready"),
+          entry("", "", true),
+        ].join("\n"),
+      },
+    });
+
+    const result = await run("get_application_logs", { application: "web", filter: "!now" });
+
+    expect(requestUrl(fetcher).searchParams.has("filter")).toBe(false);
+    expect(result.output).toMatchObject({ lines: [{ content: "Ready!Now" }], errors: ["not started"] });
+  });
+
+  it("orders lines from several pods by time, keeping each pod's own order", async () => {
+    const at = (podName: string, content: string, timeStampStr: string): string =>
+      JSON.stringify({ result: { podName, content, timeStampStr } });
+    stubArgocd({
+      "/logs": {
+        body: [
+          at("fast", "third", "2026-01-01T00:00:02.88Z"),
+          at("fast", "fourth", "2026-01-01T00:00:02.880000001Z"),
+          at("slow", "second", "2026-01-01T00:00:02.8Z"),
+          at("slow", "first", "2026-01-01T01:00:01+01:00"),
+        ].join("\n"),
+      },
+    });
+
+    const result = await run("get_application_logs", { application: "web" });
+
+    expect(result.output).toMatchObject({
+      lines: [{ content: "first" }, { content: "second" }, { content: "third" }, { content: "fourth" }],
+    });
+  });
+
+  it("returns no lines when pods were read but wrote nothing", async () => {
     stubArgocd({ "/logs": { body: entry("", "", true) } });
 
-    const result = await run("get_application_logs", { application: "web", filter: "error" });
+    const result = await run("get_application_logs", { application: "web" });
 
     expect(result.output).toEqual({ lines: [], errors: [] });
   });

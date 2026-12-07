@@ -33,6 +33,7 @@ import {
   setSearchParams,
 } from "../provider-runtime.ts";
 import {
+  applicationSummaryFields,
   describeApplication,
   hasMultipleSources,
   summarizeApplication,
@@ -86,6 +87,7 @@ export const argocdActionHandlers: ProviderActionHandlers<"argocd", ArgocdAction
         selector: optionalString(input.selector),
         repo: optionalString(input.repo),
         appNamespace: optionalString(input.appNamespace),
+        fields: applicationSummaryFields,
       },
       projects: optionalStringArray(input.projects),
     });
@@ -488,7 +490,6 @@ async function readApplicationLogs(input: Record<string, unknown>, context: Argo
       tailLines: String(optionalInteger(input.tailLines) ?? defaultTailLines),
       sinceSeconds: optionalInteger(input.sinceSeconds)?.toString(),
       previous: booleanString(input.previous),
-      filter: optionalString(input.filter),
       follow: "false",
     },
   };
@@ -501,12 +502,27 @@ async function readApplicationLogs(input: Record<string, unknown>, context: Argo
   if (!text.trim()) {
     throw new ProviderRequestError(404, "No pods were found. Use get_resource_tree to see what the application runs.");
   }
-  return parseLogStream(text);
+  const { lines, errors } = parseLogStream(text);
+  // Argo CD's own filter reads a leading ! as "not" and also drops the errors, so match the text here instead.
+  const filter = optionalRawString(input.filter)?.toLowerCase();
+  return {
+    // Argo CD merges the pods' lines as they arrive, so a slow pod's can come late. The sort keeps each pod's own order.
+    lines: lines
+      .filter((line) => filter === undefined || line.content.toLowerCase().includes(filter))
+      .sort((left, right) => Date.parse(left.timestamp ?? "") - Date.parse(right.timestamp ?? "")),
+    errors,
+  };
+}
+
+interface ArgocdLogLine {
+  podName: string;
+  timestamp: string | null;
+  content: string;
 }
 
 /** Parse the newline-delimited log stream. An entry without a pod carries why that pod's log could not be read. */
-function parseLogStream(text: string): { lines: Record<string, unknown>[]; errors: string[] } {
-  const lines: Record<string, unknown>[] = [];
+function parseLogStream(text: string): { lines: ArgocdLogLine[]; errors: string[] } {
+  const lines: ArgocdLogLine[] = [];
   const errors: string[] = [];
   for (const line of text.split("\n")) {
     if (!line.trim()) continue;

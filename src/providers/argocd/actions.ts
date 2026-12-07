@@ -94,10 +94,6 @@ const applicationSummaryFields = {
   ),
   autoSync: s.boolean("Whether Argo CD syncs this application by itself. Rollback is refused while it does."),
   syncStatus: s.nullableString(`Whether the cluster matches the source: ${syncStatuses.join(", ")}.`),
-  comparedRevisions: revisionsOutput(
-    "The latest source revisions the cluster was compared with, which are deployed only when syncStatus is Synced.",
-  ),
-  deployedRevisions: revisionsOutput("The source revisions last deployed."),
   ...healthFields,
   healthChangedAt: s.nullableString("When the health last changed."),
   operationInProgress: s.boolean("Whether a sync or rollback is requested or running."),
@@ -131,6 +127,10 @@ const lastOperationOutput = s.nullable(
 const applicationDetailOutput = s.actionOutput(
   {
     ...applicationSummaryFields,
+    comparedRevisions: revisionsOutput(
+      "The latest source revisions the cluster was compared with, which are deployed only when syncStatus is Synced.",
+    ),
+    deployedRevisions: revisionsOutput("The source revisions last deployed."),
     conditions: s.array(
       "Warnings and errors about the application, such as ComparisonError or InvalidSpecError.",
       s.actionOutput(
@@ -210,7 +210,7 @@ export const argocdActions: ActionDefinition[] = [
     name: "list_applications",
     operationType: "read",
     description:
-      "List applications with their health, sync status and deployed revisions. Filter by health or sync status to find what needs attention.",
+      "List applications with their health, sync status and container images. Filter by health or sync status to find what needs attention.",
     inputSchema: s.actionInput({
       projects: s.stringArray("Only include applications in these projects.", { minItems: 1 }),
       selector: s.nonEmptyString("Only include applications matching this label selector, such as tier=web."),
