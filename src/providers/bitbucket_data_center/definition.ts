@@ -1,15 +1,19 @@
 import type { ProviderDefinition } from "../../core/types.ts";
 
 import { bitbucketDataCenterActions } from "./actions.ts";
+import { snapshot } from "./trigger-on-repo-event.definition.ts";
+import { triggerPermissions } from "./trigger-permissions.ts";
 
 /**
  * Bitbucket Data Center provider backed by the REST API of a self-hosted instance.
  */
 export const provider: ProviderDefinition = {
   service: "bitbucket_data_center",
+  triggers: [snapshot],
+  triggerPermissions,
   displayName: "Bitbucket Data Center",
   description:
-    "Self-hosted Bitbucket Data Center: read code, review pull requests, and report build and scan results. For bitbucket.org, use Bitbucket.",
+    "Self-hosted Bitbucket Data Center: read code, review pull requests, and report build and scan results, plus a repository event trigger. For bitbucket.org, use Bitbucket.",
   categories: ["Developer Tools"],
   authTypes: ["api_key"],
   auth: [

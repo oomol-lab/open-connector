@@ -1,4 +1,5 @@
 import type { CredentialValidators, ProviderExecutors, ProviderProxyExecutor } from "../../core/types.ts";
+import type { IntegrationDefinition } from "../../triggers/common/integration.ts";
 import type { BitbucketDataCenterContext } from "./client.ts";
 
 import { isPrivateNetworkAccessAllowed } from "../../core/request.ts";
@@ -8,6 +9,7 @@ import { defineProviderProxy } from "../provider-proxy.ts";
 import { createProviderFetch } from "../provider-runtime.ts";
 import { readBitbucketError, resolveBitbucketConnection } from "./client.ts";
 import { bitbucketDataCenterActionHandlers, validateBitbucketDataCenterCredential } from "./runtime.ts";
+import { bitbucketDataCenterRepoEvent } from "./trigger-on-repo-event.ts";
 
 const service = "bitbucket_data_center";
 
@@ -43,3 +45,5 @@ export const credentialValidators: CredentialValidators = {
     return validateBitbucketDataCenterCredential(input, guardedFetcher, signal);
   },
 };
+
+export const triggers: readonly IntegrationDefinition[] = [bitbucketDataCenterRepoEvent];
