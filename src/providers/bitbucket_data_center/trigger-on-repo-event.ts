@@ -2,7 +2,7 @@ import type { IntegrationDefinition } from "../../triggers/common/integration.ts
 import type { JsonValue } from "../../triggers/common/types.ts";
 import type { ManagedWebhook } from "../../triggers/managed-webhook.ts";
 
-import { optionalInteger, optionalRecord, optionalStringArray } from "../../core/cast.ts";
+import { optionalInteger, optionalRecord, optionalString, optionalStringArray } from "../../core/cast.ts";
 import { TransientIntegrationError } from "../../triggers/common/integration.ts";
 import { isJsonObject } from "../../triggers/common/json.ts";
 import { reconcileManagedWebhook, webhookRequest } from "../../triggers/managed-webhook.ts";
@@ -73,9 +73,8 @@ export const bitbucketDataCenterRepoEvent: IntegrationDefinition = {
     });
   },
   async receive(context) {
-    const eventKey = context.header("x-event-key");
     // Bitbucket does not sign the connection test an admin can send, and it carries no event.
-    if (eventKey === "diagnostics:ping") {
+    if (context.header("x-event-key") === "diagnostics:ping") {
       return { outcome: "ignored", reason: "Bitbucket connection test." };
     }
     const header = context.header("x-hub-signature");
@@ -83,7 +82,10 @@ export const bitbucketDataCenterRepoEvent: IntegrationDefinition = {
     if (!(await verifyHexHmac(context.callbackSecret, [context.rawBody], signature))) {
       return { outcome: "respond", status: 401, body: "", contentType: "text/plain" };
     }
-    if (!eventKey || !isJsonObject(context.payload)) {
+    // Read the event from the body, because the signature does not cover the headers.
+    const body = isJsonObject(context.payload) ? context.payload : undefined;
+    const eventKey = optionalString(body?.eventKey);
+    if (!body || !eventKey) {
       return { outcome: "respond", status: 400, body: "", contentType: "text/plain" };
     }
     // Atlassian's reference names this event both ways, so report it under the subscribed name.
@@ -95,7 +97,7 @@ export const bitbucketDataCenterRepoEvent: IntegrationDefinition = {
     return {
       outcome: "event",
       dedupeKey: deliveryId || undefined,
-      outputs: { event, deliveryId, body: context.payload },
+      outputs: { event, deliveryId, body },
     };
   },
 };

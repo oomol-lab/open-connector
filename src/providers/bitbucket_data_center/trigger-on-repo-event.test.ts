@@ -85,10 +85,10 @@ async function reconcile(
 }
 
 async function receive(
-  eventKey: string | undefined,
+  eventKey: string,
   options: { secret?: string | null; payload?: Readonly<Record<string, JsonValue>>; requestId?: string } = {},
 ): Promise<IntegrationReceiveResult> {
-  const payload = options.payload ?? { eventKey: "pr:opened" };
+  const payload = options.payload ?? { eventKey };
   const rawBody = new TextEncoder().encode(JSON.stringify(payload));
   const secret = options.secret === undefined ? "hook-secret" : options.secret;
   const signature =
@@ -198,6 +198,12 @@ describe("bitbucket_data_center.on_repo_event delivery", () => {
     for (const eventKey of ["pr:reviewer:needs_work", "pr:reviewer:changes_requested"]) {
       expect(await receive(eventKey)).toMatchObject({ outcome: "event", outputs: { event: "pr:reviewer:needs_work" } });
     }
+  });
+
+  it("takes the event from the signed body, not the unsigned header", async () => {
+    const payload = { eventKey: "pr:opened" };
+    expect(await receive("pr:reviewer:needs_work", { payload })).toMatchObject({ outputs: { event: "pr:opened" } });
+    expect(await receive("pr:opened", { payload: {} })).toMatchObject({ outcome: "respond", status: 400 });
   });
 
   it("rejects a delivery that is unsigned or signed with another secret", async () => {
