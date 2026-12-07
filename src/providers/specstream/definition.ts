@@ -15,7 +15,7 @@ export const provider: ProviderDefinition = {
       label: "API Key",
       placeholder: "SPECSTREAM_API_KEY",
       description:
-        "SpecStream API key used with the Authorization: Bearer <apiKey> header. Create one under Agents and API keys in the SpecStream workspace: https://specstream.ai.",
+        "SpecStream API key used with the Authorization: Bearer <apiKey> header. Create one under Agents and API keys in the SpecStream workspace: https://specstream.ai/workspace/keys.",
     },
   ],
   homepageUrl: "https://specstream.ai",

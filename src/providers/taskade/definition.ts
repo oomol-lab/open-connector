@@ -15,7 +15,7 @@ export const provider: ProviderDefinition = {
       label: "Personal Access Token",
       placeholder: "TASKADE_PERSONAL_ACCESS_TOKEN",
       description:
-        "Taskade personal access token, sent as Authorization: Bearer <token>. Create one in Taskade under Settings > API.",
+        "Taskade personal access token, sent as Authorization: Bearer <token>. Create one in Taskade under Settings > API: https://www.taskade.com/settings/api.",
     },
   ],
   homepageUrl: "https://www.taskade.com",

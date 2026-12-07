@@ -16,7 +16,7 @@ const search = defineProviderAction(service, {
   inputSchema: s.actionInput(
     {
       query: s.nonEmptyString("The search query.", { maxLength: 2000 }),
-      max_results: s.integer("Maximum number of results; defaults to 10.", { minimum: 1, maximum: 50 }),
+      max_results: s.integer("Maximum number of results; defaults to 10.", { minimum: 1, maximum: 100 }),
       speed: s.stringEnum(
         "Search speed: fast for quick, lower-cost results (default), or default for broader retrieval.",
         ["fast", "default"],
@@ -74,6 +74,7 @@ const extract = defineProviderAction(service, {
           final_url: s.string("URL after redirects."),
           title: s.string("Page title."),
           text: s.string("Page content in the requested format."),
+          text_truncated: s.nullable(s.boolean("Whether the page content was truncated; null when not reported.")),
           published: s.nullableString("Publication date, when SpecStream can determine it."),
         },
         { additionalProperties: true },

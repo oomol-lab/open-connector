@@ -199,7 +199,12 @@ export const argocdActionHandlers: ProviderActionHandlers<"argocd", ArgocdAction
       method: "POST",
       body: {
         revision,
-        sourcePositions: sourceRevisions.length > 0 ? sourceRevisions.map((source) => source.position) : undefined,
+        // A zero position makes the server reject a switch to multiple sources after the preflight read.
+        sourcePositions: revision
+          ? [0]
+          : sourceRevisions.length > 0
+            ? sourceRevisions.map((source) => source.position)
+            : undefined,
         revisions: sourceRevisions.length > 0 ? sourceRevisions.map((source) => source.revision) : undefined,
         resources: input.resources,
         dryRun: optionalBoolean(input.dryRun),
@@ -455,8 +460,10 @@ async function explainPermissionDenied(
       : error;
   }
   if (isSync && windows.canSync === false) {
-    return providerInputError(
-      `Application "${name}" cannot be synced now because a sync window blocks it. Use get_sync_windows for details.`,
+    return new ProviderRequestError(
+      error.status,
+      `${error.message} Current sync window also blocks syncing; this does not identify the cause of the original failure.`,
+      error.details,
     );
   }
   return new ProviderRequestError(

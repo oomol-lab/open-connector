@@ -99,6 +99,8 @@ const iosActionKinds = [
   "startRecording",
   "stopRecording",
   "discoverStoreKitConfig",
+  "clearStoreKitConfig",
+  "softReset",
 ];
 
 const iosActionSchema = s.object(
@@ -140,10 +142,25 @@ const iosActionSchema = s.object(
     ]),
     quality: recordingQualitySchema,
     presignedUrl: presignedUrlSchema,
-    bundleId: s.string("Bundle ID of the app whose StoreKit products to discover, for discoverStoreKitConfig."),
+    strategy: s.stringEnum(
+      "App reset strategy for softReset: data clears app data (default); full also clears caches, keychain and privacy grants.",
+      ["data", "full"],
+    ),
+    bundleId: s.string("Bundle ID for discoverStoreKitConfig, clearStoreKitConfig, or softReset."),
     timeoutSeconds: s.positiveInteger("How long to keep looking for StoreKit products, for discoverStoreKitConfig."),
   },
-  { required: ["kind"] },
+  {
+    required: ["kind"],
+    allOf: [
+      {
+        if: {
+          properties: { kind: { enum: ["discoverStoreKitConfig", "clearStoreKitConfig", "softReset"] } },
+          required: ["kind"],
+        },
+        then: { required: ["bundleId"] },
+      },
+    ],
+  },
 );
 
 const androidSelectorSchema = s.object(
@@ -451,9 +468,9 @@ const iosActions: ActionDefinition[] = [
   }),
   defineProviderAction(service, {
     name: "ios_use",
-    operationType: "write",
+    operationType: "destructive",
     description:
-      "Run a list of UI steps on an iOS simulator in order: taps, typing, key presses, scrolling, orientation, raw touch gestures and screen recording. Prefer selectors from the element tree over coordinates. It returns each step's result but no screenshot, so add a wait step when the screen needs time and then call ios_screenshot_and_element_tree.",
+      "Run a list of UI steps on an iOS simulator in order: taps, typing, key presses, scrolling, orientation, raw touch gestures, screen recording, StoreKit configuration cleanup and app data reset. Prefer selectors from the element tree over coordinates. It returns each step's result but no screenshot, so add a wait step when the screen needs time and then call ios_screenshot_and_element_tree.",
     followUpActions: [`${service}.ios_screenshot_and_element_tree`],
     inputSchema: s.actionInput(
       {

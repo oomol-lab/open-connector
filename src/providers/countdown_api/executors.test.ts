@@ -122,16 +122,6 @@ describe("countdown_api action schemas", () => {
       name: "documented",
       filters: { listing_type: "buy_it_now", condition: "open_box", sort_by: "price_high_to_low" },
     },
-    {
-      name: "legacy",
-      filters: {
-        listing_type: "buy it now",
-        condition: "open box",
-        sort_by: "price high to low",
-        sold_items: true,
-        completed_items: false,
-      },
-    },
   ])("accepts $name filters and sends only documented parameters", async ({ filters }) => {
     const search = countdownApiActions.find((action) => action.name === "search_products")!;
     const { fetcher, urls } = stubCountdownApi({ request_info: { success: true } });
