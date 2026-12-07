@@ -366,6 +366,11 @@ actions also needs `applications, action/*` or a narrower
 Argo CD refuses a rollback while an application syncs automatically. Syncs and rollbacks
 started through the connector leave resources that are gone from the source in place.
 
+The `argocd.on_application_event` Trigger polls for finished or failed syncs and for
+applications that become degraded or healthy. It needs only `applications, get`. It
+reports the state it finds, so an application that degrades and recovers between two
+polls is not reported as degraded.
+
 For a certificate from a private authority, supply it as the CA certificate. The limits
 described for [Kubernetes](#kubernetes) apply: it is the only CA trusted for that
 connection, and Cloudflare Workers cannot use one. A private server address or plain

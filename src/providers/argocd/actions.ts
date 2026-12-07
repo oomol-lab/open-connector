@@ -100,9 +100,9 @@ const applicationSummaryFields = {
   images: s.array("The container images the application runs.", s.string()),
 };
 
-const applicationSummaryOutput = s.actionOutput(applicationSummaryFields, "The application.");
+export const applicationSummaryOutput: JsonSchema = s.actionOutput(applicationSummaryFields, "The application.");
 
-const lastOperationOutput = s.nullable(
+export const lastOperationOutput: JsonSchema = s.nullable(
   s.actionOutput(
     {
       phase: s.nullableString("The outcome so far: Running, Succeeded, Failed, Error or Terminating."),
