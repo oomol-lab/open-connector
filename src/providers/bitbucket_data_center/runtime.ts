@@ -29,12 +29,21 @@ import {
   requiredInputString,
   requiredResponseRecord,
 } from "../provider-runtime.ts";
-import { bitbucketAuthorization, normalizeBitbucketBaseUrl, requestBitbucket, requestBitbucketJson } from "./client.ts";
+import {
+  bitbucketAuthorization,
+  normalizeBitbucketBaseUrl,
+  readBitbucketJson,
+  requestBitbucket,
+  requestBitbucketJson,
+} from "./client.ts";
 
 type Input = Record<string, unknown>;
 
 /** Largest file or diff returned inline, which keeps one result usable by an agent. */
 const maxTextBytes = 1024 * 1024;
+
+/** Pages of users searched for the connected account before connecting without its slug. */
+const maxUserPages = 10;
 
 export const bitbucketDataCenterActionHandlers: ProviderActionHandlers<
   "bitbucket_data_center",
@@ -193,7 +202,7 @@ export const bitbucketDataCenterActionHandlers: ProviderActionHandlers<
   set_pull_request_review_status(input, context) {
     const userSlug = optionalString(input.userSlug) ?? context.userSlug;
     if (!userSlug) {
-      throw providerInputError("userSlug is required because this connection has no username");
+      throw providerInputError("userSlug is required because Bitbucket did not identify this connection's user");
     }
     return sendObject(context, "PUT", `${pullRequestPath(input)}/participants/${segment(userSlug)}`, {
       status: requiredInputString(input.status, "status"),
@@ -268,7 +277,10 @@ export const bitbucketDataCenterActionHandlers: ProviderActionHandlers<
   },
 };
 
-/** Check a new credential against an endpoint that, unlike most, never answers anonymous callers. */
+/**
+ * Check a new credential by listing a repository it can read, which every kind of token may do.
+ * Asking for REPO_READ matters: anonymous callers get an empty list, so a result proves the login.
+ */
 export async function validateBitbucketDataCenterCredential(
   credential: { apiKey: string; values: Record<string, string> },
   fetcher: typeof fetch,
@@ -282,28 +294,60 @@ export async function validateBitbucketDataCenterCredential(
     fetcher,
     signal,
   };
-  const { values } = await requestPage(
+  const { repositories, authenticatedName } = await requestBitbucket(
     context,
-    "api/latest/users",
-    { filter: username, limit: username ? 100 : 1 },
-    { validating: true },
+    { path: "api/latest/repos", query: { permission: "REPO_READ", limit: 1 }, validating: true },
+    async (response, requestSignal) => ({
+      repositories: readPage(await readBitbucketJson(response, requestSignal)).values,
+      // The API has no current-user endpoint; Bitbucket names the user in this header instead.
+      authenticatedName: optionalString(response.headers.get("x-ausername")),
+    }),
   );
+  if (repositories.length === 0 && !authenticatedName) {
+    throw providerInputError("Bitbucket did not recognize this credential or it cannot read any repository.");
+  }
+
   const { host, pathname } = new URL(baseUrl);
   const instance = `${host}${pathname.replace(/\/$/u, "")}`;
-  if (!username) {
+  const name = authenticatedName ?? username;
+  if (!name) {
     return { profile: { displayName: instance } };
   }
-  // The filter also matches names and email addresses, so only an exact username is the connected user.
-  const user = optionalObjectArray(values).find(
-    (candidate) => optionalString(candidate.name)?.toLowerCase() === username.toLowerCase(),
-  );
+  const user = await findUser(context, name);
   return {
     profile: {
-      accountId: `bitbucket_data_center:${instance}:${optionalInteger(user?.id) ?? username.toLowerCase()}`,
-      displayName: `${optionalString(user?.displayName) ?? username} (${instance})`,
+      accountId: `bitbucket_data_center:${instance}:${optionalInteger(user?.id) ?? name.toLowerCase()}`,
+      displayName: `${optionalString(user?.displayName) ?? name} (${instance})`,
     },
     metadata: { userSlug: optionalString(user?.slug) },
   };
+}
+
+async function findUser(
+  context: BitbucketDataCenterContext,
+  username: string,
+): Promise<Record<string, unknown> | undefined> {
+  try {
+    // The filter also matches display names and email addresses, so the user may be on a later page.
+    let start: number | null = 0;
+    for (let page = 0; page < maxUserPages && start !== null; page += 1) {
+      const result: BitbucketPage = await requestPage(context, "api/latest/users", {
+        filter: username,
+        start,
+        limit: 100,
+      });
+      const user = optionalObjectArray(result.values).find(
+        (candidate) => optionalString(candidate.name)?.toLowerCase() === username.toLowerCase(),
+      );
+      if (user) return user;
+      start = result.nextPageStart;
+    }
+    return undefined;
+  } catch (error) {
+    // A project or repository token may not be allowed to look users up.
+    if (error instanceof ProviderRequestError && (error.status === 401 || error.status === 403)) return undefined;
+    throw error;
+  }
 }
 
 async function getFileContent(input: Input, context: BitbucketDataCenterContext): Promise<unknown> {
@@ -380,12 +424,12 @@ async function requestPage(
   context: BitbucketDataCenterContext,
   path: string,
   query: Record<string, QueryValue>,
-  options: { validating?: boolean } = {},
 ): Promise<BitbucketPage> {
-  const payload = requiredResponseRecord(
-    await requestBitbucketJson(context, { path, query, validating: options.validating }),
-    "response",
-  );
+  return readPage(await requestBitbucketJson(context, { path, query }));
+}
+
+function readPage(value: unknown): BitbucketPage {
+  const payload = requiredResponseRecord(value, "response");
   const isLastPage = payload.isLastPage !== false;
   return {
     values: requiredArray(payload.values, "values", providerResponseError),

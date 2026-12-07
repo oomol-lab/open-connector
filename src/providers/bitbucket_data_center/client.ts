@@ -27,7 +27,7 @@ export interface BitbucketDataCenterContext extends ProviderRequestContext {
   userSlug?: string;
 }
 
-export interface BitbucketRequest {
+interface BitbucketRequest {
   /** Encoded path below `/rest/`, such as `api/latest/projects`. */
   path: string;
   method?: "GET" | "POST" | "PUT";
@@ -83,12 +83,15 @@ export function resolveBitbucketConnection(
 
 /** Send a request and parse its JSON body; an empty body becomes null. */
 export function requestBitbucketJson(context: BitbucketDataCenterContext, request: BitbucketRequest): Promise<unknown> {
-  return requestBitbucket(context, request, async (response, signal) =>
-    parseProviderJsonBodyText(await readProviderTextBody(response, `${label} response`, undefined, signal), {
-      emptyBody: null,
-      invalidJsonMessage: `${label} returned a response that is not JSON. Check that the instance URL is the Bitbucket root.`,
-    }),
-  );
+  return requestBitbucket(context, request, readBitbucketJson);
+}
+
+/** Read a successful response as JSON; an empty body becomes null. */
+export async function readBitbucketJson(response: Response, signal: AbortSignal): Promise<unknown> {
+  return parseProviderJsonBodyText(await readProviderTextBody(response, `${label} response`, undefined, signal), {
+    emptyBody: null,
+    invalidJsonMessage: `${label} returned a response that is not JSON. Check that the instance URL is the Bitbucket root.`,
+  });
 }
 
 /** Send a request and hand the successful response to `read` within the request's time budget. */
