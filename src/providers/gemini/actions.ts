@@ -98,7 +98,9 @@ export const geminiActions: ActionDefinition[] = [
         prompt: s.nonEmptyString("The text prompt to send to the model."),
         voice_name: s.string("The voice name for speech audio output."),
         stop_sequences: s.stringArray("The sequences that stop generation."),
-        timeout: s.number("The request timeout in seconds. Defaults to 10 seconds."),
+        timeout: s.number("The request timeout in seconds, up to 300 seconds. Defaults to 10 seconds.", {
+          maximum: 300,
+        }),
       },
       ["prompt"],
       "The input payload for this action.",
@@ -175,7 +177,7 @@ export const geminiActions: ActionDefinition[] = [
       {
         ...generationInputProperties,
         prompt: s.nonEmptyString("The text prompt describing the image to generate."),
-        timeout: s.number("The request timeout in seconds."),
+        timeout: s.number("The request timeout in seconds, up to 300 seconds.", { maximum: 300 }),
         image_size: s.stringEnum("The target image resolution.", ["1K", "2K", "4K"]),
         aspect_ratio: aspectRatioSchema,
       },

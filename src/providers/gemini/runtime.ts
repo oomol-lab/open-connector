@@ -538,9 +538,8 @@ function resolveGeminiTimeoutMs(timeoutSeconds: unknown, fallbackMs: number): nu
     return fallbackMs;
   }
 
-  // Node timers overflow to 1 ms above the signed 32-bit limit.
-  if (timeout > 2_147_483.647) {
-    throw providerInputError("timeout must not exceed 2147483.647 seconds");
+  if (timeout > 300) {
+    throw providerInputError("timeout must not exceed 300 seconds");
   }
 
   return Math.max(1, Math.round(timeout * 1000));
