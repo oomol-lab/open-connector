@@ -1,6 +1,8 @@
 import type { ProviderDefinition } from "../../core/types.ts";
 
 import { argocdActions } from "./actions.ts";
+import { snapshot } from "./trigger-on-application-event.definition.ts";
+import { triggerPermissions } from "./trigger-permissions.ts";
 
 const service = "argocd";
 
@@ -8,7 +10,7 @@ export const provider: ProviderDefinition = {
   service,
   displayName: "Argo CD",
   description:
-    "Check what is deployed, find out why an application is unhealthy or out of sync, and sync or roll back on an Argo CD server.",
+    "Check what is deployed, find out why an application is unhealthy or out of sync, sync or roll back, and get notified of sync and health changes on an Argo CD server.",
   categories: ["Developer Tools", "Infrastructure"],
   authTypes: ["api_key"],
   auth: [
@@ -44,4 +46,6 @@ export const provider: ProviderDefinition = {
   ],
   homepageUrl: "https://argo-cd.readthedocs.io",
   actions: argocdActions,
+  triggers: [snapshot],
+  triggerPermissions,
 };

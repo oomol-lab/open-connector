@@ -323,7 +323,11 @@ export async function readArgocdError(
     return providerInputError(notArgocdMessage);
   }
   const message = body.message ?? `Argo CD request failed with HTTP ${response.status}`;
-  return new ProviderRequestError(mapErrorStatus(response.status, phase), message, { grpcCode: body.code });
+  // Triggers see a failed request's details but not its message, so the details repeat it.
+  return new ProviderRequestError(mapErrorStatus(response.status, phase), message, {
+    error: message,
+    grpcCode: body.code,
+  });
 }
 
 interface ArgocdErrorBody {

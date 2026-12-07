@@ -214,7 +214,8 @@ function parseResourceState(value: unknown): Record<string, unknown> | undefined
   }
 }
 
-function summarizeOperation(state: Record<string, unknown> | undefined): Record<string, unknown> | null {
+/** Summarize the state of the current or most recent sync or rollback. */
+export function summarizeOperation(state: Record<string, unknown> | undefined): Record<string, unknown> | null {
   if (!state) return null;
   const operation = recordOrEmpty(state.operation);
   const result = recordOrEmpty(state.syncResult);

@@ -5,6 +5,7 @@ import type {
   ProviderExecutors,
   ProviderProxyExecutor,
 } from "../../core/types.ts";
+import type { PollDefinition } from "../../triggers/common/poll.ts";
 import type { ArgocdContext } from "./runtime.ts";
 
 import { optionalString } from "../../core/cast.ts";
@@ -20,6 +21,7 @@ import {
   readArgocdError,
   validateArgocdCredential,
 } from "./runtime.ts";
+import { argocdApplicationEvent } from "./trigger-on-application-event.ts";
 
 const service = "argocd";
 
@@ -57,3 +59,5 @@ export const credentialValidators: CredentialValidators = {
     return validateArgocdCredential(input.values, input.apiKey, fetcher, signal);
   },
 };
+
+export const triggers: readonly PollDefinition[] = [argocdApplicationEvent];
