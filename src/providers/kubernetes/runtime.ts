@@ -1,9 +1,7 @@
 import type { CredentialValidationResult } from "../../core/types.ts";
 import type { ProviderActionHandlers } from "../provider-executors.ts";
 
-import { Buffer } from "node:buffer";
 import {
-  base64Bytes,
   looseArray,
   optionalBoolean,
   optionalInteger,
@@ -14,7 +12,7 @@ import {
   optionalStringOrNull,
   recordOrEmpty,
 } from "../../core/cast.ts";
-import { createCustomCaFetch } from "../../core/custom-ca-fetch.ts";
+import { createCustomCaFetch, normalizeCertificateAuthority } from "../../core/custom-ca-fetch.ts";
 import { readGuardedFetchNetworkPolicy } from "../../core/guarded-fetch.ts";
 import {
   assertPublicHttpUrl,
@@ -63,7 +61,6 @@ const containerStates = ["running", "waiting", "terminated"];
 const restartedAtAnnotation = "kubectl.kubernetes.io/restartedAt";
 const nodeRoleLabelPrefix = "node-role.kubernetes.io/";
 const selfSubjectReviewPath = "/apis/authentication.k8s.io/v1/selfsubjectreviews";
-const pemCertificatePattern = /-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/gu;
 
 export const kubernetesActionHandlers: ProviderActionHandlers<"kubernetes", KubernetesActionHandler> = {
   async list_namespaces(input, context) {
@@ -146,7 +143,10 @@ export function createKubernetesContext(
   fetcher: typeof fetch,
   signal?: AbortSignal,
 ): KubernetesContext {
-  const certificateAuthority = normalizeKubernetesCertificateAuthority(values.certificateAuthorityData);
+  const certificateAuthority = normalizeCertificateAuthority(
+    values.certificateAuthorityData,
+    "certificateAuthorityData",
+  );
   return {
     token,
     apiBaseUrl: normalizeKubernetesBaseUrl(values.baseUrl),
@@ -225,28 +225,6 @@ export function normalizeKubernetesBaseUrl(
   url.hash = "";
   url.search = "";
   return url.toString().replace(/\/+$/u, "");
-}
-
-/**
- * Normalize a cluster CA to PEM. Accepts PEM, or the base64 encoding of it that
- * kubeconfig stores in `certificate-authority-data`, wrapped lines included.
- * Returns undefined when no CA is configured.
- */
-export function normalizeKubernetesCertificateAuthority(value: unknown): string | undefined {
-  const text = optionalString(value);
-  if (!text) return undefined;
-  const pem = text.includes("-----BEGIN")
-    ? text
-    : Buffer.from(base64Bytes(text.replace(/\s+/gu, ""), "certificateAuthorityData", providerInputError)).toString(
-        "utf8",
-      );
-  const certificates = pem.match(pemCertificatePattern);
-  if (!certificates) {
-    throw providerInputError(
-      "certificateAuthorityData must be a PEM certificate or the base64 certificate-authority-data value from kubeconfig",
-    );
-  }
-  return `${certificates.join("\n")}\n`;
 }
 
 /** Parse a failed response's Kubernetes `Status` object into the error actions and the proxy report. */

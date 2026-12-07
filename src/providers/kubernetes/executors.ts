@@ -8,7 +8,7 @@ import type {
 import type { KubernetesContext } from "./runtime.ts";
 
 import { optionalString } from "../../core/cast.ts";
-import { createCustomCaFetch } from "../../core/custom-ca-fetch.ts";
+import { createCustomCaFetch, normalizeCertificateAuthority } from "../../core/custom-ca-fetch.ts";
 import { isPrivateNetworkAccessAllowed } from "../../core/request.ts";
 import { requireApiKeyCredential } from "../provider-credentials.ts";
 import { defineProviderExecutors } from "../provider-executors.ts";
@@ -17,7 +17,6 @@ import {
   createKubernetesContext,
   kubernetesActionHandlers,
   normalizeKubernetesBaseUrl,
-  normalizeKubernetesCertificateAuthority,
   readKubernetesError,
   validateKubernetesCredential,
 } from "./runtime.ts";
@@ -46,7 +45,10 @@ export const proxy: ProviderProxyExecutor = defineProviderProxy({
   allowPrivateNetwork: isPrivateNetworkAccessAllowed,
   async transport(context) {
     const credential = await requireApiKeyCredential(context, service);
-    const certificateAuthority = normalizeKubernetesCertificateAuthority(credential.values.certificateAuthorityData);
+    const certificateAuthority = normalizeCertificateAuthority(
+      credential.values.certificateAuthorityData,
+      "certificateAuthorityData",
+    );
     return certificateAuthority ? createCustomCaFetch(certificateAuthority) : undefined;
   },
 });

@@ -1,21 +1,22 @@
 import type { ExecutionContext } from "../../core/types.ts";
 
-import { Buffer } from "node:buffer";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createCustomCaFetch } from "../../core/custom-ca-fetch.ts";
 import { setDefaultGuardedFetchDnsLookup } from "../../core/guarded-fetch.ts";
 import { withProviderNetworkPolicy } from "../../core/provider-network-policy.ts";
-import { createProviderFetch, ProviderRequestError } from "../provider-runtime.ts";
+import { createProviderFetch } from "../provider-runtime.ts";
 import { executors, proxy } from "./executors.ts";
 import {
   createKubernetesContext,
   normalizeKubernetesBaseUrl,
-  normalizeKubernetesCertificateAuthority,
   readKubernetesError,
   validateKubernetesCredential,
 } from "./runtime.ts";
 
-vi.mock("../../core/custom-ca-fetch.ts", () => ({ createCustomCaFetch: vi.fn() }));
+vi.mock("../../core/custom-ca-fetch.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../core/custom-ca-fetch.ts")>()),
+  createCustomCaFetch: vi.fn(),
+}));
 
 const pem = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----";
 const baseValues = { apiKey: "token", baseUrl: "https://cluster.example.com:6443" };
@@ -68,36 +69,6 @@ describe("normalizeKubernetesBaseUrl", () => {
     expect(() => normalizeKubernetesBaseUrl("https://10.0.0.5:6443")).toThrow("private or reserved");
     expect(normalizeKubernetesBaseUrl("https://10.0.0.5:6443", true)).toBe("https://10.0.0.5:6443");
     expect(() => normalizeKubernetesBaseUrl("https://127.0.0.1:6443", true)).toThrow("private or reserved");
-  });
-});
-
-describe("normalizeKubernetesCertificateAuthority", () => {
-  it("returns undefined when no CA is configured", () => {
-    expect(normalizeKubernetesCertificateAuthority(undefined)).toBeUndefined();
-    expect(normalizeKubernetesCertificateAuthority("  ")).toBeUndefined();
-  });
-
-  it("keeps PEM and strips anything outside the certificate blocks", () => {
-    expect(normalizeKubernetesCertificateAuthority(`subject=cluster\n${pem}\ntrailing`)).toBe(`${pem}\n`);
-  });
-
-  it("decodes kubeconfig base64, including wrapped lines, to the same PEM", () => {
-    const encoded = Buffer.from(pem).toString("base64");
-
-    expect(normalizeKubernetesCertificateAuthority(encoded)).toBe(`${pem}\n`);
-    expect(normalizeKubernetesCertificateAuthority(`${encoded.slice(0, 8)}\n${encoded.slice(8)}`)).toBe(`${pem}\n`);
-  });
-
-  it("keeps every certificate of a chain", () => {
-    expect(normalizeKubernetesCertificateAuthority(`${pem}\n${pem}`)).toBe(`${pem}\n${pem}\n`);
-  });
-
-  it.each([
-    ["undecodable text", "not a certificate!"],
-    ["base64 that is not PEM", Buffer.from("plain text").toString("base64")],
-    ["a private key", "-----BEGIN PRIVATE KEY-----\nMIIB\n-----END PRIVATE KEY-----"],
-  ])("rejects %s", (_name, value) => {
-    expect(() => normalizeKubernetesCertificateAuthority(value)).toThrow(ProviderRequestError);
   });
 });
 
