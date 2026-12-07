@@ -175,7 +175,7 @@ export const geminiActions: ActionDefinition[] = [
       {
         ...generationInputProperties,
         prompt: s.nonEmptyString("The text prompt describing the image to generate."),
-        timeout: s.number("The request timeout in milliseconds."),
+        timeout: s.number("The request timeout in seconds."),
         image_size: s.stringEnum("The target image resolution.", ["1K", "2K", "4K"]),
         aspect_ratio: aspectRatioSchema,
       },

@@ -5,6 +5,7 @@ import { compactObject, optionalInteger, optionalNumber, optionalRecord, optiona
 import { jsonObject, readBoundedResponseBytes } from "../../core/request.ts";
 import {
   isAbortLikeError,
+  providerInputError,
   providerUserAgent,
   ProviderRequestError,
   defaultProviderRequestTimeoutMs,
@@ -537,7 +538,12 @@ function resolveGeminiTimeoutMs(timeoutSeconds: unknown, fallbackMs: number): nu
     return fallbackMs;
   }
 
-  return timeout * 1000;
+  // Node timers overflow to 1 ms above the signed 32-bit limit.
+  if (timeout > 2_147_483.647) {
+    throw providerInputError("timeout must not exceed 2147483.647 seconds");
+  }
+
+  return Math.max(1, Math.round(timeout * 1000));
 }
 
 function asStringArrayOrUndefined(value: unknown): string[] | undefined {
