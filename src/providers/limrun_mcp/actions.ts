@@ -153,7 +153,10 @@ const iosActionSchema = s.object(
     required: ["kind"],
     allOf: [
       {
-        if: { properties: { kind: { enum: ["clearStoreKitConfig", "softReset"] } }, required: ["kind"] },
+        if: {
+          properties: { kind: { enum: ["discoverStoreKitConfig", "clearStoreKitConfig", "softReset"] } },
+          required: ["kind"],
+        },
         then: { required: ["bundleId"] },
       },
     ],
