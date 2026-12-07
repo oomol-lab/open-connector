@@ -325,7 +325,7 @@ file limits, and credential encryption. `PORT`, `HOST`, `OOMOL_CONNECT_DATA_DIR`
 Node-only settings on Workers.
 
 Connections that supply their own CA certificate, such as a [Kubernetes](configuration.md#kubernetes)
-cluster with a private certificate authority, need a Node runtime: Workers cannot supply a custom
-trust store, so those requests fail with a clear error.
+cluster or an [Argo CD](configuration.md#argo-cd) server with a private certificate authority, need a
+Node runtime: Workers cannot supply a custom trust store, so those requests fail with a clear error.
 
 See [configuration.md](configuration.md) for all runtime environment variables.

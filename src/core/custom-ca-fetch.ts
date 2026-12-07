@@ -1,11 +1,31 @@
 import type { Agent, RequestInit as UndiciRequestInit } from "undici";
 
+import { Buffer } from "node:buffer";
 import { providerInputError } from "../providers/provider-runtime.ts";
+import { base64Bytes, optionalString } from "./cast.ts";
 import { isCloudflareWorkerRuntime } from "./runtime-execution.ts";
 
 /** Connections sharing one CA reuse one TLS connection pool; the oldest pool closes once this many exist. */
 const maxCachedAgents = 32;
 const agents = new Map<string, Promise<Agent>>();
+const pemCertificatePattern = /-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/gu;
+
+/**
+ * Normalize a connection-supplied certificate authority to PEM for
+ * {@link createCustomCaFetch}. Accepts PEM, or the base64 encoding of it that
+ * kubeconfig files and Kubernetes Secrets store, wrapped lines included.
+ * Returns undefined when no CA is configured.
+ */
+export function normalizeCertificateAuthority(value: unknown, fieldName: string): string | undefined {
+  const text = optionalString(value);
+  if (!text) return undefined;
+  const pem = text.includes("-----BEGIN")
+    ? text
+    : Buffer.from(base64Bytes(text.replace(/\s+/gu, ""), fieldName, providerInputError)).toString("utf8");
+  const certificates = pem.match(pemCertificatePattern);
+  if (!certificates) throw providerInputError(`${fieldName} must be a PEM certificate or its base64 encoding`);
+  return `${certificates.join("\n")}\n`;
+}
 
 /**
  * Create a base fetch transport that verifies servers against `caPem` instead

@@ -55,6 +55,20 @@ KUBERNETES_CA_DATA=LS0tLS1CRUdJTi... \
 node examples/local-http/kubernetes.ts
 ```
 
+Run Argo CD with a project role or account token. The example saves it as the default local `argocd`
+connection, then only reads from Argo CD: it lists applications and, when `ARGOCD_APPLICATION` is
+set, shows that application's state, drift and sync windows. Set `ARGOCD_CA_CERTIFICATE` when the
+server's certificate comes from a private certificate authority. See the
+[Argo CD setup and limits](../../docs/configuration.md#argo-cd). Missing credentials produce a skip
+message.
+
+```bash
+ARGOCD_BASE_URL=https://argocd.example.com \
+ARGOCD_TOKEN=... \
+ARGOCD_APPLICATION=guestbook \
+node examples/local-http/argocd.ts
+```
+
 Run SFTP against any SSH server that offers the SFTP subsystem. The example lists and inspects
 `SFTP_PATH` (default: the login directory). Set `SFTP_WRITE_DIR` as well to create a scratch
 directory there, upload, rename, download and delete a file, and remove the directory again. Leave

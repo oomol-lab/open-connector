@@ -239,7 +239,7 @@ private targets are rejected during connection setup.
 Some self-hosted services are only reachable over a LAN or an overlay network
 such as Tailscale or NetBird. To allow those connections, set
 `OOMOL_CONNECT_ALLOW_PRIVATE_NETWORK=true`. When enabled, connections for the
-self-hosted providers that opt in (**Apache Doris**, **Dokploy**, **n8n**, **GitLab**,
+self-hosted providers that opt in (**Apache Doris**, **Argo CD**, **Dokploy**, **n8n**, **GitLab**,
 **Gitea**, **Home Assistant**, **IMAP Mailbox**, **Kubernetes**, **SFTP**, and others) may target:
 
 - RFC 1918 ranges: `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`
@@ -341,6 +341,35 @@ server has a publicly trusted certificate works on Workers without it.
 
 For a private API server address, also enable
 `OOMOL_CONNECT_ALLOW_PRIVATE_NETWORK=true`.
+
+### Argo CD
+
+The `argocd` provider connects with a bearer token and the URL you open Argo CD at,
+including its root path if it has one. It reads application state, drift, events and
+logs, and can refresh, sync, roll back, stop an operation and run resource actions.
+
+Prefer a project role token, which cannot reach outside its project. Create a role
+with the permissions the connection needs, then a token for it:
+
+```bash
+argocd proj role create my-project connector
+argocd proj role add-policy my-project connector --resource applications --action get --permission allow --object '*'
+argocd proj role add-policy my-project connector --resource applications --action sync --permission allow --object '*'
+argocd proj role add-policy my-project connector --resource logs --action get --permission allow --object '*'
+argocd proj role create-token my-project connector --expires-in 2160h
+```
+
+`applications, get` is enough for a read-only connection without logs. Running resource
+actions also needs `applications, action/*` or a narrower
+[action permission](https://argo-cd.readthedocs.io/en/stable/operator-manual/rbac/#the-action-action).
+
+Argo CD refuses a rollback while an application syncs automatically. Syncs and rollbacks
+started through the connector leave resources that are gone from the source in place.
+
+For a certificate from a private authority, supply it as the CA certificate. The limits
+described for [Kubernetes](#kubernetes) apply: it is the only CA trusted for that
+connection, and Cloudflare Workers cannot use one. A private server address or plain
+`http://` also needs `OOMOL_CONNECT_ALLOW_PRIVATE_NETWORK=true`.
 
 ### Corporate VPN host exceptions
 
