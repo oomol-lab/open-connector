@@ -524,7 +524,7 @@ export const argocdActions: ActionDefinition[] = [
   }),
   defineProviderAction(service, {
     name: "terminate_operation",
-    operationType: "write",
+    operationType: "destructive",
     description: "Stop an application's running sync or rollback. Changes already applied are not undone.",
     inputSchema: applicationInput(),
     outputSchema: s.actionOutput({

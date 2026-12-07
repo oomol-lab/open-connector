@@ -21,7 +21,7 @@ export const assetfeedActions: ActionDefinition[] = [
     name: "detect_ai_text",
     operationType: "read",
     description:
-      "Estimate how much of an English text reads as AI-written. Returns the AI-written share, an overall verdict and per-segment scores. The result is a probabilistic estimate, not proof.",
+      "Estimate how much of an English text reads as AI-written. Returns the AI-written share, an overall verdict and per-segment scores. The overall share covers only approximately the first 3,000 words; longer text still receives segment scores. The result is a probabilistic estimate, not proof.",
     inputSchema: s.object(
       "The input payload for the AI text check.",
       {
@@ -32,7 +32,10 @@ export const assetfeedActions: ActionDefinition[] = [
       { required: ["text"] },
     ),
     outputSchema: s.requiredObject("The AI text check result.", {
-      aiFraction: fractionSchema,
+      aiFraction: {
+        ...fractionSchema,
+        description: "The AI-written share of approximately the first 3,000 words, between 0 and 1.",
+      },
       unsureFraction: fractionSchema,
       verdict: s.nullable(s.string("The overall classification: AI, HUMAN or UNSURE.")),
       words: s.nullable(s.integer("The number of words in the checked text.")),

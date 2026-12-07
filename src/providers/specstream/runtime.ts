@@ -48,6 +48,7 @@ interface SpecstreamExtractedPage {
   final_url: string;
   title: string;
   text: string;
+  text_truncated: boolean | null;
   published: string | null;
 }
 
@@ -90,6 +91,7 @@ export const specstreamActionHandlers: ProviderActionHandlers<"specstream", Spec
           final_url: optionalString(page.final_url) ?? url,
           title: optionalString(page.title) ?? "",
           text: optionalRawString(page.text) ?? "",
+          text_truncated: optionalBoolean(page.text_truncated) ?? null,
           published: optionalString(page.published) ?? null,
         });
       } else {

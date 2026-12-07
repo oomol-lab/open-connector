@@ -12,7 +12,14 @@ import type {
 } from "../provider-executors.ts";
 import type { ProviderTransitFile } from "../provider-files.ts";
 
-import { base64Bytes, optionalInteger, optionalRecord, optionalString } from "../../core/cast.ts";
+import {
+  base64Bytes,
+  looseArray,
+  recordOrEmpty,
+  optionalInteger,
+  optionalRecord,
+  optionalString,
+} from "../../core/cast.ts";
 import { readLimrunIdentity } from "../limrun/runtime.ts";
 import { listMcpTools, withMcpToolClient } from "../mcp-tools.ts";
 import { mapProviderActionSources } from "../provider-executors.ts";
@@ -176,7 +183,16 @@ function toolTimeoutMs(toolName: string, input: Record<string, unknown>): number
     const seconds = optionalInteger(input.timeoutSeconds) ?? defaultCommandTimeoutSeconds;
     return (seconds + commandTimeoutMarginSeconds) * 1000;
   }
-  return provisioningTools.has(toolName) ? provisioningToolTimeoutMs : deviceToolTimeoutMs;
+  if (provisioningTools.has(toolName)) return provisioningToolTimeoutMs;
+  const timeoutMs =
+    deviceToolTimeoutMs +
+    looseArray(input.actions).reduce<number>((total, value) => {
+      const action = recordOrEmpty(value);
+      return total + (action.kind === "wait" ? (optionalInteger(action.duration) ?? 0) : 0);
+    }, 0);
+  if (timeoutMs > 2_147_483_647)
+    throw providerInputError("The combined wait duration exceeds the transport timer limit.");
+  return timeoutMs;
 }
 
 async function readLimrunMcpToolResult(
