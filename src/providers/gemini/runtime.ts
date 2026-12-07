@@ -5,6 +5,7 @@ import { compactObject, optionalInteger, optionalNumber, optionalRecord, optiona
 import { jsonObject, readBoundedResponseBytes } from "../../core/request.ts";
 import {
   isAbortLikeError,
+  providerInputError,
   providerUserAgent,
   ProviderRequestError,
   defaultProviderRequestTimeoutMs,
@@ -174,7 +175,7 @@ export async function generateGeminiContent(
     },
     context,
     "generate_content",
-    geminiDefaultRequestTimeoutMs,
+    resolveGeminiTimeoutMs(input.timeout, geminiDefaultRequestTimeoutMs),
   );
 
   await assertGeminiResponse(response, "execute", "generate_content");
@@ -537,7 +538,11 @@ function resolveGeminiTimeoutMs(timeoutSeconds: unknown, fallbackMs: number): nu
     return fallbackMs;
   }
 
-  return timeout * 1000;
+  if (timeout > 300) {
+    throw providerInputError("timeout must not exceed 300 seconds");
+  }
+
+  return Math.max(1, Math.round(timeout * 1000));
 }
 
 function asStringArrayOrUndefined(value: unknown): string[] | undefined {
