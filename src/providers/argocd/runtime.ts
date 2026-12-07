@@ -19,7 +19,9 @@ import { readGuardedFetchNetworkPolicy } from "../../core/guarded-fetch.ts";
 import { assertPublicHttpUrl, isPrivateNetworkAccessAllowed } from "../../core/request.ts";
 import {
   createProviderFetch,
+  defaultProviderJsonMaxResponseBytes,
   encodeNonDotPathSegment,
+  parseProviderJsonBodyText,
   providerInputError,
   ProviderRequestError,
   providerResponseError,
@@ -507,9 +509,12 @@ async function readApplicationLogs(input: Record<string, unknown>, context: Argo
       follow: "false",
     },
   };
+  const filter = optionalRawString(input.filter)?.toLowerCase();
+  // A filter usually returns little of what it reads, so it may search through more than could be returned.
+  const maxBytes = filter === undefined ? maxLogBytes : defaultProviderJsonMaxResponseBytes;
   const text = await sendApplicationRequest(context, input, request, (context, request) =>
     sendArgocdRequest(context, request, (response, signal) =>
-      readProviderTextBody(response, "Argo CD pod log", maxLogBytes, signal),
+      readProviderTextBody(response, "Argo CD pod log", maxBytes, signal),
     ),
   );
   // Reading any pod ends with a closing entry even when no line matches, so an empty answer means no pod was found.
@@ -518,12 +523,13 @@ async function readApplicationLogs(input: Record<string, unknown>, context: Argo
   }
   const { lines, errors } = parseLogStream(text);
   // Argo CD's own filter reads a leading ! as "not" and also drops the errors, so match the text here instead.
-  const filter = optionalRawString(input.filter)?.toLowerCase();
+  const matches = lines.filter((line) => filter === undefined || line.content.toLowerCase().includes(filter));
+  if (matches.reduce((total, line) => total + line.content.length, 0) > maxLogBytes) {
+    throw new ProviderRequestError(413, "The matching log lines are too large. Narrow the filter or lower tailLines.");
+  }
   return {
     // Argo CD merges the pods' lines as they arrive, so a slow pod's can come late. The sort keeps each pod's own order.
-    lines: lines
-      .filter((line) => filter === undefined || line.content.toLowerCase().includes(filter))
-      .sort((left, right) => compareLogTimestamps(left.timestamp, right.timestamp)),
+    lines: matches.sort((left, right) => compareLogTimestamps(left.timestamp, right.timestamp)),
     errors,
   };
 }
@@ -549,7 +555,12 @@ function parseLogStream(text: string): { lines: ArgocdLogLine[]; errors: string[
   const errors: string[] = [];
   for (const line of text.split("\n")) {
     if (!line.trim()) continue;
-    const message = parseLogMessage(line);
+    const message = recordOrEmpty(
+      parseProviderJsonBodyText(line, {
+        emptyBody: {},
+        invalidJsonMessage: "Argo CD returned an invalid log stream",
+      }),
+    );
     if (message.error !== undefined) {
       throw providerResponseError(optionalString(recordOrEmpty(message.error).message) ?? "Argo CD log stream failed");
     }
@@ -560,14 +571,6 @@ function parseLogStream(text: string): { lines: ArgocdLogLine[]; errors: string[
     else if (entry.last !== true) errors.push(content);
   }
   return { lines, errors };
-}
-
-function parseLogMessage(line: string): Record<string, unknown> {
-  try {
-    return recordOrEmpty(JSON.parse(line));
-  } catch {
-    throw providerResponseError("Argo CD returned an invalid log stream");
-  }
 }
 
 function readActionTarget(input: Record<string, unknown>): Record<string, string | undefined> {

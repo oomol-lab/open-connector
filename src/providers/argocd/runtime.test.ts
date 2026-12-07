@@ -47,3 +47,20 @@ it("trusts a connection's CA for actions and the proxy", async () => {
   expect(createCustomCaFetch).toHaveBeenCalledWith(`${pem}\n`);
   expect(transport).toHaveBeenCalledTimes(2);
 });
+
+it("searches through more log than it would return", async () => {
+  const entry = (content: string): string => JSON.stringify({ result: { podName: "web-1", content } });
+  const filler = entry("x".repeat(1024 * 1024));
+  const body = [...Array<string>(5).fill(filler), entry("needle")].join("\n");
+  vi.mocked(createCustomCaFetch).mockReturnValue(vi.fn<typeof fetch>(async () => new Response(body)));
+  const values = { ...baseValues, caCertificate: pem };
+
+  const whole = await run("get_application_logs", { application: "web" }, values);
+  const filtered = await run("get_application_logs", { application: "web", filter: "needle" }, values);
+
+  const broad = await run("get_application_logs", { application: "web", filter: "x" }, values);
+
+  expect(whole.error).toMatchObject({ details: { status: 413 } });
+  expect(filtered.output).toMatchObject({ lines: [{ content: "needle" }] });
+  expect(broad.error).toMatchObject({ details: { status: 413 } });
+});

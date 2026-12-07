@@ -10,7 +10,7 @@ import {
   optionalStringOrNull,
   recordOrEmpty,
 } from "../../core/cast.ts";
-import { providerResponseError } from "../provider-runtime.ts";
+import { parseProviderJsonBodyText } from "../provider-runtime.ts";
 
 const failedHookPhases = ["Failed", "Error"];
 
@@ -205,13 +205,12 @@ function escapeJsonPointer(key: string): string {
 }
 
 function parseResourceState(value: unknown): Record<string, unknown> | undefined {
-  const text = optionalString(value);
-  if (!text) return undefined;
-  try {
-    return optionalRecord(JSON.parse(text));
-  } catch {
-    throw providerResponseError("Argo CD returned a resource state that is not valid JSON");
-  }
+  return optionalRecord(
+    parseProviderJsonBodyText(optionalRawString(value) ?? "", {
+      emptyBody: undefined,
+      invalidJsonMessage: "Argo CD returned a resource state that is not valid JSON",
+    }),
+  );
 }
 
 /** Summarize the state of the current or most recent sync or rollback. */
