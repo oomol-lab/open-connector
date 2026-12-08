@@ -179,5 +179,17 @@ les apps OAuth ; OOMOL hébergé est le chemin qui inclut l'OAuth géré.
         <a href="../zopday.md"><strong>Guide de déploiement (anglais)</strong></a>
       </td>
     </tr>
+    <tr>
+      <td valign="middle" align="center">
+        <a href="https://weeny.cloud/"><img src="../../assets/deployment-options/weeny-cloud.svg" alt="Weeny Cloud" width="140"></a>
+      </td>
+      <td valign="top"><strong>Avantages:</strong> Exécutez OpenConnector sur votre propre VM avec un accès HTTPS privé et un stockage SQLite persistant. Le modèle de déploiement est maintenu par Weeny Cloud.<br><br>
+        <strong>Tarifs:</strong> <a href="https://weeny.cloud/pricing">Tarifs des VM</a>
+      </td>
+      <td valign="middle" align="center">
+        <a href="https://weeny.cloud/deploy/open-connector"><strong>Déployer</strong></a><br>
+        <a href="https://weeny.cloud/recipes/open-connector">Guide de configuration</a>
+      </td>
+    </tr>
   </tbody>
 </table>

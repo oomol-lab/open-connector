@@ -147,5 +147,17 @@
         <a href="../zopday.md"><strong>部署指南（英文）</strong></a>
       </td>
     </tr>
+    <tr>
+      <td valign="middle" align="center">
+        <a href="https://weeny.cloud/"><img src="../../assets/deployment-options/weeny-cloud.svg" alt="Weeny Cloud" width="140"></a>
+      </td>
+      <td valign="top"><strong>优点:</strong> 在您自己的虚拟机上运行 OpenConnector，使用私有 HTTPS 和持久化 SQLite 存储。部署模板由 Weeny Cloud 维护。<br><br>
+        <strong>价格:</strong> <a href="https://weeny.cloud/pricing">虚拟机价格</a>
+      </td>
+      <td valign="middle" align="center">
+        <a href="https://weeny.cloud/deploy/open-connector"><strong>部署</strong></a><br>
+        <a href="https://weeny.cloud/recipes/open-connector">设置指南</a>
+      </td>
+    </tr>
   </tbody>
 </table>

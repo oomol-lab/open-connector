@@ -175,5 +175,17 @@
         <a href="../zopday.md"><strong>Руководство по развертыванию (англ.)</strong></a>
       </td>
     </tr>
+    <tr>
+      <td valign="middle" align="center">
+        <a href="https://weeny.cloud/"><img src="../../assets/deployment-options/weeny-cloud.svg" alt="Weeny Cloud" width="140"></a>
+      </td>
+      <td valign="top"><strong>Преимущества:</strong> Запустите OpenConnector на своей виртуальной машине с приватным HTTPS и постоянным хранилищем SQLite. Шаблон развёртывания поддерживает Weeny Cloud.<br><br>
+        <strong>Стоимость:</strong> <a href="https://weeny.cloud/pricing">Стоимость ВМ</a>
+      </td>
+      <td valign="middle" align="center">
+        <a href="https://weeny.cloud/deploy/open-connector"><strong>Развернуть</strong></a><br>
+        <a href="https://weeny.cloud/recipes/open-connector">Руководство по настройке</a>
+      </td>
+    </tr>
   </tbody>
 </table>

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 36" role="img" aria-label="Weeny Cloud">
+  <rect width="140" height="36" rx="6" fill="#101815"/>
+  <rect x="8" y="11" width="14" height="14" rx="2" fill="#10b981"/>
+  <text x="30" y="23" fill="#fff" font-family="system-ui, sans-serif" font-size="15" font-weight="600">Weeny Cloud</text>
+</svg>
