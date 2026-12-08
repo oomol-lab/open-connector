@@ -139,6 +139,15 @@ describe("SocialTap", () => {
   it("keeps credential failures apart from items that are not public and from an empty balance", async () => {
     const cases: Array<[Response, string]> = [
       [errorResponse(401, "unauthorized", "Unknown API key."), "authorization_failed"],
+      [Response.json({}, { status: 401 }), "provider_error"],
+      [
+        Response.json({ error: { code: "forbidden", details: { reason: "suspended" } } }, { status: 403 }),
+        "provider_error",
+      ],
+      [
+        Response.json({ error: { code: "forbidden", details: { reason: "key_expired" } } }, { status: 403 }),
+        "authorization_failed",
+      ],
       [errorResponse(403, "private_or_unavailable", "The account is private."), "invalid_input"],
       [errorResponse(402, "insufficient_credits", "Not enough credits."), "insufficient_credit"],
       [errorResponse(503, "upstream_blocked", "The platform refused every attempt."), "provider_error"],

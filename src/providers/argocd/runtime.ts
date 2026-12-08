@@ -524,7 +524,7 @@ async function readApplicationLogs(input: Record<string, unknown>, context: Argo
   const { lines, errors } = parseLogStream(text);
   // Argo CD's own filter reads a leading ! as "not" and also drops the errors, so match the text here instead.
   const matches = lines.filter((line) => filter === undefined || line.content.toLowerCase().includes(filter));
-  if (matches.reduce((total, line) => total + line.content.length, 0) > maxLogBytes) {
+  if (matches.reduce((total, line) => total + new TextEncoder().encode(line.content).byteLength, 0) > maxLogBytes) {
     throw new ProviderRequestError(413, "The matching log lines are too large. Narrow the filter or lower tailLines.");
   }
   return {

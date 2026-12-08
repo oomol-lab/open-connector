@@ -34,8 +34,6 @@ interface BitbucketRequest {
   query?: Record<string, QueryValue>;
   body?: Record<string, unknown>;
   accept?: string;
-  /** Set while checking a new credential, so a rejection reads as a form error. */
-  validating?: boolean;
 }
 
 /** Normalize a user-supplied instance URL, accepting a pasted REST API URL. */
@@ -118,7 +116,7 @@ export function requestBitbucket<T>(
       signal,
     });
     if (!response.ok) {
-      throw await readBitbucketError(response, { signal, validating: request.validating });
+      throw await readBitbucketError(response, { signal });
     }
     return read(response, signal);
   });
@@ -126,7 +124,6 @@ export function requestBitbucket<T>(
 
 interface ReadBitbucketErrorOptions {
   signal?: AbortSignal;
-  validating?: boolean;
 }
 
 /** Turn a failed response into an error carrying Bitbucket's own messages. */
@@ -142,13 +139,11 @@ export async function readBitbucketError(
   });
   const message = messages.join(" ") || `${label} request failed with HTTP ${response.status}`;
   const details = withRetryAfterSeconds(response, payload);
-  if (response.status !== 401 && response.status !== 403) {
-    return new ProviderRequestError(response.status, message, details);
-  }
+  // A 401 can mean missing permission; neither status alone proves a broken credential.
   return new ProviderRequestError(
-    options.validating ? 400 : response.status,
-    // Bitbucket answers 401 both for a rejected credential and for a missing permission.
-    response.status === 401 ? `${message} The credential was rejected or lacks permission.` : message,
+    response.status,
+    message,
     details,
+    response.status === 400 ? "invalid_input" : response.status === 429 ? "rate_limited" : "provider_error",
   );
 }

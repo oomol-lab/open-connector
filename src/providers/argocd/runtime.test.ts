@@ -64,3 +64,14 @@ it("searches through more log than it would return", async () => {
   expect(filtered.output).toMatchObject({ lines: [{ content: "needle" }] });
   expect(broad.error).toMatchObject({ details: { status: 413 } });
 });
+
+it("counts matching UTF-8 log content in bytes", async () => {
+  const body = JSON.stringify({ result: { podName: "web-1", content: "汉".repeat(1500000) } });
+  vi.mocked(createCustomCaFetch).mockReturnValue(vi.fn<typeof fetch>(async () => new Response(body)));
+  const result = await run(
+    "get_application_logs",
+    { application: "web", filter: "汉" },
+    { ...baseValues, caCertificate: pem },
+  );
+  expect(result).toMatchObject({ ok: false, error: { details: { status: 413 } } });
+});

@@ -234,15 +234,22 @@ function socialtapRequestError(status: number, payload: unknown, phase: RequestP
   if (status === 402) {
     return new ProviderRequestError(402, message, payload, "insufficient_credit");
   }
-  if (status === 401 || status === 403) {
-    // SocialTap also answers 403 for an item that is not public (`private_or_unavailable`).
-    // Only `unauthorized` and `forbidden` are about the key; a new key cannot fix the rest.
-    if (code !== undefined && code !== "unauthorized" && code !== "forbidden") {
-      return new ProviderRequestError(status, message, payload, "invalid_input");
-    }
-    if (phase === "validate") {
-      return new ProviderRequestError(400, message, payload);
-    }
-  }
-  return new ProviderRequestError(status >= 500 ? 502 : status, message, payload);
+  const reason = optionalString(optionalRecord(error?.details)?.reason);
+  const invalidKey =
+    (status === 401 && code === "unauthorized") ||
+    (status === 403 &&
+      code === "forbidden" &&
+      ["key_expired", "key_revoked", "previous_secret"].includes(reason ?? ""));
+  if (invalidKey)
+    return new ProviderRequestError(
+      phase === "validate" ? 400 : status,
+      message,
+      payload,
+      phase === "validate" ? "invalid_input" : "authorization_failed",
+    );
+  if (code === "private_or_unavailable" || status === 400)
+    return new ProviderRequestError(status, message, payload, "invalid_input");
+  if (status === 429) return new ProviderRequestError(status, message, payload, "rate_limited");
+
+  return new ProviderRequestError(status >= 500 ? 502 : status, message, payload, "provider_error");
 }
