@@ -3,6 +3,7 @@ import type { ApiKeyProviderContext, ProviderActionHandlers, ProviderRuntimeHand
 import type { Tripo3dGenerationSubmitInput } from "./contract.ts";
 
 import { compactObject, optionalNumber, optionalRecord, optionalString, optionalBoolean } from "../../core/cast.ts";
+import { encodePathSegment } from "../../core/request.ts";
 import {
   ProviderRequestError,
   providerInputError,
@@ -74,7 +75,15 @@ async function requestTripo(
           optionalString(payload?.error) ??
           `Tripo3D request failed (${response.status})`,
         withRetryAfterSeconds(response),
-        response.status === 429 ? "rate_limited" : "provider_error",
+        response.status === 429
+          ? "rate_limited"
+          : response.status === 401 && (payload?.code === 2 || payload?.code === 1002)
+            ? "authorization_failed"
+            : response.status === 403 && payload?.code === 2010
+              ? "insufficient_credit"
+              : response.status === 400 || response.status === 404
+                ? "invalid_input"
+                : "provider_error",
       );
     }
     const payload = requiredResponseRecord(
@@ -105,7 +114,7 @@ export const tripo3dActionHandlers: ProviderActionHandlers<"tripo3d", ProviderRu
   },
   async get_3d_task(input, context) {
     const taskId = requiredInputString(input.taskId, "taskId");
-    const task = await requestTripo(context, `/v3/tasks/${encodeURIComponent(taskId)}`);
+    const task = await requestTripo(context, `/v3/tasks/${encodePathSegment(taskId)}`);
     const status = requiredResponseString(task.status, "status");
     const output = optionalRecord(task.output);
     const state =

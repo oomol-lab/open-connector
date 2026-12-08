@@ -164,7 +164,7 @@ export function collectTripo3dGenerationIssues(input: Tripo3dGenerationSubmitInp
   if (model === "P2-20260801" && mode === "multiview_to_3d") {
     issues.push({
       path: ["mode"],
-      message: "mode 'multiview_to_3d' is only supported when model is 'v3.5-20261108'",
+      message: "mode 'multiview_to_3d' is exposed by this connector only when model is 'v3.5-20261108'",
     });
   }
 
@@ -254,7 +254,7 @@ export function collectTripo3dGenerationIssues(input: Tripo3dGenerationSubmitInp
         ["exportOrientation", input.exportOrientation],
         ["textureVersion", input.textureVersion],
       ],
-      "only supported when model is 'P2-20260801'",
+      "is exposed by this connector only when model is 'P2-20260801'",
       issues,
     );
 
@@ -264,7 +264,7 @@ export function collectTripo3dGenerationIssues(input: Tripo3dGenerationSubmitInp
     ) {
       issues.push({
         path: ["textureQuality"],
-        message: "textureQuality 'fast' is only supported when model is 'P2-20260801'",
+        message: "textureQuality 'fast' is exposed by this connector only when model is 'P2-20260801'",
       });
     }
 
@@ -288,7 +288,7 @@ export function collectTripo3dGenerationIssues(input: Tripo3dGenerationSubmitInp
         ["orientation", input.orientation],
         ["upscale", input.upscale],
       ],
-      "only supported when model is 'v3.5-20261108'",
+      "is exposed by this connector only when model is 'v3.5-20261108'",
       issues,
     );
 

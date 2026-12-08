@@ -2,17 +2,18 @@ import type { CredentialValidationResult } from "../../core/types.ts";
 import type { ApiKeyProviderContext, ProviderActionHandlers, ProviderRuntimeHandler } from "../provider-executors.ts";
 import type { GeminiOmniFlashSubmitInput } from "./contract.ts";
 
-import { compactObject, looseArray, optionalRecord, optionalString } from "../../core/cast.ts";
+import { compactObject } from "../../core/cast.ts";
+import { encodePathSegment } from "../../core/request.ts";
 import {
   ProviderRequestError,
   providerInputError,
-  providerResponseError,
   requiredInputString,
   requiredResponseString,
   runProviderRequest,
 } from "../provider-runtime.ts";
 import { collectGeminiOmniFlashSubmitIssues, resolveGeminiOmniFlashMode } from "./contract.ts";
-import { prepareOmniMedia, deliverOmniVideo } from "./media.ts";
+import { readOmniInteractionResult } from "./interaction.ts";
+import { prepareOmniMedia } from "./media.ts";
 import { readOmniResponse } from "./response.ts";
 export const geminiOmniFlashApiBaseUrl = "https://generativelanguage.googleapis.com/v1beta";
 const geminiOmniFlashModel = "gemini-omni-1.2-flash";
@@ -91,30 +92,18 @@ export const geminiOmniFlashActionHandlers: ProviderActionHandlers<
     if (!context.transitFiles)
       throw new ProviderRequestError(503, "Gemini Omni video actions require transit file storage");
     const taskId = requiredInputString(input.taskId, "taskId");
-    const task = await requestOmni(context, `/v1beta/interactions/${encodeURIComponent(taskId)}`);
-    if (task.status === "in_progress") return { taskId, state: "processing" };
-    if (task.status === "failed" || task.status === "cancelled") {
-      const error = looseArray(task.errors)
-        .map(optionalRecord)
-        .find((item) => item?.message || item?.code);
-      return {
-        taskId,
-        state: "failed",
-        error: compactObject({
-          code: optionalString(error?.code),
-          message: optionalString(error?.message) ?? `Interaction ${task.status}`,
-        }),
-      };
-    }
-    if (task.status !== "completed") throw providerResponseError(`Unexpected interaction status: ${task.status}`);
-    const outputs = looseArray(task.steps)
-      .map(optionalRecord)
-      .filter((step) => step?.type === "model_output")
-      .flatMap((step) => looseArray(step?.content))
-      .map(optionalRecord);
-    const video = outputs.findLast((item) => item?.type === "video");
-    if (!video) throw providerResponseError("Gemini Omni returned no video");
-    const delivered = await deliverOmniVideo(video, context);
-    return delivered ? { taskId, state: "succeeded", ...delivered } : { taskId, state: "processing" };
+    return runProviderRequest(
+      { label: "Gemini Omni result", timeoutMs: 120_000, signal: context.signal },
+      async (signal) => {
+        const response = await context.fetcher(
+          `https://generativelanguage.googleapis.com/v1beta/interactions/${encodePathSegment(taskId)}`,
+          {
+            headers: { "x-goog-api-key": context.apiKey },
+            signal,
+          },
+        );
+        return readOmniInteractionResult(taskId, response, { ...context, signal });
+      },
+    );
   },
 };

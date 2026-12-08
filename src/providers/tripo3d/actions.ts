@@ -88,6 +88,7 @@ const submitGenerationCrossFieldConstraints: JsonSchema[] = [
     then: {
       not: {
         anyOf: [
+          { required: ["imageUrls"] },
           { required: ["geometryQuality"] },
           { required: ["textureAlignment"] },
           { required: ["orientation"] },
@@ -144,7 +145,7 @@ const submitGenerationInputSchema = {
       ),
       imageUrl: s.nonEmptyString("Public HTTP(S) URL of the input image for image_to_3d mode."),
       imageUrls: s.array(
-        "2 to 4 public HTTP(S) URLs of the same object from different angles ordered [front, left, back, right], with no skipped views (front view required). Supported for H3.5 multiview_to_3d only.",
+        "2 to 4 public HTTP(S) URLs of the same object from different angles ordered [front, left, back, right], with no skipped views (front view required). This connector exposes these views only for H3.5 multiview_to_3d.",
         s.nonEmptyString("A public HTTP(S) view image URL."),
         { minItems: 2, maxItems: 4 },
       ),
@@ -175,19 +176,27 @@ const submitGenerationInputSchema = {
         tripo3dOrientations,
       ),
       autoSize: s.boolean("Auto-scale the generated model to real-world dimensions in meters."),
-      upscale: s.boolean("Upscale reference or intermediate concept images before 3D generation (h3.5 only)."),
+      upscale: s.boolean(
+        "Upscale reference or intermediate concept images before 3D generation (exposed by this connector for H3.5 only).",
+      ),
       modelSeed: s.integer("Seed for geometry generation reproducibility."),
       imageSeed: s.integer("Seed for the intermediate text-to-image step when mode is text_to_3d."),
       textureSeed: s.integer("Seed for texture generation reproducibility."),
-      delight: s.boolean("Remove baked-in lighting before texturing with v3.5-20260815 (p2 only)."),
-      quad: s.boolean("Generate quad mesh topology instead of triangles (p2 only; limits faceLimit to 25000)."),
-      exportUv: s.boolean("Whether to generate UV coordinates for the exported model (p2 only)."),
+      delight: s.boolean(
+        "Remove baked-in lighting before texturing with v3.5-20260815 (exposed by this connector for P2 only).",
+      ),
+      quad: s.boolean(
+        "Generate quad mesh topology instead of triangles (exposed by this connector for P2 only; limits faceLimit to 25000).",
+      ),
+      exportUv: s.boolean(
+        "Whether to generate UV coordinates for the exported model (exposed by this connector for P2 only).",
+      ),
       exportOrientation: s.stringEnum(
-        "Optional forward axis for the exported model (p2 only).",
+        "Optional forward axis for the exported model (exposed by this connector for P2 only).",
         tripo3dExportOrientations,
       ),
       textureVersion: s.stringEnum(
-        "Texture model version (P2 only). v3.0-20250812 is an official alias of v3.5-20260815, including fast quality.",
+        "Texture model version (exposed by this connector for P2 only). v3.0-20250812 is an official alias of v3.5-20260815, including fast quality.",
         tripo3dTextureVersions,
       ),
     },

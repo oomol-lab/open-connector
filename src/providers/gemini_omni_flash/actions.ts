@@ -135,7 +135,7 @@ const submitInputSchema = {
       ),
     },
     ["prompt"],
-    "A unified Gemini Omni Flash 1.2 video generation, editing or extension request.",
+    "A unified Gemini Omni Flash 1.2 video generation, editing or extension request. Direct connections support media up to 100 MiB with streaming transit storage; deployments without streaming storage are limited to 8 MiB per media file. Storage capacity may impose a smaller limit.",
   ),
   allOf: submitCrossFieldConstraints,
 };
@@ -212,7 +212,8 @@ export const geminiOmniFlashActions: ActionDefinition[] = [
     asyncLifecycle: { startActionId: "gemini_omni_flash.submit_video_generation", statusActionId: resultActionId },
     operationType: "read",
     requiredScopes: [],
-    description: "Retrieve the task state and generated video output when completed.",
+    description:
+      "Retrieve the task state and generated video output when completed. Direct connections deliver up to 100 MiB with streaming transit storage, or 8 MiB without it, subject to the storage capacity.",
     inputSchema: s.actionInput({ taskId: taskIdSchema }, ["taskId"], "A task lookup."),
     outputSchema: videoTaskSchema,
   }),

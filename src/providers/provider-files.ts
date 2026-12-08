@@ -186,6 +186,7 @@ interface StagedUploadSourceInput {
 }
 
 interface StagedUploadSource {
+  contentType?: string;
   body: ReadableStream<Uint8Array>;
   size: number;
 }
@@ -220,7 +221,11 @@ export async function withStagedUploadSource<T>(
       ? (await store.response(staged.fileId)).body
       : (await store.read(staged.fileId)).file.stream();
     if (!body) throw providerResponseError("Staged upload is missing its body.");
-    return await upload({ body, size: staged.sizeBytes });
+    return await upload({
+      body,
+      size: staged.sizeBytes,
+      contentType: response.headers.get("content-type") ?? undefined,
+    });
   } finally {
     if (body && !body.locked) await body.cancel().catch(() => undefined);
     await store.delete(staged.fileId).catch(() => undefined);

@@ -19,7 +19,11 @@ export async function readOmniResponse(response: Response): Promise<Record<strin
         optionalString(payload?.message) ??
         `Gemini Omni request failed with HTTP ${response.status}`,
       withRetryAfterSeconds(response),
-      response.status === 429 ? "rate_limited" : "provider_error",
+      response.status === 429
+        ? "rate_limited"
+        : response.status === 400 || response.status === 404 || response.status === 422
+          ? "invalid_input"
+          : "provider_error",
     );
   }
   return requiredResponseRecord(
