@@ -414,7 +414,11 @@ function readVerificationAddress(
   }
 
   // The New Zealand endpoint returns the matched address fields at the top level, unlike the Australian endpoint.
-  const address = Object.fromEntries(Object.entries(record).filter(([key]) => key !== "success" && key !== "matched"));
+  // Drop the nested address key too: an unmatched response that still carries address: null would otherwise
+  // come back as a non-null address object whose only property is a null address.
+  const address = Object.fromEntries(
+    Object.entries(record).filter(([key]) => key !== "success" && key !== "matched" && key !== "address"),
+  );
   return Object.keys(address).length > 0 ? address : null;
 }
 

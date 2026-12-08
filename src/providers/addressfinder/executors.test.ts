@@ -63,4 +63,24 @@ describe("Addressfinder verification responses", () => {
       },
     });
   });
+
+  it("returns a null address when the flat New Zealand payload carries address: null", async () => {
+    const fetcher: typeof fetch = async () =>
+      Response.json({
+        success: true,
+        matched: false,
+        address: null,
+      });
+
+    const result = (await addressfinderActionHandlers.verify_nz_address!(
+      { query: "1 Ghuznee Street" },
+      {
+        ...context,
+        fetcher,
+      },
+    )) as Record<string, unknown>;
+
+    expect(result.matched).toBe(false);
+    expect(result.address).toBeNull();
+  });
 });
