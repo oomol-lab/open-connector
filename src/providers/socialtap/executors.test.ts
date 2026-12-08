@@ -1,7 +1,7 @@
 import type { ExecutionContext, ResolvedCredential } from "../../core/types.ts";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { credentialValidators, executors } from "./executors.ts";
+import { credentialValidators, executors, proxy } from "./executors.ts";
 
 const credential: Extract<ResolvedCredential, { authType: "api_key" }> = {
   authType: "api_key",
@@ -89,6 +89,7 @@ describe("SocialTap", () => {
           cached: false,
           creditsCharged: 1,
           creditsRemaining: 99,
+          warnings: [],
         },
       },
     });
@@ -139,6 +140,15 @@ describe("SocialTap", () => {
   it("keeps credential failures apart from items that are not public and from an empty balance", async () => {
     const cases: Array<[Response, string]> = [
       [errorResponse(401, "unauthorized", "Unknown API key."), "authorization_failed"],
+      [Response.json({}, { status: 401 }), "provider_error"],
+      [
+        Response.json({ error: { code: "forbidden", details: { reason: "suspended" } } }, { status: 403 }),
+        "provider_error",
+      ],
+      [
+        Response.json({ error: { code: "forbidden", details: { reason: "key_expired" } } }, { status: 403 }),
+        "authorization_failed",
+      ],
       [errorResponse(403, "private_or_unavailable", "The account is private."), "invalid_input"],
       [errorResponse(402, "insufficient_credits", "Not enough credits."), "insufficient_credit"],
       [errorResponse(503, "upstream_blocked", "The platform refused every attempt."), "provider_error"],
@@ -150,4 +160,45 @@ describe("SocialTap", () => {
       ).resolves.toMatchObject({ ok: false, error: { code } });
     }
   });
+});
+
+it.each([
+  [404, "no_transcript", undefined, "invalid_input"],
+  [451, "unavailable_for_legal_reasons", undefined, "invalid_input"],
+  [403, "forbidden", "suspended", "provider_error"],
+  [403, "forbidden", "key_expired", "authorization_failed"],
+  [401, undefined, undefined, "provider_error"],
+])("preserves HTTP %i classification through actions and proxy", async (status, upstreamCode, reason, code) => {
+  vi.stubGlobal("fetch", async () => Response.json({ error: { code: upstreamCode, details: { reason } } }, { status }));
+  const expected = { ok: false, error: { code, details: { status } } };
+  expect(
+    await executors["socialtap.get_transcript"]!(
+      { platform: "youtube", url: "https://youtube.com/watch?v=example" },
+      context,
+    ),
+  ).toMatchObject(expected);
+  expect(await proxy({ method: "GET", endpoint: "/v1/youtube/transcript" }, context)).toMatchObject(expected);
+});
+it("preserves partial-data warnings and defaults missing warnings to an empty array", async () => {
+  const warnings = [
+    {
+      code: "partial_data",
+      message: "Retry later",
+      doc_url: "https://socialtap.dev/docs/requests/",
+      fields: ["profile.followers"],
+      extra: true,
+    },
+  ];
+  for (const value of [warnings, undefined]) {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ data: {}, meta: { warnings: value } })),
+    );
+    await expect(
+      executors["socialtap.get_profile"]!({ platform: "instagram", handle: "nasa" }, context),
+    ).resolves.toMatchObject({ ok: true, output: { meta: { warnings: value ?? [] } } });
+    await expect(
+      executors["socialtap.call_endpoint"]!({ endpoint: "instagram.profile", params: { handle: "nasa" } }, context),
+    ).resolves.toMatchObject({ ok: true, output: { meta: { warnings: value ?? [] } } });
+  }
 });

@@ -296,7 +296,7 @@ export async function validateBitbucketDataCenterCredential(
   };
   const { repositories, authenticatedName } = await requestBitbucket(
     context,
-    { path: "api/latest/repos", query: { permission: "REPO_READ", limit: 1 }, validating: true },
+    { path: "api/latest/repos", query: { permission: "REPO_READ", limit: 1 } },
     async (response, requestSignal) => ({
       repositories: readPage(await readBitbucketJson(response, requestSignal)).values,
       // The API has no current-user endpoint; Bitbucket names the user in this header instead.

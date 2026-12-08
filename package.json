@@ -83,7 +83,7 @@
     "oxlint": "^1.88.0",
     "pino-pretty": "^13.2.0",
     "typescript": "^7.0.2",
-    "vitest": "^5.0.4",
+    "vitest": "^5.1.2",
     "wrangler": "^4.149.0"
   },
   "engines": {

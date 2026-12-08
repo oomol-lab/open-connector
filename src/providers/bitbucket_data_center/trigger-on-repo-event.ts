@@ -12,6 +12,7 @@ import { snapshot } from "./trigger-on-repo-event.definition.ts";
 const maximumWebhookPages = 20;
 
 export const bitbucketDataCenterRepoEvent: IntegrationDefinition = {
+  maximumBodyBytes: 1 * 1024 * 1024,
   callback: { headers: ["x-event-key", "x-hub-signature", "x-request-id"], query: [] },
   snapshot,
   initialState: { checkpoint: null, subscription: {} },
