@@ -144,6 +144,6 @@ export async function readBitbucketError(
     response.status,
     message,
     details,
-    response.status === 400 ? "invalid_input" : response.status === 429 ? "rate_limited" : "provider_error",
+    response.status === 401 || response.status === 403 ? "provider_error" : undefined,
   );
 }

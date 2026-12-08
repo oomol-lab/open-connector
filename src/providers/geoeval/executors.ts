@@ -2,6 +2,7 @@ import type { CredentialValidators, ProviderExecutors, ProviderProxyExecutor } f
 import type { ApiKeyProviderContext, ProviderRuntimeHandler } from "../provider-executors.ts";
 
 import { optionalRecord, optionalString } from "../../core/cast.ts";
+import { encodePathSegment } from "../../core/request.ts";
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
 import {
@@ -13,6 +14,7 @@ import {
   requiredResponseRecord,
   runProviderRequest,
   readProviderTextBody,
+  readProviderErrorBody,
 } from "../provider-runtime.ts";
 
 const apiBaseUrl = "https://geo-api.geoeval.com";
@@ -20,13 +22,20 @@ const handlers: Record<string, ProviderRuntimeHandler<ApiKeyProviderContext>> = 
   async create_query(input, context) {
     const query = requiredInputString(input.query, "query").trim();
     if (!query || Array.from(query).length > 2000) throw providerInputError("query must contain 1 to 2000 characters");
-    const callbackUrl = optionalString(input.callback_url)?.trim();
-    const idempotencyKey = optionalString(input.idempotency_key)?.trim();
-    if (
-      callbackUrl !== undefined &&
-      (new URL(callbackUrl).protocol !== "https:" || Buffer.byteLength(callbackUrl) > 2048)
-    )
-      throw providerInputError("callback_url must use HTTPS and be at most 2048 bytes");
+    const callbackUrl =
+      input.callback_url === undefined ? undefined : requiredInputString(input.callback_url, "callback_url");
+    const idempotencyKey =
+      input.idempotency_key === undefined ? undefined : requiredInputString(input.idempotency_key, "idempotency_key");
+    if (callbackUrl !== undefined) {
+      let url: URL;
+      try {
+        url = new URL(callbackUrl);
+      } catch {
+        throw providerInputError("callback_url must be a valid HTTPS URL");
+      }
+      if (url.protocol !== "https:" || Buffer.byteLength(callbackUrl) > 2048)
+        throw providerInputError("callback_url must use HTTPS and be at most 2048 bytes");
+    }
     if (idempotencyKey !== undefined && (!idempotencyKey || Buffer.byteLength(idempotencyKey) > 200))
       throw providerInputError("idempotency_key must contain 1 to 200 bytes");
     return request(context, "/v1/queries", {
@@ -35,7 +44,7 @@ const handlers: Record<string, ProviderRuntimeHandler<ApiKeyProviderContext>> = 
     });
   },
   get_query(input, context) {
-    return request(context, `/v1/queries/${encodeURIComponent(requiredInputString(input.query_id, "query_id"))}`);
+    return request(context, `/v1/queries/${encodePathSegment(requiredInputString(input.query_id, "query_id"))}`);
   },
 };
 for (const [action, route] of Object.entries({
@@ -61,6 +70,7 @@ export const proxy: ProviderProxyExecutor = defineProviderProxy({
   auth: { type: "bearer" },
   defaultHeaders: { "accept": "application/json", "user-agent": providerUserAgent },
   skipDnsValidation: true,
+  readError: (response) => readGeoEvalError(response),
 });
 export const credentialValidators: CredentialValidators = {
   async apiKey(input, { fetcher, signal }) {
@@ -107,38 +117,45 @@ function request(
       body: options.body ? JSON.stringify(options.body) : undefined,
       signal,
     });
+    if (!response.ok) throw await readGeoEvalError(response, options.validating, signal);
     const text = await readProviderTextBody(response, "GeoEval", undefined, signal);
     let payload: unknown;
     try {
       payload = JSON.parse(text);
     } catch {
       throw new ProviderRequestError(
-        response.ok ? 502 : response.status,
+        502,
         `GeoEval returned non-JSON response (HTTP ${response.status})`,
         undefined,
         "provider_error",
       );
     }
-    if (!response.ok) {
-      const error = optionalRecord(payload);
-      const code = optionalString(error?.code);
-      const message = `GeoEval${code ? ` ${code}` : ""}: ${optionalString(error?.message) ?? `HTTP ${response.status}`}`;
-      const credentialError = response.status === 401 && code === "unauthorized";
-      throw new ProviderRequestError(
-        credentialError && options.validating ? 400 : response.status,
-        message,
-        undefined,
-        credentialError
-          ? options.validating
-            ? "invalid_input"
-            : "authorization_failed"
-          : response.status === 400 && code === "invalid_request"
-            ? "invalid_input"
-            : response.status === 429
-              ? "rate_limited"
-              : "provider_error",
-      );
-    }
     return requiredResponseRecord(payload, "GeoEval response");
   });
+}
+
+async function readGeoEvalError(
+  response: Response,
+  validating = false,
+  signal?: AbortSignal,
+): Promise<ProviderRequestError> {
+  const payload = await readProviderErrorBody(response, "GeoEval", signal);
+  const error = optionalRecord(payload);
+  const code = optionalString(error?.code);
+  const message = `GeoEval${code ? ` ${code}` : ""}: ${optionalString(error?.message) ?? `HTTP ${response.status}`}`;
+  const credentialError = response.status === 401 && code === "unauthorized";
+  return new ProviderRequestError(
+    credentialError && validating ? 400 : response.status,
+    message,
+    undefined,
+    credentialError
+      ? validating
+        ? "invalid_input"
+        : "authorization_failed"
+      : response.status === 400 && code === "invalid_request"
+        ? "invalid_input"
+        : response.status === 429
+          ? "rate_limited"
+          : "provider_error",
+  );
 }

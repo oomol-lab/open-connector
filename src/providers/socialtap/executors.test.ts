@@ -1,7 +1,7 @@
 import type { ExecutionContext, ResolvedCredential } from "../../core/types.ts";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { credentialValidators, executors } from "./executors.ts";
+import { credentialValidators, executors, proxy } from "./executors.ts";
 
 const credential: Extract<ResolvedCredential, { authType: "api_key" }> = {
   authType: "api_key",
@@ -159,4 +159,22 @@ describe("SocialTap", () => {
       ).resolves.toMatchObject({ ok: false, error: { code } });
     }
   });
+});
+
+it.each([
+  [404, "no_transcript", undefined, "invalid_input"],
+  [451, "unavailable_for_legal_reasons", undefined, "invalid_input"],
+  [403, "forbidden", "suspended", "provider_error"],
+  [403, "forbidden", "key_expired", "authorization_failed"],
+  [401, undefined, undefined, "provider_error"],
+])("preserves HTTP %i classification through actions and proxy", async (status, upstreamCode, reason, code) => {
+  vi.stubGlobal("fetch", async () => Response.json({ error: { code: upstreamCode, details: { reason } } }, { status }));
+  const expected = { ok: false, error: { code, details: { status } } };
+  expect(
+    await executors["socialtap.get_transcript"]!(
+      { platform: "youtube", url: "https://youtube.com/watch?v=example" },
+      context,
+    ),
+  ).toMatchObject(expected);
+  expect(await proxy({ method: "GET", endpoint: "/v1/youtube/transcript" }, context)).toMatchObject(expected);
 });

@@ -246,9 +246,23 @@ describe("bitbucket_data_center requests", () => {
       ]);
     expect(await run("merge_pull_request", { ...pullRequest, version: 3 })).toMatchObject({
       ok: false,
-      error: { code: "provider_error", message: "version: Out of date. Try again.", details: { status: 409 } },
+      error: { code: "invalid_input", message: "version: Out of date. Try again.", details: { status: 409 } },
     });
     expect(sent[0]).toMatchObject({ method: "POST", url: `${pullRequestUrl}/merge?version=3`, body: {} });
+    expect(
+      await proxy(
+        { method: "POST", endpoint: "/api/latest/projects/PRJ/repos/repo/pull-requests/7/merge" },
+        executionContext(),
+      ),
+    ).toMatchObject({
+      ok: false,
+      error: { code: "invalid_input", details: { status: 409 } },
+    });
+    respond = () => bitbucketError(404, [{ message: "Repository not found." }]);
+    expect(await run("get_repository", repository)).toMatchObject({
+      ok: false,
+      error: { code: "invalid_input", details: { status: 404 } },
+    });
 
     respond = () => bitbucketError(429, [], { "retry-after": "5" });
     expect(await run("get_repository", repository)).toMatchObject({

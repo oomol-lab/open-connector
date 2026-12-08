@@ -12,6 +12,7 @@ import {
   providerUserAgent,
   ProviderRequestError,
   readProviderJsonBody,
+  readProviderErrorBody,
   requiredInputString,
   requiredResponseRecord,
   runProviderRequest,
@@ -131,6 +132,12 @@ export const proxy: ProviderProxyExecutor = defineProviderProxy({
   baseUrl: apiBaseUrl,
   auth: { type: "api_key_header", name: "x-api-key" },
   skipDnsValidation: true,
+  readError: async (response) =>
+    socialtapRequestError(
+      response.status,
+      withRetryAfterSeconds(response, await readProviderErrorBody(response, "SocialTap")),
+      "execute",
+    ),
 });
 
 export const credentialValidators: CredentialValidators = {
@@ -251,5 +258,10 @@ function socialtapRequestError(status: number, payload: unknown, phase: RequestP
     return new ProviderRequestError(status, message, payload, "invalid_input");
   if (status === 429) return new ProviderRequestError(status, message, payload, "rate_limited");
 
-  return new ProviderRequestError(status >= 500 ? 502 : status, message, payload, "provider_error");
+  return new ProviderRequestError(
+    status >= 500 ? 502 : status,
+    message,
+    payload,
+    status === 401 || status === 403 ? "provider_error" : undefined,
+  );
 }
