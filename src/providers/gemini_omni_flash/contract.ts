@@ -4,20 +4,17 @@ export const geminiOmniFlashModes = [
   "reference_to_video",
   "edit",
   "extend",
-  "upscale",
 ] as const;
 
-export type GeminiOmniFlashMode = (typeof geminiOmniFlashModes)[number];
+type GeminiOmniFlashMode = (typeof geminiOmniFlashModes)[number];
 
 export const geminiOmniFlashAspectRatios = ["16:9", "9:16"] as const;
 
-export type GeminiOmniFlashAspectRatio = (typeof geminiOmniFlashAspectRatios)[number];
+type GeminiOmniFlashAspectRatio = (typeof geminiOmniFlashAspectRatios)[number];
 
 export const geminiOmniFlashResolutions = ["360p", "720p", "1080p", "4k"] as const;
 
-export type GeminiOmniFlashResolution = (typeof geminiOmniFlashResolutions)[number];
-
-export const geminiOmniFlashUpscaleResolutions = ["720p", "1080p", "4k"] as const;
+type GeminiOmniFlashResolution = (typeof geminiOmniFlashResolutions)[number];
 
 export interface GeminiOmniFlashSubmitInput {
   mode?: GeminiOmniFlashMode;
@@ -92,11 +89,6 @@ function validateUrlArrayField(
   }
 }
 
-/**
- * Infer the Gemini Omni Flash endpoint mode when `mode` is omitted. Returns
- * `undefined` when only `videoUrl` is supplied because edit, extend, and
- * upscale cannot be disambiguated without an explicit mode.
- */
 export function resolveGeminiOmniFlashMode(input: GeminiOmniFlashSubmitInput): GeminiOmniFlashMode | undefined {
   if (input.mode !== undefined) {
     return input.mode;
@@ -117,16 +109,12 @@ export function resolveGeminiOmniFlashMode(input: GeminiOmniFlashSubmitInput): G
   return "text_to_video";
 }
 
-/**
- * Validate cross-field constraints and mode-specific parameter bounds for
- * Gemini Omni Flash 1.2 video submissions.
- */
 export function collectGeminiOmniFlashSubmitIssues(input: GeminiOmniFlashSubmitInput): GeminiOmniFlashIssue[] {
   const issues: GeminiOmniFlashIssue[] = [];
 
   validateUrlField(input.imageUrl, "imageUrl", issues);
   validateUrlField(input.endImageUrl, "endImageUrl", issues);
-  validateUrlArrayField(input.imageUrls, "imageUrls", 1, 10, issues);
+  validateUrlArrayField(input.imageUrls, "imageUrls", 1, 6, issues);
   validateUrlArrayField(input.referenceVideoUrls, "referenceVideoUrls", 1, 3, issues);
   validateUrlField(input.videoUrl, "videoUrl", issues);
 
@@ -134,19 +122,12 @@ export function collectGeminiOmniFlashSubmitIssues(input: GeminiOmniFlashSubmitI
   if (mode === undefined) {
     issues.push({
       path: ["mode"],
-      message: "mode must be 'edit', 'extend', or 'upscale' when videoUrl is provided",
+      message: "mode must be 'edit' or 'extend' when videoUrl is provided",
     });
     return issues;
   }
 
-  if (mode === "upscale") {
-    if (input.prompt !== undefined) {
-      issues.push({
-        path: ["prompt"],
-        message: "prompt is not supported when mode is 'upscale'",
-      });
-    }
-  } else if (!hasNonEmptyText(input.prompt)) {
+  if (!hasNonEmptyText(input.prompt)) {
     issues.push({
       path: ["prompt"],
       message: `prompt is required when mode is '${mode}'`,
@@ -198,7 +179,7 @@ export function collectGeminiOmniFlashSubmitIssues(input: GeminiOmniFlashSubmitI
     });
   }
 
-  const videoInputModes = mode === "edit" || mode === "extend" || mode === "upscale";
+  const videoInputModes = mode === "edit" || mode === "extend";
   if (!videoInputModes) {
     if (input.videoUrl !== undefined) {
       issues.push({
@@ -221,7 +202,7 @@ export function collectGeminiOmniFlashSubmitIssues(input: GeminiOmniFlashSubmitI
     }
   }
 
-  if (mode === "edit" || mode === "upscale") {
+  if (mode === "edit") {
     if (input.duration !== undefined) {
       issues.push({
         path: ["duration"],
@@ -243,10 +224,10 @@ export function collectGeminiOmniFlashSubmitIssues(input: GeminiOmniFlashSubmitI
     }
   }
 
-  if (mode === "upscale" && input.resolution === "360p") {
+  if ((input.duration ?? 10) > 10 && (input.referenceVideoUrls?.length ?? 0) > 1) {
     issues.push({
-      path: ["resolution"],
-      message: "resolution '360p' is not supported when mode is 'upscale'",
+      path: ["referenceVideoUrls"],
+      message: "Videos longer than 10 seconds support at most one reference video",
     });
   }
 

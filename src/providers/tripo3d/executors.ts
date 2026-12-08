@@ -13,7 +13,7 @@ export const executors: ProviderExecutors = defineApiKeyProviderExecutors(servic
 export const proxy: ProviderProxyExecutor = defineProviderProxy({
   service,
   baseUrl: tripo3dApiBaseUrl,
-  auth: { type: "api_key_authorization", prefix: "Key " },
+  auth: { type: "api_key_authorization", prefix: "Bearer " },
   skipDnsValidation: true,
   defaultHeaders: { accept: "application/json" },
 });

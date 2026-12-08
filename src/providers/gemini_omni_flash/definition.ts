@@ -10,12 +10,11 @@ export const provider: ProviderDefinition = {
   auth: [
     {
       type: "api_key",
-      label: "fal.ai API Key",
-      placeholder: "your-fal-api-key",
-      description:
-        "fal.ai API key used with Authorization: Key for Google Gemini Omni Flash 1.2 endpoints. Create one at https://fal.ai/dashboard/keys.",
+      label: "Google AI Studio API Key",
+      placeholder: "AIza...",
+      description: "Create a Google Gemini API key at https://aistudio.google.com/apikey.",
     },
   ],
-  homepageUrl: "https://fal.ai/models/google/gemini-omni-flash/v1.2/text-to-video",
+  homepageUrl: "https://aistudio.google.com",
   actions: geminiOmniFlashActions,
 };
