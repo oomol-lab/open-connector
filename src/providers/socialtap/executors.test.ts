@@ -89,6 +89,7 @@ describe("SocialTap", () => {
           cached: false,
           creditsCharged: 1,
           creditsRemaining: 99,
+          warnings: [],
         },
       },
     });
@@ -177,4 +178,27 @@ it.each([
     ),
   ).toMatchObject(expected);
   expect(await proxy({ method: "GET", endpoint: "/v1/youtube/transcript" }, context)).toMatchObject(expected);
+});
+it("preserves partial-data warnings and defaults missing warnings to an empty array", async () => {
+  const warnings = [
+    {
+      code: "partial_data",
+      message: "Retry later",
+      doc_url: "https://socialtap.dev/docs/requests/",
+      fields: ["profile.followers"],
+      extra: true,
+    },
+  ];
+  for (const value of [warnings, undefined]) {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ data: {}, meta: { warnings: value } })),
+    );
+    await expect(
+      executors["socialtap.get_profile"]!({ platform: "instagram", handle: "nasa" }, context),
+    ).resolves.toMatchObject({ ok: true, output: { meta: { warnings: value ?? [] } } });
+    await expect(
+      executors["socialtap.call_endpoint"]!({ endpoint: "instagram.profile", params: { handle: "nasa" } }, context),
+    ).resolves.toMatchObject({ ok: true, output: { meta: { warnings: value ?? [] } } });
+  }
 });

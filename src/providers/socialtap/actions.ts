@@ -124,6 +124,19 @@ const metaSchema = s.object("Request details SocialTap returns with every answer
   source: s.string("The kind of source that answered, such as api, page or captions."),
   cached: s.boolean("Whether the answer came from SocialTap's cache instead of a live read."),
   creditsCharged: s.nonNegativeInteger("The credits this request cost. A failed request costs none."),
+  warnings: s.array(
+    "Warnings about partial data or other conditions in a successful response.",
+    s.object(
+      "An upstream warning.",
+      {
+        code: s.string("The warning code, such as partial_data."),
+        message: s.string("What happened and how to respond."),
+        doc_url: s.string("The documentation URL for this warning."),
+        fields: s.array("Paths of affected fields, when provided.", s.string("An affected field path.")),
+      },
+      { required: [], additionalProperties: true },
+    ),
+  ),
   creditsRemaining: s.nullableInteger("The account balance after this request, when reported."),
 });
 
@@ -381,13 +394,16 @@ const searchAdsAction = defineProviderAction(service, {
   name: "search_ads",
   operationType: "read",
   description:
-    "Search a public ad library by keyword: Meta's Ad Library (facebook), the TikTok Ad Library, the Google Ads Transparency Center or the LinkedIn Ad Library. Each page is charged.",
+    "Search a public ad library (Google requires a website domain or URL; other platforms use keywords): Meta's Ad Library (facebook), the TikTok Ad Library, the Google Ads Transparency Center or the LinkedIn Ad Library. Each page is charged.",
   requiredScopes: [],
   inputSchema: s.object(
     "The input payload for a SocialTap ad library search.",
     {
       platform: s.stringEnum("The ad library to search.", searchAdsPlatforms),
-      query: s.nonWhitespaceString("The keywords to search ads for.", { maxLength: 500 }),
+      query: s.nonWhitespaceString(
+        "A website domain or URL for Google, such as lululemon.com; search keywords for other platforms.",
+        { maxLength: 500 },
+      ),
       country: s.stringPattern("^[A-Za-z]{2}$", {
         description: "Only ads shown in this country, as an ISO 3166-1 alpha-2 code such as US.",
       }),

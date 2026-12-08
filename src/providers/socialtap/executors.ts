@@ -2,7 +2,7 @@ import type { QueryValue } from "../../core/request.ts";
 import type { CredentialValidators, ProviderExecutors, ProviderProxyExecutor } from "../../core/types.ts";
 import type { ApiKeyProviderContext, ProviderActionHandlers, ProviderRuntimeHandler } from "../provider-executors.ts";
 
-import { optionalBoolean, optionalInteger, optionalRecord, optionalString } from "../../core/cast.ts";
+import { looseArray, optionalBoolean, optionalInteger, optionalRecord, optionalString } from "../../core/cast.ts";
 import { encodePathSegment, queryParams } from "../../core/request.ts";
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
@@ -188,6 +188,7 @@ function readPage(page: Record<string, unknown> | undefined): Record<string, unk
 
 function readMeta(meta: Record<string, unknown> | undefined): Record<string, unknown> {
   return {
+    warnings: looseArray(meta?.warnings),
     requestId: optionalString(meta?.request_id) ?? "",
     platform: optionalString(meta?.platform) ?? "",
     source: optionalString(meta?.source) ?? "",
