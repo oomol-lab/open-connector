@@ -115,7 +115,7 @@ const createOrUpdateUptimeFields: Record<string, JsonSchema> = {
   contact_groups: s.stringArray("The contact group IDs notified by the uptime test.", { minItems: 1 }),
   follow_redirects: s.boolean("Whether StatusCake should follow redirects while probing the target."),
   include_header: s.boolean("Whether response headers should be included when matching the response body."),
-  status_codes: s.array("The HTTP status codes considered healthy by the uptime test.", statusCodeField, {
+  status_codes: s.array("The HTTP status codes that trigger a downtime alert on the uptime test.", statusCodeField, {
     minItems: 1,
   }),
 };
