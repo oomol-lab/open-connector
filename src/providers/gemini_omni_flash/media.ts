@@ -2,7 +2,7 @@ import type { ApiKeyProviderContext } from "../provider-executors.ts";
 
 import { Buffer } from "node:buffer";
 import { optionalString, optionalRecord } from "../../core/cast.ts";
-import { readBoundedResponseBytes } from "../../core/request.ts";
+import { storeResponseInTransit } from "../../core/request.ts";
 import { downloadUploadSource } from "../provider-files.ts";
 import {
   ProviderRequestError,
@@ -12,7 +12,7 @@ import {
   requiredResponseRecord,
   runProviderRequest,
 } from "../provider-runtime.ts";
-import { readOmniResponse } from "./response.ts";
+import { maximumBufferedMediaBytes, readOmniResponse } from "./response.ts";
 const googleOrigin = "https://generativelanguage.googleapis.com";
 const maximumMediaBytes = 100 * 1024 * 1024;
 
@@ -43,7 +43,7 @@ export async function prepareOmniMedia(
           url: requiredResponseString(part.uri, "media.uri"),
           fetcher,
           fieldName: "mediaUrl",
-          maximumBytes: maximumMediaBytes,
+          maximumBytes: maximumBufferedMediaBytes,
           timeoutMs: 60_000,
           signal,
         });
@@ -116,12 +116,19 @@ export async function deliverOmniVideo(
   return runProviderRequest(
     { label: "Gemini Omni video download", timeoutMs: 120_000, signal: context.signal },
     async (signal) => {
-      let bytes: Uint8Array;
+      const store = context.transitFiles!;
+      const contentType = optionalString(video.mime_type) ?? "video/mp4";
+      const maxBytes = Math.min(store.maxBytes, maximumMediaBytes);
+      let response: Response;
       const data = optionalString(video.data);
       if (data) {
-        if (data.length > Math.ceil(maximumMediaBytes / 3) * 4)
-          throw providerResponseError("Video exceeds the 100 MB connector limit");
-        bytes = Buffer.from(data, "base64");
+        const inlineLimit = Math.min(maxBytes, maximumBufferedMediaBytes);
+        if (data.length > Math.ceil(inlineLimit / 3) * 4)
+          throw providerResponseError(`Google inline video exceeds ${inlineLimit} bytes`);
+        const bytes = Buffer.from(data, "base64");
+        if (bytes.length > inlineLimit) throw providerResponseError(`Google inline video exceeds ${inlineLimit} bytes`);
+        if (!bytes.length) throw providerResponseError("Google returned an empty video");
+        response = new Response(bytes);
       } else {
         const url = googleFileUrl(requiredResponseString(video.uri, "video.uri"));
         const filePart = url.pathname.split("/files/")[1]?.split(":")[0];
@@ -140,20 +147,23 @@ export async function deliverOmniVideo(
           );
         url.pathname = `/v1beta/files/${filePart}:download`;
         url.search = "alt=media";
-        const response = await fetcher(url, { headers, signal });
+        response = await fetcher(url, { headers, signal });
         if (!response.ok) await readOmniResponse(response);
-        bytes = await readBoundedResponseBytes(response, {
-          maxBytes: maximumMediaBytes,
-          fieldName: "Google video",
-          createError: providerResponseError,
-          signal,
-        });
       }
-      if (!bytes.length) throw providerResponseError("Google returned an empty video");
-      const contentType = optionalString(video.mime_type) ?? "video/mp4";
-      const stored = await context.transitFiles!.create(
-        new File([Uint8Array.from(bytes)], "omni-video.mp4", { type: contentType }),
-      );
+      // Streaming stores retain the full provider budget; buffered stores need headroom
+      // for the body reader, File construction, and concurrent runtime allocations.
+      const stored = await storeResponseInTransit(response, store, {
+        maxBytes: store.createFromStream ? maxBytes : Math.min(maxBytes, maximumBufferedMediaBytes),
+        name: "omni-video.mp4",
+        mimeType: contentType,
+        fieldName: "Google video",
+        createError: providerResponseError,
+        signal,
+      });
+      if (!stored.sizeBytes) {
+        await store.delete(stored.fileId);
+        throw providerResponseError("Google returned an empty video");
+      }
       return { videoUrl: stored.downloadUrl, contentType, fileSize: stored.sizeBytes };
     },
   );

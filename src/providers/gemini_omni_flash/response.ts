@@ -6,6 +6,9 @@ import {
   readProviderJsonBody,
   withRetryAfterSeconds,
 } from "../provider-runtime.ts";
+// Bound buffered JSON (including unexpected inline base64) before decoding it.
+export const maximumBufferedMediaBytes: number = 8 * 1024 * 1024;
+
 export async function readOmniResponse(response: Response): Promise<Record<string, unknown>> {
   if (!response.ok) {
     const payload = optionalRecord(await readProviderErrorBody(response, "Gemini Omni"));
@@ -23,7 +26,7 @@ export async function readOmniResponse(response: Response): Promise<Record<strin
     await readProviderJsonBody(response, {
       emptyBody: undefined,
       invalidJsonMessage: "Invalid Gemini Omni response",
-      maxBytes: 140 * 1024 * 1024,
+      maxBytes: 12 * 1024 * 1024,
     }),
     "Gemini Omni response",
   );

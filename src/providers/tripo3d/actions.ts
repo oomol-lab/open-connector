@@ -236,6 +236,7 @@ export const tripo3dActions: ActionDefinition[] = [
   }),
   defineProviderAction(service, {
     name: "get_3d_task",
+    asyncLifecycle: { startActionId: "tripo3d.submit_3d_generation", statusActionId: resultActionId },
     operationType: "read",
     requiredScopes: [],
     description: "Retrieve the task state and generated 3D model output when completed.",

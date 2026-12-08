@@ -209,6 +209,7 @@ export const geminiOmniFlashActions: ActionDefinition[] = [
   }),
   defineProviderAction(service, {
     name: "get_video_generation",
+    asyncLifecycle: { startActionId: "gemini_omni_flash.submit_video_generation", statusActionId: resultActionId },
     operationType: "read",
     requiredScopes: [],
     description: "Retrieve the task state and generated video output when completed.",
