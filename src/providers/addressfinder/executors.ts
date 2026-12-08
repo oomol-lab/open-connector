@@ -219,7 +219,7 @@ function executeVerification(
       return {
         success: readBoolean(record.success, true),
         matched: optionalBooleanOrNull(record.matched),
-        address: readNullableRecord(record.address),
+        address: readVerificationAddress(record, country),
         meta: { country, endpoint: path },
         raw: record,
       };
@@ -402,6 +402,20 @@ function requireAddressfinderApiSecret(values: Record<string, unknown>): string 
 
 function readBoolean(value: unknown, fallback: boolean): boolean {
   return typeof value === "boolean" ? value : fallback;
+}
+
+function readVerificationAddress(
+  record: Record<string, unknown>,
+  country: AddressfinderCountry,
+): Record<string, unknown> | null {
+  const nested = readNullableRecord(record.address);
+  if (nested || country !== "nz") {
+    return nested;
+  }
+
+  // The New Zealand endpoint returns the matched address fields at the top level, unlike the Australian endpoint.
+  const address = Object.fromEntries(Object.entries(record).filter(([key]) => key !== "success" && key !== "matched"));
+  return Object.keys(address).length > 0 ? address : null;
 }
 
 function readNullableRecord(value: unknown): Record<string, unknown> | null {
