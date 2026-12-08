@@ -117,6 +117,25 @@ describe("SocialTap", () => {
     expect(fetcher).toHaveBeenCalledOnce();
   });
 
+  it.each([
+    [429, "rate_limited", "rate_limited"],
+    [503, "overloaded", "provider_error"],
+  ])("preserves retry timing and upstream details for HTTP %i", async (status, upstreamCode, code) => {
+    const payload = { error: { code: upstreamCode, message: "Try again later.", details: { retry_after: 12 } } };
+    vi.stubGlobal("fetch", async () => Response.json(payload, { status, headers: { "Retry-After": "12" } }));
+
+    await expect(
+      executors["socialtap.get_profile"]!({ platform: "instagram", handle: "nasa" }, context),
+    ).resolves.toMatchObject({
+      ok: false,
+      error: {
+        code,
+        message: "Try again later.",
+        details: { status: status >= 500 ? 502 : status, details: { ...payload, retryAfterSeconds: 12 } },
+      },
+    });
+  });
+
   it("keeps credential failures apart from items that are not public and from an empty balance", async () => {
     const cases: Array<[Response, string]> = [
       [errorResponse(401, "unauthorized", "Unknown API key."), "authorization_failed"],

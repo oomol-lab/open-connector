@@ -15,6 +15,7 @@ import {
   requiredInputString,
   requiredResponseRecord,
   runProviderRequest,
+  withRetryAfterSeconds,
 } from "../provider-runtime.ts";
 
 const service = "socialtap";
@@ -211,7 +212,7 @@ async function socialtapRequest(
       invalidJsonFallback: response.ok ? undefined : (text) => text.slice(0, 500),
     });
     if (!response.ok) {
-      throw socialtapRequestError(response.status, payload, phase);
+      throw socialtapRequestError(response.status, withRetryAfterSeconds(response, payload), phase);
     }
     const envelope = optionalRecord(payload);
     if (!envelope || !("data" in envelope)) {
