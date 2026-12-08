@@ -10,12 +10,11 @@ export const provider: ProviderDefinition = {
   auth: [
     {
       type: "api_key",
-      label: "fal.ai API Key",
-      placeholder: "your-fal-api-key",
-      description:
-        "fal.ai API key used with Authorization: Key for Tripo3D endpoints. Create one at https://fal.ai/dashboard/keys.",
+      label: "Tripo API Key",
+      placeholder: "tsk_...",
+      description: "Create a Tripo API key at https://developers.tripo3d.ai/en/keys.",
     },
   ],
-  homepageUrl: "https://fal.ai/models/tripo3d/h3.5/text-to-3d",
+  homepageUrl: "https://www.tripo3d.ai",
   actions: tripo3dActions,
 };

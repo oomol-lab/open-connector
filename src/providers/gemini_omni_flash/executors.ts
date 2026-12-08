@@ -10,14 +10,12 @@ import {
 
 const service = "gemini_omni_flash";
 
-export const executors: ProviderExecutors = defineApiKeyProviderExecutors(service, geminiOmniFlashActionHandlers, {
-  skipDnsValidation: true,
-});
+export const executors: ProviderExecutors = defineApiKeyProviderExecutors(service, geminiOmniFlashActionHandlers, {});
 
 export const proxy: ProviderProxyExecutor = defineProviderProxy({
   service,
   baseUrl: geminiOmniFlashApiBaseUrl,
-  auth: { type: "api_key_authorization", prefix: "Key " },
+  auth: { type: "api_key_header", name: "x-goog-api-key" },
   skipDnsValidation: true,
   defaultHeaders: { accept: "application/json" },
 });

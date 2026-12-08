@@ -2,12 +2,7 @@ import type { ActionDefinition, JsonSchema } from "../../core/types.ts";
 
 import { s } from "../../core/json-schema.ts";
 import { defineProviderAction } from "../../core/provider-definition.ts";
-import {
-  geminiOmniFlashAspectRatios,
-  geminiOmniFlashModes,
-  geminiOmniFlashResolutions,
-  geminiOmniFlashUpscaleResolutions,
-} from "./contract.ts";
+import { geminiOmniFlashAspectRatios, geminiOmniFlashModes, geminiOmniFlashResolutions } from "./contract.ts";
 
 const service = "gemini_omni_flash";
 const resultActionId = "gemini_omni_flash.get_video_generation";
@@ -19,24 +14,8 @@ const taskIdSchema = s.string("The opaque Gemini Omni Flash task identifier retu
 
 const submitCrossFieldConstraints: JsonSchema[] = [
   {
-    if: { properties: { mode: { const: "upscale" } }, required: ["mode"] },
-    then: {
-      required: ["videoUrl"],
-      not: {
-        anyOf: [
-          { required: ["prompt"] },
-          { required: ["aspectRatio"] },
-          { required: ["duration"] },
-          { required: ["imageUrl"] },
-          { required: ["endImageUrl"] },
-          { required: ["imageUrls"] },
-          { required: ["referenceVideoUrls"] },
-        ],
-      },
-      properties: {
-        resolution: { enum: [...geminiOmniFlashUpscaleResolutions] },
-      },
-    },
+    if: { properties: { duration: { minimum: 11 } }, required: ["duration"] },
+    then: { properties: { referenceVideoUrls: { maxItems: 1 } } },
   },
   {
     if: { properties: { mode: { const: "edit" } }, required: ["mode"] },
@@ -117,50 +96,49 @@ const submitCrossFieldConstraints: JsonSchema[] = [
   },
 ];
 
-const submitInputSchema: JsonSchema = s.object(
-  {
-    mode: s.stringEnum(
-      "Operation mode. Inferred automatically for text_to_video, image_to_video, and reference_to_video when omitted; required when videoUrl is provided (edit, extend, or upscale).",
-      geminiOmniFlashModes,
-    ),
-    prompt: s.string(
-      "Text prompt describing the scene, motion, edit, or extension. Required for all modes except upscale.",
-      { minLength: 1, maxLength: 20000 },
-    ),
-    imageUrl: s.nonEmptyString("Public HTTP(S) URL of the starting frame image for image_to_video mode."),
-    endImageUrl: s.nonEmptyString(
-      "Optional public HTTP(S) URL of the ending frame image for image_to_video mode. Requires imageUrl and limits duration to 3-10 seconds.",
-    ),
-    imageUrls: s.array(
-      "Reference image HTTP(S) URLs for reference_to_video mode (1-10 items).",
-      s.nonEmptyString("A public HTTP(S) reference image URL."),
-      { minItems: 1, maxItems: 10 },
-    ),
-    referenceVideoUrls: s.array(
-      "Reference video HTTP(S) URLs for reference_to_video mode (1-3 items).",
-      s.nonEmptyString("A public HTTP(S) reference video URL."),
-      { minItems: 1, maxItems: 3 },
-    ),
-    videoUrl: s.nonEmptyString("Public HTTP(S) URL of the source video for edit, extend, or upscale mode."),
-    aspectRatio: s.stringEnum(
-      "Output video aspect ratio for text_to_video, image_to_video, and reference_to_video modes.",
-      geminiOmniFlashAspectRatios,
-    ),
-    resolution: s.stringEnum(
-      "Output video resolution. Upscale supports 720p, 1080p, and 4k only.",
-      geminiOmniFlashResolutions,
-    ),
-    duration: s.integer(
-      "Requested video duration in seconds. Supports 3-15s for generation modes (3-10s with endImageUrl or in extend mode); not supported for edit or upscale.",
-      { minimum: 3, maximum: 15 },
-    ),
-  },
-  {
-    required: [],
-    description: "A unified Gemini Omni Flash 1.2 video generation, editing, extension, or upscaling request.",
-    allOf: submitCrossFieldConstraints,
-  },
-);
+const submitInputSchema = {
+  ...s.actionInput(
+    {
+      mode: s.stringEnum(
+        "Operation mode. Inferred automatically for text_to_video, image_to_video, and reference_to_video when omitted; required when videoUrl is provided (edit or extend).",
+        geminiOmniFlashModes,
+      ),
+      prompt: s.string("Text prompt describing the scene, motion, edit, or extension. Required for all modes.", {
+        minLength: 1,
+        maxLength: 20000,
+      }),
+      imageUrl: s.nonEmptyString("Public HTTP(S) URL of the starting frame image for image_to_video mode."),
+      endImageUrl: s.nonEmptyString(
+        "Optional public HTTP(S) URL of the ending frame image for image_to_video mode. Requires imageUrl and limits duration to 3-10 seconds.",
+      ),
+      imageUrls: s.array(
+        "Reference image HTTP(S) URLs for reference_to_video mode (1-6 items).",
+        s.nonEmptyString("A public HTTP(S) reference image URL."),
+        { minItems: 1, maxItems: 6 },
+      ),
+      referenceVideoUrls: s.array(
+        "Reference video HTTP(S) URLs, each at most 3 seconds. Up to 3 references for outputs of 3-10 seconds; at most 1 for 11-15 seconds.",
+        s.nonEmptyString("A public HTTP(S) reference video URL."),
+        { minItems: 1, maxItems: 3 },
+      ),
+      videoUrl: s.nonEmptyString(
+        "Public HTTP(S) URL of the source video, at most 15 seconds for edit. Extension adds 3-10 seconds up to a 30-second total.",
+      ),
+      aspectRatio: s.stringEnum(
+        "Output video aspect ratio for text_to_video, image_to_video, and reference_to_video modes.",
+        geminiOmniFlashAspectRatios,
+      ),
+      resolution: s.stringEnum("Output video resolution. Defaults to 720p.", geminiOmniFlashResolutions),
+      duration: s.integer(
+        "Requested video duration in seconds. Supports 3-15s for generation modes (3-10s with endImageUrl or in extend mode); not supported for edit. Defaults to 10 seconds.",
+        { minimum: 3, maximum: 15 },
+      ),
+    },
+    ["prompt"],
+    "A unified Gemini Omni Flash 1.2 video generation, editing or extension request.",
+  ),
+  allOf: submitCrossFieldConstraints,
+};
 
 const videoTaskSchema: JsonSchema = {
   description: "The normalized Gemini Omni Flash video task state.",
@@ -169,18 +147,23 @@ const videoTaskSchema: JsonSchema = {
       "A queued or running Gemini Omni Flash task.",
       {
         taskId: taskIdSchema,
-        state: s.literal("processing", { description: "The task is queued or running." }),
-        queuePosition: s.integer("The zero-based queue position when available.", {
-          minimum: 0,
-        }),
+        state: {
+          type: "string",
+          const: "processing",
+          description: "The task is queued or running.",
+        },
       },
-      { optional: ["queuePosition"] },
+      { required: ["taskId", "state"] },
     ),
     s.object(
       "A succeeded Gemini Omni Flash task.",
       {
         taskId: taskIdSchema,
-        state: s.literal("succeeded", { description: "The task succeeded." }),
+        state: {
+          type: "string",
+          const: "succeeded",
+          description: "The task succeeded.",
+        },
         videoUrl: s.nonEmptyString("The generated video URL."),
         contentType: s.string("The generated video MIME type when available."),
         fileName: s.string("The generated video file name when available."),
@@ -194,7 +177,11 @@ const videoTaskSchema: JsonSchema = {
       "A failed Gemini Omni Flash task.",
       {
         taskId: taskIdSchema,
-        state: s.literal("failed", { description: "The task failed." }),
+        state: {
+          type: "string",
+          const: "failed",
+          description: "The task failed.",
+        },
         error: s.object(
           "The upstream terminal error.",
           {
@@ -214,26 +201,18 @@ export const geminiOmniFlashActions: ActionDefinition[] = [
     name: "submit_video_generation",
     operationType: "write",
     requiredScopes: [],
-    description:
-      "Submit an asynchronous Google Gemini Omni Flash 1.2 video generation, editing, extension, or upscaling task.",
+    description: "Submit an asynchronous Google Gemini Omni Flash video generation, editing or extension task.",
     followUpActions: [resultActionId],
-    asyncLifecycle: {
-      startActionId: "gemini_omni_flash.submit_video_generation",
-      statusActionId: resultActionId,
-    },
+    asyncLifecycle: { startActionId: "gemini_omni_flash.submit_video_generation", statusActionId: resultActionId },
     inputSchema: submitInputSchema,
-    outputSchema: s.actionOutput({ taskId: taskIdSchema }, "The submitted Gemini Omni Flash task handle."),
+    outputSchema: s.actionOutput({ taskId: taskIdSchema }, "The submitted task handle."),
   }),
   defineProviderAction(service, {
     name: "get_video_generation",
     operationType: "read",
     requiredScopes: [],
-    description: "Retrieve a Google Gemini Omni Flash 1.2 video task state and result when completed.",
-    asyncLifecycle: {
-      startActionId: "gemini_omni_flash.submit_video_generation",
-      statusActionId: resultActionId,
-    },
-    inputSchema: s.actionInput({ taskId: taskIdSchema }, ["taskId"], "A Gemini Omni Flash task lookup."),
+    description: "Retrieve the task state and generated video output when completed.",
+    inputSchema: s.actionInput({ taskId: taskIdSchema }, ["taskId"], "A task lookup."),
     outputSchema: videoTaskSchema,
   }),
 ];

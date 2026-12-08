@@ -1,0 +1,30 @@
+import { optionalRecord, optionalString } from "../../core/cast.ts";
+import {
+  ProviderRequestError,
+  requiredResponseRecord,
+  readProviderErrorBody,
+  readProviderJsonBody,
+  withRetryAfterSeconds,
+} from "../provider-runtime.ts";
+export async function readOmniResponse(response: Response): Promise<Record<string, unknown>> {
+  if (!response.ok) {
+    const payload = optionalRecord(await readProviderErrorBody(response, "Gemini Omni"));
+    const error = optionalRecord(payload?.error);
+    throw new ProviderRequestError(
+      response.status,
+      optionalString(error?.message) ??
+        optionalString(payload?.message) ??
+        `Gemini Omni request failed with HTTP ${response.status}`,
+      withRetryAfterSeconds(response),
+      response.status === 429 ? "rate_limited" : "provider_error",
+    );
+  }
+  return requiredResponseRecord(
+    await readProviderJsonBody(response, {
+      emptyBody: undefined,
+      invalidJsonMessage: "Invalid Gemini Omni response",
+      maxBytes: 140 * 1024 * 1024,
+    }),
+    "Gemini Omni response",
+  );
+}

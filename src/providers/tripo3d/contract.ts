@@ -1,42 +1,38 @@
-export const tripo3dModels = ["h3.5", "p2"] as const;
+export const tripo3dModels = ["v3.5-20261108", "P2-20260801"] as const;
 
-export type Tripo3dModel = (typeof tripo3dModels)[number];
+type Tripo3dModel = (typeof tripo3dModels)[number];
 
 export const tripo3dGenerationModes = ["text_to_3d", "image_to_3d", "multiview_to_3d"] as const;
 
-export type Tripo3dGenerationMode = (typeof tripo3dGenerationModes)[number];
-
-export const tripo3dQueueFamilies = ["h3.5", "p2", "tripo"] as const;
-
-export type Tripo3dQueueFamily = (typeof tripo3dQueueFamilies)[number];
+type Tripo3dGenerationMode = (typeof tripo3dGenerationModes)[number];
 
 export const tripo3dTextureQualities = ["fast", "standard", "detailed", "extreme"] as const;
 
-export type Tripo3dTextureQuality = (typeof tripo3dTextureQualities)[number];
+type Tripo3dTextureQuality = (typeof tripo3dTextureQualities)[number];
 
 export const tripo3dH35TextureQualities = ["standard", "detailed", "extreme"] as const;
 
-export type Tripo3dH35TextureQuality = (typeof tripo3dH35TextureQualities)[number];
+type Tripo3dH35TextureQuality = (typeof tripo3dH35TextureQualities)[number];
 
 export const tripo3dGeometryQualities = ["standard", "detailed"] as const;
 
-export type Tripo3dGeometryQuality = (typeof tripo3dGeometryQualities)[number];
+type Tripo3dGeometryQuality = (typeof tripo3dGeometryQualities)[number];
 
 export const tripo3dTextureAlignments = ["original_image", "geometry"] as const;
 
-export type Tripo3dTextureAlignment = (typeof tripo3dTextureAlignments)[number];
+type Tripo3dTextureAlignment = (typeof tripo3dTextureAlignments)[number];
 
 export const tripo3dOrientations = ["default", "align_image"] as const;
 
-export type Tripo3dOrientation = (typeof tripo3dOrientations)[number];
+type Tripo3dOrientation = (typeof tripo3dOrientations)[number];
 
 export const tripo3dExportOrientations = ["+x", "-x", "-y", "+y"] as const;
 
-export type Tripo3dExportOrientation = (typeof tripo3dExportOrientations)[number];
+type Tripo3dExportOrientation = (typeof tripo3dExportOrientations)[number];
 
-export const tripo3dTextureVersions = ["v3.5-20260815", "v3.0-20250812", "v2.5-20250123"] as const;
+export const tripo3dTextureVersions = ["v3.5-20260815", "v3.0-20250812"] as const;
 
-export type Tripo3dTextureVersion = (typeof tripo3dTextureVersions)[number];
+type Tripo3dTextureVersion = (typeof tripo3dTextureVersions)[number];
 
 export interface Tripo3dGenerationSubmitInput {
   model?: Tripo3dModel;
@@ -62,22 +58,9 @@ export interface Tripo3dGenerationSubmitInput {
   exportUv?: boolean;
   exportOrientation?: Tripo3dExportOrientation;
   textureVersion?: Tripo3dTextureVersion;
-  enableSafetyChecker?: boolean;
 }
 
-export interface Tripo3dRemeshSubmitInput {
-  meshUrl?: string;
-  quad?: boolean;
-  faceLimit?: number;
-  bake?: boolean;
-  partNames?: string[];
-}
-
-export interface Tripo3dSegmentSubmitInput {
-  meshUrl?: string;
-}
-
-export interface Tripo3dIssue {
+interface Tripo3dIssue {
   path: Array<string | number>;
   message: string;
 }
@@ -86,7 +69,7 @@ function hasNonEmptyText(value: string | undefined): value is string {
   return typeof value === "string" && value.trim().length > 0;
 }
 
-export function isHttpUrl(value: string): boolean {
+function isHttpUrl(value: string): boolean {
   if (value.trim() !== value || value.length === 0) {
     return false;
   }
@@ -152,16 +135,10 @@ function rejectUnsupportedFields(
   }
 }
 
-/**
- * Resolve the target Tripo3D model family, defaulting to H3.5 when omitted.
- */
 export function resolveTripo3dModel(input: Tripo3dGenerationSubmitInput): Tripo3dModel {
-  return input.model ?? "h3.5";
+  return input.model ?? "v3.5-20261108";
 }
 
-/**
- * Resolve the generation mode from explicit input or provided media fields.
- */
 export function resolveTripo3dGenerationMode(input: Tripo3dGenerationSubmitInput): Tripo3dGenerationMode {
   if (input.mode !== undefined) {
     return input.mode;
@@ -175,33 +152,6 @@ export function resolveTripo3dGenerationMode(input: Tripo3dGenerationSubmitInput
   return "text_to_3d";
 }
 
-/**
- * Encode an opaque task handle carrying the queue family prefix for stateless polling.
- */
-export function encodeTripo3dTaskId(family: Tripo3dQueueFamily, requestId: string): string {
-  return `${family}:${requestId}`;
-}
-
-/**
- * Decode an opaque Tripo3D task handle into its queue family and upstream request ID.
- */
-export function parseTripo3dTaskId(taskId: string): { family: Tripo3dQueueFamily; requestId: string } | undefined {
-  const separator = taskId.indexOf(":");
-  if (separator <= 0) {
-    return undefined;
-  }
-  const rawFamily = taskId.slice(0, separator);
-  const family = tripo3dQueueFamilies.find((item) => item === rawFamily);
-  const rawRequestId = taskId.slice(separator + 1);
-  if (!family || !rawRequestId || rawRequestId.trim() !== rawRequestId) {
-    return undefined;
-  }
-  return { family, requestId: rawRequestId };
-}
-
-/**
- * Validate cross-field rules and parameter ranges for submit_3d_generation.
- */
 export function collectTripo3dGenerationIssues(input: Tripo3dGenerationSubmitInput): Tripo3dIssue[] {
   const issues: Tripo3dIssue[] = [];
 
@@ -211,10 +161,10 @@ export function collectTripo3dGenerationIssues(input: Tripo3dGenerationSubmitInp
   const model = resolveTripo3dModel(input);
   const mode = resolveTripo3dGenerationMode(input);
 
-  if (model === "p2" && mode === "multiview_to_3d") {
+  if (model === "P2-20260801" && mode === "multiview_to_3d") {
     issues.push({
       path: ["mode"],
-      message: "mode 'multiview_to_3d' is only supported when model is 'h3.5'",
+      message: "mode 'multiview_to_3d' is only supported when model is 'v3.5-20261108'",
     });
   }
 
@@ -295,7 +245,7 @@ export function collectTripo3dGenerationIssues(input: Tripo3dGenerationSubmitInp
     }
   }
 
-  if (model === "h3.5") {
+  if (model === "v3.5-20261108") {
     rejectUnsupportedFields(
       [
         ["delight", input.delight],
@@ -304,7 +254,7 @@ export function collectTripo3dGenerationIssues(input: Tripo3dGenerationSubmitInp
         ["exportOrientation", input.exportOrientation],
         ["textureVersion", input.textureVersion],
       ],
-      "only supported when model is 'p2'",
+      "only supported when model is 'P2-20260801'",
       issues,
     );
 
@@ -314,7 +264,7 @@ export function collectTripo3dGenerationIssues(input: Tripo3dGenerationSubmitInp
     ) {
       issues.push({
         path: ["textureQuality"],
-        message: "textureQuality 'fast' is only supported when model is 'p2'",
+        message: "textureQuality 'fast' is only supported when model is 'P2-20260801'",
       });
     }
 
@@ -338,7 +288,7 @@ export function collectTripo3dGenerationIssues(input: Tripo3dGenerationSubmitInp
         ["orientation", input.orientation],
         ["upscale", input.upscale],
       ],
-      "only supported when model is 'h3.5'",
+      "only supported when model is 'v3.5-20261108'",
       issues,
     );
 
@@ -354,80 +304,6 @@ export function collectTripo3dGenerationIssues(input: Tripo3dGenerationSubmitInp
         });
       }
     }
-
-    if (
-      input.textureQuality === "fast" &&
-      input.textureVersion !== undefined &&
-      input.textureVersion !== "v3.5-20260815"
-    ) {
-      issues.push({
-        path: ["textureVersion"],
-        message: "textureQuality 'fast' requires textureVersion 'v3.5-20260815'",
-      });
-    }
-  }
-
-  return issues;
-}
-
-/**
- * Validate input parameters and face limits for submit_remesh.
- */
-export function collectTripo3dRemeshIssues(input: Tripo3dRemeshSubmitInput): Tripo3dIssue[] {
-  const issues: Tripo3dIssue[] = [];
-
-  if (input.meshUrl === undefined || !isHttpUrl(input.meshUrl)) {
-    issues.push({
-      path: ["meshUrl"],
-      message: "meshUrl must be a valid http(s) URL",
-    });
-  }
-
-  if (input.faceLimit !== undefined) {
-    const maxFaces = input.quad === true ? 10_000 : 20_000;
-    if (!Number.isInteger(input.faceLimit) || input.faceLimit < 500 || input.faceLimit > maxFaces) {
-      issues.push({
-        path: ["faceLimit"],
-        message:
-          maxFaces === 10_000
-            ? "faceLimit must be an integer between 500 and 10000 when quad is true"
-            : "faceLimit must be an integer between 500 and 20000",
-      });
-    }
-  }
-
-  if (input.partNames !== undefined) {
-    if (input.partNames.length === 0) {
-      issues.push({
-        path: ["partNames"],
-        message: "partNames must contain at least 1 item",
-      });
-    } else {
-      for (let index = 0; index < input.partNames.length; index += 1) {
-        if (!hasNonEmptyText(input.partNames[index])) {
-          issues.push({
-            path: ["partNames", index],
-            message: `partNames[${index}] must be a non-empty string`,
-          });
-        }
-      }
-    }
-  }
-
-  return issues;
-}
-
-/**
- * Validate input parameters for submit_mesh_segmentation.
- */
-export function collectTripo3dSegmentIssues(input: Tripo3dSegmentSubmitInput): Tripo3dIssue[] {
-  const issues: Tripo3dIssue[] = [];
-
-  if (input.meshUrl === undefined || !isHttpUrl(input.meshUrl)) {
-    issues.push({
-      path: ["meshUrl"],
-      message: "meshUrl must be a valid http(s) URL",
-    });
   }
 
   return issues;
