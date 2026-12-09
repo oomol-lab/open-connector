@@ -83,4 +83,23 @@ describe("Addressfinder verification responses", () => {
     expect(result.matched).toBe(false);
     expect(result.address).toBeNull();
   });
+
+  it("returns a null address for the documented unmatched New Zealand payload", async () => {
+    const fetcher: typeof fetch = async () =>
+      Response.json({
+        success: true,
+        matched: false,
+      });
+
+    const result = (await addressfinderActionHandlers.verify_nz_address!(
+      { query: "1 Ghuznee Street" },
+      {
+        ...context,
+        fetcher,
+      },
+    )) as Record<string, unknown>;
+
+    expect(result.matched).toBe(false);
+    expect(result.address).toBeNull();
+  });
 });
