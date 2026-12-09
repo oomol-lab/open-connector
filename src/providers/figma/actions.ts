@@ -371,10 +371,10 @@ const figmaActionSources: FigmaActionSource[] = [
   {
     name: "list_team_projects",
     operationType: "read",
-    description: "List projects visible to the authenticated user in a Figma team.",
-    requiredScopes: ["projects:read"],
-    providerPermissions: ["projects:read"],
-    inputSchema: s.requiredObject("Input parameters for listing Figma team projects.", {
+    description: "List top-level folders (formerly projects) visible to the authenticated user in a Figma team.",
+    requiredScopes: ["folders:read"],
+    providerPermissions: ["folders:read"],
+    inputSchema: s.requiredObject("Input parameters for listing Figma team folders.", {
       teamId: figmaTeamIdSchema,
     }),
     outputSchema: projectsOutputSchema,
@@ -382,10 +382,10 @@ const figmaActionSources: FigmaActionSource[] = [
   {
     name: "get_project_metadata",
     operationType: "read",
-    description: "Get metadata for a Figma project.",
-    requiredScopes: ["project_metadata:read"],
-    providerPermissions: ["project_metadata:read"],
-    inputSchema: s.requiredObject("Input parameters for reading Figma project metadata.", {
+    description: "Get metadata for a Figma folder (formerly project).",
+    requiredScopes: ["folder_metadata:read"],
+    providerPermissions: ["folder_metadata:read"],
+    inputSchema: s.requiredObject("Input parameters for reading Figma folder metadata.", {
       projectId: figmaProjectIdSchema,
     }),
     outputSchema: projectMetadataOutputSchema,
@@ -393,11 +393,11 @@ const figmaActionSources: FigmaActionSource[] = [
   {
     name: "list_project_files",
     operationType: "read",
-    description: "List files in a Figma project.",
-    requiredScopes: ["projects:read"],
-    providerPermissions: ["projects:read"],
+    description: "List files in a Figma folder (formerly project).",
+    requiredScopes: ["folders:read"],
+    providerPermissions: ["folders:read"],
     inputSchema: s.object(
-      "Input parameters for listing Figma project files.",
+      "Input parameters for listing Figma folder files.",
       {
         projectId: figmaProjectIdSchema,
         branchData: s.boolean("Whether Figma should include branch metadata for files."),

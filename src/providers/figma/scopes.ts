@@ -1,9 +1,10 @@
 /**
  * Scopes requested for OAuth connections. Figma does not let public OAuth apps
- * call the projects endpoints, so the projects scopes stay out of the
- * authorization request to keep it publishable:
- * https://developers.figma.com/docs/rest-api/projects-endpoints/
- * Private OAuth app users who need the projects actions must connect with a
+ * call the folders:read endpoints, so that scope stays out of the authorization
+ * request to keep it publishable:
+ * https://developers.figma.com/docs/rest-api/folders-endpoints/
+ * Folder metadata uses folder_metadata:read and is available to all OAuth apps.
+ * Private OAuth app users who need folder file listing must connect with a
  * personal access token instead.
  */
 export const figmaPublicOAuthScopes: string[] = [
@@ -17,4 +18,5 @@ export const figmaPublicOAuthScopes: string[] = [
   "library_assets:read",
   "file_dev_resources:read",
   "file_dev_resources:write",
+  "folder_metadata:read",
 ];
