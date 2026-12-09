@@ -1005,6 +1005,53 @@ describe("OAuthFlowService", () => {
     expect(vi.mocked(fetch).mock.calls.length).toBe(slackRequests);
   });
 
+  it("does not request Slack search scopes by default and keeps them opt-in", async () => {
+    const services = createServices([{ ...slackProvider, actions: [] }]);
+    await services.clientConfigs.upsertConfig({
+      service: "slack",
+      clientId: "shared-client-id",
+      clientSecret: "shared-client-secret",
+    });
+
+    const defaults = new URL((await services.flow.startAuthorization({ service: "slack" })).authorizationUrl);
+    const defaultScopes = defaults.searchParams.get("scope")?.split(",") ?? [];
+    expect(defaultScopes).not.toContain("search:read");
+    expect(defaultScopes).not.toContain("search:read.public");
+    expect(defaultScopes).not.toContain("search:read.private");
+
+    const optedIn = new URL(
+      (
+        await services.flow.startAuthorization({
+          service: "slack",
+          authorizationOptionIds: ["search:read.public", "search:read.private"],
+        })
+      ).authorizationUrl,
+    );
+    const optedInScopes = optedIn.searchParams.get("scope")?.split(",") ?? [];
+    expect(optedInScopes).toContain("search:read.public");
+    expect(optedInScopes).toContain("search:read.private");
+    expect(optedInScopes).not.toContain("search:read");
+  });
+
+  it("requests legacy message search when a self-managed app selects the advertised option", async () => {
+    const services = createServices([{ ...slackProvider, actions: [] }]);
+    await services.clientConfigs.upsertConfig({
+      service: "slack",
+      clientId: "self-managed-client-id",
+      clientSecret: "self-managed-client-secret",
+    });
+    const auth = slackProvider.auth.find((auth) => auth.type === "oauth2");
+    const option = auth?.authorizationOptions?.find((option) => option.id === "search:read");
+    if (!option) throw new Error("Legacy message search must be selectable before authorization.");
+    const started = await services.flow.startAuthorization({
+      service: "slack",
+      authorizationOptionIds: [option.id],
+    });
+    const url = new URL(started.authorizationUrl);
+    expect(url.searchParams.get("client_id")).toBe("self-managed-client-id");
+    expect(url.searchParams.get("scope")?.split(",")).toEqual(["search:read", "channels:read"]);
+  });
+
   it("uses separate Slack user and bot authorization paths with the same OAuth app", async () => {
     const services = createServices([
       { ...slackProvider, actions: [] },
@@ -1042,9 +1089,12 @@ describe("OAuthFlowService", () => {
     const userStarted = await services.flow.startAuthorization({ service: "slack" });
     const userAuthorizationUrl = new URL(userStarted.authorizationUrl);
     expect(userAuthorizationUrl.pathname).toBe("/oauth/v2_user/authorize");
-    expect(userAuthorizationUrl.searchParams.get("scope")).toContain("search:read");
-    expect(userAuthorizationUrl.searchParams.get("scope")).not.toContain("search:read.public");
-    expect(userAuthorizationUrl.searchParams.get("scope")).not.toContain("search:read.private");
+    const userScopes = userAuthorizationUrl.searchParams.get("scope")?.split(",") ?? [];
+    expect(userScopes).toContain("channels:read");
+    expect(userScopes).toContain("chat:write");
+    expect(userScopes).not.toContain("search:read");
+    expect(userScopes).not.toContain("search:read.public");
+    expect(userScopes).not.toContain("search:read.private");
     await services.flow.completeAuthorization({ state: userStarted.state, code: "user-code" });
 
     const botStarted = await services.flow.startAuthorization({ service: "slackbot" });

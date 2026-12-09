@@ -12,13 +12,19 @@ export const translation: ProviderTranslation = {
     },
     oauth2: {
       authorizationOptions: {
+        "search:read": {
+          label: "搜索消息（旧版）",
+          description:
+            "为自建内部 Slack 应用启用 search_messages。此旧版权限在 Marketplace 应用中受限；实时搜索权限用于 search_context。",
+        },
         "search:read.public": {
           label: "搜索公开频道",
-          description: "适用于内部应用或已上架 Slack Marketplace 的应用。",
+          description: "为内部应用或已上架 Slack Marketplace 的应用启用公开频道 search_context 搜索。",
         },
         "search:read.private": {
           label: "搜索私有频道",
-          description: "搜索你有权访问的私有频道消息，需在 Slack 内确认授权。",
+          description:
+            "将 search_context 扩展到你有权访问的私有频道，需同时申请 search:read.public 并在 Slack 内确认授权。",
         },
       },
     },

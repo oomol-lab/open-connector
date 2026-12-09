@@ -17,4 +17,4 @@ const slackWriteScopes = ["chat:write", "im:write", "files:write", "reactions:wr
 export const slackBotOAuthScopes: string[] = [...slackReadScopes, ...slackWriteScopes, "app_mentions:read"];
 
 // Real-time Search has distinct app eligibility and private-content consent requirements.
-export const slackUserOAuthScopes: string[] = [...slackReadScopes, ...slackWriteScopes, "search:read"];
+export const slackUserOAuthScopes: string[] = [...slackReadScopes, ...slackWriteScopes];
