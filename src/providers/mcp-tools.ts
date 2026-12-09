@@ -1,6 +1,6 @@
 import type { McpHttpTransport, McpProtocolVersion } from "./mcp-client.ts";
 import type { ProviderFetch } from "./provider-runtime.ts";
-import type { FetchLike, ToolAnnotations } from "@modelcontextprotocol/client";
+import type { FetchLike, Tool, ListToolsResult, ToolAnnotations } from "@modelcontextprotocol/client";
 
 import {
   Client,
@@ -33,22 +33,24 @@ export interface McpToolSummary {
   outputSchema?: Record<string, unknown>;
   metadata?: Record<string, unknown>;
 }
-export interface McpToolOptions {
-  transport?: McpHttpTransport;
-  protocolVersion?: McpProtocolVersion;
-  endpoint: string;
+export interface McpToolListOptions {
   service: string;
-  fetcher?: ProviderFetch;
-  headers?: Record<string, string>;
-  redirect?: RequestRedirect;
-  terminateSession?: boolean;
-  requestTimeoutMs?: number;
-  maxResponseBytes?: number;
   signal?: AbortSignal;
+  requestTimeoutMs?: number;
   toolListMaxBytes?: number;
   toolListMaxPages?: number;
   toolListMaxTools?: number;
   toolListTimeoutMs?: number;
+}
+export interface McpToolOptions extends McpToolListOptions {
+  transport?: McpHttpTransport;
+  protocolVersion?: McpProtocolVersion;
+  endpoint: string;
+  fetcher?: ProviderFetch;
+  headers?: Record<string, string>;
+  redirect?: RequestRedirect;
+  terminateSession?: boolean;
+  maxResponseBytes?: number;
 }
 export async function withMcpToolClient<T>(input: McpToolOptions, run: (client: Client) => Promise<T>): Promise<T> {
   const fetcher = input.fetcher ?? providerFetch;
@@ -88,7 +90,7 @@ export async function listMcpTools(
   options: ListMcpToolsOptions = {},
 ): Promise<McpToolSummary[]> {
   return withMcpToolClient(input, async (client) => {
-    const tools = await listAllStreamableHttpMcpTools(client, input);
+    const tools = await listMcpClientTools(client, input);
     return tools.map((tool) => ({
       metadata: options.includeMetadata ? tool._meta : undefined,
       name: tool.name,
@@ -110,7 +112,7 @@ interface CallMcpToolOptions extends McpToolOptions {
 export async function callMcpTool(input: CallMcpToolOptions): Promise<unknown> {
   return withMcpToolClient(input, async (client) => {
     if (input.authorizeTool) {
-      const tools = await listAllStreamableHttpMcpTools(client, input);
+      const tools = await listMcpClientTools(client, input);
       const matchingTools = tools.filter((tool) => tool.name === input.toolName);
       if (matchingTools.length > 1) {
         throw new ProviderRequestError(
@@ -185,8 +187,9 @@ function createMcpResponseTooLargeError(service: string, maxBytes: number) {
   );
 }
 
-async function listAllStreamableHttpMcpTools(client: Client, input: McpToolOptions) {
-  const tools: Awaited<ReturnType<Client["listTools"]>>["tools"] = [];
+/** Read every tool page without projecting metadata or replacing the caller's transport/error policy. */
+export async function listMcpClientTools(client: Client, input: McpToolListOptions): Promise<Tool[]> {
+  const tools: Tool[] = [];
   const seenCursors = new Set<string>();
   const maxBytes = input.toolListMaxBytes ?? defaultMcpToolListMaxBytes;
   const maxPages = input.toolListMaxPages ?? defaultMcpToolListMaxPages;
@@ -209,7 +212,7 @@ async function listAllStreamableHttpMcpTools(client: Client, input: McpToolOptio
       throw new ProviderRequestError(504, `${input.service} MCP tools/list timed out`, undefined, "provider_error");
     }
     const requestTimeout = createProviderTimeout(input.signal, input.requestTimeoutMs);
-    let result: Awaited<ReturnType<Client["listTools"]>>;
+    let result: ListToolsResult;
     try {
       result = await client.request(
         { method: "tools/list", params: cursor === undefined ? {} : { cursor } },

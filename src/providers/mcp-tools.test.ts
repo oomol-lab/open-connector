@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { withMcpClient } from "./mcp-client.ts";
-import { callMcpTool, listMcpTools } from "./mcp-tools.ts";
+import { callMcpTool, listMcpClientTools, listMcpTools } from "./mcp-tools.ts";
 
 const client = vi.hoisted(() => ({
   request: vi.fn(),
@@ -130,4 +130,22 @@ it("forwards modern protocol negotiation for stateless MCP tools", async () => {
     expect.objectContaining({ protocolVersion: "modern", terminateSession: undefined }),
     expect.any(Function),
   );
+});
+
+it("keeps raw tool metadata and transport errors for caller-owned MCP clients", async () => {
+  const tool = {
+    name: "sheet.read",
+    inputSchema: { type: "object" },
+    outputSchema: { type: "object" },
+    _meta: { revision: 2 },
+  };
+  client.request.mockResolvedValueOnce({ tools: [tool] });
+  const run = () =>
+    withMcpClient({ endpoint: new URL("https://example.com/mcp"), transport: "streamable_http" }, (connected) =>
+      listMcpClientTools(connected, { service: "Example" }),
+    );
+  await expect(run()).resolves.toEqual([tool]);
+  const error = new Error("Payment required");
+  client.request.mockRejectedValueOnce(error);
+  await expect(run()).rejects.toBe(error);
 });

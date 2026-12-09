@@ -94,3 +94,30 @@ describe("Infer", () => {
     expect(fetcher).toHaveBeenCalledOnce();
   });
 });
+
+it.each([401, 403])("preserves ambiguous HTTP %i as a provider error in validation and execution", async (status) => {
+  setDefaultGuardedFetchDnsLookup(async () => [{ address: "93.184.216.34", family: 4 }]);
+  const fetcher = async () =>
+    Response.json({ error: { code: "model_restricted", message: "Model unavailable" } }, { status });
+  vi.stubGlobal("fetch", fetcher);
+  await expect(credentialValidators.apiKey!({ apiKey: "test-key", values: {} }, { fetcher })).rejects.toMatchObject({
+    status,
+    code: "provider_error",
+  });
+  await expect(executors["infer.list_models"]!({}, context)).resolves.toMatchObject({
+    ok: false,
+    error: { code: "provider_error", message: "Model unavailable" },
+  });
+});
+
+it.each([400, 404, 422, 429, 502])("preserves the shared classification for upstream HTTP %i", async (status) => {
+  setDefaultGuardedFetchDnsLookup(async () => [{ address: "93.184.216.34", family: 4 }]);
+  vi.stubGlobal("fetch", async () => Response.json({ error: { message: "Upstream error" } }, { status }));
+  await expect(executors["infer.list_models"]!({}, context)).resolves.toMatchObject({
+    ok: false,
+    error: {
+      code: status === 429 ? "rate_limited" : status >= 500 ? "provider_error" : "invalid_input",
+      message: "Upstream error",
+    },
+  });
+});

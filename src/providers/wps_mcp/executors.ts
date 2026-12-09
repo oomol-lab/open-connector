@@ -6,6 +6,7 @@ import { SdkHttpError } from "@modelcontextprotocol/client";
 import { sha256Hex } from "../../core/aws-sigv4.ts";
 import { optionalRecord, optionalNumber, optionalString, recordOrEmpty } from "../../core/cast.ts";
 import { withMcpClient } from "../mcp-client.ts";
+import { listMcpClientTools } from "../mcp-tools.ts";
 import { defineApiKeyProviderExecutors, mapProviderActionHandlers } from "../provider-executors.ts";
 import { defineProviderProxy, readProviderProxyErrorMessage } from "../provider-proxy.ts";
 import { ProviderRequestError, providerUserAgent, requiredInputString } from "../provider-runtime.ts";
@@ -13,6 +14,16 @@ import { wpsMcpActions } from "./actions.ts";
 
 const wpsMcpEndpoint = "https://mcp-center.wps.cn/skill_hub/mcp";
 const requestTimeoutMs = 55_000;
+const sheetActions = [
+  "get_sheets_info",
+  "get_range_data",
+  "get_typed_value",
+  "find_range_data",
+  "update_range_data",
+  "range_data_batch_update",
+  "insert_rows_cols",
+  "clear_range",
+];
 
 const handlers: ProviderActionHandlers<
   "wps_mcp",
@@ -64,11 +75,29 @@ async function executeWpsAction(
   context: ApiKeyProviderContext,
 ): Promise<unknown> {
   if (actionName === "list_tools") {
-    return { tools: await listTools(context.apiKey, context.fetcher, context.signal) };
+    const tools = await withWpsClient(context.apiKey, context.fetcher, context.signal, (client) =>
+      listMcpClientTools(client, {
+        service: "WPS MCP",
+        signal: context.signal,
+        requestTimeoutMs,
+      }),
+    );
+    const prefix = optionalString(input.prefix)?.trim().toLowerCase();
+    const query = optionalString(input.query)?.trim().toLowerCase();
+    const matched = tools.filter(
+      (tool) =>
+        (!prefix || tool.name.toLowerCase().startsWith(prefix)) &&
+        (!query || `${tool.name}\n${tool.description ?? ""}`.toLowerCase().includes(query)),
+    );
+    const limit = optionalNumber(input.limit);
+    const selected = limit === undefined ? matched : matched.slice(0, limit);
+    const result =
+      input.include_schemas === false ? selected.map(({ inputSchema: _inputSchema, ...tool }) => tool) : selected;
+    return { tools: result, total: limit === undefined ? undefined : matched.length };
   }
 
   if (
-    ["get_file_info", "read_file", "get_file_link", "download_file"].includes(actionName) &&
+    [...sheetActions, "get_file_info", "read_file", "get_file_link", "download_file"].includes(actionName) &&
     ![input.file_id, input.link_id, input.url].some((value) => typeof value === "string" && value.trim())
   ) {
     throw new ProviderRequestError(400, "Provide at least one of file_id, link_id, or url.");
@@ -78,7 +107,18 @@ async function executeWpsAction(
     throw new ProviderRequestError(400, "Provide drive_id when parent_id is 0.");
   }
 
-  const toolName = actionName === "call_tool" ? requiredInputString(input.toolName, "toolName") : actionName;
+  if (actionName === "insert_rows_cols") {
+    const axis = input.type === "row" ? "row" : "col";
+    if (input[`${axis}_from`] === undefined || input[`${axis}_to`] === undefined) {
+      throw new ProviderRequestError(400, `Provide ${axis}_from and ${axis}_to when type is ${axis}.`);
+    }
+  }
+  const toolName =
+    actionName === "call_tool"
+      ? requiredInputString(input.toolName, "toolName")
+      : sheetActions.includes(actionName)
+        ? `sheet.${actionName}`
+        : actionName;
   const args = actionName === "call_tool" ? recordOrEmpty(input.arguments) : input;
   const output = await withWpsClient(context.apiKey, context.fetcher, context.signal, async (client) => {
     const result = await client.callTool(
@@ -136,14 +176,6 @@ async function executeWpsAction(
   });
 
   return actionName === "call_tool" ? { result: output } : output;
-}
-
-async function listTools(apiKey: string, fetcher: typeof fetch, signal?: AbortSignal) {
-  return withWpsClient(apiKey, fetcher, signal, async (client) => {
-    const result = await client.listTools({}, { timeout: requestTimeoutMs, signal });
-
-    return result.tools;
-  });
 }
 
 function withWpsClient<T>(

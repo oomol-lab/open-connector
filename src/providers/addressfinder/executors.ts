@@ -408,10 +408,7 @@ function readVerificationAddress(
   record: Record<string, unknown>,
   country: AddressfinderCountry,
 ): Record<string, unknown> | null {
-  const nested = readNullableRecord(record.address);
-  if (nested || country !== "nz") {
-    return nested;
-  }
+  if (country === "au") return readNullableRecord(record.address);
 
   // The New Zealand endpoint returns the matched address fields at the top level, unlike the Australian endpoint.
   // Drop the nested address key too: an unmatched response that still carries address: null would otherwise

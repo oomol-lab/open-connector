@@ -1,27 +1,23 @@
-import type { ActionDefinition } from "../../core/types.ts";
+import type { ActionDefinition, JsonSchema } from "../../core/types.ts";
 
 import { s } from "../../core/json-schema.ts";
 import { defineProviderAction } from "../../core/provider-definition.ts";
 
 const fileTypeSchema = s.stringEnum("The kind of file system entry to include.", ["file", "folder", "shortcut"]);
 const orderSchema = s.stringEnum("The result sort direction.", ["asc", "desc"]);
-
 const listFilterTypeSchema = s.object(
   "An optional file system entry type filter.",
   { type: fileTypeSchema },
   { optional: ["type"] },
 );
-
 const fileSelectorProperties = {
   file_id: s.nonEmptyString("A WPS file ID used to select the document."),
   link_id: s.nonEmptyString("A WPS share link ID used to select the document."),
   url: s.url("A WPS document URL used to select the document."),
 };
-
 const dynamicToolOutputSchema = s.unknown(
   "The WPS tool result. A single JSON object text is decoded; upstream fields are preserved. Other content envelopes remain intact.",
 );
-
 const toolAnnotationsSchema = s.looseObject("MCP hints supplied by WPS about a tool's behavior.", {
   title: s.optional(s.string("A human-readable title for the tool.")),
   readOnlyHint: s.optional(s.boolean("Whether the tool is expected not to modify data.")),
@@ -31,7 +27,6 @@ const toolAnnotationsSchema = s.looseObject("MCP hints supplied by WPS about a t
   ),
   openWorldHint: s.optional(s.boolean("Whether the tool may interact with entities outside WPS.")),
 });
-
 const mcpToolSummarySchema = s.object(
   "A tool currently exposed by the connected WPS MCP account.",
   {
@@ -39,10 +34,11 @@ const mcpToolSummarySchema = s.object(
     description: s.string("The current tool description supplied by WPS MCP."),
     annotations: toolAnnotationsSchema,
     inputSchema: s.looseObject("The current JSON Schema for the tool arguments, supplied by WPS MCP."),
+    outputSchema: s.looseObject("Optional output JSON Schema supplied by WPS MCP."),
+    _meta: s.looseObject("Optional tool metadata supplied by WPS MCP."),
   },
-  { optional: ["description", "annotations"] },
+  { optional: ["description", "annotations", "inputSchema", "outputSchema", "_meta"], additionalProperties: true },
 );
-
 export const wpsMcpActions: ActionDefinition[] = [
   defineProviderAction("wps_mcp", {
     name: "search_files",
@@ -278,7 +274,7 @@ export const wpsMcpActions: ActionDefinition[] = [
     operationType: "read",
     description: "Get metadata, drive details, extended attributes, or permissions for a WPS file.",
     requiredScopes: [],
-    followUpActions: ["wps_mcp.read_file"],
+    followUpActions: ["wps_mcp.read_file", "wps_mcp.get_sheets_info"],
     inputSchema: s.object(
       "At least one WPS file selector and optional metadata expansions.",
       {
@@ -300,6 +296,7 @@ export const wpsMcpActions: ActionDefinition[] = [
     description:
       "Read a WPS cloud document as Markdown, plain text, structured KDC data, or spreadsheet cells according to its format.",
     requiredScopes: [],
+    followUpActions: ["wps_mcp.get_sheets_info", "wps_mcp.update_range_data"],
     inputSchema: s.object(
       "At least one WPS file selector and format-specific reading options. When several selectors are supplied, WPS prioritizes url, then link_id, then file_id.",
       {
@@ -407,16 +404,216 @@ export const wpsMcpActions: ActionDefinition[] = [
     outputSchema: dynamicToolOutputSchema,
   }),
   defineProviderAction("wps_mcp", {
+    name: "get_sheets_info",
+    operationType: "read",
+    description: "Get worksheet names, IDs, and metadata for a WPS spreadsheet file.",
+    requiredScopes: [],
+    followUpActions: ["wps_mcp.get_range_data", "wps_mcp.update_range_data"],
+    inputSchema: fileSelectorObject("At least one WPS spreadsheet file selector.", {}),
+    outputSchema: dynamicToolOutputSchema,
+  }),
+  defineProviderAction("wps_mcp", {
+    name: "get_range_data",
+    operationType: "read",
+    description: "Read cell values in a zero-based rectangular range from a WPS spreadsheet worksheet.",
+    requiredScopes: [],
+    followUpActions: ["wps_mcp.update_range_data"],
+    inputSchema: fileSelectorObject(
+      "Spreadsheet file selector, optional worksheet ID, and zero-based rectangular range.",
+      {
+        worksheet_id: s.number("The numeric worksheet ID from get_sheets_info."),
+        range: s.requiredObject("A zero-based inclusive rectangular range {rowFrom, rowTo, colFrom, colTo}.", {
+          rowFrom: s.number("The zero-based start row."),
+          rowTo: s.number("The zero-based end row, inclusive."),
+          colFrom: s.number("The zero-based start column."),
+          colTo: s.number("The zero-based end column, inclusive."),
+        }),
+        response_mode: s.stringEnum(
+          "Response shape: display values only, structured values without styles, or full cell metadata.",
+          ["display", "structured", "full"],
+        ),
+      },
+      ["worksheet_id", "response_mode"],
+    ),
+    outputSchema: dynamicToolOutputSchema,
+  }),
+  defineProviderAction("wps_mcp", {
+    name: "get_typed_value",
+    operationType: "read",
+    description: "Read typed cell values (double, date, string, or empty) from an A1 range in a WPS spreadsheet.",
+    requiredScopes: [],
+    inputSchema: fileSelectorObject("Spreadsheet file selector, worksheet ID, and A1 cell range.", {
+      worksheet_id: s.number("The numeric worksheet ID."),
+      range: s.nonEmptyString("An A1 cell range such as B2:B10."),
+    }),
+    outputSchema: dynamicToolOutputSchema,
+  }),
+  defineProviderAction("wps_mcp", {
+    name: "find_range_data",
+    operationType: "read",
+    description: "Find and filter matching rows or cells inside a WPS spreadsheet range.",
+    requiredScopes: [],
+    inputSchema: fileSelectorObject(
+      "Spreadsheet file selector, worksheet ID, search range, and optional filters or pagination.",
+      {
+        worksheet_id: s.number("The numeric worksheet ID."),
+        range: s.looseObject("The target range object to search within."),
+        filter: s.looseObject("Filter criteria for matching cells."),
+        ignore_hidden_cell: s.boolean("Whether to ignore hidden cells. Defaults to false."),
+        option_cols: s.array(
+          "Zero-based column indices relative to range to return.",
+          s.integer("A zero-based relative column index."),
+        ),
+        page: s.object(
+          "Pagination settings for matched rows.",
+          {
+            page: s.integer("One-based page number.", { minimum: 1 }),
+            page_size: s.integer("Number of items per page (default 500, max 5000).", {
+              minimum: 1,
+              maximum: 5000,
+            }),
+          },
+          { optional: ["page", "page_size"] },
+        ),
+        show_total: s.boolean("Whether to include total matched count. Defaults to false."),
+      },
+      ["filter", "ignore_hidden_cell", "option_cols", "page", "show_total"],
+    ),
+    outputSchema: dynamicToolOutputSchema,
+  }),
+  defineProviderAction("wps_mcp", {
+    name: "update_range_data",
+    operationType: "write",
+    description: "Update spreadsheet cell values, formulas, formatting, merges, or cell pictures in a WPS worksheet.",
+    requiredScopes: [],
+    followUpActions: ["wps_mcp.get_range_data"],
+    inputSchema: fileSelectorObject(
+      "Spreadsheet file selector, optional worksheet ID, and range update operations.",
+      {
+        worksheet_id: s.number("The numeric worksheet ID."),
+        rangeData: s.array(
+          "List of cell range update operations.",
+          s.looseObject(
+            "A range update operation with zero-based inclusive bounds.",
+            {
+              opType: s.stringEnum("The range operation type.", ["formula", "format", "merge", "picture"]),
+              rowFrom: s.number("The zero-based start row."),
+              rowTo: s.number("The zero-based end row, inclusive."),
+              colFrom: s.number("The zero-based start column."),
+              colTo: s.number("The zero-based end column, inclusive."),
+              formula: s.string(
+                'Scalar cell value string (e.g. "4.5") or spreadsheet formula (e.g. "=SUM(A1:A5)") applied to every cell in the range when opType is formula. Do not pass a JSON 2D array string; use separate rangeData items for distinct cell values.',
+              ),
+              type: s.string("Merge mode such as MergeCenter when opType is merge."),
+              xf: s.looseObject("Cell formatting options when opType is format."),
+              cellPicInfo: s.looseObject("Image payload when opType is picture."),
+            },
+            { required: ["opType", "rowFrom", "rowTo", "colFrom", "colTo"] },
+          ),
+        ),
+      },
+      ["worksheet_id"],
+    ),
+    outputSchema: dynamicToolOutputSchema,
+  }),
+  defineProviderAction("wps_mcp", {
+    name: "range_data_batch_update",
+    operationType: "write",
+    description: "Batch-update spreadsheet cell ranges using snake_case cell_operation_type_* operations.",
+    requiredScopes: [],
+    followUpActions: ["wps_mcp.get_range_data"],
+    inputSchema: fileSelectorObject("Spreadsheet file selector, worksheet ID, and batch range operations.", {
+      worksheet_id: s.number("The numeric worksheet ID."),
+      range_data: s.array(
+        "List of batch cell operations with zero-based col_from/col_to/row_from/row_to and op_type.",
+        s.looseObject(
+          "A batch cell range operation.",
+          {
+            op_type: s.stringEnum("The batch operation type.", [
+              "cell_operation_type_formula",
+              "cell_operation_type_picture",
+              "cell_operation_type_format",
+              "cell_operation_type_merge",
+            ]),
+            row_from: s.number("The zero-based start row index."),
+            row_to: s.number("The zero-based end row index, inclusive."),
+            col_from: s.number("The zero-based start column index."),
+            col_to: s.number("The zero-based end column index, inclusive."),
+          },
+          { required: ["op_type", "row_from", "row_to", "col_from", "col_to"] },
+        ),
+      ),
+    }),
+    outputSchema: dynamicToolOutputSchema,
+  }),
+  defineProviderAction("wps_mcp", {
+    name: "insert_rows_cols",
+    operationType: "write",
+    description: "Insert rows or columns in a WPS spreadsheet worksheet.",
+    requiredScopes: [],
+    inputSchema: fileSelectorObject(
+      "Spreadsheet file selector, worksheet ID, insertion axis, and zero-based range indices.",
+      {
+        worksheet_id: s.number("The numeric worksheet ID."),
+        type: s.stringEnum("Whether to insert rows or columns.", ["row", "col"]),
+        row_from: s.number("The zero-based start row index (required when type is row)."),
+        row_to: s.number("The zero-based end row index (required when type is row)."),
+        col_from: s.number("The zero-based start column index (required when type is col)."),
+        col_to: s.number("The zero-based end column index (required when type is col)."),
+      },
+      ["row_from", "row_to", "col_from", "col_to"],
+    ),
+    outputSchema: dynamicToolOutputSchema,
+  }),
+  defineProviderAction("wps_mcp", {
+    name: "clear_range",
+    operationType: "destructive",
+    description: "Clear cell contents, formatting, or comments in an A1 range of a WPS spreadsheet.",
+    requiredScopes: [],
+    inputSchema: fileSelectorObject(
+      "Spreadsheet file selector, worksheet ID, A1 range, and what to clear.",
+      {
+        worksheet_id: s.number("The numeric worksheet ID."),
+        range: s.nonEmptyString("An A1 cell range to clear, such as A1:C10."),
+        clear_contents: s.boolean("Whether to clear cell values and formulas. Defaults to true."),
+        clear_formats: s.boolean("Whether to clear cell formatting. Defaults to true."),
+        clear_comments: s.boolean("Whether to clear cell comments. Defaults to true."),
+      },
+      ["clear_contents", "clear_formats", "clear_comments"],
+    ),
+    outputSchema: dynamicToolOutputSchema,
+  }),
+  defineProviderAction("wps_mcp", {
     name: "list_tools",
     operationType: "read",
     description:
       "Discover the current WPS document, spreadsheet, presentation, PDF, and workspace MCP tools with their live input schemas.",
     requiredScopes: [],
     followUpActions: ["wps_mcp.call_tool"],
-    inputSchema: s.requiredObject("No input is required.", {}),
-    outputSchema: s.requiredObject("The current WPS MCP tool catalog.", {
-      tools: s.array("Tools currently exposed to the connected WPS MCP account.", mcpToolSummarySchema),
-    }),
+    inputSchema: s.object(
+      "Optional filters and response options for discovering WPS MCP tools.",
+      {
+        prefix: s.nonEmptyString("Optional case-insensitive tool name prefix filter, such as sheet. or dbsheet.."),
+        query: s.nonEmptyString(
+          "Optional case-insensitive substring filter matched against tool names and descriptions.",
+        ),
+        include_schemas: s.boolean(
+          "Whether to include each tool's inputSchema. Defaults to true; set false for compact discovery.",
+        ),
+        limit: s.positiveInteger("Optional maximum number of matching tools to return."),
+      },
+      { optional: ["prefix", "query", "include_schemas", "limit"] },
+    ),
+    outputSchema: s.object(
+      "The current WPS MCP tool catalog.",
+      {
+        tools: s.array("Tools currently exposed to the connected WPS MCP account.", mcpToolSummarySchema),
+        total: s.nonNegativeInteger(
+          "Total number of matching tools before limit is applied (returned when limit is set).",
+        ),
+      },
+      { optional: ["total"] },
+    ),
   }),
   defineProviderAction("wps_mcp", {
     name: "call_tool",
@@ -440,3 +637,20 @@ export const wpsMcpActions: ActionDefinition[] = [
     }),
   }),
 ];
+function fileSelectorObject(
+  description: string,
+  properties: Record<string, JsonSchema>,
+  optional: readonly string[] = [],
+) {
+  return s.object(
+    description,
+    {
+      ...fileSelectorProperties,
+      ...properties,
+    },
+    {
+      anyOf: [{ required: ["file_id"] }, { required: ["link_id"] }, { required: ["url"] }],
+      optional: ["file_id", "link_id", "url", ...optional],
+    },
+  );
+}

@@ -47,8 +47,23 @@ async function readInferError(response: Response, phase: ProviderRequestPhase): 
     // Keep the raw text as the error detail.
   }
   const fallback = createJsonRequestError(providerName, response.status, payload, phase);
-  const message = optionalString(optionalRecord(optionalRecord(payload)?.error)?.message);
-  return message ? new ProviderRequestError(fallback.status, message, payload) : fallback;
+  const error = optionalRecord(optionalRecord(payload)?.error);
+  const message = optionalString(error?.message) ?? fallback.message;
+  const invalidKey = response.status === 401 && error?.code === "invalid_api_key";
+  if (invalidKey)
+    return new ProviderRequestError(
+      phase === "validate" ? 400 : 401,
+      message,
+      payload,
+      phase === "validate" ? "invalid_input" : "authorization_failed",
+    );
+  // A status alone does not distinguish key failures from account or model restrictions.
+  return new ProviderRequestError(
+    response.status === 401 || response.status === 403 ? response.status : fallback.status,
+    message,
+    payload,
+    response.status === 401 || response.status === 403 ? "provider_error" : fallback.code,
+  );
 }
 
 async function listModels(
