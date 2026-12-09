@@ -302,6 +302,75 @@ describe("headless runtime", () => {
     expect(fetcher).toHaveBeenCalledOnce();
     expect(JSON.stringify(attempts)).not.toMatch(/fixture-secret|another-secret|untrusted/);
   });
+  it("reconciles and cancels a GitHub webhook through the headless runtime with a trigger-only token", async () => {
+    let hook: Record<string, unknown> | undefined;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>(async (input, init) => {
+        const url = new URL(input instanceof Request ? input.url : String(input));
+        expect(url.hostname).toBe("api.github.com");
+        if (url.pathname === "/user") return Response.json({ id: 1, login: "fixture-account" });
+        expect(url.pathname.startsWith("/repos/fixture-account/repository/hooks")).toBe(true);
+        switch (init?.method ?? "GET") {
+          case "POST":
+            hook = { ...JSON.parse(String(init?.body)), id: 7 };
+            return Response.json(hook, { status: 201 });
+          case "PATCH":
+            hook = { ...hook, ...JSON.parse(String(init?.body)) };
+            return Response.json(hook);
+          case "DELETE":
+            hook = undefined;
+            return new Response(null, { status: 204 });
+          default:
+            return Response.json(hook ? [hook] : []);
+        }
+      }),
+    );
+    runtime = await createConnectorRuntime(await fixture());
+    const connection = await request("/v1/connections/github/connect/api-key", { apiKey: "fixture-secret" });
+    expect(connection.status).toBe(200);
+    const connectionId = (await connection.json()).data.id;
+    const grant = await request("/api/runtime-tokens", {
+      name: "trigger-only",
+      allowedActions: [],
+      blockedActions: ["*"],
+      allowedProxies: [],
+      allowedTriggers: ["github.on_repo_event"],
+      allowedConnections: [connectionId],
+    });
+    expect(grant.status).toBe(200);
+    const token = (await grant.json()).token;
+    const result = await runtime.fetch(
+      new Request(`${publicOrigin}/v1/providers/github/triggers/github.on_repo_event/execute`, {
+        method: "POST",
+        headers: {
+          "authorization": `Bearer ${token}`,
+          "content-type": "application/json",
+          "x-oo-connector-app-id": connectionId,
+        },
+        body: JSON.stringify({
+          operation: "reconcile",
+          config: { owner: "fixture-account", repo: "repository", events: ["issues"] },
+          endpointUrl: "https://callback.example/hook",
+          active: true,
+          requestKey: "fixture-binding",
+        }),
+      }),
+    );
+    expect(result.status).toBe(200);
+    const state = (await result.json()).data;
+    expect(state.outcome).toBe("ready");
+    expect(Object.keys(state.subscription)).toEqual(["id"]);
+    expect(hook).toMatchObject({ id: 7, events: ["issues"] });
+    const cancelled = await request(
+      `/api/trigger-subscriptions/${encodeURIComponent(state.subscription.id)}/cancel`,
+      {},
+      "admin-token",
+    );
+    expect(cancelled.status).toBe(200);
+    expect(hook).toBeUndefined();
+  });
+
   it("serves the existing connection and action contracts under a host mount without a dashboard", async () => {
     const options = await fixture();
     vi.stubGlobal(
