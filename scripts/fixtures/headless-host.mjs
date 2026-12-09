@@ -2,6 +2,14 @@ import { createConnectorRuntime, getConnectorAssetDirectory } from "@oomol-lab/o
 import assert from "node:assert/strict";
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
+// The fixture is copied into the consumer; use the packaged guard owner without adding a public test API.
+import { setDefaultGuardedFetchDnsLookup } from "./node_modules/@oomol-lab/open-connector/src/core/guarded-fetch.js";
+
+// Keep DNS deterministic alongside the mocked fetch while retaining address validation.
+setDefaultGuardedFetchDnsLookup(async (hostname) => {
+  assert.equal(hostname, "api.github.com");
+  return [{ address: "93.184.216.34", family: 4 }];
+});
 
 const expected = JSON.parse(process.argv[2]);
 const files = await readdir(join(getConnectorAssetDirectory(), "catalog/apps"));

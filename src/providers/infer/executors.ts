@@ -62,7 +62,7 @@ async function readInferError(response: Response, phase: ProviderRequestPhase): 
     response.status === 401 || response.status === 403 ? response.status : fallback.status,
     message,
     payload,
-    response.status === 429 ? "rate_limited" : "provider_error",
+    response.status === 401 || response.status === 403 ? "provider_error" : fallback.code,
   );
 }
 

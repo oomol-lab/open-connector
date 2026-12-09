@@ -34,8 +34,10 @@ const mcpToolSummarySchema = s.object(
     description: s.string("The current tool description supplied by WPS MCP."),
     annotations: toolAnnotationsSchema,
     inputSchema: s.looseObject("The current JSON Schema for the tool arguments, supplied by WPS MCP."),
+    outputSchema: s.looseObject("Optional output JSON Schema supplied by WPS MCP."),
+    _meta: s.looseObject("Optional tool metadata supplied by WPS MCP."),
   },
-  { optional: ["description", "annotations", "inputSchema"] },
+  { optional: ["description", "annotations", "inputSchema", "outputSchema", "_meta"], additionalProperties: true },
 );
 export const wpsMcpActions: ActionDefinition[] = [
   defineProviderAction("wps_mcp", {

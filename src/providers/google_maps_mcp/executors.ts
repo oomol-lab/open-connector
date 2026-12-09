@@ -1,45 +1,48 @@
 import type { CredentialValidators, ProviderExecutors, ProviderProxyExecutor } from "../../core/types.ts";
+import type { ApiKeyProviderContext } from "../provider-executors.ts";
 
 import { optionalRecord, optionalString } from "../../core/cast.ts";
 import { callMcpTool } from "../mcp-tools.ts";
-import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
+import { defineApiKeyProviderExecutors, mapProviderActionHandlers } from "../provider-executors.ts";
 import { defineProviderProxy, readProviderProxyErrorMessage } from "../provider-proxy.ts";
 import { ProviderRequestError, providerUserAgent, requiredResponseRecord } from "../provider-runtime.ts";
+import { googleMapsMcpActions } from "./actions.ts";
 
 const origin = "https://mapstools.googleapis.com";
 const endpoint = `${origin}/mcp`;
-const toolNames = [
-  "search_places",
-  "lookup_weather",
-  "compute_routes",
-  "search_along_route",
-  "resolve_names",
-  "resolve_maps_urls",
-];
 
 export const executors: ProviderExecutors = defineApiKeyProviderExecutors(
   "google_maps_mcp",
-  Object.fromEntries(
-    toolNames.map((name) => [
-      name,
-      (input, context) => {
+  mapProviderActionHandlers(
+    "google_maps_mcp",
+    googleMapsMcpActions,
+    ({ name }) =>
+      (input: Record<string, unknown>, context: ApiKeyProviderContext) => {
         validateOptions(name, input);
         return callTool(context.apiKey, name, input, context.fetcher, context.signal);
       },
-    ]),
   ),
   { skipDnsValidation: true },
 );
 
 export const credentialValidators: CredentialValidators = {
   async apiKey(input, { fetcher, signal }) {
-    await callTool(
+    const result = await callTool(
       input.apiKey,
       "resolve_names",
       { queries: [{ text: "Eiffel Tower, Paris, France" }] },
       fetcher,
       signal,
     );
+    const first = Array.isArray(result.results) ? optionalRecord(result.results[0]) : undefined;
+    if (optionalRecord(result.failedRequests)?.["0"] !== undefined || !first || Object.keys(first).length === 0) {
+      throw new ProviderRequestError(
+        502,
+        "Google Maps MCP connection probe did not resolve the test place",
+        undefined,
+        "provider_error",
+      );
+    }
     return { metadata: { mcpEndpoint: endpoint } };
   },
 };
@@ -61,7 +64,8 @@ export const proxy: ProviderProxyExecutor = defineProviderProxy({
       "provider_error",
     );
   },
-  redirect: "error",
+  // Workers supports manual redirects; the MCP/proxy error path rejects the unfollowed 3xx.
+  redirect: "manual",
   skipDnsValidation: true,
 });
 
@@ -105,7 +109,8 @@ async function callTool(
     fetcher,
     signal,
     terminateSession: true,
-    redirect: "error",
+    // Workers supports manual redirects; the MCP/proxy error path rejects the unfollowed 3xx.
+    redirect: "manual",
     maxResponseBytes: 16 * 1024 * 1024,
   });
   const body = requiredResponseRecord(result, "Google Maps MCP result");

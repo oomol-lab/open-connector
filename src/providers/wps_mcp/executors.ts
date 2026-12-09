@@ -6,7 +6,7 @@ import { SdkHttpError } from "@modelcontextprotocol/client";
 import { sha256Hex } from "../../core/aws-sigv4.ts";
 import { optionalRecord, optionalNumber, optionalString, recordOrEmpty } from "../../core/cast.ts";
 import { withMcpClient } from "../mcp-client.ts";
-import { listMcpTools } from "../mcp-tools.ts";
+import { listMcpClientTools } from "../mcp-tools.ts";
 import { defineApiKeyProviderExecutors, mapProviderActionHandlers } from "../provider-executors.ts";
 import { defineProviderProxy, readProviderProxyErrorMessage } from "../provider-proxy.ts";
 import { ProviderRequestError, providerUserAgent, requiredInputString } from "../provider-runtime.ts";
@@ -75,18 +75,12 @@ async function executeWpsAction(
   context: ApiKeyProviderContext,
 ): Promise<unknown> {
   if (actionName === "list_tools") {
-    const tools = await listMcpTools(
-      {
-        endpoint: wpsMcpEndpoint,
+    const tools = await withWpsClient(context.apiKey, context.fetcher, context.signal, (client) =>
+      listMcpClientTools(client, {
         service: "WPS MCP",
-        headers: { authorization: `Bearer ${context.apiKey.trim()}` },
-        fetcher: context.fetcher,
         signal: context.signal,
-        protocolVersion: "legacy",
         requestTimeoutMs,
-        terminateSession: true,
-      },
-      { includeAnnotations: true },
+      }),
     );
     const prefix = optionalString(input.prefix)?.trim().toLowerCase();
     const query = optionalString(input.query)?.trim().toLowerCase();
