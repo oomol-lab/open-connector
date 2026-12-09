@@ -17,9 +17,10 @@ import { readProviderTextBody, requiredInputString } from "../provider-runtime.t
 
 const service = "microsoft_teams";
 const graphBaseUrl = "https://graph.microsoft.com/v1.0";
-// The calendar fields a meeting record needs: the occurrence, its times, people, series, and join URL.
+// The calendar fields a meeting record needs: the occurrence, its times, people, series, and join URL, plus the
+// meeting provider, cancellation, and event type that tell a held Teams meeting from other events.
 const calendarEventSelect =
-  "id,iCalUId,subject,start,end,isOnlineMeeting,onlineMeeting,seriesMasterId,organizer,attendees";
+  "id,iCalUId,subject,start,end,isOnlineMeeting,onlineMeeting,onlineMeetingProvider,isCancelled,type,seriesMasterId,organizer,attendees";
 
 type Handler = (input: Record<string, unknown>, context: OAuthProviderContext) => Promise<unknown>;
 

@@ -170,6 +170,11 @@ const calendarEvent = s.looseObject(
         { description: "Online meeting details of the event." },
       ),
     ),
+    onlineMeetingProvider: s.string(
+      "Online meeting provider of the event: teamsForBusiness, skypeForBusiness, skypeForConsumer, or unknown.",
+    ),
+    isCancelled: s.boolean("Whether the event has been canceled."),
+    type: s.string("Event type: singleInstance, occurrence, exception, or seriesMaster."),
     seriesMasterId: s.nullableString("ID of the series master for an occurrence, or null for a single event."),
     organizer: s.looseObject({ emailAddress }, { description: "Event organizer." }),
     attendees: s.array(

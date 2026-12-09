@@ -36,6 +36,9 @@ describe("Microsoft Teams meeting records", () => {
             end: { dateTime: "2026-11-02T09:45:00.0000000", timeZone: "UTC" },
             isOnlineMeeting: true,
             onlineMeeting: { joinUrl: "https://teams.microsoft.com/l/meetup-join/19%3ameeting_1%40thread.v2/0" },
+            onlineMeetingProvider: "teamsForBusiness",
+            isCancelled: false,
+            type: "occurrence",
             seriesMasterId: "AAMkAGI2-master",
             organizer: { emailAddress: { name: "Host", address: "host@example.com" } },
             attendees: [
@@ -63,14 +66,23 @@ describe("Microsoft Teams meeting records", () => {
     expect(Object.fromEntries(url.searchParams)).toEqual({
       startDateTime: "2026-11-01T00:00:00Z",
       endDateTime: "2026-11-08T00:00:00Z",
-      $select: "id,iCalUId,subject,start,end,isOnlineMeeting,onlineMeeting,seriesMasterId,organizer,attendees",
+      $select:
+        "id,iCalUId,subject,start,end,isOnlineMeeting,onlineMeeting,onlineMeetingProvider,isCancelled,type,seriesMasterId,organizer,attendees",
       $top: "50",
     });
     expect(request!.headers.get("prefer")).toBe('outlook.timezone="UTC"');
     expect(result).toMatchObject({
       ok: true,
       output: {
-        events: [{ id: "AAMkAGI2-occurrence-1", seriesMasterId: "AAMkAGI2-master" }],
+        events: [
+          {
+            id: "AAMkAGI2-occurrence-1",
+            onlineMeetingProvider: "teamsForBusiness",
+            isCancelled: false,
+            type: "occurrence",
+            seriesMasterId: "AAMkAGI2-master",
+          },
+        ],
         nextLink: expect.any(String),
       },
     });
