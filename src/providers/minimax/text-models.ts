@@ -1,6 +1,6 @@
 import { optionalRecord, optionalString } from "../../core/cast.ts";
 
-export const minimaxTextModels: string[] = ["MiniMax-M3.1-Flash", "MiniMax-M3"];
+export const minimaxTextModels: string[] = ["MiniMax-M3.1-Flash", "MiniMax-M4", "MiniMax-M3"];
 
 export function selectMinimaxModels(payload: unknown, gateway = false): unknown {
   const record = optionalRecord(payload);

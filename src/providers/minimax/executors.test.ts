@@ -19,6 +19,35 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe("MiniMax-M4 text requests", () => {
+  const context: ExecutionContext = { getCredential: async () => credential };
+
+  it("sends the selected model and reasoning effort to Responses", async () => {
+    const fetcher = vi.fn(async () => Response.json({ id: "response" }));
+    vi.stubGlobal("fetch", fetcher);
+    await executors["minimax.create_response"]!({ model: "MiniMax-M4", input: "hello" }, context);
+    expect(fetcher).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ body: expect.stringContaining('"model":"MiniMax-M4"') }),
+    );
+    expect(fetcher).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ body: expect.stringContaining('"effort":"max"') }),
+    );
+  });
+
+  it("rejects disabled reasoning before sending the request", async () => {
+    const fetcher = vi.fn();
+    vi.stubGlobal("fetch", fetcher);
+    const response = await executors["minimax.create_response"]!(
+      { model: "MiniMax-M4", input: "hello", reasoning: { effort: "none" } },
+      context,
+    );
+    expect(response).toMatchObject({ ok: false, error: { code: "invalid_input" } });
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+});
+
 async function executeCreateVideoV2(input: Record<string, unknown>) {
   const context: ExecutionContext = {
     getCredential: async (service) => {

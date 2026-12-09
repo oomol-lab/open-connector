@@ -75,10 +75,10 @@ const responseInputSchema = s.anyOf("MiniMax Responses API text or conversation 
 ]);
 
 const responseReasoningSchema = s.object(
-  "MiniMax reasoning control. Flash defaults to max; MiniMax-M3 defaults to none when omitted.",
+  "MiniMax reasoning control. Flash and M4 default to max; MiniMax-M3 defaults to none when omitted.",
   {
     effort: s.stringEnum(
-      "Flash supports low, medium, high, xhigh, and max. minimal and none are retained for older models and rejected for Flash.",
+      "Flash and M4 support low, medium, high, xhigh, and max. minimal and none are retained for older models and rejected for Flash and M4.",
       ["minimal", "low", "medium", "high", "none", "xhigh", "max"],
     ),
   },
@@ -114,7 +114,7 @@ const createResponseInputSchema = s.object(
   "Request body for creating a non-streaming MiniMax response.",
   {
     model: s.string(
-      "MiniMax text model: MiniMax-M3.1-Flash (default) or MiniMax-M3. Explicit model IDs are preserved.",
+      "MiniMax text model: MiniMax-M3.1-Flash (default), MiniMax-M4, or MiniMax-M3. Explicit model IDs are preserved.",
       {
         minLength: 1,
         pattern: "\\S",
@@ -750,7 +750,7 @@ export const minimaxActions: ActionDefinition[] = [
     name: "list_models",
     operationType: "read",
     description:
-      "List MiniMax models available to the API key, preferring MiniMax-M3.1-Flash then MiniMax-M3 and hiding legacy text models by default.",
+      "List MiniMax models available to the API key, preferring MiniMax-M3.1-Flash, MiniMax-M4, then MiniMax-M3 and hiding legacy text models by default.",
     inputSchema: s.object(
       "Options for listing MiniMax models. Non-text models are preserved.",
       {
