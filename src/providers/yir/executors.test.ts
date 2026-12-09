@@ -123,6 +123,28 @@ describe("yir.create_job", () => {
     });
   });
 
+  it("keeps a rate limit that carries no Yir error code", async () => {
+    stubFetch(() => new Response("", { status: 429, headers: { "retry-after": "5" } }));
+
+    const result = await executors["yir.create_job"]!(
+      { kind: "image", model: "prodia/flux-fast-schnell", input: { type: "text", prompt: "x" } },
+      context,
+    );
+
+    expect(result).toMatchObject({ ok: false, error: { code: "rate_limited" } });
+  });
+
+  it("treats an unknown error code that names an object property as an input error", async () => {
+    stubFetch(() => yirError(409, "constructor", "Conflict."));
+
+    const result = await executors["yir.create_job"]!(
+      { kind: "image", model: "prodia/flux-fast-schnell", input: { type: "text", prompt: "x" } },
+      context,
+    );
+
+    expect(result).toMatchObject({ ok: false, error: { code: "invalid_input", details: { status: 400 } } });
+  });
+
   it("maps an insufficient balance to insufficient_credit", async () => {
     stubFetch(() => yirError(402, "YIR_INSUFFICIENT_BALANCE", "Top up your balance to continue."));
 
@@ -178,6 +200,17 @@ describe("yir.quote_job", () => {
       parameters: {},
     });
   });
+
+  it("does not report a quote without supply availability as a success", async () => {
+    stubFetch(() => Response.json({ model: "suno/suno-v6", operation: "generate_music", currency: "USD" }));
+
+    const result = await executors["yir.quote_job"]!(
+      { kind: "audio", model: "suno/suno-v6", input: { type: "text", prompt: "lofi rain" } },
+      context,
+    );
+
+    expect(result).toMatchObject({ ok: false });
+  });
 });
 
 describe("yir.get_job and yir.cancel_job", () => {
@@ -205,6 +238,14 @@ describe("yir.get_job and yir.cancel_job", () => {
     expect(result).toMatchObject({ ok: false });
     expect(calls).toHaveLength(0);
   });
+
+  it("does not report a job without its model as a success", async () => {
+    stubFetch(() => Response.json({ id: "job_1", status: "running", error: null }));
+
+    const result = await executors["yir.get_job"]!({ jobId: "job_1" }, context);
+
+    expect(result).toMatchObject({ ok: false });
+  });
 });
 
 describe("yir.list_models", () => {
@@ -228,6 +269,10 @@ describe("yir.list_models", () => {
               { operation: "generate_video", input_modes: ["text"] },
               { operation: "generate_video", input_modes: ["image", "reference"] },
             ],
+          },
+          {
+            locales: { en: { label: "Seedance draft without an id" } },
+            operations: [{ operation: "generate_video", input_modes: ["text"] }],
           },
         ],
       }),
@@ -261,6 +306,25 @@ describe("yir.get_model", () => {
 
     expect(result).toMatchObject({ ok: false });
     expect(calls).toHaveLength(0);
+  });
+
+  it("returns the model of the contract view at the same path as the pricing view", async () => {
+    const calls = stubFetch(() =>
+      Response.json({
+        schema_version: "v1",
+        schema_ref: "https://yir.ai/schemas/model-contract.json",
+        version: "b".repeat(64),
+        model: { id: "openai/gpt-image-2", operations: [{ operation: "generate_image" }] },
+      }),
+    );
+
+    const result = await executors["yir.get_model"]!({ modelId: "openai/gpt-image-2", view: "contract" }, context);
+
+    expect(calls[0]!.url).toBe("https://gateway.yir.ai/v1/models/openai/gpt-image-2?view=contract");
+    expect(result).toMatchObject({
+      ok: true,
+      output: { model: { id: "openai/gpt-image-2", operations: [{ operation: "generate_image" }] } },
+    });
   });
 });
 

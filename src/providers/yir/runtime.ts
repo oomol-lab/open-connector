@@ -8,6 +8,7 @@ import {
   optionalRecord,
   optionalString,
   optionalStringArray,
+  requiredBoolean,
   requiredRecord,
 } from "../../core/cast.ts";
 import { encodePathSegment } from "../../core/request.ts";
@@ -36,30 +37,30 @@ const modelIdPattern = /^[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._-]*$/;
 // Idempotency keys travel in a header, so they must be printable ASCII without spaces.
 const idempotencyKeyPattern = /^[!-~]{1,200}$/;
 
-const generationPaths: Record<string, string> = {
-  "image": "/v1/images",
-  "video": "/v1/videos",
-  "audio": "/v1/audio",
-  "3d": "/v1/3d",
-};
+const generationPaths = new Map([
+  ["image", "/v1/images"],
+  ["video", "/v1/videos"],
+  ["audio", "/v1/audio"],
+  ["3d", "/v1/3d"],
+]);
 
-const operationsByKind: Record<string, string[]> = {
-  "image": ["generate_image"],
-  "video": ["generate_video"],
-  "audio": ["generate_music", "generate_sound_effect", "generate_speech"],
-  "3d": ["generate_3d"],
-};
+const operationsByKind = new Map([
+  ["image", ["generate_image"]],
+  ["video", ["generate_video"]],
+  ["audio", ["generate_music", "generate_sound_effect", "generate_speech"]],
+  ["3d", ["generate_3d"]],
+]);
 
 // Yir error codes that carry a meaning the runtime can express; any other client error is an input error.
-const errorStatusByCode: Record<string, number> = {
-  YIR_UNAUTHORIZED: 401,
-  YIR_INSUFFICIENT_BALANCE: 402,
-  YIR_SPEND_LIMIT_EXCEEDED: 402,
-  YIR_JOB_NOT_FOUND: 404,
-  YIR_MODEL_NOT_FOUND: 404,
-  YIR_FILE_NOT_FOUND: 404,
-  YIR_RATE_LIMITED: 429,
-};
+const errorStatusByCode = new Map([
+  ["YIR_UNAUTHORIZED", 401],
+  ["YIR_INSUFFICIENT_BALANCE", 402],
+  ["YIR_SPEND_LIMIT_EXCEEDED", 402],
+  ["YIR_JOB_NOT_FOUND", 404],
+  ["YIR_MODEL_NOT_FOUND", 404],
+  ["YIR_FILE_NOT_FOUND", 404],
+  ["YIR_RATE_LIMITED", 429],
+]);
 
 type YirActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 type YirRequestMode = "validate" | "execute";
@@ -128,8 +129,10 @@ async function listModels(input: Record<string, unknown>, context: ApiKeyProvide
     throw providerResponseError("Yir model catalog must include a models array");
   }
   const models = catalog.models.flatMap((item) => {
+    // Entries without an id cannot be looked up or used in a job, so they are left out.
     const model = optionalRecord(item);
-    return model ? [summarizeModel(model)] : [];
+    const id = optionalString(model?.id);
+    return model && id ? [summarizeModel(id, model)] : [];
   });
   const matches = models.filter((model) => {
     if (kindOperations && !model.operations.some((operation) => kindOperations.includes(operation))) {
@@ -147,9 +150,16 @@ async function getModel(input: Record<string, unknown>, context: ApiKeyProviderC
   if (!modelIdPattern.test(modelId)) {
     throw providerInputError("modelId must be a canonical Yir model id such as openai/gpt-image-2");
   }
-  const query = optionalString(input.view) === "contract" ? "?view=contract" : "";
+  if (optionalString(input.view) === "contract") {
+    // The contract view wraps the model in {schema_version, schema_ref, version, model}.
+    const contract = requiredResponseRecord(
+      await yirRequest({ path: `/v1/models/${modelId}?view=contract`, context }),
+      "Yir model contract response",
+    );
+    return { model: requiredResponseRecord(contract.model, "Yir model contract model") };
+  }
   const model = requiredResponseRecord(
-    await yirRequest({ path: `/v1/models/${modelId}${query}`, context }),
+    await yirRequest({ path: `/v1/models/${modelId}`, context }),
     "Yir model response",
   );
   return { model };
@@ -161,6 +171,11 @@ async function quoteJob(input: Record<string, unknown>, context: ApiKeyProviderC
     await yirRequest({ method: "POST", path: `${basePath}/quotes`, body: buildJobRequest(input), context }),
     "Yir quote response",
   );
+  requiredResponseString(quote.model, "Yir quote model");
+  requiredResponseString(quote.operation, "Yir quote operation");
+  requiredResponseString(quote.currency, "Yir quote currency");
+  const supply = requiredResponseRecord(quote.supply, "Yir quote supply");
+  requiredBoolean(supply.available, "Yir quote supply.available", providerResponseError);
   return { quote };
 }
 
@@ -212,7 +227,7 @@ function readIdempotencyKey(value: unknown): string {
   return key;
 }
 
-function summarizeModel(model: Record<string, unknown>) {
+function summarizeModel(id: string, model: Record<string, unknown>) {
   const locales = optionalRecord(model.locales);
   const locale = optionalRecord(locales?.en) ?? optionalRecord(Object.values(locales ?? {})[0]);
   const operations = looseArray(model.operations).flatMap((item) => {
@@ -220,7 +235,7 @@ function summarizeModel(model: Record<string, unknown>) {
     return operation ? [operation] : [];
   });
   return {
-    id: optionalString(model.id) ?? "",
+    id,
     aliases: optionalStringArray(model.aliases) ?? [],
     name: optionalString(locale?.label) ?? "",
     description: optionalString(locale?.description) ?? "",
@@ -233,8 +248,8 @@ function unique(values: string[]): string[] {
   return [...new Set(values)];
 }
 
-function readKindValue<T>(values: Record<string, T>, kind: unknown): T {
-  const value = values[requiredInputString(kind, "kind")];
+function readKindValue<T>(values: Map<string, T>, kind: unknown): T {
+  const value = values.get(requiredInputString(kind, "kind"));
   if (value === undefined) {
     throw providerInputError("kind must be one of image, video, audio or 3d");
   }
@@ -253,6 +268,10 @@ function readJob(value: unknown): Record<string, unknown> {
   const job = requiredResponseRecord(value, "Yir job response");
   requiredResponseString(job.id, "Yir job id");
   requiredResponseString(job.status, "Yir job status");
+  requiredResponseString(job.model, "Yir job model");
+  if (job.error !== null) {
+    requiredResponseRecord(job.error, "Yir job error");
+  }
   return job;
 }
 
@@ -289,7 +308,10 @@ function mapYirError(response: Response, payload: unknown, mode: YirRequestMode)
   // Rate limits, paused accounts and temporarily unavailable routes can carry Retry-After.
   const details = createProviderRetryDetails(payload, readRetryAfterSeconds(response.headers));
 
-  const mapped = (code ? errorStatusByCode[code] : undefined) ?? (response.status >= 500 ? response.status : 400);
+  // Without a known code, server errors and rate limits keep their status; other client errors are input errors.
+  const mapped =
+    (code ? errorStatusByCode.get(code) : undefined) ??
+    (response.status >= 500 || response.status === 429 ? response.status : 400);
   if (mapped === 401 && mode === "validate") {
     return new ProviderRequestError(400, fullMessage, details);
   }

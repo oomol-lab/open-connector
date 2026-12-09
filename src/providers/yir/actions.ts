@@ -19,7 +19,7 @@ const kindSchema = s.stringEnum(
 const jobRequestProperties = {
   kind: kindSchema,
   model: s.nonEmptyString(`The model id or alias. ${modelIdDescription} Use list_models to find one.`),
-  input: s.looseObject(
+  input: s.looseRequiredObject(
     "The job input. Use {type: text, prompt} for text prompts, or {type: image, prompt, references: [{role: reference_image, url}]} for image references; get_model with view contract lists the input modes each model accepts.",
     { type: s.nonEmptyString("The input mode, such as text, image, reference or multiview.") },
   ),
@@ -117,7 +117,7 @@ export const yirActions: ActionDefinition[] = [
     ),
     outputSchema: s.requiredObject("The Yir model.", {
       model: s.looseObject(
-        "The model in the shape of the Yir model API. In the pricing view, specifications[].channels[] carries provider_code and availability, plus amount_micros (USD millionths) when a price is published.",
+        "The model in the shape of the Yir model API. The contract view returns the model object of the Yir model contract. In the pricing view, specifications[].channels[] carries provider_code and availability, plus amount_micros (USD millionths) when a price is published.",
       ),
     }),
   }),
@@ -177,7 +177,7 @@ export const yirActions: ActionDefinition[] = [
     asyncLifecycle: jobLifecycle,
     operationType: "read",
     description: "Retrieve a Yir job with its status and, once it succeeded, the URLs of the generated files.",
-    inputSchema: s.object("Input for selecting a Yir job.", {
+    inputSchema: s.requiredObject("Input for selecting a Yir job.", {
       jobId: s.nonEmptyString("The job id returned by create_job."),
     }),
     outputSchema: s.requiredObject("The current state of the job.", { job: jobSchema }),
@@ -185,10 +185,10 @@ export const yirActions: ActionDefinition[] = [
   defineProviderAction(service, {
     name: "cancel_job",
     asyncLifecycle: jobLifecycle,
-    operationType: "write",
+    operationType: "destructive",
     description:
       "Cancel a Yir job. Before any channel starts it, nothing is charged; afterwards no further fallback attempts start, and attempts a channel already billed are still charged.",
-    inputSchema: s.object("Input for selecting a Yir job.", {
+    inputSchema: s.requiredObject("Input for selecting a Yir job.", {
       jobId: s.nonEmptyString("The job id returned by create_job."),
     }),
     outputSchema: s.requiredObject("The job after cancellation.", { job: jobSchema }),
