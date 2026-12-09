@@ -446,7 +446,7 @@ const actions: MicrosoftTeamsActionSource[] = [
   action(
     "list_meeting_ai_insights",
     "read",
-    "List the Microsoft 365 Copilot AI insights of one online meeting, each with its meeting notes and action items. Needs tenant administrator consent and a Copilot license for the user.",
+    "List the Microsoft 365 Copilot AI insights of one online meeting, each with its meeting notes and action items. Needs tenant administrator consent, and every user of an app that calls this API needs a Microsoft 365 Copilot license.",
     microsoftTeamsAiInsightReadScopes,
     input(
       {
