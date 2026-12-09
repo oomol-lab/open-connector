@@ -23,6 +23,10 @@ export const huggingfaceChatCompletionsUrl = "https://router.huggingface.co/v1/c
 export const huggingfaceInferenceBaseUrl = "https://router.huggingface.co/hf-inference/models";
 export const huggingfaceDefaultEmbeddingModel = "sentence-transformers/all-MiniLM-L6-v2";
 
+// Long completions and large embedding batches routinely exceed the shared
+// 30 s provider default.
+const inferenceRequestTimeoutMs = 300_000;
+
 export interface HuggingfaceActionContext extends BearerProviderContext {
   authType: "oauth2" | "api_key";
 }
@@ -47,6 +51,7 @@ interface HuggingfaceRequestJsonInput {
   body?: Record<string, unknown>;
   query?: Record<string, string | number | boolean | undefined>;
   mode?: "validate" | "execute";
+  timeoutMs?: number;
 }
 
 export async function readHuggingfaceCurrentUser(context: HuggingfaceActionContext): Promise<HuggingfaceCurrentUser> {
@@ -100,6 +105,7 @@ export async function generateHuggingfaceChatCompletion(
     ...context,
     url: huggingfaceChatCompletionsUrl,
     method: "POST",
+    timeoutMs: inferenceRequestTimeoutMs,
     body: compactObject(input),
   });
 
@@ -115,6 +121,7 @@ export async function generateHuggingfaceEmbeddings(
     ...context,
     url: `${huggingfaceInferenceBaseUrl}/${model}`,
     method: "POST",
+    timeoutMs: inferenceRequestTimeoutMs,
     body: {
       inputs: requireProviderArray(input.inputs, "huggingface embedding inputs").map((item) => String(item)),
     },
@@ -137,7 +144,7 @@ export async function huggingfaceRequestJson<T>(input: HuggingfaceRequestJsonInp
     ),
   );
 
-  const timeout = createProviderTimeout(input.signal);
+  const timeout = createProviderTimeout(input.signal, input.timeoutMs);
   let response: Response;
   try {
     response = await input.fetcher(url.toString(), {
