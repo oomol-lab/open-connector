@@ -157,7 +157,9 @@ const emailAddress = s.looseObject(
 const calendarEvent = s.looseObject(
   {
     id: s.nonEmptyString("Event ID. calendarView expands recurring meetings, so each occurrence has its own ID."),
-    iCalUId: s.string("Event ID shared by every calendar holding the event, and by every occurrence of a series."),
+    iCalUId: s.string(
+      "Event ID shared by every calendar holding the event. It differs for each occurrence of a recurring series.",
+    ),
     subject: s.nullableString("Event subject."),
     start: dateTimeTimeZone,
     end: dateTimeTimeZone,
