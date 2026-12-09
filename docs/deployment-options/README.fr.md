@@ -191,5 +191,25 @@ les apps OAuth ; OOMOL hébergé est le chemin qui inclut l'OAuth géré.
         <a href="https://weeny.cloud/recipes/open-connector">Guide de configuration</a>
       </td>
     </tr>
+    <tr>
+      <td valign="middle" align="center">
+        <a href="https://www.prisma.io/"><img src="../../assets/deployment-options/prisma.svg" alt="Prisma" width="140"></a>
+      </td>
+      <td valign="top">
+        Exécutez le binaire Linux x64 de la release comme service Prisma Compute, avec l'état du runtime dans une base
+        Prisma Postgres du même projet. Le dossier déployé contient le binaire et un <code>package.json</code> ; la CLI
+        Prisma l'envoie et le service reçoit une URL HTTPS. Il n'y a pas de disque persistant : PostgreSQL est donc
+        requis et vous exécutez les migrations avant le premier déploiement.
+        <br><br>
+        <strong>Avantages :</strong> pas de Dockerfile ni de registre d'images, le service et sa base sont gérés depuis une seule CLI, et un service inactif est suspendu puis reprend à la requête suivante.
+        <br><br>
+        <strong>Prix :</strong> l'offre Free de Compute inclut 1 million de requêtes, 360 Go-heures de mémoire et 4 vCPU-heures par mois, sans facturation à l'usage. Les offres payantes commencent à 10 $/mois, plus l'usage.
+        L'usage de Prisma Postgres est compté séparément. Voir
+        <a href="https://www.prisma.io/pricing">les tarifs Prisma</a>.
+      </td>
+      <td valign="middle" align="center">
+        <a href="../prisma.md"><strong>Guide de déploiement (anglais)</strong></a>
+      </td>
+    </tr>
   </tbody>
 </table>

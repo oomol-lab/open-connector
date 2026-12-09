@@ -185,5 +185,28 @@ path that includes managed OAuth.
         <a href="https://weeny.cloud/recipes/open-connector">Setup guide</a>
       </td>
     </tr>
+    <tr>
+      <td valign="middle" align="center">
+        <a href="https://www.prisma.io/"><img src="../../assets/deployment-options/prisma.svg" alt="Prisma" width="140"></a>
+      </td>
+      <td valign="top">
+        Run the Linux x64 release binary as a Prisma Compute service, with runtime state in a Prisma
+        Postgres database in the same project. The folder you deploy holds the binary and a
+        <code>package.json</code>; the Prisma CLI uploads it and the service gets an HTTPS URL. There
+        is no persistent disk, so PostgreSQL is required and you run the migrations before the first
+        deploy.
+        <br><br>
+        <strong>Advantages:</strong> no Dockerfile or image registry, the service and its database are managed
+        from one CLI, and an idle service is suspended and resumes on the next request.
+        <br><br>
+        <strong>Pricing:</strong> the Compute Free plan includes 1 million requests, 360 GB-hours of memory,
+        and 4 vCPU-hours per month with no usage billing. Paid plans start at $10/month plus usage.
+        Prisma Postgres usage is counted separately. See
+        <a href="https://www.prisma.io/pricing">Prisma pricing</a>.
+      </td>
+      <td valign="middle" align="center">
+        <a href="../prisma.md"><strong>Deploy guide</strong></a>
+      </td>
+    </tr>
   </tbody>
 </table>
