@@ -97,11 +97,9 @@ async function createBin(input: Record<string, unknown>, context: JsonbinActionC
 }
 
 async function readBin(input: Record<string, unknown>, context: JsonbinActionContext): Promise<unknown> {
-  const url = buildJsonbinUrl(`/b/${readBinIdPathSegment(input.binId)}`);
+  const binId = readBinIdPathSegment(input.binId);
   const version = optionalString(input.version);
-  if (version) {
-    url.searchParams.set("version", version);
-  }
+  const url = buildJsonbinUrl(version ? `/b/${binId}/${encodeURIComponent(version)}` : `/b/${binId}`);
 
   const response = await jsonbinFetch(url, {
     method: "GET",
