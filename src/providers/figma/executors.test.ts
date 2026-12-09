@@ -89,6 +89,19 @@ describe("Figma folder actions", () => {
     expect(result).toEqual({ projects: folders, raw: { name: "Team", projects: folders } });
   });
 
+  it.each([
+    [404, 403, 404],
+    [403, 404, 403],
+    [404, 429, 429],
+  ])("reports the right failure when v2 is %i and v1 is %i", async (primary, fallback, expected) => {
+    const request = figmaActionHandlers.get_project_metadata(
+      { projectId: "folder-1" },
+      context((url) => Response.json({}, { status: url.pathname.startsWith("/v2/") ? primary : fallback })),
+    );
+
+    await expect(request).rejects.toMatchObject({ status: expected });
+  });
+
   it("advertises the folder scopes and requests folder metadata read for public OAuth", () => {
     expect(action("list_team_projects").requiredScopes).toEqual(["folders:read"]);
     expect(action("list_project_files").requiredScopes).toEqual(["folders:read"]);

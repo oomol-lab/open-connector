@@ -560,7 +560,16 @@ async function figmaGetJsonWithLegacyFallback(
     if (!(error instanceof ProviderRequestError) || (error.status !== 403 && error.status !== 404)) {
       throw error;
     }
-    return figmaGetJson({ ...input, path: legacyPath, keepNotFoundStatus: false });
+    try {
+      return await figmaGetJson({ ...input, path: legacyPath, keepNotFoundStatus: true });
+    } catch (legacyError) {
+      // An unavailable legacy route should not hide the primary folder result.
+      // Preserve retryable failures from the fallback (e.g. rate limits).
+      if (legacyError instanceof ProviderRequestError && (legacyError.status === 403 || legacyError.status === 404)) {
+        throw error;
+      }
+      throw legacyError;
+    }
   }
 }
 
