@@ -1033,6 +1033,25 @@ describe("OAuthFlowService", () => {
     expect(optedInScopes).not.toContain("search:read");
   });
 
+  it("requests legacy message search when a self-managed app selects the advertised option", async () => {
+    const services = createServices([{ ...slackProvider, actions: [] }]);
+    await services.clientConfigs.upsertConfig({
+      service: "slack",
+      clientId: "self-managed-client-id",
+      clientSecret: "self-managed-client-secret",
+    });
+    const auth = slackProvider.auth.find((auth) => auth.type === "oauth2");
+    const option = auth?.authorizationOptions?.find((option) => option.id === "search:read");
+    if (!option) throw new Error("Legacy message search must be selectable before authorization.");
+    const started = await services.flow.startAuthorization({
+      service: "slack",
+      authorizationOptionIds: [option.id],
+    });
+    const url = new URL(started.authorizationUrl);
+    expect(url.searchParams.get("client_id")).toBe("self-managed-client-id");
+    expect(url.searchParams.get("scope")?.split(",")).toEqual(["search:read", "channels:read"]);
+  });
+
   it("uses separate Slack user and bot authorization paths with the same OAuth app", async () => {
     const services = createServices([
       { ...slackProvider, actions: [] },
