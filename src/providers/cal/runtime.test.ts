@@ -40,6 +40,29 @@ describe("cal runtime reads the Cal.com v2 data envelope", () => {
   });
 });
 
+describe("cal destination calendar update", () => {
+  it("uses the PUT method documented for /v2/destination-calendars", async () => {
+    let method: string | undefined;
+    const fetcher: ProviderFetch = async (_input, init) => {
+      method = init?.method;
+      return new Response(
+        JSON.stringify({
+          status: "success",
+          data: { integration: "apple_calendar", externalId: "calendar-1" },
+        }),
+        { status: 200 },
+      );
+    };
+
+    await calActionHandlers["update_destination_calendar_integration"]!(
+      { integration: "apple_calendar", externalId: "calendar-1" },
+      { accessToken, fetcher },
+    );
+
+    expect(method).toBe("PUT");
+  });
+});
+
 function stubCalResponse(payload: unknown): ProviderFetch {
   return async () => new Response(JSON.stringify(payload), { status: 200 });
 }
