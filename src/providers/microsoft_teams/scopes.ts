@@ -14,6 +14,12 @@ const microsoftTeamsProviderScopes = {
 };
 
 export const microsoftTeamsProfileScopes: string[] = [microsoftTeamsProviderScopes.userRead];
+// Added to every authorization request, including one whose requestedScopes replace the defaults: User.Read for
+// the identity probe and offline_access for token renewal.
+export const microsoftTeamsRequiredScopes: string[] = [
+  microsoftTeamsProviderScopes.userRead,
+  microsoftTeamsProviderScopes.offlineAccess,
+];
 export const microsoftTeamsTeamScopes: string[] = [microsoftTeamsProviderScopes.teamReadBasicAll];
 export const microsoftTeamsChannelScopes: string[] = [microsoftTeamsProviderScopes.channelReadBasicAll];
 export const microsoftTeamsChannelMessageReadScopes: string[] = [microsoftTeamsProviderScopes.channelMessageReadAll];

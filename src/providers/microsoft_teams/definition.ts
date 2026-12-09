@@ -1,7 +1,7 @@
 import type { ProviderDefinition } from "../../core/types.ts";
 
 import { microsoftTeamsActions } from "./actions.ts";
-import { microsoftTeamsOAuthScopes } from "./scopes.ts";
+import { microsoftTeamsOAuthScopes, microsoftTeamsRequiredScopes } from "./scopes.ts";
 
 /**
  * Microsoft Teams provider backed by Microsoft Graph collaboration APIs.
@@ -16,6 +16,7 @@ export const provider: ProviderDefinition = {
   auth: [
     {
       type: "oauth2",
+      requiredScopes: microsoftTeamsRequiredScopes,
       authorizationUrl: "https://login.microsoftonline.com/{tenant}/oauth2/v2.0/authorize",
       tokenUrl: "https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token",
       scopes: microsoftTeamsOAuthScopes,
