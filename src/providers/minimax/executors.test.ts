@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { validateActionInput } from "../../core/validation.ts";
 import { minimaxActions } from "./actions.ts";
 import { executors } from "./executors.ts";
+import { selectMinimaxModels } from "./text-models.ts";
 
 const createVideoV2Action = minimaxActions.find((item) => item.name === "create_video_generation_v2")!;
 
@@ -17,6 +18,16 @@ const credential: Extract<ResolvedCredential, { authType: "api_key" }> = {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+it("ranks the OpenRouter M4 entry while preserving unrelated models and metadata", () => {
+  const before = { id: "other/first" };
+  const m3 = { id: "minimax/minimax-m3" };
+  const m4 = { id: "minimax/minimax-m4", context_length: 1_000_000 };
+  const after = { id: "other/last" };
+  expect(selectMinimaxModels({ data: [before, m3, after, m4] }, true)).toEqual({
+    data: [before, m4, m3, after],
+  });
 });
 
 describe("MiniMax-M4 text requests", () => {

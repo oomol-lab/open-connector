@@ -18,7 +18,7 @@ const openrouterHeaderInputFields: Record<string, JsonSchema> = {
 const openrouterHeaderOptionalFields = ["httpReferer", "xTitle"];
 const includeLegacyMinimaxSchema = s.boolean({
   description:
-    "Include legacy MiniMax text models. Otherwise prefer MiniMax-M3.1-Flash then MiniMax-M3; other models and RSS are unchanged.",
+    "Include legacy MiniMax text models. Otherwise prefer MiniMax-M3.1-Flash, MiniMax-M4, then MiniMax-M3; other models and RSS are unchanged.",
   default: false,
 });
 

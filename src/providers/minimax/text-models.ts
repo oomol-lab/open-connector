@@ -5,7 +5,9 @@ export const minimaxTextModels: string[] = ["MiniMax-M3.1-Flash", "MiniMax-M4", 
 export function selectMinimaxModels(payload: unknown, gateway = false): unknown {
   const record = optionalRecord(payload);
   if (!Array.isArray(record?.data)) return payload;
-  const preferred = gateway ? ["minimax/minimax-m3.1-flash:free", "minimax/minimax-m3"] : minimaxTextModels;
+  const preferred = gateway
+    ? ["minimax/minimax-m3.1-flash:free", "minimax/minimax-m4", "minimax/minimax-m3"]
+    : minimaxTextModels;
   const current: unknown[] = [];
   const remaining: unknown[] = [];
   let insertionIndex: number | undefined;
