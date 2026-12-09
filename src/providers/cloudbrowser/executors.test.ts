@@ -161,7 +161,19 @@ describe("Cloudbrowser read-only inventory", () => {
     expect(JSON.stringify(result)).not.toContain("privateMetadata");
   });
 
-  it.each([undefined, "", "   ", 123, {}])("rejects malformed continuation cursor %j", async (nextCursor) => {
+  it("normalizes a documented absent continuation cursor to null in list and credential validation", async () => {
+    const fetcher = async () => Response.json({ items: [] });
+    vi.stubGlobal("fetch", fetcher);
+    await expect(executors["cloudbrowser.list_browsers"]!({}, context)).resolves.toEqual({
+      ok: true,
+      output: { items: [], nextCursor: null },
+    });
+    await expect(credentialValidators.apiKey!({ apiKey: "test-key", values: {} }, { fetcher })).resolves.toEqual({
+      metadata: { validationEndpoint: "/browsers" },
+    });
+  });
+
+  it.each(["", "   ", 123, {}])("rejects malformed continuation cursor %j", async (nextCursor) => {
     vi.stubGlobal("fetch", async () => Response.json({ items: [], nextCursor }));
     await expect(executors["cloudbrowser.list_browsers"]!({}, context)).resolves.toMatchObject({
       ok: false,

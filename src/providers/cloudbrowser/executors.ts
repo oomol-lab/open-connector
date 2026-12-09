@@ -112,7 +112,7 @@ async function listBrowsers(
     "Cloudbrowser browser list",
   );
   if (!Array.isArray(result.items)) throw providerResponseError("Cloudbrowser returned an invalid browser list");
-  const nextCursor = result.nextCursor === null ? null : optionalRawString(result.nextCursor);
+  const nextCursor = result.nextCursor == null ? null : optionalRawString(result.nextCursor);
   if (nextCursor !== null && !nextCursor?.trim()) {
     throw providerResponseError("Cloudbrowser returned an invalid continuation cursor");
   }
