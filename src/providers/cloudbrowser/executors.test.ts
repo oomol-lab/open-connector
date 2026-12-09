@@ -118,4 +118,98 @@ describe("Cloudbrowser read-only inventory", () => {
     });
     expect(fetcher).toHaveBeenCalledOnce();
   });
+
+  it.each<[keyof typeof executors, Record<string, unknown>, unknown]>([
+    ["cloudbrowser.list_browsers", {}, { items: { privateMetadata: "unprojected" }, nextCursor: null }],
+    ["cloudbrowser.list_browsers", {}, { items: [[{ privateMetadata: "unprojected" }]], nextCursor: null }],
+    [
+      "cloudbrowser.list_browsers",
+      {},
+      { items: [{ ...browser, status: "unknown", privateMetadata: "unprojected" }], nextCursor: null },
+    ],
+    ["cloudbrowser.get_browser", { browserId: "br_test" }, [{ privateMetadata: "unprojected" }]],
+    [
+      "cloudbrowser.get_browser",
+      { browserId: "br_test" },
+      { ...browser, status: "unknown", privateMetadata: "unprojected" },
+    ],
+    [
+      "cloudbrowser.get_browser",
+      { browserId: "br_test" },
+      { ...browser, browserType: "unknown", privateMetadata: "unprojected" },
+    ],
+    ["cloudbrowser.get_usage", {}, { privateMetadata: "unprojected" }],
+    [
+      "cloudbrowser.get_usage",
+      {},
+      {
+        plan: "free",
+        activeBrowsers: "0",
+        runningBrowsers: 0,
+        concurrencyLimit: 1,
+        includedSeconds: 3600,
+        usedSeconds: 0,
+        remainingSeconds: 3600,
+        privateMetadata: "unprojected",
+      },
+    ],
+  ])("rejects malformed %s responses without disclosing unprojected data", async (action, input, payload) => {
+    vi.stubGlobal("fetch", async () => Response.json(payload));
+    const result = await executors[action]!(input, context);
+    expect(result).toMatchObject({ ok: false, error: { code: "provider_error" } });
+    expect(JSON.stringify(result)).not.toContain("unprojected");
+    expect(JSON.stringify(result)).not.toContain("privateMetadata");
+  });
+
+  it.each([undefined, "", "   ", 123, {}])("rejects malformed continuation cursor %j", async (nextCursor) => {
+    vi.stubGlobal("fetch", async () => Response.json({ items: [], nextCursor }));
+    await expect(executors["cloudbrowser.list_browsers"]!({}, context)).resolves.toMatchObject({
+      ok: false,
+      error: { code: "provider_error" },
+    });
+  });
+
+  it("retains the upstream pacing hint without forwarding the error body", async () => {
+    vi.stubGlobal("fetch", async () =>
+      Response.json({ privateMetadata: "unprojected" }, { status: 429, headers: { "Retry-After": "17" } }),
+    );
+    const result = await executors["cloudbrowser.list_browsers"]!({}, context);
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: "rate_limited", details: { status: 429, details: { retryAfterSeconds: 17 } } },
+    });
+    expect(JSON.stringify(result)).not.toContain("unprojected");
+  });
+
+  it("keeps credential-error classification even if discarding the response body fails", async () => {
+    const stream = new ReadableStream({
+      cancel() {
+        throw new Error("cancel failure");
+      },
+    });
+    vi.stubGlobal("fetch", async () => new Response(stream, { status: 401 }));
+    await expect(executors["cloudbrowser.list_browsers"]!({}, context)).resolves.toMatchObject({
+      ok: false,
+      error: { code: "authorization_failed" },
+    });
+  });
+
+  it("bounds metadata responses before parsing or projection", async () => {
+    let chunks = 0;
+    const cancel = vi.fn();
+    const body = new ReadableStream({
+      pull(controller) {
+        if (++chunks > 100) controller.close();
+        else controller.enqueue(new Uint8Array(64 * 1024).fill(32));
+      },
+      cancel,
+    });
+    vi.stubGlobal("fetch", async () => new Response(body, { status: 200 }));
+    await expect(executors["cloudbrowser.get_usage"]!({}, context)).resolves.toMatchObject({
+      ok: false,
+      error: { details: { status: 413 } },
+    });
+    expect(chunks).toBeLessThan(100);
+    expect(cancel).toHaveBeenCalledOnce();
+  });
 });
