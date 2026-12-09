@@ -260,7 +260,7 @@ export function collectTripo3dGenerationIssues(input: Tripo3dGenerationSubmitInp
 
     if (
       input.textureQuality !== undefined &&
-      !tripo3dH35TextureQualities.includes(input.textureQuality as (typeof tripo3dH35TextureQualities)[number])
+      !tripo3dH35TextureQualities.includes(input.textureQuality as Tripo3dH35TextureQuality)
     ) {
       issues.push({
         path: ["textureQuality"],

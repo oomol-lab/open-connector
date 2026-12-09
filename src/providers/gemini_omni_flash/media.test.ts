@@ -187,7 +187,9 @@ it("uploads a source larger than 8 MiB through staged storage and cleans it up",
         headers: { "x-goog-upload-url": "https://generativelanguage.googleapis.com/upload/session" },
       });
     }
-    for await (const chunk of init?.body as ReadableStream<Uint8Array>) uploadedSize += chunk.byteLength;
+    const body = init?.body;
+    expect(body).toBeInstanceOf(ReadableStream);
+    for await (const chunk of body as ReadableStream<Uint8Array>) uploadedSize += chunk.byteLength;
     return Response.json({
       file: {
         name: "files/input",
