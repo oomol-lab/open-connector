@@ -4,7 +4,12 @@ import type { ProviderActionHandlers } from "../provider-executors.ts";
 import { optionalRecord, optionalString, requiredRecord, requiredString } from "../../core/cast.ts";
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
-import { providerInputError, providerUserAgent, ProviderRequestError } from "../provider-runtime.ts";
+import {
+  encodeNonDotPathSegment,
+  providerInputError,
+  providerUserAgent,
+  ProviderRequestError,
+} from "../provider-runtime.ts";
 
 const service = "jsonbin";
 const jsonbinApiBaseUrl = "https://api.jsonbin.io/v3";
@@ -97,11 +102,9 @@ async function createBin(input: Record<string, unknown>, context: JsonbinActionC
 }
 
 async function readBin(input: Record<string, unknown>, context: JsonbinActionContext): Promise<unknown> {
-  const url = buildJsonbinUrl(`/b/${readBinIdPathSegment(input.binId)}`);
+  const binId = readBinIdPathSegment(input.binId);
   const version = optionalString(input.version);
-  if (version) {
-    url.searchParams.set("version", version);
-  }
+  const url = buildJsonbinUrl(version ? `/b/${binId}/${encodeNonDotPathSegment(version)}` : `/b/${binId}`);
 
   const response = await jsonbinFetch(url, {
     method: "GET",
