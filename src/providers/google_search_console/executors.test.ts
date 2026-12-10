@@ -47,7 +47,7 @@ describe("Google Search Console query_search_analytics", () => {
 
     expect(sentBody).toEqual({ ...baseBody, scope: "generativeAi" });
     expect(result).toMatchObject({ rows: [{ keys: ["2026-12-01"], clicks: 1, impressions: 12, ctr: 0.083 }] });
-    expect((result as { rows: object[] }).rows[0]).not.toHaveProperty("position");
+    expect((result as { rows: { position?: number }[] }).rows[0].position).toBeUndefined();
   });
 
   it("keeps queries without scope unchanged", async () => {

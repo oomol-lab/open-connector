@@ -300,7 +300,7 @@ function normalizeSearchAnalyticsRow(value: unknown, generativeAi: boolean) {
     impressions: optionalNumber(payload.impressions) ?? 0,
     ctr: optionalNumber(payload.ctr) ?? 0,
     // Google returns no position for generative AI features; 0 would read as a top ranking.
-    ...(generativeAi ? {} : { position: optionalNumber(payload.position) ?? 0 }),
+    position: generativeAi ? undefined : (optionalNumber(payload.position) ?? 0),
   };
 }
 
