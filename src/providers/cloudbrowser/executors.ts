@@ -19,7 +19,6 @@ import {
   runProviderRequest,
   withRetryAfterSeconds,
 } from "../provider-runtime.ts";
-import { browserStatuses, browserTypes, plans } from "./contract.ts";
 
 const service = "cloudbrowser";
 const apiBaseUrl = "https://cloudbrowser.tv/api/v1";
@@ -51,16 +50,12 @@ function requestCloudbrowser(context: ApiKeyProviderContext, input: BrowserReque
     if (!response.ok) {
       // Do not forward upstream error bodies containing workspace data. Cleanup must not change the status.
       await response.body?.cancel().catch(() => {});
-      if (response.status === 401) {
+      if (response.status === 401 || response.status === 403) {
         throw new ProviderRequestError(
-          input.phase === "validate" ? 400 : 401,
-          "Cloudbrowser token is invalid, expired or revoked; replace the stored token.",
-        );
-      }
-      if (response.status === 403) {
-        throw new ProviderRequestError(
-          input.phase === "validate" ? 400 : 403,
-          "Cloudbrowser token does not authorize this read; check rest:read permission and workspace access.",
+          response.status,
+          `Cloudbrowser request failed with status ${response.status}`,
+          undefined,
+          "provider_error",
         );
       }
       if (response.status === 404) throw new ProviderRequestError(404, "Cloudbrowser resource not found");
@@ -87,10 +82,10 @@ function browserInventory(payload: unknown) {
   const name = optionalRawString(item.name);
   const status = optionalRawString(item.status);
   const browserType = optionalRawString(item.browserType);
-  if (!id || name === undefined || !status || !browserStatuses.includes(status)) {
+  if (!id || name === undefined || !status) {
     throw providerResponseError("Cloudbrowser returned incomplete or invalid browser inventory");
   }
-  if (item.browserType !== undefined && (!browserType || !browserTypes.includes(browserType))) {
+  if (item.browserType !== undefined && !browserType) {
     throw providerResponseError("Cloudbrowser returned an invalid browser type");
   }
   return { id, name, status, browserType };
@@ -141,7 +136,6 @@ const actionHandlers: ProviderActionHandlers<typeof service, ProviderRuntimeHand
     const remainingSeconds = optionalInteger(result.remainingSeconds);
     if (
       !plan ||
-      !plans.includes(plan) ||
       [activeBrowsers, runningBrowsers, concurrencyLimit, includedSeconds, usedSeconds, remainingSeconds].some(
         (value) => value === undefined || value < 0,
       )

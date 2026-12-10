@@ -5,7 +5,7 @@ import { defineProviderAction } from "../../core/provider-definition.ts";
 
 const service = "floo";
 
-const appIdField = s.nonEmptyString("The Floo app ID (UUID) or app name.");
+const appIdField = s.nonEmptyString("The Floo app ID (UUID).");
 const deployIdField = s.nonEmptyString("The Floo deploy ID (UUID).");
 const pageField = s.positiveInteger("The page number to fetch.");
 const perPageField = s.integer("The maximum number of results to return per page.", {
@@ -63,10 +63,12 @@ const listOrgsOutputSchema = s.object("The Floo organizations the API key can ac
 const listAppsInputSchema = s.object(
   "Input for listing Floo applications.",
   {
+    org_id: s.string("Organization ID to select; omitted uses the key default."),
+
     page: pageField,
     per_page: perPageField,
   },
-  { optional: ["page", "per_page"] },
+  { optional: ["org_id", "page", "per_page"] },
 );
 
 const listAppsOutputSchema = s.object("A paginated list of Floo applications.", {
@@ -78,7 +80,10 @@ const listAppsOutputSchema = s.object("A paginated list of Floo applications.", 
 
 const getAppInputSchema = s.object(
   "Input for retrieving one Floo application.",
-  { app_id: appIdField },
+  {
+    org_id: s.string("Organization ID to select; omitted uses the key default."),
+    app_id: appIdField,
+  },
   { required: ["app_id"] },
 );
 
@@ -89,14 +94,37 @@ const getAppOutputSchema = s.object("The requested Floo application.", {
 const listDeploysInputSchema = s.object(
   "Input for listing deploys of one Floo application.",
   {
+    org_id: s.string("Organization ID to select; omitted uses the key default."),
+    limit: s.integer("Maximum deploys to return.", { minimum: 1, maximum: 100 }),
+    cursor: s.string("Opaque deploy pagination cursor."),
+    service_id: s.string("Filter by service ID."),
+    env: s.string("Filter by environment."),
+    commit_sha: s.string("Full lowercase Git commit SHA to filter by."),
+    include_build_logs: s.boolean("Include build logs in every deploy row."),
+
     app_id: appIdField,
     page: pageField,
     per_page: perPageField,
   },
-  { optional: ["page", "per_page"] },
+  {
+    optional: [
+      "org_id",
+      "limit",
+      "cursor",
+      "service_id",
+      "env",
+      "commit_sha",
+      "include_build_logs",
+      "page",
+      "per_page",
+    ],
+  },
 );
 
 const listDeploysOutputSchema = s.object("A paginated list of Floo deploys for one application.", {
+  limit: s.integer("Maximum deploys to return."),
+  next_cursor: s.nullableString("Opaque deploy pagination cursor."),
+  has_more: s.boolean("Whether more deploys are available."),
   deploys: s.array("Deploys returned for the application.", deploySchema),
   total: s.integer("The total number of deploys."),
   page: s.integer("The current page number."),
@@ -106,6 +134,10 @@ const listDeploysOutputSchema = s.object("A paginated list of Floo deploys for o
 const createDeployInputSchema = s.object(
   "Input for starting a new Floo deploy of one application.",
   {
+    org_id: s.string("Organization ID to select; omitted uses the key default."),
+    framework: s.string("Framework to use for this deploy."),
+    services: s.array("Services to deploy.", s.string("Service name.")),
+
     app_id: appIdField,
     branch: s.nonEmptyString("The Git branch to deploy."),
     commit_sha: s.nonEmptyString("The commit SHA to deploy."),
@@ -114,7 +146,7 @@ const createDeployInputSchema = s.object(
     rebuild: s.boolean("Whether to rebuild without the build cache."),
     skip_migrations: s.boolean("Whether to skip database migrations for this deploy."),
   },
-  { optional: ["branch", "commit_sha", "ref", "env", "rebuild", "skip_migrations"] },
+  { optional: ["org_id", "framework", "services", "branch", "commit_sha", "ref", "env", "rebuild", "skip_migrations"] },
 );
 
 const deployOutputSchema = s.object("The Floo deploy returned by the API.", {
@@ -124,15 +156,20 @@ const deployOutputSchema = s.object("The Floo deploy returned by the API.", {
 const getLogsInputSchema = s.object(
   "Input for reading runtime logs for one Floo application.",
   {
+    org_id: s.string("Organization ID to select; omitted uses the key default."),
+    since: s.string("Duration such as 1h or an ISO 8601 timestamp."),
+    cron: s.string("Filter by cron job name."),
+    deployment: s.string("Deployment ID or latest."),
+
     app_id: appIdField,
-    limit: s.integer("The maximum number of log entries to return.", { minimum: 1, maximum: 1000 }),
+    limit: s.integer("The maximum number of log entries to return.", { minimum: 1, maximum: 500 }),
     severity: s.nonEmptyString("Only return entries with this severity."),
     service: s.nonEmptyString("Only return entries from this service."),
     search: s.nonEmptyString("Only return entries whose message contains this text."),
     env: s.nonEmptyString("The environment to read logs from, such as dev or prod."),
     cursor: s.nonEmptyString("Cursor returned by the previous response to continue listing entries."),
   },
-  { optional: ["limit", "severity", "service", "search", "env", "cursor"] },
+  { optional: ["org_id", "since", "cron", "deployment", "limit", "severity", "service", "search", "env", "cursor"] },
 );
 
 const getLogsOutputSchema = s.object("Runtime log entries for one Floo application.", {
@@ -147,12 +184,25 @@ const getLogsOutputSchema = s.object("Runtime log entries for one Floo applicati
 const setEnvVarInputSchema = s.object(
   "Input for setting one environment variable or secret on a Floo application.",
   {
+    org_id: s.string("Organization ID to select; omitted uses the key default."),
+    env: s.string("Target environment; defaults to dev."),
+    preview: s.string("Preview environment selector."),
+    service_id: s.nullableString("Service ID, or null for app-level configuration."),
+    allowed_hosts: s.array(
+      "Hosts allowed to receive this secret through the sandbox credentials broker; an empty list clears the restriction list.",
+      s.string("Allowed hostname or wildcard."),
+      { maxItems: 20 },
+    ),
+
     app_id: appIdField,
     key: s.nonEmptyString("The environment variable name."),
     value: s.string("The environment variable value."),
     is_secret: s.boolean("Whether to store the value as a secret."),
   },
-  { required: ["app_id", "key", "value"], optional: ["is_secret"] },
+  {
+    required: ["app_id", "key", "value"],
+    optional: ["org_id", "env", "preview", "service_id", "allowed_hosts", "is_secret"],
+  },
 );
 
 const setEnvVarOutputSchema = s.object("The Floo environment variable that was set.", {
@@ -162,6 +212,8 @@ const setEnvVarOutputSchema = s.object("The Floo environment variable that was s
 const rollbackAppInputSchema = s.object(
   "Input for rolling a Floo application back to a previous deploy.",
   {
+    org_id: s.string("Organization ID to select; omitted uses the key default."),
+
     app_id: appIdField,
     deploy_id: deployIdField,
   },
@@ -186,7 +238,7 @@ export const flooActions: ActionDefinition[] = [
   defineProviderAction(service, {
     name: "get_app",
     operationType: "read",
-    description: "Retrieve one Floo application by ID or name.",
+    description: "Retrieve one Floo application by ID.",
     inputSchema: getAppInputSchema,
     outputSchema: getAppOutputSchema,
   }),

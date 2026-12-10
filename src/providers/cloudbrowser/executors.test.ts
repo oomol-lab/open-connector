@@ -97,17 +97,23 @@ describe("Cloudbrowser read-only inventory", () => {
     await expect(executors["cloudbrowser.get_usage"]!({}, context)).resolves.toEqual({ ok: true, output });
   });
 
-  it.each([401, 403])("handles rejected credentials in the appropriate phase (HTTP %i)", async (status) => {
-    const fetcher = async () => Response.json({ error: "Authorization required" }, { status });
-    await expect(credentialValidators.apiKey!({ apiKey: "test-key", values: {} }, { fetcher })).rejects.toMatchObject({
-      status: 400,
-    });
-    vi.stubGlobal("fetch", fetcher);
-    await expect(executors["cloudbrowser.list_browsers"]!({}, context)).resolves.toMatchObject({
-      ok: false,
-      error: { code: "authorization_failed" },
-    });
-  });
+  it.each([401, 403])(
+    "preserves ambiguous authorization failures without inferring credential expiry (HTTP %i)",
+    async (status) => {
+      const fetcher = async () => Response.json({ error: "Authorization required" }, { status });
+      await expect(credentialValidators.apiKey!({ apiKey: "test-key", values: {} }, { fetcher })).rejects.toMatchObject(
+        {
+          status,
+          code: "provider_error",
+        },
+      );
+      vi.stubGlobal("fetch", fetcher);
+      await expect(executors["cloudbrowser.list_browsers"]!({}, context)).resolves.toMatchObject({
+        ok: false,
+        error: { code: "provider_error" },
+      });
+    },
+  );
 
   it("reports missing browsers without retrying another operation", async () => {
     const fetcher = vi.fn(async () => Response.json({ error: "Not found" }, { status: 404 }));
@@ -125,19 +131,9 @@ describe("Cloudbrowser read-only inventory", () => {
     [
       "cloudbrowser.list_browsers",
       {},
-      { items: [{ ...browser, status: "unknown", privateMetadata: "unprojected" }], nextCursor: null },
+      { items: [{ ...browser, status: 12, privateMetadata: "unprojected" }], nextCursor: null },
     ],
     ["cloudbrowser.get_browser", { browserId: "br_test" }, [{ privateMetadata: "unprojected" }]],
-    [
-      "cloudbrowser.get_browser",
-      { browserId: "br_test" },
-      { ...browser, status: "unknown", privateMetadata: "unprojected" },
-    ],
-    [
-      "cloudbrowser.get_browser",
-      { browserId: "br_test" },
-      { ...browser, browserType: "unknown", privateMetadata: "unprojected" },
-    ],
     ["cloudbrowser.get_usage", {}, { privateMetadata: "unprojected" }],
     [
       "cloudbrowser.get_usage",
@@ -193,7 +189,7 @@ describe("Cloudbrowser read-only inventory", () => {
     expect(JSON.stringify(result)).not.toContain("unprojected");
   });
 
-  it("keeps credential-error classification even if discarding the response body fails", async () => {
+  it("preserves HTTP failure even if discarding the response body fails", async () => {
     const stream = new ReadableStream({
       cancel() {
         throw new Error("cancel failure");
@@ -202,7 +198,7 @@ describe("Cloudbrowser read-only inventory", () => {
     vi.stubGlobal("fetch", async () => new Response(stream, { status: 401 }));
     await expect(executors["cloudbrowser.list_browsers"]!({}, context)).resolves.toMatchObject({
       ok: false,
-      error: { code: "authorization_failed" },
+      error: { code: "provider_error" },
     });
   });
 

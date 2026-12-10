@@ -10,7 +10,7 @@ const rawObjectSchema = s.record(rawValueSchema, { description: "The raw JSON ob
 const rawArraySchema = s.array("The raw JSON array returned by the Figma API.", rawObjectSchema);
 const figmaFileKeySchema = s.string("The Figma file key or branch key from a Figma file URL.", { minLength: 1 });
 const figmaMainFileKeySchema = s.string("The main Figma file key from a Figma file URL.", { minLength: 1 });
-const figmaProjectIdSchema = s.string("The Figma folder ID (formerly project ID).", { minLength: 1 });
+const figmaFolderIdSchema = s.string("The Figma folder ID.", { minLength: 1 });
 const figmaTeamIdSchema = s.string("The Figma team ID from a Figma team URL.", { minLength: 1 });
 const figmaCommentIdSchema = s.string("The Figma comment ID.", { minLength: 1 });
 const figmaEmojiSchema = s.string("The emoji reaction shortcode to add or delete.", { minLength: 1 });
@@ -78,14 +78,14 @@ const commentReactionOutputSchema = s.requiredObject("A Figma comment reaction r
 const deleteCommentReactionOutputSchema = s.requiredObject("The result of deleting a Figma comment reaction.", {
   deleted: s.boolean("Whether the delete request completed successfully."),
 });
-const projectsOutputSchema = s.requiredObject("Figma projects returned by the connector.", {
-  projects: rawArraySchema,
+const foldersOutputSchema = s.requiredObject("Figma folders returned by the connector.", {
+  folders: rawArraySchema,
   raw: rawObjectSchema,
 });
-const projectMetadataOutputSchema = s.requiredObject("Figma project metadata returned by the connector.", {
+const folderMetadataOutputSchema = s.requiredObject("Figma folder metadata returned by the connector.", {
   metadata: rawObjectSchema,
 });
-const projectFilesOutputSchema = s.requiredObject("Figma project files returned by the connector.", {
+const folderFilesOutputSchema = s.requiredObject("Figma folder files returned by the connector.", {
   files: rawArraySchema,
   raw: rawObjectSchema,
 });
@@ -341,7 +341,7 @@ const figmaActionSources: FigmaActionSource[] = [
     outputSchema: deleteCommentReactionOutputSchema,
   },
   {
-    name: "list_team_projects",
+    name: "list_team_folders",
     operationType: "read",
     description:
       "List top-level folders in a Figma team. Use list_folder_subfolders with each folder ID to explore nested folders.",
@@ -350,7 +350,7 @@ const figmaActionSources: FigmaActionSource[] = [
     inputSchema: s.requiredObject("Input parameters for listing Figma team folders.", {
       teamId: figmaTeamIdSchema,
     }),
-    outputSchema: projectsOutputSchema,
+    outputSchema: foldersOutputSchema,
   },
   {
     name: "list_folder_subfolders",
@@ -379,31 +379,31 @@ const figmaActionSources: FigmaActionSource[] = [
     }),
   },
   {
-    name: "get_project_metadata",
+    name: "get_folder_metadata",
     operationType: "read",
-    description: "Get metadata for a Figma folder (formerly project).",
+    description: "Get metadata for a Figma folder.",
     requiredScopes: ["folder_metadata:read"],
     providerPermissions: ["folder_metadata:read"],
     inputSchema: s.requiredObject("Input parameters for reading Figma folder metadata.", {
-      projectId: figmaProjectIdSchema,
+      folderId: figmaFolderIdSchema,
     }),
-    outputSchema: projectMetadataOutputSchema,
+    outputSchema: folderMetadataOutputSchema,
   },
   {
-    name: "list_project_files",
+    name: "list_folder_files",
     operationType: "read",
-    description: "List files in a Figma folder (formerly project).",
+    description: "List files in a Figma folder.",
     requiredScopes: ["folders:read"],
     providerPermissions: ["folders:read"],
     inputSchema: s.object(
       "Input parameters for listing Figma folder files.",
       {
-        projectId: figmaProjectIdSchema,
+        folderId: figmaFolderIdSchema,
         branchData: s.boolean("Whether Figma should include branch metadata for files."),
       },
-      { required: ["projectId"], optional: ["branchData"] },
+      { required: ["folderId"], optional: ["branchData"] },
     ),
-    outputSchema: projectFilesOutputSchema,
+    outputSchema: folderFilesOutputSchema,
   },
   {
     name: "list_file_components",
