@@ -173,5 +173,24 @@ platform では OAuth app を自分で登録する必要があります。マネ
         <a href="https://weeny.cloud/recipes/open-connector">セットアップガイド</a>
       </td>
     </tr>
+    <tr>
+      <td valign="middle" align="center">
+        <a href="https://www.prisma.io/"><img src="../../assets/deployment-options/prisma.svg" alt="Prisma" width="140"></a>
+      </td>
+      <td valign="top">
+        Linux x64 のリリースバイナリを Prisma Compute のサービスとして実行し、runtime の状態は同じプロジェクトの Prisma Postgres
+        データベースに保存します。デプロイするフォルダにはバイナリと <code>package.json</code> だけを置きます。Prisma CLI
+        がアップロードし、サービスに HTTPS URL が割り当てられます。永続ディスクはないため PostgreSQL が必須で、初回デプロイの前にマイグレーションを実行します。
+        <br><br>
+        <strong>利点:</strong> Dockerfile やイメージレジストリが不要で、サービスとデータベースを 1 つの CLI で管理できます。アイドル状態のサービスは一時停止し、次のリクエストで再開します。
+        <br><br>
+        <strong>料金:</strong> Compute の Free プランには月 100 万リクエスト、360 GB 時間のメモリ、4 vCPU 時間が含まれ、従量課金はありません。有料プランは月額 $10 からで、使用量に応じた料金が加わります。Prisma Postgres
+        の使用量は別に計算されます。詳細は
+        <a href="https://www.prisma.io/pricing">Prisma の料金</a> を参照してください。
+      </td>
+      <td valign="middle" align="center">
+        <a href="../prisma.md"><strong>デプロイガイド（英語）</strong></a>
+      </td>
+    </tr>
   </tbody>
 </table>

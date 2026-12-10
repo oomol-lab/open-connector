@@ -171,5 +171,24 @@ platform에서는 OAuth app을 직접 등록해야 합니다. 관리형 OAuth가
         <a href="https://weeny.cloud/recipes/open-connector">설정 가이드</a>
       </td>
     </tr>
+    <tr>
+      <td valign="middle" align="center">
+        <a href="https://www.prisma.io/"><img src="../../assets/deployment-options/prisma.svg" alt="Prisma" width="140"></a>
+      </td>
+      <td valign="top">
+        Linux x64 릴리스 바이너리를 Prisma Compute 서비스로 실행하고, runtime 상태는 같은 프로젝트의 Prisma Postgres
+        데이터베이스에 저장합니다. 배포할 폴더에는 바이너리와 <code>package.json</code>만 둡니다. Prisma CLI가 폴더를
+        업로드하면 서비스에 HTTPS URL이 할당됩니다. 영구 디스크가 없으므로 PostgreSQL이 필수이며, 첫 배포 전에 마이그레이션을 실행합니다.
+        <br><br>
+        <strong>장점:</strong> Dockerfile이나 이미지 레지스트리가 필요 없고, 서비스와 데이터베이스를 하나의 CLI로 관리합니다. 유휴 상태의 서비스는 일시 중지되었다가 다음 요청에서 다시 실행됩니다.
+        <br><br>
+        <strong>가격:</strong> Compute Free 플랜에는 월 100만 요청, 360 GB-시간 메모리, 4 vCPU-시간이 포함되며 사용량 과금이 없습니다. 유료 플랜은 월 $10부터이며 사용량 요금이 추가됩니다. Prisma Postgres
+        사용량은 별도로 계산됩니다. 자세한 내용은
+        <a href="https://www.prisma.io/pricing">Prisma 가격</a>을 참조하세요.
+      </td>
+      <td valign="middle" align="center">
+        <a href="../prisma.md"><strong>배포 가이드 (영어)</strong></a>
+      </td>
+    </tr>
   </tbody>
 </table>

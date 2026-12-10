@@ -160,5 +160,24 @@
         <a href="https://weeny.cloud/recipes/open-connector">設定指南</a>
       </td>
     </tr>
+    <tr>
+      <td valign="middle" align="center">
+        <a href="https://www.prisma.io/"><img src="../../assets/deployment-options/prisma.svg" alt="Prisma" width="140"></a>
+      </td>
+      <td valign="top">
+        將 Linux x64 發行版二進位檔作為 Prisma Compute 服務執行，執行階段狀態儲存在同一專案的 Prisma Postgres
+        資料庫中。部署目錄只包含該二進位檔和一個 <code>package.json</code>；Prisma CLI 上傳後，服務會取得 HTTPS
+        位址。平台沒有持久化磁碟，因此必須使用 PostgreSQL，並在首次部署前執行遷移。
+        <br><br>
+        <strong>優點：</strong>無須 Dockerfile 或映像檔儲存庫，服務和資料庫由同一個 CLI 管理，閒置時服務暫停，下一次請求到來時恢復。
+        <br><br>
+        <strong>價格：</strong>Compute 免費方案每月包含 100 萬次請求、360 GB 小時記憶體和 4 vCPU 小時，不依用量計費。付費方案 $10/月起，另依用量計費。Prisma Postgres
+        用量另外計算。詳見
+        <a href="https://www.prisma.io/pricing">Prisma 定價</a>。
+      </td>
+      <td valign="middle" align="center">
+        <a href="../prisma.md"><strong>部署指南（英文）</strong></a>
+      </td>
+    </tr>
   </tbody>
 </table>
