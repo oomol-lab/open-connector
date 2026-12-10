@@ -14,6 +14,7 @@ export const calProviderScopes: string[] = [
   "BOOKING_WRITE",
   "SCHEDULE_READ",
   "SCHEDULE_WRITE",
+  "APPS_WRITE",
 ];
 
 const profileRead = ["PROFILE_READ"];
@@ -24,6 +25,7 @@ const bookingRead = ["BOOKING_READ"];
 const bookingWrite = ["BOOKING_WRITE"];
 const scheduleRead = ["SCHEDULE_READ"];
 const scheduleWrite = ["SCHEDULE_WRITE"];
+const appsWrite = ["APPS_WRITE"];
 
 const rawObject = (description: string): JsonSchema => s.looseObject(description);
 const rawArray = (description: string, itemDescription: string): JsonSchema =>
@@ -727,7 +729,7 @@ export const calActions: ActionDefinition[] = [
     "Compatibility alias for updating the destination calendar used for created events.",
     destinationCalendarInputSchema,
     destinationCalendarOutputSchema,
-    scheduleWrite,
+    appsWrite,
   ),
   action(
     "list_bookings",
