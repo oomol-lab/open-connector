@@ -542,7 +542,7 @@ export const marketsDefinitions: DefillamaDefinition[] = [
                   ),
                 },
               ),
-              price: s.number("price returned by DeFiLlama."),
+              price: s.nullable(s.number("price returned by DeFiLlama.")),
             },
             { required: [], additionalProperties: true },
           ),
@@ -573,7 +573,7 @@ export const marketsDefinitions: DefillamaDefinition[] = [
           s.object(
             "Result entry returned by DeFiLlama.",
             {
-              date: s.number("date returned by DeFiLlama."),
+              date: s.string("date returned by DeFiLlama, as a Unix timestamp string."),
               totalCirculating: totalCirculatingSchema,
             },
             { required: [], additionalProperties: true },
@@ -611,7 +611,7 @@ export const marketsDefinitions: DefillamaDefinition[] = [
           s.object(
             "Result entry returned by DeFiLlama.",
             {
-              date: s.number("date returned by DeFiLlama."),
+              date: s.string("date returned by DeFiLlama, as a Unix timestamp string."),
               totalCirculating: totalCirculatingSchema,
             },
             { required: [], additionalProperties: true },
