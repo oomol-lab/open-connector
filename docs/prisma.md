@@ -66,14 +66,18 @@ Postgres is PostgreSQL 17.
 PostgreSQL migrations are never applied by application startup, and the server refuses to start
 until they are applied. Download the binary for your own machine from the same
 [release](https://github.com/oomol-lab/open-connector/releases) into another folder and run its
-`migrate` subcommand with the connection URL:
+`migrate` subcommand with the connection URL. Use the direct hostname for this step: in the URL that
+`postgres create` printed, replace `pooled.db.prisma.io` with `db.prisma.io`. The migration runner
+holds a session-level advisory lock while it works, and the pooled hostname pools connections per
+transaction, so it does not keep one session for the whole run:
 
 ```bash
-OOMOL_CONNECT_DATABASE_URL="postgres://USER:PASSWORD@pooled.db.prisma.io:5432/postgres?sslmode=require" \
+OOMOL_CONNECT_DATABASE_URL="postgres://USER:PASSWORD@db.prisma.io:5432/postgres?sslmode=require" \
 ./open-connector-darwin-arm64 migrate
 ```
 
 From a checkout of this repository, `npm run runtime:migrate` with the same variable does the same.
+The server itself keeps the pooled URL, which the next step stores.
 Run the migrations again before you deploy a release that adds new ones.
 
 ## Set Environment Variables
@@ -169,7 +173,7 @@ npx prisma@latest service logs open-connector.web
 ## Updating
 
 Download the new `open-connector-linux-x64` into the folder, run `migrate` from the binary of the
-same release for your machine, and run `npx prisma@latest deploy` again. The database, the
+same release for your machine against the direct hostname, and run `npx prisma@latest deploy` again. The database, the
 environment variables, and the URL stay as they are.
 
 ## Limits
