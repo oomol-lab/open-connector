@@ -2,8 +2,9 @@ import type { ProviderActionHandlers, ProviderRuntimeHandler } from "../provider
 import type { ProviderFetch } from "../provider-runtime.ts";
 
 import { looseArray, optionalInteger, optionalRecord, optionalString } from "../../core/cast.ts";
-import { encodePathSegment } from "../../core/request.ts";
+import { arrayPayload } from "../http-json-runtime.ts";
 import {
+  encodeNonDotPathSegment,
   providerInputError,
   providerResponseError,
   providerUserAgent,
@@ -139,7 +140,9 @@ export const darkeyeActionHandlers: ProviderActionHandlers<"darkeye", ProviderRu
     const category = hibrCategory(dataset);
     const pagination = optionalRecord(body.pagination);
     return {
-      records: looseArray(body.results).map((item) => readListing("HaveIBeenRansom", category, item)),
+      records: arrayPayload(body.results, "HaveIBeenRansom results").map((item) =>
+        readListing("HaveIBeenRansom", category, item),
+      ),
       currentPage: optionalInteger(pagination?.current_page) ?? null,
       totalPages: optionalInteger(pagination?.total_pages) ?? null,
       totalSources: optionalInteger(pagination?.total_sources) ?? null,
@@ -151,13 +154,15 @@ export const darkeyeActionHandlers: ProviderActionHandlers<"darkeye", ProviderRu
     const apiKey = requireKey(context.hibrApiKey, "HaveIBeenRansom");
     const dataset = optionalString(input.dataset) ?? "all";
     const idSource = optionalString(input.idSource);
-    const idSuffix = idSource ? `/${encodePathSegment(idSource)}` : "";
+    const idSuffix = idSource ? `/${encodeNonDotPathSegment(idSource)}` : "";
     const url = hibrSearchUrl(hibrRecordDatasetPaths[dataset] ?? "fulldata", input, idSuffix);
     setCursorParams(url, input);
     const body = requiredResponseRecord(await requestJson("HaveIBeenRansom", url, apiKey, context), "HaveIBeenRansom");
     const category = hibrCategory(dataset === "all" ? undefined : dataset);
     return {
-      items: looseArray(body.data).map((item) => keyedItem("HaveIBeenRansom", category, item)),
+      items: arrayPayload(body.data, "HaveIBeenRansom results").map((item) =>
+        keyedItem("HaveIBeenRansom", category, item),
+      ),
       hasNextPage: body.has_next_page === true,
       searchAfter: cursorString(body.search_after),
       totalHits: optionalInteger(body.total_hits) ?? null,
@@ -170,13 +175,13 @@ export const darkeyeActionHandlers: ProviderActionHandlers<"darkeye", ProviderRu
     setCursorParams(url, input);
     const body = requiredResponseRecord(await requestJson("HaveIBeenRansom", url, apiKey, context), "HaveIBeenRansom");
     const mode = optionalString(body.mode);
-    if (mode !== "fragments" && mode !== "documents" && mode !== "stealers") {
-      throw providerResponseError("HaveIBeenRansom returned an unknown stealer search mode");
-    }
+    if (!mode) throw providerResponseError("HaveIBeenRansom omitted the stealer search mode");
     const items = mode === "fragments" ? body.matches : body.data;
     return {
       mode,
-      items: looseArray(items).map((item) => keyedItem("HaveIBeenRansom", "stealer", item)),
+      items: arrayPayload(items, "HaveIBeenRansom results").map((item) =>
+        keyedItem("HaveIBeenRansom", "stealer", item),
+      ),
       hasNextPage: body.has_next_page === true,
       searchAfter: cursorString(body.search_after),
       totalHits: optionalInteger(body.total_hits) ?? optionalInteger(body.total_docs) ?? null,
@@ -186,7 +191,7 @@ export const darkeyeActionHandlers: ProviderActionHandlers<"darkeye", ProviderRu
   async hibr_domain_overview(input, context) {
     const apiKey = requireKey(context.hibrApiKey, "HaveIBeenRansom");
     const domain = requiredInputString(input.domain, "domain");
-    const url = new URL(`/api/domain_overview/${encodePathSegment(domain)}`, hibrBaseUrl);
+    const url = new URL(`/api/domain_overview/${encodeNonDotPathSegment(domain)}`, hibrBaseUrl);
     const body = requiredResponseRecord(await requestJson("HaveIBeenRansom", url, apiKey, context), "HaveIBeenRansom");
     return {
       domain: optionalString(body.domain) ?? null,
@@ -211,7 +216,7 @@ export const darkeyeActionHandlers: ProviderActionHandlers<"darkeye", ProviderRu
       throw providerInputError("category must be ransomware, breaches, leads or stealers.");
     }
     const id = requiredInputString(input.id, "id");
-    const url = new URL(`/api/v1/${section}/${encodePathSegment(id)}`, breachHouseBaseUrl);
+    const url = new URL(`/api/v1/${section}/${encodeNonDotPathSegment(id)}`, breachHouseBaseUrl);
     const body = await requestJson("Breach House", url, apiKey, context);
     return { item: keyedItem("Breach House", category, body) };
   },
@@ -252,7 +257,7 @@ function hibrSearchUrl(endpoint: string, input: Record<string, unknown>, suffix:
   }
   const term = requiredInputString(input.term, "term");
   return new URL(
-    `/api/${endpoint}/${fields.map(encodePathSegment).join(",")}/${encodePathSegment(term)}${suffix}`,
+    `/api/${endpoint}/${fields.map(encodeNonDotPathSegment).join(",")}/${encodeNonDotPathSegment(term)}${suffix}`,
     hibrBaseUrl,
   );
 }
@@ -285,10 +290,10 @@ async function hibrMetadataPages(
   const category = hibrCategory(dataset);
   const records = new Map<string, Listing>();
   for (let page = 1; page <= maxPages; page++) {
-    const url = new URL(`/api/metadata/${type}/${encodePathSegment(term)}/${page}`, hibrBaseUrl);
+    const url = new URL(`/api/metadata/${type}/${encodeNonDotPathSegment(term)}/${page}`, hibrBaseUrl);
     url.searchParams.set("dataset", dataset);
     const body = requiredResponseRecord(await requestJson("HaveIBeenRansom", url, apiKey, context), "HaveIBeenRansom");
-    for (const item of looseArray(body.results)) {
+    for (const item of arrayPayload(body.results, "HaveIBeenRansom results")) {
       const listing = readListing("HaveIBeenRansom", category, item);
       records.set(listing.id ?? `${page}:${records.size}`, listing);
     }
@@ -370,5 +375,18 @@ async function requestJson(label: Product, url: URL, apiKey: string, context: Da
       throw new ProviderRequestError(response.status, message, withRetryAfterSeconds(response, payload));
     }
     return payload;
+  });
+}
+
+export async function validateBreachHouseKey(
+  apiKey: string,
+  fetcher: ProviderFetch,
+  signal?: AbortSignal,
+): Promise<void> {
+  await requestJson("Breach House", new URL("/api/v1/me", breachHouseBaseUrl), apiKey, {
+    hibrApiKey: undefined,
+    breachHouseApiKey: apiKey,
+    fetcher,
+    signal,
   });
 }

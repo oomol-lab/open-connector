@@ -6,7 +6,7 @@ import { optionalString } from "../../core/cast.ts";
 import { requireCustomCredential } from "../provider-credentials.ts";
 import { defineProviderExecutors } from "../provider-executors.ts";
 import { ProviderRequestError } from "../provider-runtime.ts";
-import { darkeyeActionHandlers } from "./runtime.ts";
+import { darkeyeActionHandlers, validateBreachHouseKey } from "./runtime.ts";
 
 const service = "darkeye";
 
@@ -20,10 +20,11 @@ export const executors: ProviderExecutors = defineProviderExecutors<DarkeyeRunti
   },
 });
 
-/** Neither product documents a key check, so this only requires at least one key. */
+// Breach House documents /me; HaveIBeenRansom has no documented account probe.
 export const credentialValidators: CredentialValidators = {
-  async customCredential(input) {
+  async customCredential(input, { fetcher, signal }) {
     const keys = readKeys(input.values, 400);
+    if (keys.breachHouseApiKey) await validateBreachHouseKey(keys.breachHouseApiKey, fetcher, signal);
     const products: string[] = [];
     if (keys.hibrApiKey) products.push("HaveIBeenRansom");
     if (keys.breachHouseApiKey) products.push("Breach House");
