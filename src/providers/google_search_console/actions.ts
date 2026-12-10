@@ -61,7 +61,7 @@ const aggregationTypeSchema = s.stringEnum(["auto", "byNewsShowcasePanel", "byPa
 
 const scopeSchema = s.stringEnum(["overall", "generativeAi"], {
   description:
-    "Performance scope. overall (default) includes generative AI features; generativeAi returns only generative AI features, supports type web, webMultimodal or discover, and omits position.",
+    "Performance scope. overall (default) includes generative AI features; generativeAi returns only generative AI features, supports type web, webMultimodal or discover, has no query dimension, and omits position.",
 });
 
 const dataStateSchema = s.stringEnum(["final", "all", "hourly_all"], {
@@ -120,7 +120,8 @@ const searchAnalyticsRowSchema = s.object(
       description: "Click-through rate for this row.",
     }),
     position: s.number({
-      description: "Average position for this row. Omitted when scope is generativeAi.",
+      description:
+        "Average position for this row. Omitted when scope is generativeAi; 0 when Google returns none for other scopes.",
     }),
   },
   {

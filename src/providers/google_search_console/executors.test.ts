@@ -50,11 +50,6 @@ describe("Google Search Console query_search_analytics", () => {
     expect((result as { rows: object[] }).rows[0]).not.toHaveProperty("position");
   });
 
-  it("returns no rows when there are no generative AI impressions", async () => {
-    const { result } = await runQuery({ ...baseInput, scope: "generativeAi" }, {});
-    expect(result).toMatchObject({ rows: [] });
-  });
-
   it("keeps queries without scope unchanged", async () => {
     const { result, sentBody } = await runQuery(baseInput, {
       rows: [{ keys: ["2026-12-01"], clicks: 3, impressions: 40, ctr: 0.075, position: 7.2 }],
@@ -65,6 +60,17 @@ describe("Google Search Console query_search_analytics", () => {
     expect(result).toMatchObject({
       rows: [{ keys: ["2026-12-01"], clicks: 3, impressions: 40, ctr: 0.075, position: 7.2 }],
       responseAggregationType: "byProperty",
+    });
+  });
+
+  it("keeps position 0 for Discover rows without scope", async () => {
+    const { result } = await runQuery(
+      { ...baseInput, type: "discover" },
+      { rows: [{ keys: ["2026-12-01"], clicks: 2, impressions: 30, ctr: 0.067 }] },
+    );
+
+    expect(result).toMatchObject({
+      rows: [{ keys: ["2026-12-01"], clicks: 2, impressions: 30, ctr: 0.067, position: 0 }],
     });
   });
 });

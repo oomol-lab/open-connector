@@ -168,7 +168,9 @@ async function querySearchAnalytics(input: Record<string, unknown>, { accessToke
 
   const metadata = asOptionalObject(payload.metadata);
   return {
-    rows: Array.isArray(payload.rows) ? payload.rows.map(normalizeSearchAnalyticsRow) : [],
+    rows: Array.isArray(payload.rows)
+      ? payload.rows.map((row) => normalizeSearchAnalyticsRow(row, input.scope === "generativeAi"))
+      : [],
     responseAggregationType: asOptionalString(payload.responseAggregationType) ?? null,
     metadata: {
       firstIncompleteDate: metadata
@@ -286,19 +288,19 @@ function normalizeSiteEntry(value: unknown) {
   };
 }
 
-function normalizeSearchAnalyticsRow(value: unknown) {
+function normalizeSearchAnalyticsRow(value: unknown, generativeAi: boolean) {
   const payload = asOptionalObject(value);
   if (!payload) {
     throw new ProviderRequestError(502, "missing google search console analytics row");
   }
 
-  const position = optionalNumber(payload.position);
   return {
     keys: Array.isArray(payload.keys) ? payload.keys.map(String) : [],
     clicks: optionalNumber(payload.clicks) ?? 0,
     impressions: optionalNumber(payload.impressions) ?? 0,
     ctr: optionalNumber(payload.ctr) ?? 0,
-    ...(position === undefined ? {} : { position }),
+    // Google returns no position for generative AI features; 0 would read as a top ranking.
+    ...(generativeAi ? {} : { position: optionalNumber(payload.position) ?? 0 }),
   };
 }
 
