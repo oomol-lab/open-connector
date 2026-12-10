@@ -109,17 +109,17 @@ export const figmaActionHandlers: ProviderActionHandlers<"figma", FigmaActionHan
   delete_comment_reaction(input, context) {
     return deleteCommentReaction(input, context);
   },
-  list_team_projects(input, context) {
-    return listTeamProjects(input, context);
+  list_team_folders(input, context) {
+    return listTeamFolders(input, context);
   },
   list_folder_subfolders(input, context) {
     return listFolderSubfolders(input, context);
   },
-  get_project_metadata(input, context) {
-    return getProjectMetadata(input, context);
+  get_folder_metadata(input, context) {
+    return getFolderMetadata(input, context);
   },
-  list_project_files(input, context) {
-    return listProjectFiles(input, context);
+  list_folder_files(input, context) {
+    return listFolderFiles(input, context);
   },
   list_file_components(input, context) {
     return listFileComponents(input, context);
@@ -501,7 +501,7 @@ async function deleteCommentReaction(input: Record<string, unknown>, context: Fi
   };
 }
 
-async function listTeamProjects(input: Record<string, unknown>, context: FigmaActionContext): Promise<unknown> {
+async function listTeamFolders(input: Record<string, unknown>, context: FigmaActionContext): Promise<unknown> {
   const teamId = encodeURIComponent(requiredInputString(input.teamId, "teamId"));
   const raw = await figmaGetJson({
     path: `/v2/teams/${teamId}/folders`,
@@ -513,13 +513,13 @@ async function listTeamProjects(input: Record<string, unknown>, context: FigmaAc
   const record = readProviderObject(raw, "malformed figma team folders response");
 
   return {
-    projects: readProviderArray(record.folders, "malformed figma folders response"),
+    folders: readProviderArray(record.folders, "malformed figma folders response"),
     raw: record,
   };
 }
 
-async function getProjectMetadata(input: Record<string, unknown>, context: FigmaActionContext): Promise<unknown> {
-  const folderId = encodeURIComponent(requiredInputString(input.projectId, "projectId"));
+async function getFolderMetadata(input: Record<string, unknown>, context: FigmaActionContext): Promise<unknown> {
+  const folderId = encodeURIComponent(requiredInputString(input.folderId, "folderId"));
 
   return {
     metadata: await figmaGetJson({
@@ -532,8 +532,8 @@ async function getProjectMetadata(input: Record<string, unknown>, context: Figma
   };
 }
 
-async function listProjectFiles(input: Record<string, unknown>, context: FigmaActionContext): Promise<unknown> {
-  const folderId = encodeURIComponent(requiredInputString(input.projectId, "projectId"));
+async function listFolderFiles(input: Record<string, unknown>, context: FigmaActionContext): Promise<unknown> {
+  const folderId = encodeURIComponent(requiredInputString(input.folderId, "folderId"));
   const raw = await figmaGetJson({
     path: `/v2/folders/${folderId}/files`,
     auth: context.auth,

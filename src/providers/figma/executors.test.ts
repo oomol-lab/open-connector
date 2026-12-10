@@ -31,20 +31,20 @@ describe("Figma folder actions", () => {
   it("lists team folders through the v2 endpoint and maps the folders envelope", async () => {
     const seen: SeenRequest[] = [];
     const folders = [{ id: "folder-1", name: "Design", parent_folder_id: null }];
-    const result = await figmaActionHandlers.list_team_projects(
+    const result = await figmaActionHandlers.list_team_folders(
       { teamId: "team-1" },
       context(() => Response.json({ name: "Team", folders }), seen),
     );
 
     expect(seen.map((request) => request.url.pathname)).toEqual(["/v2/teams/team-1/folders"]);
-    expect(result).toEqual({ projects: folders, raw: { name: "Team", folders } });
+    expect(result).toEqual({ folders: folders, raw: { name: "Team", folders } });
   });
 
   it("reads folder metadata through the v2 endpoint", async () => {
     const seen: SeenRequest[] = [];
     const metadata = { id: "folder-1", name: "Design", file_count: 2 };
-    const result = await figmaActionHandlers.get_project_metadata(
-      { projectId: "folder-1" },
+    const result = await figmaActionHandlers.get_folder_metadata(
+      { folderId: "folder-1" },
       context(() => Response.json(metadata), seen),
     );
 
@@ -55,8 +55,8 @@ describe("Figma folder actions", () => {
   it("lists folder files through the v2 endpoint with branch data", async () => {
     const seen: SeenRequest[] = [];
     const files = [{ key: "file-1", name: "Homepage", last_modified: "2026-08-10T00:00:00Z" }];
-    const result = await figmaActionHandlers.list_project_files(
-      { projectId: "folder-1", branchData: true },
+    const result = await figmaActionHandlers.list_folder_files(
+      { folderId: "folder-1", branchData: true },
       context(() => Response.json({ name: "Design", files }), seen),
     );
 
@@ -80,9 +80,9 @@ describe("Figma folder actions", () => {
   );
 
   it.each([
-    ["list_team_projects", { teamId: "team" }],
-    ["get_project_metadata", { projectId: "folder" }],
-    ["list_project_files", { projectId: "folder" }],
+    ["list_team_folders", { teamId: "team" }],
+    ["get_folder_metadata", { folderId: "folder" }],
+    ["list_folder_files", { folderId: "folder" }],
     ["list_folder_subfolders", { folderId: "folder" }],
   ] as const)("does not retry failed %s requests through legacy endpoints", async (name, input) => {
     for (const status of [403, 404, 429, 500]) {
@@ -128,9 +128,9 @@ describe("Figma folder actions", () => {
   });
 
   it("advertises the folder scopes and requests folder metadata read for public OAuth", () => {
-    expect(action("list_team_projects").requiredScopes).toEqual(["folders:read"]);
-    expect(action("list_project_files").requiredScopes).toEqual(["folders:read"]);
-    expect(action("get_project_metadata").requiredScopes).toEqual(["folder_metadata:read"]);
+    expect(action("list_team_folders").requiredScopes).toEqual(["folders:read"]);
+    expect(action("list_folder_files").requiredScopes).toEqual(["folders:read"]);
+    expect(action("get_folder_metadata").requiredScopes).toEqual(["folder_metadata:read"]);
     expect(action("list_folder_subfolders").requiredScopes).toEqual(["folders:read"]);
     expect(figmaPublicOAuthScopes).not.toContain("folders:read");
     expect(figmaPublicOAuthScopes).toContain("folder_metadata:read");

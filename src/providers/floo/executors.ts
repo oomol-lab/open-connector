@@ -1,29 +1,33 @@
 import type { CredentialValidators, ProviderExecutors, ProviderProxyExecutor } from "../../core/types.ts";
 import type { ApiKeyProviderContext, ProviderActionHandlers } from "../provider-executors.ts";
 
-import { compactObject, optionalBoolean, optionalRecord, optionalString } from "../../core/cast.ts";
+import { compactObject, optionalBoolean, optionalRecord, optionalString, optionalRawString } from "../../core/cast.ts";
 import { encodePathSegment } from "../../core/request.ts";
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
 import {
   providerResponseError,
+  providerInputError,
   providerUserAgent,
   ProviderRequestError,
   requiredInputString,
+  requiredResponseRecord,
+  runProviderRequest,
+  readProviderTextBody,
+  parseProviderJsonBodyText,
+  withRetryAfterSeconds,
 } from "../provider-runtime.ts";
 
 const service = "floo";
 const flooApiBaseUrl = "https://api.getfloo.com";
 const flooValidationPath = "/v1/auth/whoami";
 
-type FlooRequestPhase = "validate" | "execute";
-
 type FlooActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
 export const flooActionHandlers: ProviderActionHandlers<"floo", FlooActionHandler> = {
   async list_orgs(_input, context) {
-    const payload = await flooRequestJson(context, { path: "/v1/orgs", phase: "execute" });
-    const record = requireObjectPayload(payload, "floo list orgs response");
+    const payload = await flooRequestJson(context, { path: "/v1/orgs" });
+    const record = requiredResponseRecord(payload, "floo list orgs response");
     return compactObject({
       orgs: requireArrayPayload(record.orgs, "floo list orgs response"),
       total: record.total,
@@ -32,11 +36,11 @@ export const flooActionHandlers: ProviderActionHandlers<"floo", FlooActionHandle
 
   async list_apps(input, context) {
     const payload = await flooRequestJson(context, {
+      orgId: input.org_id,
       path: "/v1/apps",
       query: buildQueryParams({ page: input.page, per_page: input.per_page }),
-      phase: "execute",
     });
-    const record = requireObjectPayload(payload, "floo list apps response");
+    const record = requiredResponseRecord(payload, "floo list apps response");
     return compactObject({
       apps: requireArrayPayload(record.apps, "floo list apps response"),
       total: record.total,
@@ -47,22 +51,34 @@ export const flooActionHandlers: ProviderActionHandlers<"floo", FlooActionHandle
 
   async get_app(input, context) {
     const appId = requiredInputString(input.app_id, "app_id");
+    if (appId === "." || appId === "..") throw providerInputError("app_id must not be a dot path segment");
     const payload = await flooRequestJson(context, {
+      orgId: input.org_id,
       path: `/v1/apps/${encodePathSegment(appId)}`,
-      phase: "execute",
     });
-    return { app: requireObjectPayload(payload, "floo get app response") };
+    return { app: requiredResponseRecord(payload, "floo get app response") };
   },
 
   async list_deploys(input, context) {
     const appId = requiredInputString(input.app_id, "app_id");
+    if (appId === "." || appId === "..") throw providerInputError("app_id must not be a dot path segment");
     const payload = await flooRequestJson(context, {
+      orgId: input.org_id,
       path: `/v1/apps/${encodePathSegment(appId)}/deploys`,
-      query: buildQueryParams({ page: input.page, per_page: input.per_page }),
-      phase: "execute",
+      query: buildQueryParams({
+        page: input.page,
+        per_page: input.per_page,
+        limit: input.limit,
+        cursor: input.cursor,
+        service_id: input.service_id,
+        env: input.env,
+        commit_sha: input.commit_sha,
+        include_build_logs: input.include_build_logs,
+      }),
     });
-    const record = requireObjectPayload(payload, "floo list deploys response");
+    const record = requiredResponseRecord(payload, "floo list deploys response");
     return compactObject({
+      ...record,
       deploys: requireArrayPayload(record.deploys, "floo list deploys response"),
       total: record.total,
       page: record.page,
@@ -72,10 +88,14 @@ export const flooActionHandlers: ProviderActionHandlers<"floo", FlooActionHandle
 
   async create_deploy(input, context) {
     const appId = requiredInputString(input.app_id, "app_id");
+    if (appId === "." || appId === "..") throw providerInputError("app_id must not be a dot path segment");
     const payload = await flooRequestJson(context, {
+      orgId: input.org_id,
       method: "POST",
       path: `/v1/apps/${encodePathSegment(appId)}/deploys`,
       body: compactObject({
+        framework: input.framework,
+        services: input.services,
         branch: optionalString(input.branch),
         commit_sha: optionalString(input.commit_sha),
         ref: optionalString(input.ref),
@@ -83,26 +103,29 @@ export const flooActionHandlers: ProviderActionHandlers<"floo", FlooActionHandle
         rebuild: optionalBoolean(input.rebuild),
         skip_migrations: optionalBoolean(input.skip_migrations),
       }),
-      phase: "execute",
     });
-    return { deploy: requireObjectPayload(payload, "floo create deploy response") };
+    return { deploy: requiredResponseRecord(payload, "floo create deploy response") };
   },
 
   async get_logs(input, context) {
     const appId = requiredInputString(input.app_id, "app_id");
+    if (appId === "." || appId === "..") throw providerInputError("app_id must not be a dot path segment");
     const payload = await flooRequestJson(context, {
+      orgId: input.org_id,
       path: `/v1/apps/${encodePathSegment(appId)}/logs`,
       query: buildQueryParams({
         limit: input.limit,
         severity: input.severity,
+        since: input.since,
+        cron: input.cron,
+        deployment: input.deployment,
         service: input.service,
         search: input.search,
         env: input.env,
         cursor: input.cursor,
       }),
-      phase: "execute",
     });
-    const record = requireObjectPayload(payload, "floo get logs response");
+    const record = requiredResponseRecord(payload, "floo get logs response");
     return compactObject({
       logs: requireArrayPayload(record.logs, "floo get logs response"),
       total: record.total,
@@ -114,29 +137,35 @@ export const flooActionHandlers: ProviderActionHandlers<"floo", FlooActionHandle
   },
 
   async set_env_var(input, context) {
+    if (typeof input.value !== "string") throw providerInputError("value must be a string");
     const appId = requiredInputString(input.app_id, "app_id");
+    if (appId === "." || appId === "..") throw providerInputError("app_id must not be a dot path segment");
     const payload = await flooRequestJson(context, {
+      orgId: input.org_id,
       method: "POST",
       path: `/v1/apps/${encodePathSegment(appId)}/env`,
+      query: buildQueryParams({ env: input.env, preview: input.preview }),
       body: compactObject({
         key: requiredInputString(input.key, "key"),
-        value: requiredInputString(input.value, "value"),
+        value: input.value,
+        service_id: input.service_id,
+        allowed_hosts: input.allowed_hosts,
         is_secret: optionalBoolean(input.is_secret),
       }),
-      phase: "execute",
     });
-    return { env_var: requireObjectPayload(payload, "floo set env var response") };
+    return { env_var: requiredResponseRecord(payload, "floo set env var response") };
   },
 
   async rollback_app(input, context) {
     const appId = requiredInputString(input.app_id, "app_id");
+    if (appId === "." || appId === "..") throw providerInputError("app_id must not be a dot path segment");
     const payload = await flooRequestJson(context, {
+      orgId: input.org_id,
       method: "POST",
       path: `/v1/apps/${encodePathSegment(appId)}/rollback`,
       body: { deploy_id: requiredInputString(input.deploy_id, "deploy_id") },
-      phase: "execute",
     });
-    return { deploy: requireObjectPayload(payload, "floo rollback response") };
+    return { deploy: requiredResponseRecord(payload, "floo rollback response") };
   },
 };
 
@@ -154,11 +183,8 @@ export const proxy: ProviderProxyExecutor = defineProviderProxy({
 
 export const credentialValidators: CredentialValidators = {
   async apiKey(input, { fetcher, signal }) {
-    const payload = await flooRequestJson(
-      { apiKey: input.apiKey, fetcher, signal },
-      { path: flooValidationPath, phase: "validate" },
-    );
-    const whoami = requireObjectPayload(payload, "floo whoami validation response");
+    const payload = await flooRequestJson({ apiKey: input.apiKey, fetcher, signal }, { path: flooValidationPath });
+    const whoami = requiredResponseRecord(payload, "floo whoami validation response");
     const userId = optionalString(whoami.user_id);
     const email = optionalString(whoami.email);
     return {
@@ -179,32 +205,36 @@ async function flooRequestJson(
   context: Pick<ApiKeyProviderContext, "apiKey" | "fetcher" | "signal">,
   input: {
     path: string;
-    phase: FlooRequestPhase;
+    orgId?: unknown;
     method?: "GET" | "POST";
     query?: URLSearchParams;
     body?: unknown;
   },
 ): Promise<unknown> {
-  let response: Response;
-  try {
-    response = await context.fetcher(buildFlooUrl(input.path, input.query), {
+  return runProviderRequest({ label: "Floo", signal: context.signal }, async (signal) => {
+    const headers = buildFlooHeaders(context.apiKey, input.body !== undefined);
+    const orgId = optionalRawString(input.orgId);
+    if (orgId) headers["X-Floo-Org-Id"] = orgId;
+    const response = await context.fetcher(buildFlooUrl(input.path, input.query), {
       method: input.method ?? "GET",
-      headers: buildFlooHeaders(context.apiKey, input.body !== undefined),
+      headers,
       body: input.body === undefined ? undefined : JSON.stringify(input.body),
-      signal: context.signal,
+      signal,
     });
-  } catch (error) {
-    throw new ProviderRequestError(
-      502,
-      error instanceof Error ? `floo request failed: ${error.message}` : "floo request failed",
+    const text = await readProviderTextBody(
+      response,
+      "Floo response",
+      response.ok ? 16 * 1024 * 1024 : 64 * 1024,
+      signal,
     );
-  }
-
-  const payload = await readFlooPayload(response);
-  if (!response.ok) {
-    throw createFlooError(response, payload, input.phase);
-  }
-  return payload;
+    const payload = parseProviderJsonBodyText(text, {
+      emptyBody: null,
+      invalidJsonMessage: "Invalid Floo JSON response",
+      invalidJsonFallback: response.ok ? undefined : (text) => text,
+    });
+    if (!response.ok) throw createFlooError(response, payload);
+    return payload;
+  });
 }
 
 function buildFlooUrl(path: string, query?: URLSearchParams): URL {
@@ -239,39 +269,14 @@ function buildQueryParams(input: Record<string, unknown>): URLSearchParams {
   return query;
 }
 
-async function readFlooPayload(response: Response): Promise<unknown> {
-  const text = await response.text().catch(() => "");
-  if (!text.trim()) {
-    return null;
-  }
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    if (response.ok) {
-      throw providerResponseError("invalid floo JSON response");
-    }
-    return text;
-  }
-}
-
-function createFlooError(response: Response, payload: unknown, phase: FlooRequestPhase): ProviderRequestError {
-  const message = extractFlooErrorMessage(payload) ?? response.statusText ?? "floo request failed";
-  if (response.status === 429) {
-    return new ProviderRequestError(429, message, payload);
-  }
-  if (phase === "validate" && (response.status === 401 || response.status === 403)) {
-    return new ProviderRequestError(400, message, payload);
-  }
-  if (phase === "execute" && (response.status === 401 || response.status === 403)) {
-    return new ProviderRequestError(response.status, message, payload);
-  }
-  if ([400, 404, 422].includes(response.status)) {
-    return new ProviderRequestError(400, message, payload);
-  }
-  if (response.status >= 500) {
-    return new ProviderRequestError(502, message, payload);
-  }
-  return new ProviderRequestError(response.status || 502, message, payload);
+function createFlooError(response: Response, payload: unknown): ProviderRequestError {
+  const message = extractFlooErrorMessage(payload) ?? `Floo request failed with status ${response.status}`;
+  return new ProviderRequestError(
+    response.status,
+    message,
+    withRetryAfterSeconds(response, payload),
+    response.status === 429 ? "rate_limited" : "provider_error",
+  );
 }
 
 function extractFlooErrorMessage(payload: unknown): string | undefined {
@@ -287,13 +292,5 @@ function requireArrayPayload(payload: unknown, context: string): Record<string, 
   if (!Array.isArray(payload)) {
     throw providerResponseError(`invalid ${context}`);
   }
-  return payload.map((item) => requireObjectPayload(item, context));
-}
-
-function requireObjectPayload(payload: unknown, context: string): Record<string, unknown> {
-  const record = optionalRecord(payload);
-  if (!record) {
-    throw providerResponseError(`invalid ${context}`);
-  }
-  return record;
+  return payload.map((item) => requiredResponseRecord(item, context));
 }

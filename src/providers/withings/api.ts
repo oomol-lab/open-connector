@@ -73,7 +73,7 @@ export async function requestWithingsAction(input: WithingsActionRequest): Promi
         `Withings ${input.path} request failed with HTTP ${response.status}`,
         // Keep Retry-After so the runtime can tell the caller when to retry.
         withRetryAfterSeconds(response),
-        response.status === 429 ? "rate_limited" : undefined,
+        response.status === 429 ? "rate_limited" : "provider_error",
       );
     }
     const envelope = await readWithingsEnvelope(response, input.path, input.phase);
@@ -144,10 +144,12 @@ function mapWithingsStatus(
   const detail = optionalString(envelope.error);
   const message = `Withings request failed (status ${status})${detail ? `: ${detail}` : ""}`;
 
-  if (inStatusRanges(status, withingsAuthenticationStatuses) || withingsUnauthorizedStatuses.includes(status)) {
+  if (inStatusRanges(status, withingsAuthenticationStatuses)) {
     // A validator run must report a rejected credential as invalid input.
     return phase === "validate" ? providerInputError(message) : new ProviderRequestError(401, message);
   }
+  if (withingsUnauthorizedStatuses.includes(status))
+    return new ProviderRequestError(403, message, undefined, "provider_error");
   if (inStatusRanges(status, withingsInvalidParamStatuses)) {
     return providerInputError(message);
   }
