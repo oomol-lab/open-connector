@@ -5,7 +5,9 @@ import { defineProviderAction } from "../../core/provider-definition.ts";
 
 const service = "igaming_tools";
 
-const cursorField = s.nonEmptyString("Opaque cursor from a previous response's nextCursor.");
+const cursorField = s.nonEmptyString(
+  "Opaque cursor from a previous response's nextCursor. Repeat the same filters and ordering on subsequent pages.",
+);
 const pageSizeField = s.integer("Number of results per page.", { minimum: 1, maximum: 100 });
 const nextCursorField = s.nullableString("Cursor for the next page, or null on the last page.");
 
@@ -122,7 +124,7 @@ export const igamingToolsActions: ActionDefinition[] = [
     name: "get_slot",
     operationType: "read",
     description:
-      "Get one slot's full record: its RTP versions, volatility, max win, bet limits, bonus buy options and costs, features, themes, and symbols.",
+      "Get one slot's full record: its RTP versions, volatility, max win, bet limits, bonus buy options and costs, features, and themes.",
     inputSchema: s.actionInput(
       { slug: s.nonEmptyString("Slot slug from search_slots.") },
       ["slug"],
@@ -237,7 +239,7 @@ export const igamingToolsActions: ActionDefinition[] = [
         brand_slug: s.nonEmptyString("Studio or regulator slug from list_providers or list_regulators."),
         language: s.stringPattern("^[a-z]{2}$", { description: "ISO 639-1 language of the original article." }),
         published_after: s.dateTime("Earliest publication time, inclusive."),
-        published_before: s.dateTime("Latest publication time, inclusive."),
+        published_before: s.dateTime("Latest publication time, exclusive."),
         page_size: pageSizeField,
         cursor: cursorField,
       },

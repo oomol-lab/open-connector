@@ -120,8 +120,7 @@ const searchAnalyticsRowSchema = s.object(
       description: "Click-through rate for this row.",
     }),
     position: s.number({
-      description:
-        "Average position for this row. Omitted when scope is generativeAi; 0 when Google returns none for other scopes.",
+      description: "Average position for this row, omitted when not reported by Google.",
     }),
   },
   {
