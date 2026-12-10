@@ -458,7 +458,6 @@
       "src/providers/dumplingai/actions.ts": 1,
       "src/providers/envoy/actions.ts": 1,
       "src/providers/faktoora/actions.ts": 1,
-      "src/providers/figma/actions.ts": 1,
       "src/providers/flomo/actions.ts": 1,
       "src/providers/getform/actions.ts": 1,
       "src/providers/google_bigquery/actions.ts": 1,
