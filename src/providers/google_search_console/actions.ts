@@ -51,12 +51,17 @@ const filterDimensionSchema = s.stringEnum(["date", "hour", "query", "page", "co
   description: "A Search Analytics dimension to filter by.",
 });
 
-const searchTypeSchema = s.stringEnum(["web", "image", "video", "news", "discover", "googleNews"], {
+const searchTypeSchema = s.stringEnum(["web", "webMultimodal", "image", "video", "news", "discover", "googleNews"], {
   description: "The Google search type to query.",
 });
 
 const aggregationTypeSchema = s.stringEnum(["auto", "byNewsShowcasePanel", "byPage", "byProperty"], {
   description: "How Search Console aggregates query results.",
+});
+
+const scopeSchema = s.stringEnum(["overall", "generativeAi"], {
+  description:
+    "Performance scope. overall (default) includes generative AI features; generativeAi returns only generative AI features, supports type web, webMultimodal or discover, has no query dimension, and omits position.",
 });
 
 const dataStateSchema = s.stringEnum(["final", "all", "hourly_all"], {
@@ -115,12 +120,13 @@ const searchAnalyticsRowSchema = s.object(
       description: "Click-through rate for this row.",
     }),
     position: s.number({
-      description: "Average position for this row.",
+      description:
+        "Average position for this row. Omitted when scope is generativeAi; 0 when Google returns none for other scopes.",
     }),
   },
   {
     description: "A Search Analytics result row.",
-    required: ["keys", "clicks", "impressions", "ctr", "position"],
+    required: ["keys", "clicks", "impressions", "ctr"],
   },
 );
 
@@ -312,6 +318,7 @@ export const googleSearchConsoleActions: ActionDefinition[] = [
           minimum: 0,
         }),
         dataState: dataStateSchema,
+        scope: scopeSchema,
       },
       {
         description: "Input parameters for Search Analytics query.",
