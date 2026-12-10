@@ -2,7 +2,6 @@ import type { CredentialValidationResult } from "../../core/types.ts";
 import type { ApiKeyProviderContext, ProviderActionHandlers } from "../provider-executors.ts";
 
 import {
-  compactObject,
   looseArray,
   optionalBoolean,
   optionalInteger,
@@ -12,6 +11,7 @@ import {
 } from "../../core/cast.ts";
 import {
   ProviderRequestError,
+  providerInputError,
   providerUserAgent,
   readProviderErrorBody,
   readProviderJsonBody,
@@ -24,10 +24,9 @@ import {
 export const sofyaApiBaseUrl = "https://sofya.co";
 
 const validationPath = "/v1/billing/balance";
-// A search that reads pages or writes an answer can pass the shared 30 second budget.
-const requestTimeoutMs = 60_000;
-// Research runs several searches and writes a report, which takes up to about a minute.
-const researchTimeoutMs = 180_000;
+// Sofya ends every call within 60 seconds and asks clients to wait at least 90, so a call it is
+// still finishing (and will charge for) is not cut off on this side.
+export const sofyaRequestTimeoutMs = 90_000;
 
 type SofyaPhase = "validate" | "execute";
 type SofyaActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
@@ -46,8 +45,8 @@ export const sofyaActionHandlers: ProviderActionHandlers<"sofya", SofyaActionHan
     return requestSofya(context, {
       method: "POST",
       path: "/v1/search",
-      timeoutMs: requestTimeoutMs,
-      body: compactObject({
+      timeoutMs: sofyaRequestTimeoutMs,
+      body: {
         query: requiredInputString(input.query, "query"),
         search_depth: optionalString(input.search_depth),
         max_results: optionalInteger(input.max_results),
@@ -56,25 +55,25 @@ export const sofyaActionHandlers: ProviderActionHandlers<"sofya", SofyaActionHan
         exclude_domains: optionalStringArray(input.exclude_domains),
         topic: optionalString(input.topic),
         freshness: optionalString(input.freshness),
-      }),
+      },
     });
   },
   async fetch(input, context) {
     return requestSofya(context, {
       method: "POST",
       path: "/v1/fetch",
-      timeoutMs: requestTimeoutMs,
-      body: compactObject({
+      timeoutMs: sofyaRequestTimeoutMs,
+      body: {
         urls: input.urls,
         include_raw_html: optionalBoolean(input.include_raw_html),
-      }),
+      },
     });
   },
   async extract(input, context) {
     return requestSofya(context, {
       method: "POST",
       path: "/v1/extract",
-      timeoutMs: requestTimeoutMs,
+      timeoutMs: sofyaRequestTimeoutMs,
       body: {
         url: requiredInputString(input.url, "url"),
         prompt: requiredInputString(input.prompt, "prompt"),
@@ -85,13 +84,13 @@ export const sofyaActionHandlers: ProviderActionHandlers<"sofya", SofyaActionHan
     return requestSofya(context, {
       method: "POST",
       path: "/v1/research",
-      timeoutMs: researchTimeoutMs,
-      body: compactObject({
+      timeoutMs: sofyaRequestTimeoutMs,
+      body: {
         query: requiredInputString(input.query, "query"),
         topic: optionalString(input.topic),
         freshness: optionalString(input.freshness),
         max_sources: optionalInteger(input.max_sources),
-      }),
+      },
     });
   },
 };
@@ -152,11 +151,13 @@ async function readSofyaError(
   const message = readSofyaErrorMessage(body?.detail) ?? `Sofya request failed with HTTP ${response.status}`;
   // A rejected key while connecting is a form error, not a reconnect prompt.
   if (phase === "validate" && (response.status === 401 || response.status === 403)) {
-    return new ProviderRequestError(400, message, payload);
+    return providerInputError(message);
   }
-  // 402 also covers a key that reached a limit its owner set, which buying credits does not fix.
-  if (response.status === 402 && optionalString(body?.error) === "insufficient_credits") {
-    return new ProviderRequestError(402, message, payload, "insufficient_credit");
+  if (response.status === 402) {
+    // 402 also covers a key that reached a spending limit its owner set. Buying credits does not
+    // lift that, so it is reported as the key's own limit, not as an empty balance.
+    const code = optionalString(body?.error) === "key_cap_reached" ? "rate_limited" : "insufficient_credit";
+    return new ProviderRequestError(402, message, payload, code);
   }
   return new ProviderRequestError(response.status, message, withRetryAfterSeconds(response, payload));
 }

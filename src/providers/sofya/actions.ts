@@ -11,6 +11,7 @@ const topic = s.stringEnum("Search general web pages (default) or news articles 
 ]);
 const freshness = s.nonEmptyString(
   "Only return results from this period: day, week, month, year, or a date range written as YYYY-MM-DD:YYYY-MM-DD.",
+  { pattern: "^(day|week|month|year|\\d{4}-\\d{2}-\\d{2}:\\d{4}-\\d{2}-\\d{2})$" },
 );
 const domainList = (description: string): JsonSchema =>
   s.array(description, s.nonEmptyString("A bare hostname such as github.com, without a scheme or path."), {
@@ -23,13 +24,13 @@ const search = defineProviderAction(service, {
   name: "search",
   operationType: "read",
   description:
-    "Search the web with Sofya and return ranked results with the text of each page, and optionally a written answer.",
+    "Search the web with Sofya and return ranked results with a snippet of each page, optionally with the page text and a written answer.",
   requiredScopes: [],
   inputSchema: s.actionInput(
     {
       query: s.nonEmptyString("The search query.", { maxLength: 2048 }),
       search_depth: s.stringEnum(
-        "basic (default) returns the text of each result page; snippets returns only result snippets and costs less.",
+        "snippets (default) returns the passages of each result page that match the query; basic also returns the page text and costs more.",
         ["snippets", "basic"],
       ),
       max_results: s.integer("Maximum number of results; defaults to 10.", { minimum: 1, maximum: 20 }),
@@ -108,7 +109,12 @@ const fetchPages = defineProviderAction(service, {
         raw_html: s.nullableString("Raw HTML source when include_raw_html is set and the source is HTML."),
         published_time: s.nullableString("Publication time of the page, when known."),
         success: s.boolean("Whether the page was read. Failed URLs are not charged."),
-        error: s.nullableString("Why the page could not be read, when success is false."),
+        error: s.nullableString("Why the page could not be read, as a sentence, when success is false."),
+        reason: s.nullableString(
+          "Stable code for a failed read, such as http_4xx, blocked_by_robots or timeout. Branch on this rather than on error.",
+        ),
+        status: s.nullableInteger("HTTP status the site answered with, when there was one."),
+        robots: s.nullableString("What robots.txt said for this URL: allowed, disallowed or unreachable."),
         low_content: s.boolean(
           "True when under 300 characters of readable text came back; the page may need JavaScript, sit behind a login, or be image-only.",
         ),

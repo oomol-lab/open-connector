@@ -2,7 +2,7 @@ import type { CredentialValidators, ProviderExecutors, ProviderProxyExecutor } f
 
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
-import { sofyaActionHandlers, sofyaApiBaseUrl, validateSofyaCredential } from "./runtime.ts";
+import { sofyaActionHandlers, sofyaApiBaseUrl, sofyaRequestTimeoutMs, validateSofyaCredential } from "./runtime.ts";
 
 const service = "sofya";
 
@@ -14,6 +14,7 @@ export const proxy: ProviderProxyExecutor = defineProviderProxy({
   service,
   baseUrl: sofyaApiBaseUrl,
   auth: { type: "api_key_authorization", prefix: "Bearer " },
+  timeoutMs: sofyaRequestTimeoutMs,
   skipDnsValidation: true,
 });
 

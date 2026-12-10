@@ -1,4 +1,5 @@
 import { expect, it, vi } from "vitest";
+import { toProviderExecutionError } from "../provider-runtime.ts";
 import { sofyaActionHandlers, validateSofyaCredential } from "./runtime.ts";
 
 const apiKey = "sofya_live_test";
@@ -168,7 +169,11 @@ it("does not report a key limit as insufficient credit", async () => {
     Response.json({ detail: "This key reached its monthly limit", error: "key_cap_reached" }, { status: 402 });
   const error = await sofyaActionHandlers.search!({ query: "query" }, { apiKey, fetcher }).catch((e: unknown) => e);
   expect(error).toMatchObject({ status: 402, message: "This key reached its monthly limit" });
-  expect((error as { code?: string }).code).toBeUndefined();
+  // The classification must survive the shared adapter, which turns an uncoded 402 into insufficient_credit.
+  expect(toProviderExecutionError(error, "fallback")).toMatchObject({
+    ok: false,
+    error: { code: "rate_limited", message: "This key reached its monthly limit" },
+  });
 });
 
 it("joins the field errors of a rejected parameter", async () => {
