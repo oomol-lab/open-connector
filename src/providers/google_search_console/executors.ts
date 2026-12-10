@@ -267,6 +267,7 @@ function buildSearchAnalyticsBody(input: Record<string, unknown>) {
     rowLimit: pickOptionalInteger(input, "rowLimit"),
     startRow: pickOptionalInteger(input, "startRow"),
     dataState: pickNonEmptyString(input, "dataState"),
+    scope: pickNonEmptyString(input, "scope"),
   });
 }
 
@@ -291,12 +292,13 @@ function normalizeSearchAnalyticsRow(value: unknown) {
     throw new ProviderRequestError(502, "missing google search console analytics row");
   }
 
+  const position = optionalNumber(payload.position);
   return {
     keys: Array.isArray(payload.keys) ? payload.keys.map(String) : [],
     clicks: optionalNumber(payload.clicks) ?? 0,
     impressions: optionalNumber(payload.impressions) ?? 0,
     ctr: optionalNumber(payload.ctr) ?? 0,
-    position: optionalNumber(payload.position) ?? 0,
+    ...(position === undefined ? {} : { position }),
   };
 }
 
