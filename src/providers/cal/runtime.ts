@@ -459,7 +459,7 @@ async function calUpdateDestinationCalendarIntegration(
   const data = await calRequest<unknown>({
     context,
     path: "/v2/destination-calendars",
-    method: "POST",
+    method: "PUT",
     apiVersion: calCalendarsApiVersion,
     body: input,
   });
