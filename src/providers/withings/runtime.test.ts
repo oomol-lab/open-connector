@@ -194,10 +194,10 @@ describe("Withings envelope errors", () => {
     ).rejects.toMatchObject({ status: 429, message: "Withings request failed (status 601): Too Many Requests" });
   });
 
-  it("treats a rejected token during validation as invalid input", async () => {
+  it.each([343, 401])("treats a rejected token (status %i) during validation as invalid input", async (status) => {
     await expect(
-      fetchWithingsAccountProfile("bad-token", jsonFetcher({ status: 401, body: {}, error: "invalid_token" })),
-    ).rejects.toMatchObject({ status: 400, message: "Withings request failed (status 401): invalid_token" });
+      fetchWithingsAccountProfile("bad-token", jsonFetcher({ status, body: {}, error: "invalid_token" })),
+    ).rejects.toMatchObject({ status: 400, message: `Withings request failed (status ${status}): invalid_token` });
   });
 
   it("keeps an intermediary's HTTP status instead of calling it a malformed body", async () => {
@@ -220,12 +220,9 @@ describe("Withings envelope errors", () => {
     });
   });
 
-  it("maps an execute-phase bad token to 401, not the validator's 400", async () => {
+  it.each([343, 401])("maps an execute-phase bad token (status %i) to 401", async (status) => {
     await expect(
-      withingsActionHandlers.get_measurements!(
-        {},
-        context(jsonFetcher({ status: 401, body: {}, error: "invalid_token" })),
-      ),
+      withingsActionHandlers.get_measurements!({}, context(jsonFetcher({ status, body: {}, error: "invalid_token" }))),
     ).rejects.toMatchObject({ status: 401 });
   });
 

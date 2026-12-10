@@ -89,6 +89,7 @@ export async function requestWithingsAction(input: WithingsActionRequest): Promi
 const withingsAuthenticationStatuses: ReadonlyArray<readonly [number, number]> = [
   [100, 102],
   [200, 200],
+  [343, 343],
   [401, 401],
 ];
 const withingsUnauthorizedStatuses: readonly number[] = [214, 277, 2553, 2555];

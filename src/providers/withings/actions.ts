@@ -219,7 +219,7 @@ export const withingsActions: ActionDefinition[] = [
     name: "list_activity",
     operationType: "read",
     description:
-      "List daily aggregated activity from Withings trackers: steps, distance, elevation, active minutes, and burned calories. Requires both startDate and endDate, or an incremental `lastupdate` cursor.",
+      "List daily aggregated activity from Withings trackers: steps, distance, elevation, active seconds, and burned calories. Requires both startDate and endDate, or an incremental `lastupdate` cursor.",
     requiredScopes: activityScopes,
     inputSchema: activityInput,
     outputSchema: s.object("The normalized daily activity returned by Withings.", {
