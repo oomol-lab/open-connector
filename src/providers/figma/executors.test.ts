@@ -100,22 +100,29 @@ describe("Figma folder actions", () => {
     }
   });
 
-  it("rejects missing folder IDs before making a request", async () => {
+  it.each([undefined, ".", "..", " .. "])("rejects invalid folder ID %s before making a request", async (folderId) => {
     const seen: SeenRequest[] = [];
     await expect(
       figmaActionHandlers.list_folder_subfolders(
-        {},
+        { folderId },
         context(() => Response.json({}), seen),
       ),
     ).rejects.toMatchObject({ status: 400 });
     expect(seen).toHaveLength(0);
   });
 
-  it("rejects malformed subfolder lists", async () => {
+  it.each([
+    { folders: null },
+    { folders: [null] },
+    { folders: [{ name: "Missing ID", parent_folder_id: "parent" }] },
+    { folders: [{ id: "child", name: 42, parent_folder_id: "parent" }] },
+    { folders: [{ id: "child", name: "Missing parent" }] },
+    { folders: [{ id: "child", name: "Bad parent", parent_folder_id: 42 }] },
+  ])("rejects malformed subfolder lists: %j", async (payload) => {
     await expect(
       figmaActionHandlers.list_folder_subfolders(
         { folderId: "parent" },
-        context(() => Response.json({ folders: null })),
+        context(() => Response.json(payload)),
       ),
     ).rejects.toMatchObject({ status: 502 });
   });

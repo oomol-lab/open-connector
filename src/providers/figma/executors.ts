@@ -9,7 +9,14 @@ import type { ProviderActionHandlers } from "../provider-executors.ts";
 import type { ProviderRuntimeHandler } from "../provider-executors.ts";
 import type { ProviderFetch } from "../provider-runtime.ts";
 
-import { compactObject, objectArray, optionalRecord, optionalString, requiredRecord } from "../../core/cast.ts";
+import {
+  compactObject,
+  objectArray,
+  optionalRawString,
+  optionalRecord,
+  optionalString,
+  requiredRecord,
+} from "../../core/cast.ts";
 import { defineProviderExecutors } from "../provider-executors.ts";
 import {
   createProviderProxyUrl,
@@ -22,6 +29,8 @@ import {
   createProviderFetch,
   ProviderRequestError,
   providerUserAgent,
+  providerInputError,
+  providerResponseError,
   requiredInputString,
 } from "../provider-runtime.ts";
 
@@ -544,17 +553,31 @@ async function listProjectFiles(input: Record<string, unknown>, context: FigmaAc
 }
 
 async function listFolderSubfolders(input: Record<string, unknown>, context: FigmaActionContext): Promise<unknown> {
-  const folderId = encodeURIComponent(requiredInputString(input.folderId, "folderId"));
+  const folderId = requiredInputString(input.folderId, "folderId");
+  if (folderId === "." || folderId === "..") {
+    throw providerInputError("folderId must not be a dot segment");
+  }
   const raw = await figmaGetJson({
-    path: `/v2/folders/${folderId}/folders`,
+    path: `/v2/folders/${encodeURIComponent(folderId)}/folders`,
     auth: context.auth,
     fetcher: context.fetcher,
     signal: context.signal,
     phase: "execute",
   });
   const record = readProviderObject(raw, "malformed figma subfolders response");
+  const folders = readProviderArray(record.folders, "malformed figma subfolders response");
+  for (const value of folders) {
+    const folder = readProviderObject(value, "malformed figma subfolder");
+    if (
+      optionalRawString(folder.id) === undefined ||
+      optionalRawString(folder.name) === undefined ||
+      (folder.parent_folder_id !== null && optionalRawString(folder.parent_folder_id) === undefined)
+    ) {
+      throw providerResponseError("malformed figma subfolder: expected id, name, and parent_folder_id");
+    }
+  }
   return {
-    folders: readProviderArray(record.folders, "malformed figma subfolders response"),
+    folders,
     raw: record,
   };
 }
