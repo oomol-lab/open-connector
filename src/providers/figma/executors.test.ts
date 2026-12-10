@@ -19,10 +19,6 @@ function context(respond: (url: URL) => Response, seen: SeenRequest[] = []) {
   };
 }
 
-function v2OrV1(url: URL, v2: unknown, v1: unknown): Response {
-  return Response.json(url.pathname.startsWith("/v2/") ? v2 : v1);
-}
-
 function action(name: string) {
   const definition = figmaActions.find((candidate) => candidate.name === name);
   if (!definition) {
@@ -37,7 +33,7 @@ describe("Figma folder actions", () => {
     const folders = [{ id: "folder-1", name: "Design", parent_folder_id: null }];
     const result = await figmaActionHandlers.list_team_projects(
       { teamId: "team-1" },
-      context((url) => v2OrV1(url, { name: "Team", folders }, { name: "Team", projects: folders }), seen),
+      context(() => Response.json({ name: "Team", folders }), seen),
     );
 
     expect(seen.map((request) => request.url.pathname)).toEqual(["/v2/teams/team-1/folders"]);
@@ -49,7 +45,7 @@ describe("Figma folder actions", () => {
     const metadata = { id: "folder-1", name: "Design", file_count: 2 };
     const result = await figmaActionHandlers.get_project_metadata(
       { projectId: "folder-1" },
-      context((url) => v2OrV1(url, metadata, metadata), seen),
+      context(() => Response.json(metadata), seen),
     );
 
     expect(seen.map((request) => request.url.pathname)).toEqual(["/v2/folders/folder-1/meta"]);
@@ -61,7 +57,7 @@ describe("Figma folder actions", () => {
     const files = [{ key: "file-1", name: "Homepage", last_modified: "2026-08-10T00:00:00Z" }];
     const result = await figmaActionHandlers.list_project_files(
       { projectId: "folder-1", branchData: true },
-      context((url) => v2OrV1(url, { name: "Design", files }, { name: "Design", files }), seen),
+      context(() => Response.json({ name: "Design", files }), seen),
     );
 
     expect(seen.map((request) => request.url.pathname)).toEqual(["/v2/folders/folder-1/files"]);
@@ -69,43 +65,67 @@ describe("Figma folder actions", () => {
     expect(result).toEqual({ files, raw: { name: "Design", files } });
   });
 
-  it.each([403, 404])("falls back to the v1 folder endpoints when v2 returns %i", async (status) => {
-    const seen: SeenRequest[] = [];
-    const folders = [{ id: "legacy-1", name: "Legacy" }];
-    const result = await figmaActionHandlers.list_team_projects(
-      { teamId: "team-1" },
-      context((url) => {
-        if (url.pathname.startsWith("/v2/")) {
-          return Response.json({ message: "unsupported" }, { status });
-        }
-        return Response.json({ name: "Team", projects: folders });
-      }, seen),
-    );
-
-    expect(seen.map((request) => request.url.pathname)).toEqual([
-      "/v2/teams/team-1/folders",
-      "/v1/teams/team-1/projects",
-    ]);
-    expect(result).toEqual({ projects: folders, raw: { name: "Team", projects: folders } });
-  });
+  it.each([{ folders: [] }, { folders: [{ id: "child", name: "Nested", parent_folder_id: "parent/1" }] }])(
+    "lists direct subfolders, including an empty folder",
+    async ({ folders }) => {
+      const seen: SeenRequest[] = [];
+      const result = await figmaActionHandlers.list_folder_subfolders(
+        { folderId: "parent/1" },
+        context(() => Response.json({ folders }), seen),
+      );
+      expect(seen.map((request) => request.url.pathname)).toEqual(["/v2/folders/parent%2F1/folders"]);
+      expect(new Headers(seen[0]?.init?.headers).get("x-figma-token")).toBe("figma-token");
+      expect(result).toEqual({ folders, raw: { folders } });
+    },
+  );
 
   it.each([
-    [404, 403, 404],
-    [403, 404, 403],
-    [404, 429, 429],
-  ])("reports the right failure when v2 is %i and v1 is %i", async (primary, fallback, expected) => {
-    const request = figmaActionHandlers.get_project_metadata(
-      { projectId: "folder-1" },
-      context((url) => Response.json({}, { status: url.pathname.startsWith("/v2/") ? primary : fallback })),
-    );
+    ["list_team_projects", { teamId: "team" }],
+    ["get_project_metadata", { projectId: "folder" }],
+    ["list_project_files", { projectId: "folder" }],
+    ["list_folder_subfolders", { folderId: "folder" }],
+  ] as const)("does not retry failed %s requests through legacy endpoints", async (name, input) => {
+    for (const status of [403, 404, 429, 500]) {
+      const seen: SeenRequest[] = [];
+      const request = figmaActionHandlers[name](
+        input,
+        context(() => Response.json({ message: "upstream failure" }, { status }), seen),
+      );
+      await expect(request).rejects.toMatchObject({
+        status: status === 404 ? 400 : status,
+        message: "upstream failure",
+      });
+      expect(seen).toHaveLength(1);
+      expect(seen[0]?.url.pathname).toMatch(/^\/v2\//);
+    }
+  });
 
-    await expect(request).rejects.toMatchObject({ status: expected });
+  it("rejects missing folder IDs before making a request", async () => {
+    const seen: SeenRequest[] = [];
+    await expect(
+      figmaActionHandlers.list_folder_subfolders(
+        {},
+        context(() => Response.json({}), seen),
+      ),
+    ).rejects.toMatchObject({ status: 400 });
+    expect(seen).toHaveLength(0);
+  });
+
+  it("rejects malformed subfolder lists", async () => {
+    await expect(
+      figmaActionHandlers.list_folder_subfolders(
+        { folderId: "parent" },
+        context(() => Response.json({ folders: null })),
+      ),
+    ).rejects.toMatchObject({ status: 502 });
   });
 
   it("advertises the folder scopes and requests folder metadata read for public OAuth", () => {
     expect(action("list_team_projects").requiredScopes).toEqual(["folders:read"]);
     expect(action("list_project_files").requiredScopes).toEqual(["folders:read"]);
     expect(action("get_project_metadata").requiredScopes).toEqual(["folder_metadata:read"]);
+    expect(action("list_folder_subfolders").requiredScopes).toEqual(["folders:read"]);
+    expect(figmaPublicOAuthScopes).not.toContain("folders:read");
     expect(figmaPublicOAuthScopes).toContain("folder_metadata:read");
   });
 });
