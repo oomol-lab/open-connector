@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { validateActionInput } from "../../core/validation.ts";
 import { minimaxActions } from "./actions.ts";
 import { executors } from "./executors.ts";
+import { selectMinimaxModels } from "./text-models.ts";
 
 const createVideoV2Action = minimaxActions.find((item) => item.name === "create_video_generation_v2")!;
 
@@ -17,6 +18,45 @@ const credential: Extract<ResolvedCredential, { authType: "api_key" }> = {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+it("ranks the OpenRouter M4 entry while preserving unrelated models and metadata", () => {
+  const before = { id: "other/first" };
+  const m3 = { id: "minimax/minimax-m3" };
+  const m4 = { id: "minimax/minimax-m4", context_length: 1_000_000 };
+  const after = { id: "other/last" };
+  expect(selectMinimaxModels({ data: [before, m3, after, m4] }, true)).toEqual({
+    data: [before, m4, m3, after],
+  });
+});
+
+describe("MiniMax-M4 text requests", () => {
+  const context: ExecutionContext = { getCredential: async () => credential };
+
+  it("sends the selected model and reasoning effort to Responses", async () => {
+    const fetcher = vi.fn(async () => Response.json({ id: "response" }));
+    vi.stubGlobal("fetch", fetcher);
+    await executors["minimax.create_response"]!({ model: "MiniMax-M4", input: "hello" }, context);
+    expect(fetcher).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ body: expect.stringContaining('"model":"MiniMax-M4"') }),
+    );
+    expect(fetcher).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ body: expect.stringContaining('"effort":"max"') }),
+    );
+  });
+
+  it("rejects disabled reasoning before sending the request", async () => {
+    const fetcher = vi.fn();
+    vi.stubGlobal("fetch", fetcher);
+    const response = await executors["minimax.create_response"]!(
+      { model: "MiniMax-M4", input: "hello", reasoning: { effort: "none" } },
+      context,
+    );
+    expect(response).toMatchObject({ ok: false, error: { code: "invalid_input" } });
+    expect(fetcher).not.toHaveBeenCalled();
+  });
 });
 
 async function executeCreateVideoV2(input: Record<string, unknown>) {
