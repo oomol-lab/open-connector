@@ -37,9 +37,12 @@ const inputConstraints: JsonSchema[] = [
     then: { required: ["imageUrls"] },
   },
   { if: { required: ["imageUrls"] }, then: { not: smartTopologyModel } },
-  // Multi-image to 3D only paints with meshy-7 or meshy-n1.
+  // Multi-image to 3D only paints with meshy-7 or meshy-n1. A mesh-only task sends no texture model.
   {
-    if: { required: ["imageUrls"] },
+    if: {
+      required: ["imageUrls"],
+      not: { properties: { shouldTexture: { const: false } }, required: ["shouldTexture"] },
+    },
     then: { not: { properties: { textureModel: { const: "meshy-6-lite" } }, required: ["textureModel"] } },
   },
   { not: { required: ["texturePrompt", "textureImageUrl"] } },

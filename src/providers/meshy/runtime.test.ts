@@ -81,6 +81,13 @@ it("rejects input that does not name exactly one source or contradicts mode", as
     validateActionInput(submitAction, { imageUrls: ["https://example.com/a.png"], textureModel: "meshy-6-lite" }).valid,
   ).toBe(false);
   expect(validateActionInput(submitAction, { prompt: "a chair", textureModel: "meshy-6-lite" }).valid).toBe(true);
+  expect(
+    validateActionInput(submitAction, {
+      imageUrls: ["https://example.com/a.png"],
+      shouldTexture: false,
+      textureModel: "meshy-6-lite",
+    }).valid,
+  ).toBe(true);
   expect(validateActionInput(submitAction, { prompt: "a chair", aiModel: "meshy-t2.5" }).valid).toBe(true);
 });
 
