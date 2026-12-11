@@ -1,6 +1,16 @@
 import type { McpHttpTransport, McpProtocolVersion } from "./mcp-client.ts";
 import type { ProviderFetch } from "./provider-runtime.ts";
-import type { FetchLike, Tool, ListToolsResult, ToolAnnotations } from "@modelcontextprotocol/client";
+import type {
+  FetchLike,
+  ListResourceTemplatesResult,
+  ListResourcesResult,
+  ListToolsResult,
+  ReadResourceResult,
+  Resource,
+  ResourceTemplateType,
+  Tool,
+  ToolAnnotations,
+} from "@modelcontextprotocol/client";
 
 import {
   Client,
@@ -100,6 +110,33 @@ export async function listMcpTools(
       outputSchema: options.includeOutputSchema ? tool.outputSchema : undefined,
     }));
   });
+}
+
+/** List every resource the upstream advertises, without reading any resource body. */
+export async function listMcpResources(input: McpToolOptions): Promise<Resource[]> {
+  return withMcpToolClient(input, async (client) => {
+    const result: ListResourcesResult = await client.listResources(undefined, { signal: input.signal });
+    return result.resources;
+  });
+}
+
+/** List every resource template the upstream advertises. */
+export async function listMcpResourceTemplates(input: McpToolOptions): Promise<ResourceTemplateType[]> {
+  return withMcpToolClient(input, async (client) => {
+    const result: ListResourceTemplatesResult = await client.listResourceTemplates(undefined, {
+      signal: input.signal,
+    });
+    return result.resourceTemplates;
+  });
+}
+
+interface ReadMcpResourceOptions extends McpToolOptions {
+  uri: string;
+}
+
+/** Read one upstream resource by its upstream URI. */
+export async function readMcpResource(input: ReadMcpResourceOptions): Promise<ReadResourceResult> {
+  return withMcpToolClient(input, async (client) => client.readResource({ uri: input.uri }, { signal: input.signal }));
 }
 
 interface CallMcpToolOptions extends McpToolOptions {

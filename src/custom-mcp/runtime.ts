@@ -12,7 +12,7 @@ import { createProviderFetch, ProviderRequestError, toProviderExecutionError } f
 /** The snapshot fits in one D1 row as well as the Node SQL stores. */
 const customMcpToolBytes: number = 512 * 1024;
 
-function mcpConnectionOptions(
+export function mcpConnectionOptions(
   record: CustomMcpRecord,
   credential?: ResolvedCredential,
   signal?: AbortSignal,
