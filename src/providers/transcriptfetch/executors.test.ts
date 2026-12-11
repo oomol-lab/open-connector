@@ -413,6 +413,66 @@ describe("TranscriptFetch actions", () => {
     expect(JSON.stringify(result)).toContain("4101");
   });
 
+  it("passes TranscriptFetch's Retry-After on a rate-limited answer", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({ ok: false, error: { code: "rate_limited", number: 2101, message: "Slow down." } }),
+            {
+              status: 429,
+              headers: { "content-type": "application/json", "retry-after": "7" },
+            },
+          ),
+      ),
+    );
+
+    const result = await executors["transcriptfetch.get_credits"]!({}, context);
+
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: "rate_limited", message: "Slow down.", details: { details: { retryAfterSeconds: 7 } } },
+    });
+  });
+
+  it("drops segments from a polled job unless timestamps is true", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) =>
+        new URL(input.toString()).pathname === "/api/v2/transcripts/video"
+          ? accepted("asr_seg")
+          : Response.json({
+              ok: true,
+              request_id: "req_7",
+              status: "completed",
+              job_id: "asr_seg",
+              data: {
+                kind: "transcript",
+                video_id: "abc",
+                platform: "youtube",
+                source: "audio",
+                text: "hello",
+                segments: [{ start: 0, duration: 1, text: "hello" }],
+              },
+              usage: { credits_spent: 1, balance: 98, bytes: 5 },
+            }),
+      ),
+    );
+
+    const without = executors["transcriptfetch.get_transcript"]!({ video: "abc" }, context);
+    await vi.advanceTimersByTimeAsync(3_000);
+    const withSegments = executors["transcriptfetch.get_transcript"]!({ video: "abc", timestamps: true }, context);
+    await vi.advanceTimersByTimeAsync(3_000);
+
+    const first = await without;
+    const second = await withSegments;
+    expect(first).toMatchObject({ ok: true, output: { transcript: { text: "hello" } } });
+    expect(JSON.stringify(first)).not.toContain("segments");
+    expect(second).toMatchObject({ ok: true, output: { transcript: { segments: [{ start: 0, text: "hello" }] } } });
+  });
+
   it("keeps the status of an error whose body is not JSON", async () => {
     const fetch = vi.fn<() => Promise<Response>>();
     fetch.mockResolvedValueOnce(new Response("<html>Unauthorized</html>", { status: 401 }));

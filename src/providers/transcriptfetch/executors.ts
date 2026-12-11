@@ -12,6 +12,7 @@ import {
   readProviderJsonBody,
   requiredInputString,
   runProviderRequest,
+  withRetryAfterSeconds,
 } from "../provider-runtime.ts";
 
 const service = "transcriptfetch";
@@ -57,6 +58,7 @@ const transcriptfetchActionHandlers: ProviderActionHandlers<"transcriptfetch", H
     };
   },
   async get_transcript(input, context) {
+    const timestamps = optionalBoolean(input.timestamps) ?? false;
     const { data, meta } = await transcriptfetchCall(
       {
         method: "POST",
@@ -66,11 +68,16 @@ const transcriptfetchActionHandlers: ProviderActionHandlers<"transcriptfetch", H
           language: optionalString(input.language),
           mode: optionalString(input.mode),
           // Segments double the size of an answer, so they are opt-in here although the API sends them by default.
-          timestamps: optionalBoolean(input.timestamps) ?? false,
+          timestamps,
         }),
       },
       context,
     );
+    // A finished job always carries segments, so the opt-in is enforced here for both paths.
+    if (!timestamps) {
+      const { segments: _segments, ...withoutSegments } = data;
+      return { transcript: withoutSegments, meta };
+    }
     return { transcript: data, meta };
   },
   async search_videos(input, context) {
@@ -284,7 +291,7 @@ async function transcriptfetchFetch(
         invalidJsonMessage: "TranscriptFetch returned invalid JSON",
         invalidJsonFallback: (text) => text.slice(0, 500),
       });
-      throw transcriptfetchRequestError(response.status, optionalRecord(payload), payload, phase);
+      throw transcriptfetchRequestError(response, optionalRecord(payload), payload, phase);
     }
     const payload = await readProviderJsonBody(response, {
       emptyBody: "",
@@ -319,14 +326,16 @@ async function transcriptfetchFetch(
  * into the execution error the runtime can express.
  */
 function transcriptfetchRequestError(
-  status: number,
+  response: Response,
   envelope: Record<string, unknown> | undefined,
   payload: unknown,
   phase: RequestPhase,
 ): ProviderRequestError {
+  const status = response.status;
   const error = optionalRecord(envelope?.error);
   const message = optionalString(error?.message) ?? `TranscriptFetch request failed with HTTP ${status}`;
-  const details = error ?? payload;
+  // A 429 or 503 carries Retry-After, which the runtime reads from details.retryAfterSeconds.
+  const details = withRetryAfterSeconds(response, error ?? payload);
   if (status === 402) {
     return new ProviderRequestError(402, message, details, "insufficient_credit");
   }
