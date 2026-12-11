@@ -37,6 +37,11 @@ const inputConstraints: JsonSchema[] = [
     then: { required: ["imageUrls"] },
   },
   { if: { required: ["imageUrls"] }, then: { not: smartTopologyModel } },
+  // Multi-image to 3D only paints with meshy-7 or meshy-n1.
+  {
+    if: { required: ["imageUrls"] },
+    then: { not: { properties: { textureModel: { const: "meshy-6-lite" } }, required: ["textureModel"] } },
+  },
   { not: { required: ["texturePrompt", "textureImageUrl"] } },
 ];
 
@@ -60,7 +65,7 @@ const submitGenerationInputSchema = {
       ),
       shouldTexture: s.boolean("Whether to texture the model. Defaults to true; false returns the mesh only."),
       textureModel: s.stringEnum(
-        "The model that paints the mesh when shouldTexture is not false. This connector sends meshy-7 when it is omitted, because Meshy requires a texture model for a textured task.",
+        "The model that paints the mesh when shouldTexture is not false. This connector sends meshy-7 when it is omitted, because Meshy requires a texture model for a textured task. multi_image_to_3d accepts only meshy-7 and meshy-n1.",
         meshyTextureModels,
       ),
       texturePrompt: s.nonWhitespaceString(
@@ -121,10 +126,11 @@ const taskOutputSchema = s.actionOutput(
     error: s.object(
       "Failure details when the task failed.",
       {
+        type: s.string("Meshy error category. invalid_input means the same input will fail again."),
         code: s.string("Meshy error code."),
         message: s.string("Meshy error message."),
       },
-      { optional: ["code", "message"] },
+      { optional: ["type", "code", "message"] },
     ),
   },
   "Meshy task state and the generated files once it succeeds.",

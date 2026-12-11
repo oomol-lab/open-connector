@@ -1,5 +1,5 @@
 import type { CredentialValidationResult } from "../../core/types.ts";
-import type { ApiKeyProviderContext, ProviderActionHandlers } from "../provider-executors.ts";
+import type { ApiKeyProviderContext, ProviderActionHandlers, ProviderRuntimeHandler } from "../provider-executors.ts";
 import type { MeshyGenerationMode } from "./contract.ts";
 
 import {
@@ -32,7 +32,6 @@ const balancePath = "/balance";
 const defaultTextureModel = "meshy-7";
 
 type MeshyPhase = "validate" | "execute";
-type MeshyActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
 interface MeshyRequest {
   method: "GET" | "POST";
@@ -47,7 +46,7 @@ const generationPaths: Record<MeshyGenerationMode, string> = {
   multi_image_to_3d: "/multi-image-to-3d",
 };
 
-export const meshyActionHandlers: ProviderActionHandlers<"meshy", MeshyActionHandler> = {
+export const meshyActionHandlers: ProviderActionHandlers<"meshy", ProviderRuntimeHandler<ApiKeyProviderContext>> = {
   async submit_3d_generation(input, context) {
     const mode = resolveGenerationMode(input);
     const task = await requestMeshy(context, {
@@ -77,7 +76,11 @@ export const meshyActionHandlers: ProviderActionHandlers<"meshy", MeshyActionHan
       consumedCredits: optionalInteger(task.consumed_credits),
       output,
       error: taskError
-        ? { code: optionalString(taskError.code), message: optionalString(taskError.message) }
+        ? {
+            type: optionalString(taskError.type),
+            code: optionalString(taskError.code),
+            message: optionalString(taskError.message),
+          }
         : undefined,
     };
   },
@@ -186,12 +189,19 @@ async function requestMeshy(context: ApiKeyProviderContext, request: MeshyReques
 }
 
 /**
+ * Read a failed Meshy response for the raw proxy, with the same classification as actions.
+ */
+export function readMeshyProxyError(response: Response): Promise<ProviderRequestError> {
+  return readMeshyError(response, "execute");
+}
+
+/**
  * Meshy errors are `{ type, code, message, doc_url }`, except a rejected key, which is `{ message }`.
  */
 async function readMeshyError(
   response: Response,
   phase: MeshyPhase,
-  signal: AbortSignal,
+  signal?: AbortSignal,
 ): Promise<ProviderRequestError> {
   const payload = await readProviderErrorBody(response, "Meshy", signal);
   const body = optionalRecord(payload);

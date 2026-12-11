@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import { validateActionInput } from "../../core/validation.ts";
 import { toProviderExecutionError } from "../provider-runtime.ts";
 import { meshyActions } from "./actions.ts";
-import { meshyActionHandlers, validateMeshyCredential } from "./runtime.ts";
+import { meshyActionHandlers, readMeshyProxyError, validateMeshyCredential } from "./runtime.ts";
 
 const apiKey = "msy_test";
 const submitAction = meshyActions.find((action) => action.name === "submit_3d_generation")!;
@@ -77,6 +77,10 @@ it("rejects input that does not name exactly one source or contradicts mode", as
     validateActionInput(submitAction, { prompt: "a chair", texturePrompt: "oak", textureImageUrl: "https://e.com/a" })
       .valid,
   ).toBe(false);
+  expect(
+    validateActionInput(submitAction, { imageUrls: ["https://example.com/a.png"], textureModel: "meshy-6-lite" }).valid,
+  ).toBe(false);
+  expect(validateActionInput(submitAction, { prompt: "a chair", textureModel: "meshy-6-lite" }).valid).toBe(true);
   expect(validateActionInput(submitAction, { prompt: "a chair", aiModel: "meshy-t2.5" }).valid).toBe(true);
 });
 
@@ -128,7 +132,9 @@ it.each([
   );
   const output = await meshyActionHandlers.get_3d_task!({ taskId: "task" }, { apiKey, fetcher });
   expect(output).toMatchObject({ state });
-  if (status === "FAILED") expect(output).toMatchObject({ error: { code: "invalid_input", message: "bad image" } });
+  if (status === "FAILED") {
+    expect(output).toMatchObject({ error: { type: "invalid_input", code: "invalid_input", message: "bad image" } });
+  }
 });
 
 it.each([
@@ -164,5 +170,22 @@ it("reads the credit balance", async () => {
     monthlyCredits: 600,
     permanentCredits: 400,
     monthlyResetsAt: null,
+  });
+});
+
+it("keeps moderation refusals as invalid input in the raw proxy", async () => {
+  const response = Response.json(
+    { type: "invalid_input", code: "moderation_blocked_nsfw", message: "Blocked" },
+    { status: 403 },
+  );
+  expect(toProviderExecutionError(await readMeshyProxyError(response), "failed")).toMatchObject({
+    error: { code: "invalid_input" },
+  });
+  const denied = Response.json(
+    { type: "permission_denied", code: "ip_not_authorized", message: "IP" },
+    { status: 403 },
+  );
+  expect(toProviderExecutionError(await readMeshyProxyError(denied), "failed")).toMatchObject({
+    error: { code: "authorization_failed" },
   });
 });

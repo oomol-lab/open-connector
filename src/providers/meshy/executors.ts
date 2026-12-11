@@ -2,7 +2,7 @@ import type { CredentialValidators, ProviderExecutors, ProviderProxyExecutor } f
 
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
-import { meshyActionHandlers, meshyApiBaseUrl, validateMeshyCredential } from "./runtime.ts";
+import { meshyActionHandlers, meshyApiBaseUrl, validateMeshyCredential, readMeshyProxyError } from "./runtime.ts";
 
 const service = "meshy";
 
@@ -16,6 +16,7 @@ export const proxy: ProviderProxyExecutor = defineProviderProxy({
   auth: { type: "api_key_authorization", prefix: "Bearer " },
   skipDnsValidation: true,
   defaultHeaders: { accept: "application/json" },
+  readError: readMeshyProxyError,
 });
 
 export const credentialValidators: CredentialValidators = {
