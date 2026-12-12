@@ -4,6 +4,7 @@ import type { ProviderFetch } from "../provider-runtime.ts";
 
 import { describe, expect, it } from "vitest";
 import { validateActionInput } from "../../core/validation.ts";
+import { createProviderFetch, ProviderDispatchRequestError } from "../provider-runtime.ts";
 import { withingsActions } from "./actions.ts";
 import { oauth } from "./oauth.ts";
 import { fetchWithingsAccountProfile, withingsActionHandlers } from "./runtime.ts";
@@ -489,6 +490,61 @@ describe("Withings token requests", () => {
         createError: (message) => new Error(message),
       }),
     ).rejects.toThrow(/status 503: invalid client id\/secret/);
+  });
+
+  it("keeps the transport failure cause when the fetch rejects", async () => {
+    const failure = Object.assign(new TypeError("fetch failed"), { cause: { code: "ENETUNREACH" } });
+    await expect(
+      oauth.refreshAccessToken!({
+        refreshToken: "old-refresh",
+        clientConfig: clientConfig(),
+        metadata: {},
+        fetcher: async () => {
+          throw failure;
+        },
+        createError: (message) => new Error(message),
+      }),
+    ).rejects.toThrow(
+      "Withings token request failed without an HTTP response: TypeError: fetch failed (cause: ENETUNREACH)",
+    );
+  });
+
+  it("reports the transport cause through the production guarded fetch", async () => {
+    // Production passes `providerFetch`, whose transport mapper replaces the raw
+    // TypeError with a ProviderRequestError that keeps the platform code but not
+    // the name or message (undici embeds the target host there). DNS validation
+    // is skipped so the test does not depend on the environment's resolver.
+    const failure = Object.assign(new TypeError("fetch failed"), { cause: { code: "ENETUNREACH" } });
+    await expect(
+      oauth.refreshAccessToken!({
+        refreshToken: "old-refresh",
+        clientConfig: clientConfig(),
+        metadata: {},
+        fetcher: createProviderFetch({
+          skipDnsValidation: true,
+          fetch: async () => {
+            throw failure;
+          },
+        }),
+        createError: (message) => new Error(message),
+      }),
+    ).rejects.toThrow(
+      "Withings token request failed without an HTTP response: provider network request failed (ENETUNREACH)",
+    );
+  });
+
+  it("keeps a dispatch denial's status, code and retryAfterSeconds", async () => {
+    await expect(
+      oauth.refreshAccessToken!({
+        refreshToken: "old-refresh",
+        clientConfig: clientConfig(),
+        metadata: {},
+        fetcher: async () => {
+          throw new ProviderDispatchRequestError(30);
+        },
+        createError: (message) => new Error(message),
+      }),
+    ).rejects.toMatchObject({ status: 429, code: "rate_limited", details: { retryAfterSeconds: 30 } });
   });
 });
 

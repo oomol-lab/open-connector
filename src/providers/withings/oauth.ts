@@ -13,10 +13,11 @@ import {
   optionalScalarString,
   optionalString,
 } from "../../core/cast.ts";
-import { expiresAtFromLifetime } from "../../oauth/oauth-token.ts";
+import { describeCause, expiresAtFromLifetime } from "../../oauth/oauth-token.ts";
 import {
   createProviderTimeout,
   isAbortLikeError,
+  ProviderDispatchRequestError,
   providerUserAgent,
   readProviderJsonBody,
 } from "../provider-runtime.ts";
@@ -91,13 +92,17 @@ async function requestWithingsToken(input: WithingsTokenRequest): Promise<OAuthT
         redirect: "manual",
       });
     } catch (error) {
+      // A dispatch denial keeps its 429 and retryAfterSeconds by being rethrown
+      // before the generic mapping, as the shared token helper does.
+      if (error instanceof ProviderDispatchRequestError) throw error;
       if (input.signal?.aborted) {
         throw input.createError("Withings token request was cancelled.");
       }
       if (timeout.didTimeout() || isAbortLikeError(error)) {
         throw input.createError("Withings token request timed out.");
       }
-      throw input.createError("Withings token request failed without an HTTP response.");
+      // A rejected fetch has no response to inspect; report the platform cause.
+      throw input.createError(`Withings token request failed without an HTTP response: ${describeCause(error)}`);
     }
 
     let envelope: Record<string, unknown> = {};
