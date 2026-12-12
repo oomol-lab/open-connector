@@ -1,17 +1,13 @@
 import type { CredentialValidationResult } from "../../core/types.ts";
 import type { ApiKeyProviderContext, ProviderActionHandlers, ProviderRuntimeHandler } from "../provider-executors.ts";
 
-import {
-  compactObject,
-  optionalInteger,
-  optionalRecord,
-  optionalString,
-  requiredRawString,
-  requiredString,
-} from "../../core/cast.ts";
+import { Buffer } from "node:buffer";
+import { compactObject, optionalInteger, optionalRecord, optionalString, requiredRawString } from "../../core/cast.ts";
+import { readBoundedResponseBytes } from "../../core/request.ts";
 import { randomUUIDv7 } from "../../core/uuid-v7.ts";
 import {
   ProviderRequestError,
+  providerInputError,
   providerResponseError,
   providerUserAgent,
   readProviderJsonBody,
@@ -22,52 +18,85 @@ import {
 
 export const doubaoSpeechApiBaseUrl = "https://openspeech.bytedance.com/api/v3";
 const ttsResourceId = "seed-tts-2.0";
+const ttsFallbackResourceId = "seed-tts-1.0";
+const ttsTimeoutMs = 180_000;
 const sttResourceId = "volc.seedasr.auc";
+const chunkCode = 0;
 const successCode = 20000000;
 const mutedCode = 20000003;
+const internalErrorCode = 55000000;
+
+const ttsFormatMeta: Record<string, { extension: string; mimeType: string }> = {
+  mp3: { extension: "mp3", mimeType: "audio/mpeg" },
+  wav: { extension: "wav", mimeType: "audio/wav" },
+  pcm: { extension: "pcm", mimeType: "audio/pcm" },
+  ogg_opus: { extension: "ogg", mimeType: "audio/ogg" },
+};
+const supportedSampleRates = new Set([8000, 16000, 22050, 24000, 32000, 44100, 48000]);
+
+interface ParsedTtsStream {
+  retryWithFallback: boolean;
+  audioBytes?: Uint8Array;
+  usageTextWords?: number;
+}
 
 export const doubaoSpeechActionHandlers: ProviderActionHandlers<
   "doubao_speech",
   ProviderRuntimeHandler<ApiKeyProviderContext>
 > = {
-  async submit_tts(input, context): Promise<unknown> {
-    const requestId = randomUUIDv7();
-    const payload = await requestJson(
-      context,
-      "tts/submit",
-      {
-        req_params: {
-          text: requiredInputString(input.text, "text"),
-          speaker: requiredInputString(input.voice, "voice"),
-          audio_params: { format: optionalString(input.format) ?? "mp3" },
-        },
+  async generate_speech(input, context): Promise<unknown> {
+    if (!context.transitFiles) {
+      throw new ProviderRequestError(500, "generate_speech requires transit file storage");
+    }
+    const text = requiredInputString(input.text, "text");
+    const voice = requiredInputString(input.voice, "voice");
+    const format = optionalString(input.format) ?? "mp3";
+    const meta = ttsFormatMeta[format];
+    if (!meta) {
+      throw providerInputError(`Unsupported Doubao Speech audio format: ${format}`);
+    }
+    const sampleRate = optionalInteger(input.sampleRate) ?? 24000;
+    if (!supportedSampleRates.has(sampleRate)) {
+      throw providerInputError(`Unsupported Doubao Speech sample rate: ${sampleRate}`);
+    }
+    const speechRate = optionalInteger(input.speechRate);
+    const loudnessRate = optionalInteger(input.loudnessRate);
+    const body = {
+      user: { uid: "oomol-connector" },
+      req_params: {
+        text,
+        speaker: voice,
+        audio_params: compactObject({
+          format,
+          sample_rate: sampleRate,
+          speech_rate: speechRate,
+          loudness_rate: loudnessRate,
+        }),
       },
-      { requestId, resourceId: ttsResourceId },
-    );
-    const response = requiredResponseRecord(payload, "TTS submit response");
-    handleTtsCode(response);
-    const data = requiredResponseRecord(response.data, "TTS submit data");
-    return { taskId: requiredString(data.task_id, "data.task_id", providerResponseError) };
-  },
-  async get_tts(input, context): Promise<unknown> {
-    const taskId = requiredInputString(input.taskId, "taskId");
-    const payload = await requestJson(
-      context,
-      "tts/query",
-      { task_id: taskId },
-      { requestId: randomUUIDv7(), resourceId: ttsResourceId },
-    );
-    const response = requiredResponseRecord(payload, "TTS query response");
-    handleTtsCode(response);
-    const data = requiredResponseRecord(response.data, "TTS query data");
-    if (optionalInteger(data.task_status) !== 2) return { taskId, state: "processing" };
+    };
+    const maxBytes = context.transitFiles.maxBytes;
+    const maxResponseBytes = Math.ceil((maxBytes * 4) / 3) + 4 * 1024 * 1024;
+    let parsed = await requestUnidirectionalTts(context, body, ttsResourceId, maxResponseBytes);
+    if (parsed.retryWithFallback) {
+      parsed = await requestUnidirectionalTts(context, body, ttsFallbackResourceId, maxResponseBytes);
+    }
+    if (parsed.retryWithFallback || !parsed.audioBytes) {
+      throw providerInputError("Doubao Speech speaker does not match available resource IDs");
+    }
+    const audioBytes = format === "wav" ? fixStreamingWavHeader(parsed.audioBytes) : parsed.audioBytes;
+    if (audioBytes.byteLength > maxBytes) {
+      throw new ProviderRequestError(413, `Doubao Speech audio exceeds ${maxBytes} bytes`);
+    }
+    const file = new File([Uint8Array.from(audioBytes).buffer], `doubao-speech-${randomUUIDv7()}.${meta.extension}`, {
+      type: meta.mimeType,
+    });
+    const upload = await context.transitFiles.create(file);
     return compactObject({
-      taskId,
-      state: "succeeded",
-      audioUrl: requiredString(data.audio_url, "data.audio_url", providerResponseError),
-      urlExpiresAt: optionalInteger(data.url_expire_time),
-      requestedTextLength: optionalInteger(data.req_text_length),
-      synthesizedTextLength: optionalInteger(data.synthesize_text_length),
+      audioUrl: upload.downloadUrl,
+      format,
+      sampleRate,
+      requestedTextLength: text.length,
+      synthesizedTextLength: parsed.usageTextWords ?? text.length,
     });
   },
   async submit_stt(input, context): Promise<unknown> {
@@ -160,15 +189,135 @@ interface RequestHeaders {
   sequence?: string;
 }
 
-async function requestJson(
+function isResourceMismatch(code: number | undefined, message: string | undefined, resourceId: string): boolean {
+  return (
+    resourceId === ttsResourceId &&
+    code === internalErrorCode &&
+    typeof message === "string" &&
+    message.includes("resource ID is mismatched")
+  );
+}
+
+// Volcengine unidirectional WAV streams emit 0xFFFFFFFF placeholder sizes in RIFF and data headers.
+function fixStreamingWavHeader(bytes: Uint8Array): Uint8Array {
+  if (bytes.byteLength < 44) return bytes;
+  const view = Buffer.from(bytes);
+  if (view.subarray(0, 4).toString("ascii") !== "RIFF" || view.subarray(8, 12).toString("ascii") !== "WAVE") {
+    return bytes;
+  }
+  const patched = Buffer.from(view);
+  if (patched.readUInt32LE(4) === 0xffffffff) {
+    patched.writeUInt32LE(patched.byteLength - 8, 4);
+  }
+  let offset = 12;
+  while (offset + 8 <= patched.byteLength) {
+    const chunkId = patched.subarray(offset, offset + 4).toString("ascii");
+    const chunkSize = patched.readUInt32LE(offset + 4);
+    if (chunkId === "data") {
+      if (chunkSize === 0xffffffff) {
+        patched.writeUInt32LE(patched.byteLength - offset - 8, offset + 4);
+      }
+      break;
+    }
+    if (chunkSize === 0xffffffff) break;
+    offset += 8 + chunkSize + (chunkSize % 2);
+  }
+  return patched;
+}
+
+function parseUnidirectionalNdjson(rawText: string, resourceId: string): ParsedTtsStream {
+  const chunks: Buffer[] = [];
+  let completed = false;
+  let usageTextWords: number | undefined;
+
+  for (const rawLine of rawText.split("\n")) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    let frame: Record<string, unknown>;
+    try {
+      frame = requiredResponseRecord(JSON.parse(line), "TTS stream frame");
+    } catch (error) {
+      if (error instanceof ProviderRequestError) throw error;
+      throw providerResponseError("Doubao Speech returned invalid NDJSON frame");
+    }
+    const code = optionalInteger(frame.code);
+    if (code === chunkCode) {
+      if (typeof frame.data === "string" && frame.data.length > 0) {
+        chunks.push(Buffer.from(frame.data, "base64"));
+      }
+      continue;
+    }
+    if (code === successCode) {
+      completed = true;
+      const usage = optionalRecord(frame.usage);
+      const words = optionalInteger(usage?.text_words);
+      if (words !== undefined && words > 0) usageTextWords = words;
+      continue;
+    }
+    const message = optionalString(frame.message) ?? "Doubao Speech TTS request failed";
+    if (isResourceMismatch(code, message, resourceId)) {
+      return { retryWithFallback: true };
+    }
+    throw speechCodeError(code, message);
+  }
+
+  if (!completed) throw providerResponseError("Doubao Speech TTS stream ended before completion");
+  const audioBytes = Buffer.concat(chunks);
+  if (audioBytes.byteLength === 0) throw providerResponseError("Doubao Speech returned empty audio");
+  return {
+    retryWithFallback: false,
+    audioBytes,
+    usageTextWords,
+  };
+}
+
+async function requestUnidirectionalTts(
   context: ApiKeyProviderContext,
-  path: string,
   body: Record<string, unknown>,
-  headers: RequestHeaders,
-): Promise<unknown> {
-  const { response, payload } = await requestAndReadJson(context, path, body, headers);
-  if (!response.ok) throw httpError(response.status, payload);
-  return payload;
+  resourceId: string,
+  maxResponseBytes: number,
+): Promise<ParsedTtsStream> {
+  context.signal?.throwIfAborted();
+  return runProviderRequest(
+    { label: "Doubao Speech", signal: context.signal, timeoutMs: ttsTimeoutMs },
+    async (signal) => {
+      const response = await context.fetcher(new URL("tts/unidirectional", `${doubaoSpeechApiBaseUrl}/`), {
+        method: "POST",
+        headers: compactHeaders({
+          "accept": "application/json",
+          "content-type": "application/json",
+          "user-agent": providerUserAgent,
+          "x-api-key": context.apiKey,
+          "x-api-resource-id": resourceId,
+          "x-api-request-id": randomUUIDv7(),
+        }),
+        body: JSON.stringify(body),
+        signal,
+      });
+      if (!response.ok) {
+        const payload = await readProviderJsonBody(response, {
+          emptyBody: {},
+          invalidJsonMessage: "Doubao Speech returned an invalid JSON response",
+        });
+        const record = optionalRecord(payload);
+        const code = optionalInteger(
+          response.headers.get("x-api-status-code") ? Number(response.headers.get("x-api-status-code")) : record?.code,
+        );
+        const message = response.headers.get("x-api-message") ?? optionalString(record?.message);
+        if (isResourceMismatch(code, message, resourceId)) {
+          return { retryWithFallback: true };
+        }
+        throw httpError(response.status, payload);
+      }
+      const rawBytes = await readBoundedResponseBytes(response, {
+        maxBytes: maxResponseBytes,
+        fieldName: "response",
+        createError: providerResponseError,
+        signal,
+      });
+      return parseUnidirectionalNdjson(new TextDecoder().decode(rawBytes), resourceId);
+    },
+  );
 }
 
 async function requestStt(
@@ -220,12 +369,6 @@ async function requestAndReadJson(
   });
 }
 
-function handleTtsCode(response: Record<string, unknown>): void {
-  const code = optionalInteger(response.code);
-  if (code === successCode) return;
-  throw speechCodeError(code, optionalString(response.message) ?? "Doubao Speech TTS request failed");
-}
-
 function speechCodeError(code: number | undefined, message: string): ProviderRequestError {
   const details = compactObject({ code });
   if (
@@ -237,6 +380,13 @@ function speechCodeError(code: number | undefined, message: string): ProviderReq
     code === 45000151
   )
     return new ProviderRequestError(400, message, details, "invalid_input");
+  if (code === 40000003) {
+    const lower = message.toLowerCase();
+    if (lower.includes("quota") || lower.includes("concurrency")) {
+      return new ProviderRequestError(429, message, details);
+    }
+    return new ProviderRequestError(400, message, details, "invalid_input");
+  }
   if (code === 55000031) return new ProviderRequestError(429, message, details);
   return new ProviderRequestError(502, message, details);
 }
