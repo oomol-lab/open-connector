@@ -364,22 +364,22 @@ export const chatGPTMonitorRequest: JsonSchema = {
         },
         rawResponse: {
           description:
-            "Include ChatGPT's raw response payload. Paid add-on: one flat +2 credits covers any combination of `rawResponse`, `searchQueries`, `ads` and `shopping` ([pricing](/guides/providers#chatgpt-additional-features)).",
+            "Include ChatGPT's raw response payload. Included in the base price ([pricing](/guides/providers#chatgpt-additional-features)).",
           type: "boolean",
         },
         searchQueries: {
           description:
-            "Include the query fan-out ChatGPT used to generate the response. Paid add-on: one flat +2 credits covers any combination of `rawResponse`, `searchQueries`, `ads` and `shopping` ([pricing](/guides/providers#chatgpt-additional-features)).",
+            "Include the query fan-out ChatGPT used to generate the response. Included in the base price ([pricing](/guides/providers#chatgpt-additional-features)).",
           type: "boolean",
         },
         ads: {
           description:
-            "Include ads displayed in ChatGPT response. ChatGPT currently shows ads only in answers to a follow-up prompt, and far more often on the legacy interface: send `prompt` as an array with `legacy: true`. Paid add-on: one flat +2 credits covers any combination of `rawResponse`, `searchQueries`, `ads` and `shopping` ([pricing](/guides/providers#chatgpt-additional-features)).",
+            "Include ads displayed in ChatGPT response. ChatGPT currently shows ads only in answers to a follow-up prompt, and far more often on the legacy interface: send `prompt` as an array with `legacy: true`. Included in the base price ([pricing](/guides/providers#chatgpt-additional-features)).",
           type: "boolean",
         },
         shopping: {
           description:
-            "Include shopping cards and inline products with pricing and offers. Paid add-on: one flat +2 credits covers any combination of `rawResponse`, `searchQueries`, `ads` and `shopping` ([pricing](/guides/providers#chatgpt-additional-features)).",
+            "Include shopping cards and inline products with pricing and offers. Adds 0.5 credits for each product whose offers load ([pricing](/guides/providers#chatgpt-additional-features)).",
           type: "boolean",
         },
       },
