@@ -57,7 +57,6 @@
       "src/providers/mailcoach/runtime.ts": 1,
       "src/providers/mcdonalds_cn_mcp/runtime.ts": 2,
       "src/providers/mintlify/runtime.ts": 2,
-      "src/providers/mopinion/executors.ts": 1,
       "src/providers/netlify/runtime.ts": 1,
       "src/providers/open_exchange_rates/executors.ts": 2,
       "src/providers/opencage/executors.ts": 2,

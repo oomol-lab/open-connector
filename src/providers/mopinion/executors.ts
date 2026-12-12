@@ -23,6 +23,7 @@ import {
 } from "../provider-proxy.ts";
 import {
   createProviderFetch,
+  isAbortLikeError,
   ProviderRequestError,
   providerUserAgent,
   requiredInputString,
@@ -325,7 +326,7 @@ async function requestMopinionJson(input: {
     });
   } catch (error) {
     throw new ProviderRequestError(
-      error instanceof DOMException && error.name === "AbortError" ? 504 : 502,
+      isAbortLikeError(error) ? 504 : 502,
       error instanceof Error ? error.message : "Mopinion request failed",
     );
   }
