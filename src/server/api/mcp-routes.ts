@@ -2,6 +2,7 @@ import type { CatalogStore } from "../../catalog-store.ts";
 import type { ConnectionService } from "../../connection-service.ts";
 import type { ActionPolicySnapshot } from "../../core/action-policy.ts";
 import type { ActionSearchIndexProvider } from "../../core/action-search.ts";
+import type { CustomMcpService } from "../../custom-mcp/service.ts";
 import type * as McpRuntime from "../../mcp.ts";
 import type { ActionRunner } from "../actions/action-runner.ts";
 import type { McpOutputMode } from "../mcp-settings.ts";
@@ -35,6 +36,7 @@ function rejectMcpMethod(context: Context): Response {
 
 export interface McpRoutesOptions {
   catalog: CatalogStore;
+  customMcp?: CustomMcpService;
   connections: ConnectionService;
   actions: ActionRunner;
   actionSearch: ActionSearchIndexProvider;
@@ -45,6 +47,7 @@ export interface McpRoutesOptions {
 /** MCP transport and tool discovery routes. */
 export function createMcpRoutes({
   catalog,
+  customMcp,
   connections,
   actions,
   actionSearch,
@@ -62,6 +65,7 @@ export function createMcpRoutes({
       actionSearch,
       outputMode,
       getPolicySnapshot: () => getPolicySnapshot(context),
+      customMcpRecords: customMcp ? () => customMcp.catalog.listRecords() : undefined,
       runtimeGrant: readRuntimeGrant(context),
       signal: context.req.raw.signal,
     });

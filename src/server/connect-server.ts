@@ -289,6 +289,7 @@ export class ConnectServer {
       "/",
       createMcpRoutes({
         catalog: this.options.catalog,
+        customMcp: this.options.customMcp,
         connections: this.options.connections,
         actions: this.options.actions,
         actionSearch: this.actionSearch,

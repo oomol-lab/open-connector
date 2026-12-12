@@ -3,15 +3,28 @@ import type { ConnectionService, ConnectionSummary } from "./connection-service.
 import type { ActionPolicyDecision, ActionPolicySnapshot } from "./core/action-policy.ts";
 import type { ActionSearchIndexProvider } from "./core/action-search.ts";
 import type { AuthType } from "./core/types.ts";
+import type { CustomMcpRecord } from "./custom-mcp/definition.ts";
 import type { ActionRunner, ActionRunResult } from "./server/actions/action-runner.ts";
 import type { McpOutputMode } from "./server/mcp-settings.ts";
 import type { RuntimeGrant } from "./server/storage/runtime-token-service.ts";
 import type { CallToolResult } from "@modelcontextprotocol/server";
 
-import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
+import {
+  createMcpHandler,
+  McpServer,
+  ProtocolError,
+  ProtocolErrorCode,
+  ResourceNotFoundError,
+} from "@modelcontextprotocol/server";
 import * as z from "zod/v4";
 import { ConnectionError } from "./connection-error.ts";
 import { createActionSearchIndexProvider, searchActions as searchActionIndex } from "./core/action-search.ts";
+import {
+  CustomMcpResourceAccessError,
+  listCustomMcpResourceTemplates,
+  listCustomMcpResources,
+  readCustomMcpResource,
+} from "./custom-mcp/resources.ts";
 import { maxRedactInputPaths, readRedactInputPaths } from "./server/actions/run-log-summary.ts";
 import { renderActionMarkdown } from "./server/api/action-markdown.ts";
 
@@ -25,6 +38,8 @@ export interface IMcpServerOptions {
   actionSearch?: ActionSearchIndexProvider;
   outputMode?: McpOutputMode;
   getPolicySnapshot(): Promise<ActionPolicySnapshot>;
+  /** Custom MCP records visible to this request, when Resource passthrough is available. */
+  customMcpRecords?: () => readonly CustomMcpRecord[];
   runtimeGrant?: RuntimeGrant;
   signal?: AbortSignal;
 }
@@ -214,7 +229,70 @@ export function createMcpServer(options: IMcpServerOptions): McpServer {
       toolResult(await executeAction(options, actionId, input, redactInputPaths, connectionName), options.outputMode),
   );
 
+  registerCustomMcpResourceHandlers(server, options);
+
   return server;
+}
+
+function registerCustomMcpResourceHandlers(server: McpServer, options: IMcpServerOptions): void {
+  if (!options.customMcpRecords) return;
+  server.server.registerCapabilities({ resources: { listChanged: false } });
+
+  server.server.setRequestHandler("resources/list", async () => {
+    const policy = await loadResourcePolicy(options);
+    return {
+      resources: await listCustomMcpResources({
+        records: options.customMcpRecords!(),
+        connections: options.connections,
+        policy,
+        signal: options.signal,
+      }),
+    };
+  });
+
+  server.server.setRequestHandler("resources/templates/list", async () => {
+    const policy = await loadResourcePolicy(options);
+    return {
+      resourceTemplates: await listCustomMcpResourceTemplates({
+        records: options.customMcpRecords!(),
+        connections: options.connections,
+        policy,
+        signal: options.signal,
+      }),
+    };
+  });
+
+  server.server.setRequestHandler("resources/read", async (request) => {
+    const policy = await loadResourcePolicy(options);
+    try {
+      return await readCustomMcpResource(
+        {
+          records: options.customMcpRecords!(),
+          connections: options.connections,
+          policy,
+          signal: options.signal,
+        },
+        request.params.uri,
+      );
+    } catch (error) {
+      if (error instanceof CustomMcpResourceAccessError) {
+        if (error.code === "not_found") throw new ResourceNotFoundError(request.params.uri);
+        throw new ProtocolError(ProtocolErrorCode.InvalidParams, error.message);
+      }
+      throw new ProtocolError(
+        ProtocolErrorCode.InternalError,
+        error instanceof Error ? error.message : "Resource read failed.",
+      );
+    }
+  });
+}
+
+async function loadResourcePolicy(options: IMcpServerOptions): Promise<ActionPolicySnapshot> {
+  try {
+    return await options.getPolicySnapshot();
+  } catch {
+    throw new ProtocolError(ProtocolErrorCode.InternalError, "Runtime policy is unavailable.");
+  }
 }
 
 /**

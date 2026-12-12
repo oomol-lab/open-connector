@@ -1,6 +1,7 @@
 import type { ConnectApp } from "../server/connect-app.ts";
 import type { CustomMcpRecord, McpOAuthClientMetadata } from "./definition.ts";
 
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createCatalogStore } from "../catalog-store.ts";
 import { ProviderLoader } from "../providers/provider-loader.ts";
@@ -16,6 +17,9 @@ let apps: ConnectApp[];
 let tools: { name: string; description: string; inputSchema: Record<string, unknown> }[];
 let unavailable: boolean;
 let toolCalls: { name: string; authorization: string | null }[];
+let resources: { uri: string; name: string; mimeType?: string }[];
+let resourceTemplates: { uriTemplate: string; name: string }[];
+let resourceReads: string[];
 
 async function createApp(builtinName?: string, customMcpOAuthClient?: McpOAuthClientMetadata): Promise<ConnectApp> {
   const app = await createConnectApp({
@@ -58,6 +62,9 @@ beforeEach(() => {
   apps = [];
   unavailable = false;
   toolCalls = [];
+  resources = [];
+  resourceTemplates = [];
+  resourceReads = [];
   tools = [
     {
       name: "find_items",
@@ -76,10 +83,15 @@ beforeEach(() => {
       result = {
         protocolVersion: request.params.protocolVersion,
         serverInfo: { name: "fixture", version: "1" },
-        capabilities: { tools: {} },
+        capabilities: { tools: {}, resources: {} },
       };
     else if (request.method === "tools/list") result = { tools };
-    else if (request.method === "tools/call") {
+    else if (request.method === "resources/list") result = { resources };
+    else if (request.method === "resources/templates/list") result = { resourceTemplates };
+    else if (request.method === "resources/read") {
+      resourceReads.push(request.params.uri);
+      result = { contents: [{ uri: request.params.uri, mimeType: "text/markdown", text: "resource body" }] };
+    } else if (request.method === "tools/call") {
       toolCalls.push({ name: request.params.name, authorization: new Headers(init.headers).get("authorization") });
       result = {
         content: [{ type: "text", text: request.params.arguments.query }],
@@ -163,6 +175,128 @@ it("discovers tools, refreshes another instance, searches and executes ordinary 
   ).toBe(404);
   await request(app, `/api/custom-mcp/${record.service}`, "DELETE");
   expect((await request(other, "/api/actions")).headers.get("cloudflare-cdn-cache-control")).toBe("no-store");
+});
+
+it("exposes upstream MCP resources and templates through /mcp and forwards reads", async () => {
+  const app = await createApp();
+  const record = await add(app);
+  resources = [{ uri: "memo://inventory/books", name: "Inventory books", mimeType: "text/markdown" }];
+  resourceTemplates = [{ uriTemplate: "memo://inventory/{id}", name: "Inventory item" }];
+  const client = new Client({ name: "custom-mcp-resource-test", version: "0.0.0" });
+  try {
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL("https://connector.example/mcp"), {
+        fetch: async (input, init) => app.app.fetch(new Request(input, init)),
+        requestInit: { headers: { authorization: "Bearer runtime" } },
+      }),
+    );
+
+    const listed = await client.listResources();
+    expect(listed.resources).toEqual([
+      {
+        name: "Inventory books",
+        mimeType: "text/markdown",
+        uri: expect.stringMatching(new RegExp(`^oomol-connect://custom-mcp/${record.service}/[^/]+/`)),
+      },
+    ]);
+    const namespacedUri = listed.resources[0]!.uri;
+    expect(decodeURIComponent(namespacedUri)).toContain("memo://inventory/books");
+
+    await expect(client.readResource({ uri: namespacedUri })).resolves.toEqual({
+      contents: [{ uri: "memo://inventory/books", mimeType: "text/markdown", text: "resource body" }],
+    });
+    expect(resourceReads).toEqual(["memo://inventory/books"]);
+
+    const templates = await client.listResourceTemplates();
+    expect(templates.resourceTemplates).toEqual([
+      {
+        name: "Inventory item",
+        uriTemplate: expect.stringMatching(
+          new RegExp(`^oomol-connect://custom-mcp/${record.service}/[^/]+/memo%3A%2F%2Finventory%2F\\{id\\}$`),
+        ),
+      },
+    ]);
+  } finally {
+    await client.close();
+  }
+});
+
+it("hides resources and blocks reads from connections the runtime token cannot access", async () => {
+  const app = await createApp();
+  const record = await add(app, { type: "headers", headers: [{ name: "Authorization", prefix: "Bearer " }] });
+  const first = await request(app, `/api/connections/${record.service}`, "PUT", {
+    authType: "custom_credential",
+    connectionName: "first",
+    values: { Authorization: "first-secret" },
+  });
+  expect(first.status).toBe(200);
+  const second = await request(app, `/api/connections/${record.service}`, "PUT", {
+    authType: "custom_credential",
+    connectionName: "second",
+    values: { Authorization: "second-secret" },
+  });
+  const secondConnection = await second.json();
+  resources = [{ uri: "memo://inventory/books", name: "Inventory books" }];
+  const token = await new RuntimeTokenService(database.runtimeTokenStore).createToken("Second only", {
+    allowedActions: [],
+    blockedActions: [],
+    allowedProxies: [],
+    allowedConnections: [secondConnection.id],
+  });
+  const connect = async (bearer: string) => {
+    const client = new Client({ name: `custom-mcp-resource-${bearer}`, version: "0.0.0" });
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL("https://connector.example/mcp"), {
+        fetch: async (input, init) => app.app.fetch(new Request(input, init)),
+        requestInit: { headers: { authorization: `Bearer ${bearer}` } },
+      }),
+    );
+    return client;
+  };
+  const admin = await connect("runtime");
+  const restricted = await connect(token.token);
+  try {
+    const all = await admin.listResources();
+    expect(all.resources).toHaveLength(2);
+    const firstResource = all.resources.find((resource) => resource.uri.includes("/first/"));
+    expect(firstResource).toBeDefined();
+
+    const visible = await restricted.listResources();
+    expect(visible.resources).toHaveLength(1);
+    expect(visible.resources[0]!.uri).toContain(`/${encodeURIComponent(record.service)}/second/`);
+    await expect(restricted.readResource({ uri: firstResource!.uri })).rejects.toThrow();
+  } finally {
+    await admin.close();
+    await restricted.close();
+  }
+});
+
+it("keeps tool discovery and execution working when an upstream exposes no resources", async () => {
+  resources = [];
+  resourceTemplates = [];
+  const app = await createApp();
+  const record = await add(app);
+  const client = new Client({ name: "custom-mcp-tools-only-test", version: "0.0.0" });
+  try {
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL("https://connector.example/mcp"), {
+        fetch: async (input, init) => app.app.fetch(new Request(input, init)),
+        requestInit: { headers: { authorization: "Bearer runtime" } },
+      }),
+    );
+    await expect(client.listResources()).resolves.toEqual({ resources: [] });
+    await expect(client.listTools()).resolves.toMatchObject({
+      tools: expect.arrayContaining([expect.objectContaining({ name: "execute_action" })]),
+    });
+    await expect(
+      client.callTool({
+        name: "execute_action",
+        arguments: { actionId: `${record.service}.find_items`, input: { query: "books" } },
+      }),
+    ).resolves.toMatchObject({ structuredContent: { ok: true, data: { query: "books" } } });
+  } finally {
+    await client.close();
+  }
 });
 
 it("uses the selected connection and enforces connection grants without falling back to the sync credential", async () => {
