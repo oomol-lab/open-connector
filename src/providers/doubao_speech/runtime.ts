@@ -326,6 +326,7 @@ async function readUnidirectionalTtsStream(
       while (true) {
         signal?.throwIfAborted();
         const { done, value } = await reader.read();
+        signal?.throwIfAborted();
         if (value && value.byteLength > 0) {
           buffer += decoder.decode(value, { stream: true });
         }
