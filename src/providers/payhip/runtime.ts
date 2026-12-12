@@ -12,6 +12,7 @@ import {
 } from "../../core/cast.ts";
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import {
+  isAbortLikeError,
   providerInputError,
   ProviderRequestError,
   providerResponseError,
@@ -241,7 +242,7 @@ async function requestPayhipJson(options: PayhipRequestOptions) {
     });
   } catch (error) {
     throw new ProviderRequestError(
-      error instanceof Error && error.name === "AbortError" ? 504 : 502,
+      isAbortLikeError(error) ? 504 : 502,
       error instanceof Error ? error.message : "Payhip request failed",
     );
   }
