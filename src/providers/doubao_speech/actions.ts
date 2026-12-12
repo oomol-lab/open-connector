@@ -94,8 +94,10 @@ export const doubaoSpeechActions: ProviderActionDefinition[] = [
         audioUrl: s.nonEmptyString("The downloadable synthesized audio URL."),
         format: s.stringEnum("The synthesized audio format.", ttsAudioFormats),
         sampleRate: s.integer("The audio sample rate in hertz."),
-        requestedTextLength: s.nonNegativeInteger("The requested text length reported by Doubao Speech."),
-        synthesizedTextLength: s.nonNegativeInteger("The synthesized text length reported by Doubao Speech."),
+        requestedTextLength: s.nonNegativeInteger("The input text length in UTF-16 code units."),
+        synthesizedTextLength: s.nonNegativeInteger(
+          "The synthesized text word count reported by Doubao Speech when available.",
+        ),
       },
       "The synthesized speech audio output.",
       ["audioUrl", "format", "sampleRate"],
