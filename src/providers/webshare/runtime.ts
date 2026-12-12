@@ -2,7 +2,7 @@ import type { CredentialValidationResult } from "../../core/types.ts";
 import type { ProviderActionHandlers, ApiKeyProviderContext } from "../provider-executors.ts";
 
 import { optionalInteger, optionalRecord, optionalString } from "../../core/cast.ts";
-import { ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
+import { isAbortLikeError, ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
 
 export const webshareApiBaseUrl = "https://proxy.webshare.io";
 
@@ -162,7 +162,7 @@ async function webshareRequest(
     });
   } catch (error) {
     throw new ProviderRequestError(
-      error instanceof Error && error.name === "AbortError" ? 504 : 502,
+      isAbortLikeError(error) ? 504 : 502,
       error instanceof Error ? error.message : "webshare request failed",
     );
   }
