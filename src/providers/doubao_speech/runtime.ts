@@ -66,9 +66,12 @@ export const doubaoSpeechActionHandlers: ProviderActionHandlers<
     if (!meta) {
       throw providerInputError(`Unsupported Doubao Speech audio format: ${format}`);
     }
-    const sampleRate = optionalInteger(input.sampleRate) ?? 24000;
+    const sampleRate = optionalInteger(input.sampleRate) ?? (format === "ogg_opus" ? 48000 : 24000);
     if (!supportedSampleRates.has(sampleRate)) {
       throw providerInputError(`Unsupported Doubao Speech sample rate: ${sampleRate}`);
+    }
+    if (format === "ogg_opus" && sampleRate !== 48000) {
+      throw providerInputError("Doubao Speech ogg_opus format only supports sampleRate 48000");
     }
     const speechRate = optionalInteger(input.speechRate);
     const loudnessRate = optionalInteger(input.loudnessRate);
@@ -494,12 +497,15 @@ function speechCodeError(code: number | undefined, message: string): ProviderReq
     code === 45000151
   )
     return new ProviderRequestError(400, message, details, "invalid_input");
-  if (code === 40000003) {
+  if (code === 40000003 || code === 45000000) {
     const lower = message.toLowerCase();
     if (lower.includes("quota") || lower.includes("concurrency")) {
       return new ProviderRequestError(429, message, details);
     }
-    return new ProviderRequestError(400, message, details, "invalid_input");
+    if (code === 40000003) {
+      return new ProviderRequestError(400, message, details, "invalid_input");
+    }
+    return new ProviderRequestError(502, message, details);
   }
   if (code === 55000031) return new ProviderRequestError(429, message, details);
   return new ProviderRequestError(502, message, details);

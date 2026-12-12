@@ -73,9 +73,9 @@ export const doubaoSpeechActions: ProviderActionDefinition[] = [
         text: s.string("The text to synthesize.", { minLength: 1, maxLength: 10000 }),
         voice: s.nonEmptyString("The Doubao Speech speaker ID."),
         format: s.withDefault(s.stringEnum("The synthesized audio format.", ttsAudioFormats), "mp3"),
-        sampleRate: s.withDefault(
-          s.withEnum(s.integer("The audio sample rate in hertz."), [8000, 16000, 22050, 24000, 32000, 44100, 48000]),
-          24000,
+        sampleRate: s.withEnum(
+          s.integer("The audio sample rate in hertz. Defaults to 48000 for ogg_opus and 24000 for other formats."),
+          [8000, 16000, 22050, 24000, 32000, 44100, 48000],
         ),
         speechRate: s.integer("Speech rate adjustment from -50 to 100, where 0 is normal speed.", {
           minimum: -50,
