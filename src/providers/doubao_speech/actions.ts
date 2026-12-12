@@ -5,45 +5,12 @@ import { s } from "../../core/json-schema.ts";
 import { defineProviderAction } from "../../core/provider-definition.ts";
 
 const service = "doubao_speech";
+const ttsAudioFormats = ["mp3", "wav", "pcm", "ogg_opus"] as const;
 const taskIdSchema = s.nonEmptyString("The opaque Doubao Speech task identifier returned by the selected connection.");
-const ttsLifecycle = {
-  startActionId: "doubao_speech.submit_tts",
-  statusActionId: "doubao_speech.get_tts",
-};
 const sttLifecycle = {
   startActionId: "doubao_speech.submit_stt",
   statusActionId: "doubao_speech.get_stt",
 };
-
-const ttsTaskSchema: JsonSchema = s.oneOf(
-  [
-    s.object(
-      "A queued or running speech synthesis task.",
-      {
-        taskId: taskIdSchema,
-        state: s.literal("processing", { description: "The task is processing." }),
-        progress: s.number("The task progress percentage when available.", { minimum: 0, maximum: 100 }),
-      },
-      { required: ["taskId", "state"], optional: ["progress"] },
-    ),
-    s.object(
-      "A completed speech synthesis task.",
-      {
-        taskId: taskIdSchema,
-        state: s.literal("succeeded", { description: "The task succeeded." }),
-        audioUrl: s.nonEmptyString("The temporary synthesized audio URL."),
-        urlExpiresAt: s.integer("The Unix timestamp when the audio URL expires."),
-        requestedTextLength: s.nonNegativeInteger("The requested text length reported by Doubao Speech."),
-        synthesizedTextLength: s.nonNegativeInteger("The synthesized text length reported by Doubao Speech."),
-      },
-      {
-        required: ["taskId", "state", "audioUrl"],
-        optional: ["urlExpiresAt", "requestedTextLength", "synthesizedTextLength"],
-      },
-    ),
-  ],
-  { description: "The normalized Doubao speech synthesis task state." },
-);
 
 const utteranceSchema = s.object(
   "A recognized speech segment.",
@@ -98,29 +65,43 @@ const sttTaskSchema: JsonSchema = s.oneOf(
 
 export const doubaoSpeechActions: ProviderActionDefinition[] = [
   defineProviderAction(service, {
-    name: "submit_tts",
-    operationType: "write",
-    description: "Submit an asynchronous Doubao Speech 2.0 text-to-speech task.",
-    followUpActions: [ttsLifecycle.statusActionId],
-    asyncLifecycle: ttsLifecycle,
+    name: "generate_speech",
+    operationType: "read",
+    description: "Synthesize speech audio synchronously with Doubao Speech.",
     inputSchema: s.actionInput(
       {
-        text: s.string("The text to synthesize.", { minLength: 1, maxLength: 100000 }),
+        text: s.string("The text to synthesize.", { minLength: 1, maxLength: 10000 }),
         voice: s.nonEmptyString("The Doubao Speech speaker ID."),
-        format: s.withDefault(s.stringEnum("The synthesized audio format.", ["mp3", "wav", "pcm", "ogg_opus"]), "mp3"),
+        format: s.withDefault(s.stringEnum("The synthesized audio format.", ttsAudioFormats), "mp3"),
+        sampleRate: s.withEnum(
+          s.integer("The audio sample rate in hertz. Defaults to 48000 for ogg_opus and 24000 for other formats."),
+          [8000, 16000, 22050, 24000, 32000, 44100, 48000],
+        ),
+        speechRate: s.integer("Speech rate adjustment from -50 to 100, where 0 is normal speed.", {
+          minimum: -50,
+          maximum: 100,
+        }),
+        loudnessRate: s.integer("Loudness adjustment from -50 to 100, where 0 is normal volume.", {
+          minimum: -50,
+          maximum: 100,
+        }),
       },
       ["text", "voice"],
-      "A Doubao Speech 2.0 synthesis request.",
+      "A Doubao Speech synchronous synthesis request.",
     ),
-    outputSchema: s.actionOutput({ taskId: taskIdSchema }, "The submitted speech synthesis task handle."),
-  }),
-  defineProviderAction(service, {
-    name: "get_tts",
-    operationType: "read",
-    description: "Retrieve a Doubao Speech 2.0 text-to-speech task state and output.",
-    asyncLifecycle: ttsLifecycle,
-    inputSchema: s.actionInput({ taskId: taskIdSchema }, ["taskId"], "A speech synthesis task lookup."),
-    outputSchema: ttsTaskSchema,
+    outputSchema: s.actionOutput(
+      {
+        audioUrl: s.nonEmptyString("The downloadable synthesized audio URL."),
+        format: s.stringEnum("The synthesized audio format.", ttsAudioFormats),
+        sampleRate: s.integer("The audio sample rate in hertz."),
+        requestedTextLength: s.nonNegativeInteger("The input text length in UTF-16 code units."),
+        synthesizedTextLength: s.nonNegativeInteger(
+          "The synthesized text word count reported by Doubao Speech when available.",
+        ),
+      },
+      "The synthesized speech audio output.",
+      ["audioUrl", "format", "sampleRate"],
+    ),
   }),
   defineProviderAction(service, {
     name: "submit_stt",
