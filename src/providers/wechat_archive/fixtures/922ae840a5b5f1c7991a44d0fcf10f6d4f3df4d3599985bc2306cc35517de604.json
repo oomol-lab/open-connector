@@ -1,0 +1,31 @@
+{
+  "data": {
+    "candidates": [],
+    "source": {
+      "database_identity": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "db": "message/message_0.db",
+      "local_id": 2,
+      "server_id_str": "9223372036854775805",
+      "table": "Msg_test"
+    }
+  },
+  "error": null,
+  "selector": {
+    "database_identity": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "db": "message/message_0.db",
+    "local_id": 2,
+    "server_id_str": "9223372036854775805",
+    "table": "Msg_test"
+  },
+  "status": "resolved",
+  "stored": {
+    "format": "pdf",
+    "md5": "dd8746f993be7b45c61879ac2f435892",
+    "path": "/example/attachments/49cde6c013f25d03086d6e5c8f705ccf45aff39a6533905a74547d7ebef6e2b7.pdf",
+    "representation": "original_container",
+    "sha256": "49cde6c013f25d03086d6e5c8f705ccf45aff39a6533905a74547d7ebef6e2b7",
+    "size": 35,
+    "verification": "message_md5"
+  },
+  "type": "media"
+}
