@@ -503,12 +503,19 @@ function resolveDeploymentUrl(input: Record<string, unknown>): string {
   throw new ProviderRequestError(400, "convex deployment_url is required for this action");
 }
 
-function normalizeDeploymentUrl(value: string): string {
+export function normalizeDeploymentUrl(value: string): string {
   const trimmed = value.trim();
   if (!trimmed) {
     throw new ProviderRequestError(400, "convex deployment URL is required");
   }
-  const candidate = /^https?:\/\//.test(trimmed) ? trimmed : `https://${trimmed}.convex.cloud`;
+  // A full URL may use any letter case in its scheme, a bare host that already
+  // names the deployment only needs the scheme, and a bare deployment name
+  // gets the hosted domain too.
+  const candidate = /^https?:\/\//iu.test(trimmed)
+    ? trimmed
+    : /\.convex\.cloud$/iu.test(trimmed.split("/")[0] ?? "")
+      ? `https://${trimmed}`
+      : `https://${trimmed}.convex.cloud`;
   let url: URL;
   try {
     url = new URL(candidate);
