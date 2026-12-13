@@ -187,3 +187,24 @@ it("exports native completion and display markers without exporting reasoning co
   });
   expect(JSON.stringify(result)).not.toContain("private reasoning fixture");
 });
+
+it("recognizes current media cache directories without granting access to other caches", async () => {
+  const context = await fixture();
+  const refs = [];
+  for (const folder of ["images", "audio", "videos", "documents", "screenshots", "web", "spillover", "images-other"]) {
+    const directory = join(context.root, "cache", folder);
+    await mkdir(directory, { recursive: true });
+    const path = join(directory, "file.txt");
+    await writeFile(path, "synthetic");
+    refs.push({ type: "file", file: { path } });
+  }
+  const db = new DatabaseSync(join(context.root, "state.db"));
+  db.prepare("UPDATE messages SET content=? WHERE id=1").run(JSON.stringify(refs));
+  db.close();
+  const result = await hermesHandlers.list_messages!({ conversationId: "a", limit: 1 }, context);
+  expect(result).toMatchObject({
+    messages: [
+      { attachments: [true, true, true, true, true, false, false, false].map((available) => ({ available })) },
+    ],
+  });
+});

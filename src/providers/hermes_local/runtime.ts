@@ -142,12 +142,21 @@ async function mediaPath(root: string, media: MediaReference): Promise<string | 
   }
   if (!isAbsolute(path) || path.split(sep).includes("..")) return null;
   const rel = relative(resolve(root), resolve(path));
-  if (
-    rel.startsWith(`..${sep}`) ||
-    isAbsolute(rel) ||
-    !["attachments", "images", "image_cache", "audio_cache"].includes(rel.split(sep)[0]!)
-  )
-    return null;
+  const [first, second] = rel.split(sep);
+  // Only media subdirectories are eligible. Other caches may contain tool output.
+  const allowed =
+    first === "cache"
+      ? ["images", "audio", "videos", "documents", "screenshots"].includes(second ?? "")
+      : [
+          "attachments",
+          "images",
+          "image_cache",
+          "audio_cache",
+          "document_cache",
+          "video_cache",
+          "browser_screenshots",
+        ].includes(first ?? "");
+  if (!allowed || isAbsolute(rel)) return null;
   try {
     await regularPath(path);
     return path;
