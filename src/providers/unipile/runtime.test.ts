@@ -12,10 +12,15 @@ describe("buildUnipileBaseUrl", () => {
     expect(buildUnipileBaseUrl("Http://API1.Unipile.com:13111/")).toBe("https://api1.unipile.com:13111");
   });
 
-  it("strips the scheme only at the start", () => {
-    expect(() => buildUnipileBaseUrl("api1.unipile.com:13111?next=https://evil.example")).toThrow(
-      "dsn must be a valid Unipile host",
-    );
+  it("rejects a value that leaves no host name and port", () => {
+    for (const dsn of [
+      "ftp://api1.unipile.com:13111",
+      "https:/api1.unipile.com",
+      "api1.unipile.com:13111?next=1",
+      "api1.unipile.com:port",
+    ]) {
+      expect(() => buildUnipileBaseUrl(dsn), dsn).toThrow("dsn must be a valid Unipile host");
+    }
   });
 
   it("rejects an empty DSN", () => {
