@@ -2,12 +2,24 @@ import type { CredentialValidationResult, ProviderExecutors } from "../../core/t
 import type { ProviderActionHandlers, ApiKeyProviderContext, ProviderRuntimeHandler } from "../provider-executors.ts";
 import type { ProviderFetch } from "../provider-runtime.ts";
 
-import { compactObject, optionalBoolean, optionalNumber, optionalRecord, optionalString, requiredRecord } from "../../core/cast.ts";
+import { compactObject, optionalBoolean, optionalNumber, optionalRecord, optionalString } from "../../core/cast.ts";
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
-import { providerUserAgent, ProviderRequestError, requiredInputString } from "../provider-runtime.ts";
+import {
+  providerInputError,
+  providerUserAgent,
+  ProviderRequestError,
+  readProviderErrorBody,
+  readProviderJsonBody,
+  requiredInputString,
+  requiredResponseRecord,
+  runProviderRequest,
+  withRetryAfterSeconds,
+} from "../provider-runtime.ts";
 
 const service = "serpwiz";
 const baseUrl = "https://api.serpwiz.com";
+// SerpWiz asks clients to allow at least 60 seconds for a live search.
+const requestTimeoutMs = 90_000;
 
 type SerpwizPhase = "validate" | "execute";
 type QueryValue = string | number | boolean | undefined;
@@ -32,7 +44,7 @@ const serpwizActionHandlers: ProviderActionHandlers<"serpwiz", SerpwizActionHand
     const q = optionalString(input.q);
     const placeId = optionalString(input.place_id);
     if (!q && !placeId) {
-      throw new ProviderRequestError(400, "Provide q or place_id");
+      throw providerInputError("Provide q or place_id");
     }
     return requestSerpwiz(
       "/v1/google/maps",
@@ -86,54 +98,42 @@ async function requestSerpwiz(
     }
   }
 
-  let response: Response;
-  let payload: unknown;
-  try {
-    response = await context.fetcher(url.toString(), {
-      method: "GET",
-      headers: { "accept": "application/json", "user-agent": providerUserAgent, "x-api-key": context.apiKey },
-      signal: context.signal,
-    });
-    payload = await readJsonPayload(response);
-  } catch (error) {
-    if (error instanceof ProviderRequestError) {
-      throw error;
-    }
-    throw new ProviderRequestError(
-      502,
-      error instanceof Error ? `SerpWiz request failed: ${error.message}` : "SerpWiz request failed",
-    );
-  }
-
-  if (!response.ok) {
-    throw createSerpwizError(response.status, payload, phase);
-  }
-  return requiredRecord(payload, "SerpWiz response", (message) => new ProviderRequestError(502, message));
-}
-
-async function readJsonPayload(response: Response): Promise<unknown> {
-  const text = await response.text();
-  if (!text) {
-    return null;
-  }
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    throw new ProviderRequestError(502, "SerpWiz returned invalid JSON");
-  }
+  return runProviderRequest(
+    { label: "SerpWiz", signal: context.signal, timeoutMs: requestTimeoutMs },
+    async (signal) => {
+      const response = await context.fetcher(url.toString(), {
+        method: "GET",
+        headers: { "accept": "application/json", "user-agent": providerUserAgent, "x-api-key": context.apiKey },
+        signal,
+      });
+      if (!response.ok) {
+        const payload = await readProviderErrorBody(response, "SerpWiz", signal);
+        throw createSerpwizError(response, payload, phase);
+      }
+      const payload = await readProviderJsonBody(response, {
+        emptyBody: null,
+        invalidJsonMessage: "SerpWiz returned invalid JSON",
+      });
+      return requiredResponseRecord(payload, "SerpWiz response");
+    },
+  );
 }
 
 // SerpWiz errors look like {"error": {"status", "code", "message", "request_id"}}. Failed requests are not billed.
-function createSerpwizError(status: number, payload: unknown, phase: SerpwizPhase): ProviderRequestError {
+function createSerpwizError(response: Response, payload: unknown, phase: SerpwizPhase): ProviderRequestError {
+  const status = response.status || 500;
   const error = optionalRecord(optionalRecord(payload)?.error);
-  const message = optionalString(error?.message) ?? `SerpWiz request failed with ${status || 500}`;
+  const message =
+    optionalString(error?.message) ??
+    (typeof payload === "string" && payload.trim() ? payload.trim() : `SerpWiz request failed with ${status}`);
+  const details = withRetryAfterSeconds(response, payload);
   if ((status === 401 || status === 403) && phase === "validate") {
-    return new ProviderRequestError(400, message, payload);
+    return new ProviderRequestError(400, message, details);
   }
   if (status === 402) {
-    return new ProviderRequestError(402, message, payload, "insufficient_credit");
+    return new ProviderRequestError(402, message, details, "insufficient_credit");
   }
-  return new ProviderRequestError(status || 500, message, payload);
+  return new ProviderRequestError(status, message, details);
 }
 
 export const serpwizExecutors: ProviderExecutors = defineApiKeyProviderExecutors(service, serpwizActionHandlers);
