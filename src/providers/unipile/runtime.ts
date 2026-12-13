@@ -192,7 +192,12 @@ function normalizeUnipileDsn(value: unknown): string {
   const host = withoutProtocol.split("/")[0]?.trim().toLowerCase();
   // A DSN is a host name with an optional port, such as api1.unipile.com:13111.
   // Anything else, like the "ftp:" left over from ftp://host, is not a host.
-  if (!host || !/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?(?::\d{1,5})?$/u.test(host)) {
+  const port = /:(\d+)$/u.exec(host)?.[1];
+  if (
+    !host ||
+    !/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?(?::\d+)?$/u.test(host) ||
+    (port !== undefined && (Number(port) < 1 || Number(port) > 65535))
+  ) {
     throw new ProviderRequestError(400, "dsn must be a valid Unipile host");
   }
   return host;
