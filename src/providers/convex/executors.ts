@@ -513,7 +513,7 @@ export function normalizeDeploymentUrl(value: string): string {
   // gets the hosted domain too.
   const candidate = /^https?:\/\//iu.test(trimmed)
     ? trimmed
-    : /\.convex\.cloud$/iu.test(trimmed.split("/")[0] ?? "")
+    : /\.convex\.cloud$/iu.test(trimmed.split("/")[0])
       ? `https://${trimmed}`
       : `https://${trimmed}.convex.cloud`;
   let url: URL;
