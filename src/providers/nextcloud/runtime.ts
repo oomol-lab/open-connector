@@ -236,7 +236,7 @@ async function searchFiles(
   path: string,
   limit: number,
 ): Promise<NextcloudFileEntry[]> {
-  const body = searchRequestBody(context, query, path);
+  const body = searchRequestBody(context, query, path, limit);
   const entries = await requestDavEntries(context, path, "infinity", body, "execute", "SEARCH");
   return entries.filter((entry) => entry.path !== path).slice(0, limit);
 }
@@ -253,10 +253,10 @@ async function requestDavEntries(
   const response = await requestNextcloudResponse(
     context,
     method,
-    buildWebDavUrl(context, path, directory),
+    method === "SEARCH" ? new URL("remote.php/dav/", `${context.baseUrl}/`) : buildWebDavUrl(context, path, directory),
     {
       "accept": "application/xml, text/xml",
-      "content-type": "application/xml; charset=utf-8",
+      "content-type": "text/xml; charset=utf-8",
       depth,
     },
     phase,
@@ -426,25 +426,24 @@ function normalizeDavEntry(
 }
 
 function pathFromHref(href: string, context: NextcloudActionContext): string {
+  // SEARCH can return DAV-relative hrefs, while PROPFIND includes the installation prefix.
+  const dav = new URL("remote.php/dav/", `${context.baseUrl}/`);
+  const url = new URL(href, dav);
+  if (url.origin !== dav.origin) throw providerResponseError("Nextcloud returned an unexpected WebDAV origin");
   let pathname: string;
   try {
-    pathname = new URL(href, `${context.baseUrl}/`).pathname;
+    pathname = decodeURIComponent(url.pathname);
   } catch {
-    return href;
+    throw providerResponseError("Nextcloud returned a malformed WebDAV path");
   }
-  const root = new URL(buildWebDavUrl(context, "/", true)).pathname;
-  if (!pathname.startsWith(root)) {
-    return href;
+  const files = `/files/${context.username}`;
+  const full = `${decodeURIComponent(dav.pathname)}files/${context.username}`;
+  for (const root of [full, files]) {
+    if (pathname === root || pathname.startsWith(`${root}/`)) {
+      return normalizeRemotePath(pathname.slice(root.length));
+    }
   }
-  const suffix = pathname.slice(root.length);
-  if (!suffix) {
-    return "/";
-  }
-  try {
-    return `/${decodeURIComponent(suffix).replace(/^\/+|\/+$/gu, "")}`;
-  } catch {
-    return `/${suffix.replace(/^\/+|\/+$/gu, "")}`;
-  }
+  throw providerResponseError("Nextcloud returned an entry outside the user's files");
 }
 
 function buildWebDavUrl(context: NextcloudActionContext, path: string, directory: boolean): URL {
@@ -465,10 +464,11 @@ function directoryPropfindBody(): string {
   return `<?xml version="1.0" encoding="UTF-8"?>\n<d:propfind xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns" xmlns:nc="http://nextcloud.org/ns"><d:prop><d:displayname/><d:getlastmodified/><nc:upload_time/><nc:creation_time/><d:creationdate/><d:getcontentlength/><d:getcontenttype/><d:resourcetype/><d:getetag/><oc:permissions/></d:prop></d:propfind>`;
 }
 
-function searchRequestBody(context: NextcloudActionContext, query: string, path: string): string {
-  const scope = new URL(buildWebDavUrl(context, path, true)).pathname;
-  const literal = `*${escapeXml(query)}*`;
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<d:searchrequest xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns" xmlns:nc="http://nextcloud.org/ns"><d:basicsearch><d:select><d:prop><d:displayname/><d:getlastmodified/><nc:upload_time/><nc:creation_time/><d:creationdate/><d:getcontentlength/><d:getcontenttype/><d:resourcetype/><d:getetag/><oc:permissions/></d:prop></d:select><d:from><d:scope><d:href>${escapeXml(scope)}</d:href><d:depth>infinity</d:depth></d:scope></d:from><d:where><d:like><d:prop><d:displayname/></d:prop><d:literal>${literal}</d:literal></d:like></d:where></d:basicsearch></d:searchrequest>`;
+function searchRequestBody(context: NextcloudActionContext, query: string, path: string, limit: number): string {
+  // The scope is relative to the DAV root and is a decoded path, not a request URL.
+  const scope = `/files/${context.username}${path === "/" ? "" : path}`;
+  const literal = `%${escapeXml(query)}%`;
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<d:searchrequest xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns" xmlns:nc="http://nextcloud.org/ns"><d:basicsearch><d:select><d:prop><d:displayname/><d:getlastmodified/><nc:upload_time/><d:creationdate/><d:getcontentlength/><d:getcontenttype/><d:resourcetype/><d:getetag/><oc:permissions/></d:prop></d:select><d:from><d:scope><d:href>${escapeXml(scope)}</d:href><d:depth>infinity</d:depth></d:scope></d:from><d:where><d:like><d:prop><d:displayname/></d:prop><d:literal>${literal}</d:literal></d:like></d:where><d:limit><d:nresults>${limit}</d:nresults></d:limit></d:basicsearch></d:searchrequest>`;
 }
 
 function normalizeRemotePath(value: string | undefined): string {

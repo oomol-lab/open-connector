@@ -162,7 +162,7 @@ describe("Nextcloud paths and downloads", () => {
       const base = "/remote.php/dav/files/tester";
       const encodedDirectory = `${base}/${encodeURIComponent(name)}/`;
       const encodedFile = `${encodedDirectory}${encodeURIComponent(`${name}.txt`)}`;
-      expect(urls).toEqual([`${base}/`, encodedDirectory, encodedFile, encodedDirectory, encodedFile]);
+      expect(urls).toEqual([`${base}/`, encodedDirectory, encodedFile, "/remote.php/dav/", encodedFile]);
     },
   );
 
@@ -281,4 +281,33 @@ describe("Nextcloud directory pagination", () => {
       nextcloudActionHandlers.list_directory!({ path: "/folder", cursor: "/other/file" }, ctx),
     ).rejects.toMatchObject({ status: 400 });
   });
+});
+
+it("searches at the DAV root, scopes by decoded path and returns reusable file paths", async () => {
+  const path = "/Shared & reports/Q1 file.txt";
+  const ctx = context(async (url, options) => {
+    expect(String(url)).toBe("https://cloud.example/team/remote.php/dav/");
+    expect(options?.method).toBe("SEARCH");
+    expect(options?.body).toContain("<d:href>/files/tester/Shared &amp; reports</d:href>");
+    expect(options?.body).toContain("<d:literal>%Q1 &amp; Q2%</d:literal>");
+    expect(options?.body).toContain("<d:limit><d:nresults>250</d:nresults></d:limit>");
+    const relative = davEntry(path).replace("/remote.php/dav/files/", "/files/");
+    const full = davEntry("/Shared & reports/Q2.txt").replace("/remote.php/", "/team/remote.php/");
+    return new Response(davXml(relative + full), { status: 207 });
+  });
+  ctx.baseUrl = "https://cloud.example/team";
+  const result = await nextcloudActionHandlers.search_files!(
+    { path: "/Shared & reports", query: "Q1 & Q2", limit: 250 },
+    ctx,
+  );
+  expect(result).toMatchObject({ entries: [{ path }, { path: "/Shared & reports/Q2.txt" }] });
+});
+
+it("uses the user's files root for global search and rejects another user's results", async () => {
+  const ctx = context(async (_url, options) => {
+    expect(options?.body).toContain("<d:href>/files/tester</d:href>");
+    const foreign = davEntry("/file.txt").replace("/remote.php/dav/files/tester/", "/files/tester2/");
+    return new Response(davXml(foreign), { status: 207 });
+  });
+  await expect(nextcloudActionHandlers.search_files!({ query: "file" }, ctx)).rejects.toMatchObject({ status: 502 });
 });
