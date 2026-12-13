@@ -187,7 +187,8 @@ function normalizeUnipileDsn(value: unknown): string {
     throw new ProviderRequestError(400, "dsn is required");
   }
 
-  const withoutProtocol = raw.replace("https://", "").replace("http://", "");
+  // Strip only a leading scheme, in any letter case.
+  const withoutProtocol = raw.trim().replace(/^https?:\/\//iu, "");
   const host = withoutProtocol.split("/")[0]?.trim().toLowerCase();
   if (!host || host.includes(" ") || host.includes("?")) {
     throw new ProviderRequestError(400, "dsn must be a valid Unipile host");
