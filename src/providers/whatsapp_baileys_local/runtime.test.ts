@@ -55,6 +55,10 @@ it("persists received history and serves all read actions while the socket is of
   expect(await getWhatsappBaileysStatus()).toMatchObject({ qrCode: "synthetic-pairing-code" });
   expect(await handlers.get_status!({}, {})).toMatchObject({ qrCode: null });
   listeners["connection.update"]!({ connection: "open" } as never);
+  listeners["contacts.upsert"]!([{ id: "42@lid", name: "Saved contact" }] as never);
+  listeners["contacts.update"]!([{ id: "42@lid", name: "Updated contact" }] as never);
+  expect(await handlers.get_status!({}, {})).toMatchObject({ chatCount: 0 });
+  expect(await handlers.list_chats!({}, {})).toMatchObject({ chats: [], nextCursor: null });
   listeners["chats.upsert"]!([{ id: "room@g.us" }] as never);
   expect(await handlers.list_message_names!({}, {})).toEqual({
     senders: [],

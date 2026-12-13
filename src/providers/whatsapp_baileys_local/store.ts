@@ -74,6 +74,7 @@ export class WhatsappStore {
       CREATE TABLE IF NOT EXISTS chats (
         account TEXT NOT NULL, id TEXT NOT NULL, name TEXT NOT NULL,
         unread_count INTEGER NOT NULL DEFAULT 0, timestamp INTEGER,
+        is_chat INTEGER NOT NULL DEFAULT 1,
         PRIMARY KEY(account,id)
       );
       CREATE TABLE IF NOT EXISTS messages (
@@ -91,6 +92,25 @@ export class WhatsappStore {
         PRIMARY KEY(account,chat_id)
       );
     `);
+    if (!this.db.prepare("SELECT 1 FROM pragma_table_info('chats') WHERE name='is_chat'").get()) {
+      // Older stores mixed address-book entries and chats. Keep every label and
+      // hide only direct contacts with no evidence of a conversation.
+      try {
+        this.db.exec(`
+          BEGIN IMMEDIATE;
+          ALTER TABLE chats ADD COLUMN is_chat INTEGER NOT NULL DEFAULT 1;
+          UPDATE chats SET is_chat=0
+          WHERE (id LIKE '%@s.whatsapp.net' OR id LIKE '%@lid')
+            AND unread_count=0 AND COALESCE(timestamp,0)=0
+            AND NOT EXISTS (SELECT 1 FROM messages WHERE account=chats.account AND chat_id=chats.id)
+            AND NOT EXISTS (SELECT 1 FROM history_requests WHERE account=chats.account AND chat_id=chats.id);
+          COMMIT;
+        `);
+      } catch (error) {
+        this.db.close();
+        throw error;
+      }
+    }
     // Enrich retained projections from their original payloads once. The normal
     // change cursor publishes the updated summaries to consumers.
     const missingMetadata = this.db
@@ -136,14 +156,14 @@ export class WhatsappStore {
 
   saveChats(chats: Array<Partial<Chat>>): void {
     const statement = this.db.prepare(`INSERT INTO chats(account,id,name,unread_count,timestamp) VALUES(?,?,?,?,?)
-      ON CONFLICT(account,id) DO UPDATE SET name=COALESCE(NULLIF(excluded.name,excluded.id),chats.name),
+      ON CONFLICT(account,id) DO UPDATE SET is_chat=1, name=COALESCE(NULLIF(excluded.name,excluded.id),chats.name),
       unread_count=COALESCE(?,chats.unread_count),timestamp=MAX(COALESCE(chats.timestamp,0),COALESCE(excluded.timestamp,0))`);
     for (const chat of chats) {
       if (!chat.id || chat.id === "status@broadcast") continue;
       statement.run(
         this.account,
         chat.id,
-        chat.name ?? chat.id,
+        chat.name || chat.id,
         chat.unreadCount ?? 0,
         chat.conversationTimestamp == null ? null : Number(chat.conversationTimestamp),
         chat.unreadCount ?? null,
@@ -152,7 +172,13 @@ export class WhatsappStore {
   }
 
   saveContacts(contacts: Array<Partial<Contact>>): void {
-    this.saveChats(contacts.map((contact) => ({ id: contact.id, name: contact.name ?? contact.notify })));
+    const statement = this.db.prepare(`INSERT INTO chats(account,id,name,is_chat) VALUES(?,?,?,0)
+      ON CONFLICT(account,id) DO UPDATE SET name=excluded.name WHERE chats.name<>excluded.name`);
+    for (const contact of contacts) {
+      const name = contact.name || contact.notify;
+      if (!contact.id || contact.id === "status@broadcast" || !name || name === contact.id) continue;
+      statement.run(this.account, contact.id, name);
+    }
   }
 
   saveMessages(messages: WAMessage[]): void {
@@ -359,7 +385,7 @@ export class WhatsappStore {
       COALESCE(SUM(json_extract(m.summary,'$.provenance')='retained_import'),0) AS imported
       FROM chats c LEFT JOIN messages m ON m.account=c.account AND m.chat_id=c.id
       LEFT JOIN history_requests h ON h.account=c.account AND h.chat_id=c.id
-      WHERE c.account=? AND c.id>? GROUP BY c.id ORDER BY c.id LIMIT ?`)
+      WHERE c.account=? AND c.is_chat=1 AND c.id>? GROUP BY c.id ORDER BY c.id LIMIT ?`)
       .all(this.account, cursor, limit + 1);
     const page = rows.slice(0, limit);
     return {
@@ -382,7 +408,9 @@ export class WhatsappStore {
   }
 
   counts(): { chatCount: number; messageCount: number; historyStates: Record<string, number> } {
-    const chats = this.db.prepare("SELECT COUNT(*) AS count FROM chats WHERE account=?").get(this.account)!;
+    const chats = this.db
+      .prepare("SELECT COUNT(*) AS count FROM chats WHERE account=? AND is_chat=1")
+      .get(this.account)!;
     const messages = this.db.prepare("SELECT COUNT(*) AS count FROM messages WHERE account=?").get(this.account)!;
     const states = this.db
       .prepare("SELECT state,COUNT(*) AS count FROM history_requests WHERE account=? GROUP BY state")

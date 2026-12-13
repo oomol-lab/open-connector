@@ -222,6 +222,74 @@ describe("durable WhatsApp history", () => {
     expect(store.counts().messageCount).toBe(2405);
   });
 
+  it("keeps contact labels out of chat pages and promotes them when a chat or message arrives", () => {
+    const store = fixture();
+    const alice = "15550000002@s.whatsapp.net";
+    const bob = "42@lid";
+    store.saveContacts([
+      { id: alice, name: "Alice" },
+      { id: bob, notify: "Bob" },
+      { id: "status@broadcast", name: "Status" },
+    ]);
+    expect(store.contactLabels()).toEqual(
+      new Map([
+        [alice, "Alice"],
+        [bob, "Bob"],
+      ]),
+    );
+    expect(store.listChats(1)).toEqual({ chats: [], nextCursor: null });
+    expect(store.counts().chatCount).toBe(0);
+
+    store.saveChats([{ id: bob, unreadCount: 2 }]);
+    store.saveContacts([{ id: bob, name: "Robert" }, { id: bob }]);
+    expect(store.listChats(1)).toMatchObject({
+      chats: [{ id: bob, name: "Robert", unreadCount: 2, messageCount: 0 }],
+      nextCursor: null,
+    });
+    store.saveMessages([message("hello", 1700000000, alice)]);
+    expect(store.listChanges(0, 1).messages).toMatchObject([{ chatName: "Alice" }]);
+    expect(store.listChats(1)).toMatchObject({ chats: [{ id: alice, name: "Alice" }], nextCursor: alice });
+    expect(store.listChats(1, alice).chats.map((chat) => chat.id)).toEqual([bob]);
+    expect(store.counts().chatCount).toBe(2);
+  });
+
+  it("classifies old address-book rows once without losing labels, real chats or change cursors", () => {
+    let store = fixture();
+    const account = store.account;
+    const path = join(directories.at(-1)!, "history.sqlite");
+    const saved = "15550000003@s.whatsapp.net";
+    const sender = "15550000004@s.whatsapp.net";
+    store.saveMessages([message("first", 0, sender)]);
+    const cursor = store.listChanges(0, 10).nextAfter;
+    stores.pop()!.close();
+    const old = new DatabaseSync(path);
+    old.exec("ALTER TABLE chats DROP COLUMN is_chat");
+    const insert = old.prepare("INSERT INTO chats(account,id,name,unread_count,timestamp) VALUES (?,?,?,?,?)");
+    insert.run(account, saved, "Saved", 0, null);
+    insert.run(account, "23@lid", "Repeated", 0, 0);
+    insert.run(account, "room@g.us", "Group", 0, null);
+    insert.run(account, "24@lid", "Unread", 1, null);
+    insert.run(account, "25@lid", "Dated", 0, 100);
+    insert.run("other", sender, "Other account contact", 0, null);
+    old.close();
+
+    store = new WhatsappStore(path, account);
+    stores.push(store);
+    expect(store.contactLabels().get(saved)).toBe("Saved");
+    expect(store.contactLabels().get("23@lid")).toBe("Repeated");
+    expect(store.listChats(10).chats.map((chat) => chat.id)).toEqual([sender, "24@lid", "25@lid", "room@g.us"]);
+    expect(store.listChanges(cursor, 10).messages).toEqual([]);
+    store.saveChats([{ id: saved }]);
+    stores.pop()!.close();
+    store = new WhatsappStore(path, account);
+    stores.push(store);
+    expect(store.counts().chatCount).toBe(5);
+    const other = new WhatsappStore(path, "other");
+    stores.push(other);
+    expect(other.counts().chatCount).toBe(0);
+    expect(other.contactLabels().get(sender)).toBe("Other account contact");
+  });
+
   it("pages beyond 200 chats and rejects cursors used against another chat or account", () => {
     const store = fixture();
     store.saveMessages(
