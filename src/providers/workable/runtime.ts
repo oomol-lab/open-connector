@@ -128,17 +128,19 @@ export function normalizeWorkableSubdomain(value: unknown): string {
   if (typeof value !== "string" || value.trim() === "") {
     throw new ProviderRequestError(400, "Workable subdomain is required");
   }
+  // Lowercase first: the scheme and host are case-insensitive, so a pasted
+  // "HTTPS://Acme.Workable.com" names the same account as "acme".
   const host = value
     .trim()
-    .replace("https://", "")
-    .replace("http://", "")
-    .replace(".workable.com", "")
+    .toLowerCase()
+    .replace(/^https?:\/\//u, "")
     .split("/")[0]
-    ?.trim();
+    ?.replace(/\.workable\.com$/u, "")
+    .trim();
   if (!host || host.includes(".") || host.includes(" ") || host.length > 63) {
     throw new ProviderRequestError(400, "Workable subdomain must be a single account subdomain");
   }
-  return host.toLowerCase();
+  return host;
 }
 
 export function buildWorkableApiBaseUrl(subdomain: string): string {
