@@ -158,7 +158,7 @@ export const icloudDriveLocalActionHandlers: Record<string, ProviderRuntimeHandl
   async search_files(input, context) {
     assertMacOs(context);
     const query = requiredInputString(input.query, "query");
-    const normalizedQuery = query.toLowerCase();
+    const normalizedQuery = query.normalize().toLowerCase();
     const limit = optionalInteger(input.limit) ?? 200;
     const start = await resolveICloudEntry(context, input.path, true, false);
     if (!start.stats.isDirectory()) {
@@ -191,7 +191,7 @@ export const icloudDriveLocalActionHandlers: Record<string, ProviderRuntimeHandl
         const childStats = await readEntryStats(join(resolvedDirectory.absolutePath, child.name), childPath);
         scannedEntries += 1;
 
-        if (child.name.toLowerCase().includes(normalizedQuery)) {
+        if (child.name.normalize().toLowerCase().includes(normalizedQuery)) {
           entries.push(fileEntryFromStats(childPath, childStats, null));
           if (entries.length >= limit) {
             truncated = true;

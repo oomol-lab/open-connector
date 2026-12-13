@@ -161,6 +161,16 @@ describe("icloud_drive_local runtime", () => {
     },
   );
 
+  it("matches composed and decomposed names without changing returned paths", async () => {
+    const root = await createTemporaryDirectory("icloud-drive-unicode-");
+    const name = "Cafe\u0301.txt";
+    await writeFile(join(root, name), "synthetic");
+    for (const query of ["CAFÉ", "CAFE\u0301"]) {
+      const result = await icloudDriveLocalActionHandlers.search_files!({ query }, createContext(root));
+      expect(result).toMatchObject({ query, entries: [{ path: name }] });
+    }
+  });
+
   it("reports but never traverses or downloads symbolic links", async () => {
     const root = await createTemporaryDirectory("icloud-drive-symlink-root-");
     const outside = await createTemporaryDirectory("icloud-drive-symlink-outside-");
