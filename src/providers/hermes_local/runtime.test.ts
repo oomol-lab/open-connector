@@ -12,6 +12,16 @@ afterEach(async () => {
   for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
 });
 
+it("rejects invalid page sizes before opening a database", async () => {
+  const root = join(await realpath(tmpdir()), "absent-hermes-home");
+  for (const handler of [hermesHandlers.list_conversations!, hermesHandlers.list_messages!]) {
+    await expect(handler({ limit: 0, conversationId: "a" }, { root })).rejects.toMatchObject({
+      status: 400,
+      message: "Page size must be between 1 and 200.",
+    });
+  }
+});
+
 it("rejects a symlinked source directory before looking for a database inside it", async () => {
   const context = await fixture();
   const link = join(context.root, "linked-home");
@@ -109,13 +119,27 @@ it("only downloads existing Hermes media and refuses symlink and external refere
   await symlink(outside, linked);
   const db = new DatabaseSync(join(context.root, "state.db"));
   const content = JSON.stringify(
-    [inside, outside, linked, "https://example.invalid/a"].map((path) => ({ type: "file", file: { path } })),
+    [
+      inside,
+      outside,
+      linked,
+      "https://example.invalid/a",
+      join(context.root, "attachments") + "/../attachments/safe.txt",
+    ].map((path) => ({ type: "file", file: { path } })),
   );
   db.prepare("UPDATE messages SET content=? WHERE id=1").run(content);
   db.close();
   await expect(hermesHandlers.list_messages!({ conversationId: "a", limit: 1 }, context)).resolves.toMatchObject({
     messages: [
-      { attachments: [{ available: true }, { available: false }, { available: false }, { available: false }] },
+      {
+        attachments: [
+          { available: true },
+          { available: false },
+          { available: false },
+          { available: false },
+          { available: false },
+        ],
+      },
     ],
   });
   context.transitFiles = {

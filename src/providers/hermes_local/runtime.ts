@@ -140,7 +140,7 @@ async function mediaPath(root: string, media: MediaReference): Promise<string | 
   } catch {
     return null;
   }
-  if (!isAbsolute(path)) return null;
+  if (!isAbsolute(path) || path.split(sep).includes("..")) return null;
   const rel = relative(resolve(root), resolve(path));
   if (
     rel.startsWith(`..${sep}`) ||
@@ -173,8 +173,8 @@ export const hermesHandlers: Record<string, ProviderRuntimeHandler<HermesContext
     }
   },
   async list_conversations(input, context) {
-    const db = await database(context),
-      limit = pageSize(input);
+    const limit = pageSize(input);
+    const db = await database(context);
     try {
       const rows = db
         .prepare(`${sessionsQuery} WHERE s.id > ? ORDER BY s.id LIMIT ?`)
@@ -200,8 +200,8 @@ export const hermesHandlers: Record<string, ProviderRuntimeHandler<HermesContext
     }
   },
   async list_messages(input, context) {
-    const db = await database(context),
-      limit = pageSize(input);
+    const limit = pageSize(input);
+    const db = await database(context);
     try {
       const id = requiredString(input.conversationId, "conversationId");
       if (!db.prepare("SELECT 1 FROM sessions WHERE id=?").get(id))
