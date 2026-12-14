@@ -43,6 +43,57 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe("Alibaba Cloud OSS signed requests", () => {
+  const context: ExecutionContext = { getCredential: async () => credential };
+
+  it.each([
+    "other.example",
+    "unlisted.oss.aliyuncs.com",
+    "oss-cn-hangzhou.aliyuncs.com.example",
+    "oss-cn-shanghai.aliyuncs.com:8443",
+  ])("rejects an untrusted endpoint before signing a request to %s", async (endpoint) => {
+    const requests = stubResponses([]);
+    const result = await executors["aliyun_oss.list_buckets"]!({ endpoint }, context);
+    expect(result).toMatchObject({ ok: false, error: { code: "invalid_input" } });
+    expect(requests).toHaveLength(0);
+  });
+
+  it("checks the bucket hostname before sending an SDK request", async () => {
+    const requests = stubResponses([]);
+    const lookup = vi.fn(async (hostname: string) => [
+      { address: hostname.startsWith("documents.") ? "127.0.0.1" : "8.8.8.8", family: 4 },
+    ]);
+    setDefaultGuardedFetchDnsLookup(lookup);
+    const result = await executors["aliyun_oss.list_objects"]!({ bucket: "documents" }, context);
+    expect(lookup).toHaveBeenCalledWith("documents.oss-cn-hangzhou.aliyuncs.com");
+    expect(result).toMatchObject({ ok: false, error: { message: expect.stringContaining("private or reserved") } });
+    expect(requests).toHaveLength(0);
+  });
+
+  it.each(["storage.example", "oss-cn-shanghai.aliyuncs.com", "cn-shanghai.oss.aliyuncs.com"])(
+    "allows the configured custom origin and official regional overrides at %s",
+    async (endpoint) => {
+      const requests = stubResponses([new Response("<ListBucketResult><KeyCount>0</KeyCount></ListBucketResult>")]);
+      const result = await executors["aliyun_oss.list_objects"]!(
+        { bucket: "documents", endpoint },
+        {
+          getCredential: async () => ({ ...credential, metadata: { endpoint: "https://storage.example/" } }),
+        },
+      );
+      expect(result).toMatchObject({ ok: true, output: { objects: [] } });
+      expect(requests[0]?.url.hostname).toBe(`documents.${endpoint}`);
+      expect(requests[0]?.authorization).toMatch(/^OSS LTAIEXAMPLE:/);
+    },
+  );
+
+  it("does not replay a signed upload on redirect", async () => {
+    const requests = stubResponses([Response.redirect("https://other.example/", 307)]);
+    const result = await executePut({ bucket: "documents", objectKey: "report.txt", contentText: "hello" });
+    expect(result.ok).toBe(false);
+    expect(requests).toHaveLength(1);
+  });
+});
+
 describe("Alibaba Cloud OSS download_object", () => {
   it("downloads an object byte-for-byte into transit storage", async () => {
     const content = new Uint8Array([79, 83, 83, 0, 255]);

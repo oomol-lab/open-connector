@@ -26,9 +26,30 @@ import {
   ProviderRequestError,
   providerUserAgent,
   providerInputError,
+  providerResponseError,
+  readProviderTextBody,
+  runProviderRequest,
+  toProviderExecutionError,
 } from "../provider-runtime.ts";
 
 const service = "aliyun_oss";
+// Only documented dual-stack regions may replace the connection endpoint.
+// https://www.alibabacloud.com/help/en/oss/user-guide/regions-and-endpoints
+const dualStackEndpoints = new Set([
+  "cn-hangzhou.oss.aliyuncs.com",
+  "cn-shanghai.oss.aliyuncs.com",
+  "cn-qingdao.oss.aliyuncs.com",
+  "cn-beijing.oss.aliyuncs.com",
+  "cn-zhangjiakou.oss.aliyuncs.com",
+  "cn-huhehaote.oss.aliyuncs.com",
+  "cn-wulanchabu.oss.aliyuncs.com",
+  "cn-shenzhen.oss.aliyuncs.com",
+  "cn-heyuan.oss.aliyuncs.com",
+  "cn-guangzhou.oss.aliyuncs.com",
+  "cn-chengdu.oss.aliyuncs.com",
+  "cn-hongkong.oss.aliyuncs.com",
+  "eu-central-1.oss.aliyuncs.com",
+]);
 const sourceFetchTimeoutMs = 15_000;
 const maxSourceBytes = 20 * 1024 * 1024;
 
@@ -111,6 +132,8 @@ interface AliyunOssClient {
 }
 
 interface AliyunClientOptions {
+  fetcher: typeof fetch;
+  signal?: AbortSignal;
   accessKeyId: string;
   accessKeySecret: string;
   securityToken?: string;
@@ -213,6 +236,9 @@ export const aliyunOssActionHandlers: ProviderActionHandlers<"aliyun_oss", Aliyu
 export const executors: ProviderExecutors = defineProviderExecutors<AliyunOssContext>({
   service,
   handlers: aliyunOssActionHandlers,
+  mapError(error) {
+    return toProviderExecutionError(unwrapTransportError(error), "provider request failed");
+  },
   allowPrivateNetwork: isPrivateNetworkAccessAllowed,
   async createContext(context: ExecutionContext, fetcher: typeof fetch): Promise<AliyunOssContext> {
     const credential = await context.getCredential(service);
@@ -239,7 +265,7 @@ export const proxy: ProviderProxyExecutor = async (input, context) => {
     const endpoint = requireAliyunField(credential.metadata.endpoint ?? credential.values.endpoint, "endpoint");
     const bucket = optionalString(credential.metadata.bucket) ?? optionalString(credential.values.bucket);
     const securityToken = optionalString(credential.values.securityToken);
-    const url = createProviderProxyUrl(buildAliyunOssProxyBaseUrl(endpoint, bucket), input.endpoint, input.query);
+    const url = createProviderProxyUrl(buildOssBaseUrl(endpoint, bucket), input.endpoint, input.query);
     const headers = normalizeProviderProxyHeaders(input.headers);
     headers.set("user-agent", providerUserAgent);
     headers.set("x-oss-date", new Date().toUTCString());
@@ -249,6 +275,7 @@ export const proxy: ProviderProxyExecutor = async (input, context) => {
 
     const init: RequestInit = {
       method: input.method,
+      redirect: "manual",
       headers,
       signal: context.signal,
     };
@@ -259,7 +286,9 @@ export const proxy: ProviderProxyExecutor = async (input, context) => {
       }
     }
 
-    const client = await createAliyunOssClient({
+    const client = createAliyunOssClient({
+      fetcher: proxyFetch,
+      signal: context.signal,
       accessKeyId: requireAliyunField(credential.values.accessKeyId, "accessKeyId"),
       accessKeySecret: requireAliyunField(credential.values.accessKeySecret, "accessKeySecret"),
       endpoint,
@@ -290,12 +319,20 @@ export const proxy: ProviderProxyExecutor = async (input, context) => {
 };
 
 export const credentialValidators: CredentialValidators = {
-  async customCredential(input): Promise<CredentialValidationResult> {
-    return validateAliyunOssCredential(input.values);
+  async customCredential(input, { fetcher, signal }): Promise<CredentialValidationResult> {
+    return validateAliyunOssCredential(
+      input.values,
+      createProviderFetch({ fetch: fetcher, allowPrivateNetwork: isPrivateNetworkAccessAllowed }),
+      signal,
+    );
   },
 };
 
-async function validateAliyunOssCredential(input: Record<string, string>): Promise<CredentialValidationResult> {
+async function validateAliyunOssCredential(
+  input: Record<string, string>,
+  fetcher: typeof fetch,
+  signal?: AbortSignal,
+): Promise<CredentialValidationResult> {
   const accessKeyId = requireAliyunField(input.accessKeyId, "accessKeyId");
   const accessKeySecret = requireAliyunField(input.accessKeySecret, "accessKeySecret");
   const endpoint = normalizeEndpoint(requireAliyunField(input.endpoint, "endpoint"));
@@ -303,7 +340,9 @@ async function validateAliyunOssCredential(input: Record<string, string>): Promi
   const securityToken = optionalString(input.securityToken);
 
   try {
-    const client = await createAliyunOssClient({
+    const client = createAliyunOssClient({
+      fetcher,
+      signal,
       accessKeyId,
       accessKeySecret,
       securityToken,
@@ -327,51 +366,73 @@ async function validateAliyunOssCredential(input: Record<string, string>): Promi
       }),
     };
   } catch (error) {
-    throw normalizeAliyunError(error, "validate");
+    throw normalizeAliyunError(unwrapTransportError(error), "validate");
   }
 }
 
-async function createAliyunOssClient(input: AliyunClientOptions): Promise<AliyunOssClient> {
-  const endpoint = normalizeEndpoint(input.endpoint);
-  await assertGuardedEgressUrl(endpoint, {
-    fieldName: "endpoint",
-    createError: providerInputError,
-    allowPrivateNetwork: isPrivateNetworkAccessAllowed(),
-  });
-  return new AliOss({
+interface OssRequest {
+  method: string;
+  headers: Record<string, string>;
+  content?: Buffer<ArrayBuffer>;
+  timeout: number;
+  stream?: unknown;
+  writeStream?: unknown;
+  customResponse?: boolean;
+}
+
+// ali-oss wraps a rejected urllib request and keeps the original error in res.
+function unwrapTransportError(error: unknown): unknown {
+  const cause = optionalRecord(error)?.res;
+  return cause instanceof ProviderRequestError ? cause : error;
+}
+
+function createAliyunOssClient(input: AliyunClientOptions): AliyunOssClient {
+  const origin = new URL(buildOssBaseUrl(input.endpoint, input.bucket)).origin;
+  const options = {
     accessKeyId: input.accessKeyId,
     accessKeySecret: input.accessKeySecret,
     stsToken: input.securityToken,
-    endpoint: stripProtocol(endpoint),
+    endpoint: normalizeEndpoint(input.endpoint),
     bucket: input.bucket,
     secure: true,
-  }) as unknown as AliyunOssClient;
+    // The SDK owns signing and XML parsing. Only buffered operations use this transport.
+    urllib: {
+      request(url: string, params: OssRequest) {
+        return runProviderRequest(
+          { label: "Alibaba Cloud OSS", signal: input.signal, timeoutMs: params.timeout },
+          async (signal) => {
+            if (new URL(url).origin !== origin || params.stream || params.writeStream || params.customResponse) {
+              throw providerResponseError("Unexpected OSS SDK request");
+            }
+            const response = await input.fetcher(url, {
+              method: params.method,
+              headers: params.headers,
+              body: params.content,
+              redirect: "manual",
+              signal,
+            });
+            const headers = Object.fromEntries(response.headers);
+            const data =
+              params.method === "HEAD" ? "" : await readProviderTextBody(response, "OSS response", undefined, signal);
+            return { status: response.status, headers, data, res: { status: response.status, headers } };
+          },
+        );
+      },
+    },
+  };
+  return new AliOss(options) as unknown as AliyunOssClient;
 }
 
-function buildAliyunOssProxyBaseUrl(endpoint: string, bucket: string | undefined): string {
+function buildOssBaseUrl(endpoint: string, bucket: string | undefined): string {
   const endpointUrl = new URL(normalizeEndpoint(endpoint));
   if (!bucket) {
     return endpointUrl.toString();
   }
 
-  const expectedHost = `${bucket}.${endpointUrl.host}`;
-  let url: URL;
-  try {
-    url = new URL(`https://${expectedHost}`);
-  } catch {
-    throw new ProviderRequestError(400, "bucket must not alter the Alibaba Cloud OSS endpoint");
+  if (!/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(bucket)) {
+    throw providerInputError("bucket must not alter the Alibaba Cloud OSS endpoint");
   }
-  if (
-    url.host !== expectedHost.toLowerCase() ||
-    url.username ||
-    url.password ||
-    url.pathname !== "/" ||
-    url.search ||
-    url.hash
-  ) {
-    throw new ProviderRequestError(400, "bucket must not alter the Alibaba Cloud OSS endpoint");
-  }
-  return url.toString();
+  return `https://${bucket}.${endpointUrl.host}/`;
 }
 
 function buildAliyunOssProxyResource(url: URL, bucket: string | undefined): string {
@@ -418,7 +479,7 @@ function defaultObjectFileName(objectKey: string): string {
 }
 
 async function aliyunListBuckets(input: Record<string, unknown>, context: AliyunOssContext): Promise<unknown> {
-  const client = await createClientForAction(input, context);
+  const client = createClientForAction(input, context);
   const result = await client.listBuckets(
     compactObject({
       "prefix": optionalString(input.prefix),
@@ -437,7 +498,7 @@ async function aliyunListBuckets(input: Record<string, unknown>, context: Aliyun
 
 async function aliyunListObjects(input: Record<string, unknown>, context: AliyunOssContext): Promise<unknown> {
   const bucket = requireAliyunField(input.bucket, "bucket");
-  const client = await createClientForAction(input, context, bucket);
+  const client = createClientForAction(input, context, bucket);
   const result = await client.listV2(
     compactObject({
       "prefix": optionalString(input.prefix),
@@ -461,8 +522,8 @@ async function aliyunListObjects(input: Record<string, unknown>, context: Aliyun
 
 async function aliyunHeadObject(input: Record<string, unknown>, context: AliyunOssContext): Promise<unknown> {
   const bucket = resolveBucket(input, context);
-  const objectKey = requireAliyunField(input.objectKey, "objectKey");
-  const client = await createClientForAction(input, context, bucket);
+  const objectKey = readObjectKey(input);
+  const client = createClientForAction(input, context, bucket);
   const result = await client.getObjectMeta(
     objectKey,
     compactObject({
@@ -501,11 +562,11 @@ async function aliyunDownloadObject(input: Record<string, unknown>, context: Ali
     const endpoint = resolveEndpoint(input, context);
     const versionId = optionalString(input.versionId);
     const url = createProviderProxyUrl(
-      buildAliyunOssProxyBaseUrl(endpoint, bucket),
+      buildOssBaseUrl(endpoint, bucket),
       `/${encodeOssObjectKey(objectKey)}`,
       versionId ? { versionId } : undefined,
     );
-    const client = await createClientForAction(input, context, bucket);
+    const client = createClientForAction(input, context, bucket);
     const headers = new Headers();
     headers.set("accept", "*/*");
     headers.set("user-agent", providerUserAgent);
@@ -527,6 +588,7 @@ async function aliyunDownloadObject(input: Record<string, unknown>, context: Ali
 
     const response = await context.fetcher(url, {
       method: "GET",
+      redirect: "manual",
       headers,
       signal: context.signal,
     });
@@ -561,8 +623,8 @@ async function aliyunDownloadObject(input: Record<string, unknown>, context: Ali
 
 async function aliyunPutObject(input: Record<string, unknown>, context: AliyunOssContext): Promise<unknown> {
   const bucket = resolveBucket(input, context);
-  const objectKey = requireAliyunField(input.objectKey, "objectKey");
-  const client = await createClientForAction(input, context, bucket);
+  const objectKey = readObjectKey(input);
+  const client = createClientForAction(input, context, bucket);
   const sourceUrl = optionalString(input.sourceUrl);
   // A user-supplied sourceUrl is downloaded with the public-only fetch even when
   // the deployment allows private networks: the private-network opt-in covers the
@@ -622,8 +684,8 @@ async function downloadSourceFile(
 
 async function aliyunDeleteObject(input: Record<string, unknown>, context: AliyunOssContext): Promise<unknown> {
   const bucket = resolveBucket(input, context);
-  const objectKey = requireAliyunField(input.objectKey, "objectKey");
-  const client = await createClientForAction(input, context, bucket);
+  const objectKey = readObjectKey(input);
+  const client = createClientForAction(input, context, bucket);
 
   await client.delete(
     objectKey,
@@ -641,8 +703,13 @@ async function aliyunDeleteObject(input: Record<string, unknown>, context: Aliyu
 
 async function aliyunGeneratePresignedUrl(input: Record<string, unknown>, context: AliyunOssContext): Promise<unknown> {
   const bucket = resolveBucket(input, context);
-  const objectKey = requireAliyunField(input.objectKey, "objectKey");
-  const client = await createClientForAction(input, context, bucket);
+  const objectKey = readObjectKey(input);
+  const client = createClientForAction(input, context, bucket);
+  await assertGuardedEgressUrl(buildOssBaseUrl(resolveEndpoint(input, context), bucket), {
+    fieldName: "endpoint",
+    createError: providerInputError,
+    allowPrivateNetwork: isPrivateNetworkAccessAllowed(),
+  });
   const method = normalizePresignedMethod(input.method);
   const expiresSeconds = normalizeExpiresSeconds(input.expiresSeconds);
   const url = client.signatureUrl(
@@ -663,13 +730,15 @@ async function aliyunGeneratePresignedUrl(input: Record<string, unknown>, contex
   };
 }
 
-async function createClientForAction(
+function createClientForAction(
   input: Record<string, unknown>,
   context: AliyunOssContext,
   bucket?: string,
-): Promise<AliyunOssClient> {
+): AliyunOssClient {
   const endpoint = resolveEndpoint(input, context);
   return createAliyunOssClient({
+    fetcher: context.fetcher,
+    signal: context.signal,
     accessKeyId: requireAliyunField(context.values.accessKeyId, "accessKeyId"),
     accessKeySecret: requireAliyunField(context.values.accessKeySecret, "accessKeySecret"),
     securityToken: optionalString(context.values.securityToken),
@@ -679,12 +748,18 @@ async function createClientForAction(
 }
 
 function resolveEndpoint(input: Record<string, unknown>, context: AliyunOssContext): string {
-  return (
-    optionalString(input.endpoint) ??
-    optionalString(context.metadata.endpoint) ??
-    optionalString(context.values.endpoint) ??
-    missingAliyunField("endpoint is required for aliyun_oss action execution")
-  );
+  const configured = optionalString(context.metadata.endpoint) ?? optionalString(context.values.endpoint);
+  const override = optionalString(input.endpoint);
+  if (!override) return configured ?? missingAliyunField("endpoint is required for aliyun_oss action execution");
+
+  const url = parseAndValidateEndpoint(override);
+  if (configured && url.origin === normalizeEndpoint(configured)) return url.origin;
+  // Only OSS service endpoints can be selected independently of the connection.
+  const regional = /^oss-[a-z0-9-]+\.aliyuncs\.com$/;
+  if (url.port || !(regional.test(url.hostname) || dualStackEndpoints.has(url.hostname))) {
+    throw providerInputError("endpoint must match the connection or be an official Alibaba Cloud OSS endpoint");
+  }
+  return url.origin;
 }
 
 function resolveBucket(input: Record<string, unknown>, context: AliyunOssContext): string {
@@ -833,8 +908,7 @@ function stripProtocol(value: string): string {
 }
 
 function buildFallbackObjectUrl(endpoint: string, bucket: string, objectKey: string): string {
-  const endpointUrl = new URL(normalizeEndpoint(endpoint));
-  const url = new URL(`https://${bucket}.${endpointUrl.host}`);
+  const url = new URL(buildOssBaseUrl(endpoint, bucket));
   url.pathname = `/${objectKey}`;
   return url.toString();
 }
@@ -847,9 +921,6 @@ function parseAndValidateEndpoint(value: string, allowPrivateNetwork = isPrivate
   if (url.pathname !== "/" || url.search || url.hash) {
     throw new ProviderRequestError(400, "endpoint must not include path, query, or hash");
   }
-  // URL-literal policy for credential/user endpoints. SDK-based actions also
-  // DNS-check the same host in createAliyunOssClient before constructing ali-oss,
-  // which otherwise bypasses the guarded fetch.
   assertPublicHttpUrl(url.toString(), {
     fieldName: "endpoint",
     createError: providerInputError,

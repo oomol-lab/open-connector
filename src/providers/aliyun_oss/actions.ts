@@ -6,7 +6,7 @@ import { defineProviderAction } from "../../core/provider-definition.ts";
 const service = "aliyun_oss";
 
 const endpointSchema = s.string(
-  "The OSS endpoint, for example `oss-cn-hangzhou.aliyuncs.com`. Actions can omit it to reuse the connected default endpoint.",
+  "The OSS endpoint, for example `oss-cn-hangzhou.aliyuncs.com`. Omit it to use the connection endpoint. Overrides must match the connection or use an official OSS regional or acceleration endpoint.",
   { minLength: 1 },
 );
 const bucketNameSchema = s.string("The OSS bucket name.", { minLength: 1 });
