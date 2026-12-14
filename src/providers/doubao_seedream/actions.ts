@@ -42,7 +42,7 @@ export const doubaoSeedreamActions: ProviderActionDefinition[] = [
         ),
         prompt: s.string(
           "Generation or editing instructions; optional for automatic layer decomposition. Coordinates and marks can identify editing regions.",
-          { minLength: 1, maxLength: 1000 },
+          { minLength: 1, maxLength: 5000 },
         ),
         images: s.array(
           "Public URLs or data URLs for up to ten references; layer decomposition requires exactly one image.",
