@@ -89,8 +89,34 @@ describe("Alibaba Cloud OSS signed requests", () => {
   it("does not replay a signed upload on redirect", async () => {
     const requests = stubResponses([Response.redirect("https://other.example/", 307)]);
     const result = await executePut({ bucket: "documents", objectKey: "report.txt", contentText: "hello" });
-    expect(result.ok).toBe(false);
+    expect(result).toMatchObject({ ok: false, error: { code: "provider_error", details: { status: 307 } } });
     expect(requests).toHaveLength(1);
+  });
+
+  it("preserves rate limiting when the OSS error body fails", async () => {
+    const body = new ReadableStream({
+      start(controller) {
+        controller.error(new Error("truncated"));
+      },
+    });
+    stubResponses([new Response(body, { status: 429 })]);
+    const result = await executors["aliyun_oss.list_buckets"]!({}, context);
+    expect(result).toMatchObject({ ok: false, error: { code: "rate_limited", details: { status: 429 } } });
+  });
+
+  it("rejects IP endpoints before constructing a bucket hostname", async () => {
+    const requests = stubResponses([]);
+    const result = await executors["aliyun_oss.list_objects"]!(
+      { bucket: "documents" },
+      {
+        getCredential: async () => ({ ...credential, metadata: { endpoint: "https://8.8.8.8" } }),
+      },
+    );
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: "invalid_input", message: expect.stringContaining("hostname") },
+    });
+    expect(requests).toHaveLength(0);
   });
 });
 

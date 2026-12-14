@@ -11,7 +11,12 @@ import type { ProviderActionHandlers } from "../provider-executors.ts";
 import AliOss from "ali-oss";
 import { compactObject, optionalInteger, optionalRecord, optionalString, requiredRawString } from "../../core/cast.ts";
 import { assertGuardedEgressUrl } from "../../core/guarded-fetch.ts";
-import { assertPublicHttpUrl, isPrivateNetworkAccessAllowed, storeResponseInTransit } from "../../core/request.ts";
+import {
+  assertPublicHttpUrl,
+  isIpAddress,
+  isPrivateNetworkAccessAllowed,
+  storeResponseInTransit,
+} from "../../core/request.ts";
 import { defineProviderExecutors } from "../provider-executors.ts";
 import {
   createProviderProxyUrl,
@@ -27,6 +32,7 @@ import {
   providerUserAgent,
   providerInputError,
   providerResponseError,
+  readProviderErrorTextBody,
   readProviderTextBody,
   runProviderRequest,
   toProviderExecutionError,
@@ -237,7 +243,13 @@ export const executors: ProviderExecutors = defineProviderExecutors<AliyunOssCon
   service,
   handlers: aliyunOssActionHandlers,
   mapError(error) {
-    return toProviderExecutionError(unwrapTransportError(error), "provider request failed");
+    let cause = unwrapTransportError(error);
+    const status = readAliyunErrorStatus(cause);
+    // The SDK may include raw XML in parse errors. Only expose the HTTP status.
+    if (!(cause instanceof ProviderRequestError) && status !== undefined && status >= 400 && status <= 599) {
+      cause = new ProviderRequestError(status, `Alibaba Cloud OSS request failed with HTTP ${status}`);
+    }
+    return toProviderExecutionError(cause, "provider request failed");
   },
   allowPrivateNetwork: isPrivateNetworkAccessAllowed,
   async createContext(context: ExecutionContext, fetcher: typeof fetch): Promise<AliyunOssContext> {
@@ -411,9 +423,17 @@ function createAliyunOssClient(input: AliyunClientOptions): AliyunOssClient {
               redirect: "manual",
               signal,
             });
+            if (response.status >= 300 && response.status < 400) {
+              void response.body?.cancel().catch(() => undefined);
+              throw new ProviderRequestError(response.status, "Alibaba Cloud OSS request was redirected");
+            }
             const headers = Object.fromEntries(response.headers);
-            const data =
-              params.method === "HEAD" ? "" : await readProviderTextBody(response, "OSS response", undefined, signal);
+            let data = "";
+            if (params.method !== "HEAD") {
+              data = response.ok
+                ? await readProviderTextBody(response, "OSS response", undefined, signal)
+                : await readProviderErrorTextBody(response, "OSS error response", signal);
+            }
             return { status: response.status, headers, data, res: { status: response.status, headers } };
           },
         );
@@ -429,6 +449,9 @@ function buildOssBaseUrl(endpoint: string, bucket: string | undefined): string {
     return endpointUrl.toString();
   }
 
+  if (isIpAddress(endpointUrl.hostname)) {
+    throw providerInputError("OSS bucket requests require a hostname, not an IP address");
+  }
   if (!/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(bucket)) {
     throw providerInputError("bucket must not alter the Alibaba Cloud OSS endpoint");
   }
