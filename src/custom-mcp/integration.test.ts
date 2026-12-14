@@ -555,6 +555,34 @@ it("keeps the published snapshot when a server returns duplicate tool names", as
   expect(result.actions).toEqual(record.actions);
 });
 
+function toolsOfSize(count: number, descriptionLength: number) {
+  return Array.from({ length: count }, (_, index) => ({
+    name: `tool_${index}`,
+    description: "x".repeat(descriptionLength),
+    inputSchema: { type: "object", properties: { query: { type: "string" } } },
+  }));
+}
+
+it("publishes a tool snapshot larger than 512 KiB that fits one row", async () => {
+  const app = await createApp();
+  const record = await add(app);
+  tools = toolsOfSize(300, 2_500);
+  const result = await (await request(app, `/api/custom-mcp/${record.service}/sync`, "POST", {})).json();
+  expect(result.syncError).toBeUndefined();
+  expect(result.actions).toHaveLength(300);
+  expect(new TextEncoder().encode(JSON.stringify(result.actions)).byteLength).toBeGreaterThan(512 * 1024);
+  expect((await database.customMcpStore.list())[0].actions).toHaveLength(300);
+});
+
+it("keeps the published snapshot when tool definitions exceed what one row holds", async () => {
+  const app = await createApp();
+  const record = await add(app);
+  tools = toolsOfSize(800, 2_500);
+  const result = await (await request(app, `/api/custom-mcp/${record.service}/sync`, "POST", {})).json();
+  expect(result.syncError).toBeTruthy();
+  expect(result.actions).toEqual(record.actions);
+});
+
 it("uses a readable service identifier and keeps it stable after renaming", async () => {
   const app = await createApp();
   const record = await add(app);

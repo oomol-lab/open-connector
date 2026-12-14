@@ -9,8 +9,13 @@ import { callMcpTool, listMcpTools } from "../providers/mcp-tools.ts";
 import { requiredInputString } from "../providers/provider-runtime.ts";
 import { createProviderFetch, ProviderRequestError, toProviderExecutionError } from "../providers/provider-runtime.ts";
 
-/** The snapshot fits in one D1 row as well as the Node SQL stores. */
-const customMcpToolBytes: number = 512 * 1024;
+/**
+ * The published snapshot is stored as one row's `actions_json`, so it must fit D1's 2,000,000-byte limit on a string
+ * or row as well as the Node SQL stores. That leaves about 100 KB for the record's other columns, whose registration
+ * body is capped at 32 KiB. Reading `tools/list` keeps the shared MCP response limit; only the stored snapshot is
+ * bounded here.
+ */
+export const customMcpToolBytes: number = 1_900_000;
 
 export function mcpConnectionOptions(
   record: CustomMcpRecord,
@@ -41,7 +46,6 @@ export function mcpConnectionOptions(
       additionalSensitiveHeaders:
         record.auth.type === "headers" ? record.auth.headers.map((header) => header.name) : undefined,
     }),
-    toolListMaxBytes: customMcpToolBytes,
     maxResponseBytes: 16 * 1024 * 1024,
   };
 }
@@ -83,7 +87,7 @@ export async function discoverMcpActions(
   });
   const actions = mcpToolActions(record.service, tools);
   if (new TextEncoder().encode(JSON.stringify(actions)).byteLength > customMcpToolBytes)
-    throw new ProviderRequestError(502, "MCP tool definitions exceed 512 KiB.");
+    throw new ProviderRequestError(502, `MCP tool definitions exceed ${customMcpToolBytes} bytes.`);
   return actions;
 }
 
