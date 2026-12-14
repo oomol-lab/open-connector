@@ -450,7 +450,7 @@ function buildSeqeraUrl(apiBaseUrl: string, path: string, query?: Record<string,
 
 export function normalizeSeqeraApiBaseUrl(value: string | undefined, fieldName: string): string {
   const raw = value?.trim() || defaultSeqeraApiBaseUrl;
-  const withProtocol = raw.startsWith("http://") || raw.startsWith("https://") ? raw : `https://${raw}`;
+  const withProtocol = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
   const parsed = assertPublicHttpUrl(withProtocol, {
     fieldName,
     createError: (message) => new ProviderRequestError(400, message),
