@@ -17,27 +17,38 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("checks the key with a single catalog GET and no inference", async () => {
+it("validates a capped key with one read-only balance GET and keeps only the key identity", async () => {
   const fetcher = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
-    expect(String(url)).toBe("https://api.kunavo.com/v1/models");
+    expect(String(url)).toBe("https://api.kunavo.com/v1/balance");
     expect(init?.method).toBe("GET");
+    expect(init?.redirect).toBe("manual");
     expect(init?.body).toBeUndefined();
     expect(new Headers(init?.headers).get("authorization")).toBe("Bearer example-key");
-    return Response.json({ object: "list", data: [] });
+    return Response.json({
+      balance_usd: 21.3,
+      api_key: { id: "key-123", name: "Daily reports", prefix: "private", monthly_limit: { remaining_usd: 0 } },
+      auto_recharge: { enabled: true },
+    });
   });
-  await expect(credentialValidators.apiKey!({ apiKey: "example-key", values: {} }, { fetcher })).resolves.toMatchObject(
-    {
-      metadata: { validationEndpoint: "/models" },
-    },
-  );
+  await expect(credentialValidators.apiKey!({ apiKey: "example-key", values: {} }, { fetcher })).resolves.toEqual({
+    profile: { accountId: "key-123", displayName: "Daily reports" },
+  });
   expect(fetcher).toHaveBeenCalledOnce();
 });
 
+it("rejects a balance response without a key ID without passing the payload to the caller", async () => {
+  const fetcher = async () => Response.json({ balance_usd: 12, api_key: { name: "private" } });
+  await expect(credentialValidators.apiKey!({ apiKey: "example-key", values: {} }, { fetcher })).rejects.toMatchObject({
+    status: 502,
+    details: undefined,
+  });
+});
+
 it.each([
-  [401, "authentication_error", "Key rejected"],
-  [403, "permission_error", "IP address not allowed"],
+  [401, "authentication_error", "Check your Kunavo API key."],
+  [403, "permission_error", "Check the IP allowlist for your Kunavo API key."],
 ] as const)("maps HTTP %i differently during setup and execution", async (status, type, message) => {
-  const fetcher = async () => Response.json({ error: { type, message } }, { status });
+  const fetcher = async () => Response.json({ error: { type, message: "Private account detail" } }, { status });
   await expect(credentialValidators.apiKey!({ apiKey: "example-key", values: {} }, { fetcher })).rejects.toMatchObject({
     status: 400,
     message,
@@ -120,26 +131,43 @@ it("sends the chosen model and token cap once and rejects streaming before a sec
   expect(fetcher).toHaveBeenCalledOnce();
 });
 
-it("directs callers to the catalog when a model name is unknown without silently switching models", async () => {
-  const fetcher = vi.fn(async () =>
-    Response.json(
-      {
-        error: { type: "model_not_found", message: "Unknown model sonnet." },
-      },
-      { status: 404 },
-    ),
-  );
+it.each([307, 308])("never replays chat input to a redirect target on HTTP %i", async (status) => {
+  const fetcher = vi.fn(async () => new Response(null, { status, headers: { location: "https://other.example/" } }));
+  vi.stubGlobal("fetch", fetcher);
+  await expect(executors["kunavo.create_chat_completion"]!(chat, context)).resolves.toMatchObject({
+    ok: false,
+    error: { code: "provider_error", details: { status } },
+  });
+  expect(fetcher).toHaveBeenCalledOnce();
+});
+
+it.each([
+  { code: "model_not_found", type: "invalid_request_error" },
+  { code: null, type: "model_not_found" },
+])("suggests discovery for an unknown model without echoing the request or changing models", async (error) => {
+  const fetcher = vi.fn(async () => Response.json({ error: { ...error, message: "Private input" } }, { status: 404 }));
   vi.stubGlobal("fetch", fetcher);
   const result = await executors["kunavo.create_chat_completion"]!({ ...chat, model: "sonnet" }, context);
   expect(result).toMatchObject({
     ok: false,
     error: {
       code: "invalid_input",
-      message: expect.stringMatching(/Unknown model sonnet.*kunavo\.list_chat_models/),
+      message: expect.stringContaining("kunavo.list_chat_models"),
       details: { status: 404 },
     },
   });
+  expect(JSON.stringify(result)).not.toContain("Private input");
   expect(fetcher).toHaveBeenCalledOnce();
+});
+
+it("prefers a specific 404 code to a conflicting error type", async () => {
+  vi.stubGlobal("fetch", async () =>
+    Response.json({ error: { code: "other_error", type: "model_not_found" } }, { status: 404 }),
+  );
+  await expect(executors["kunavo.create_chat_completion"]!(chat, context)).resolves.toMatchObject({
+    ok: false,
+    error: { code: "invalid_input", message: "Kunavo API returned HTTP 404", details: { status: 404 } },
+  });
 });
 
 it("reports insufficient credit without returning private wallet details or billing links", async () => {
@@ -162,18 +190,25 @@ it("reports insufficient credit without returning private wallet details or bill
 });
 
 it.each([
-  [404, "invalid_input"],
   [429, "rate_limited"],
   [503, "provider_error"],
-] as const)(
-  "preserves the nested error message and status for HTTP %i without retrying a completion",
-  async (status, code) => {
-    const fetcher = vi.fn(async () => Response.json({ error: { message: "Request failed" } }, { status }));
-    vi.stubGlobal("fetch", fetcher);
-    await expect(executors["kunavo.create_chat_completion"]!(chat, context)).resolves.toMatchObject({
-      ok: false,
-      error: { code, message: "Request failed", details: { status } },
-    });
-    expect(fetcher).toHaveBeenCalledOnce();
-  },
-);
+] as const)("returns the retry delay for HTTP %i without retrying or including upstream text", async (status, code) => {
+  const fetcher = vi.fn(async () =>
+    Response.json({ error: { message: "Private input" } }, { status, headers: { "Retry-After": "45" } }),
+  );
+  vi.stubGlobal("fetch", fetcher);
+  const result = await executors["kunavo.create_chat_completion"]!(chat, context);
+  expect(result).toMatchObject({
+    ok: false,
+    error: { code, details: { status, details: { retryAfterSeconds: 45 } } },
+  });
+  expect(JSON.stringify(result)).not.toContain("Private input");
+  expect(fetcher).toHaveBeenCalledOnce();
+});
+
+it("rejects malformed successful completions without exposing the body", async () => {
+  vi.stubGlobal("fetch", async () => Response.json({ id: "answer", choices: { message: "Private input" } }));
+  const result = await executors["kunavo.create_chat_completion"]!(chat, context);
+  expect(result).toMatchObject({ ok: false, error: { code: "provider_error" } });
+  expect(JSON.stringify(result)).not.toContain("Private input");
+});

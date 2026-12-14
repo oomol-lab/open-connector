@@ -15,7 +15,7 @@ export const provider: ProviderDefinition = {
       label: "Kunavo API key",
       placeholder: "Paste your API key without the Bearer prefix",
       description:
-        "Create a key in the Kunavo dashboard under API keys. Chat requests use your prepaid balance. See https://kunavo.com/docs/authentication#api-keys for per-key spending limits and IP restrictions.",
+        "Create a key under API keys in the Kunavo dashboard. Setup uses GET /v1/balance and keeps only the key ID and name in the profile. Chat requests use prepaid credit. See https://kunavo.com/docs/authentication#api-keys for spending limits and IP restrictions.",
       extraFields: [],
     },
   ],
