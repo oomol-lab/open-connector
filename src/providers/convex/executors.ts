@@ -503,7 +503,7 @@ function resolveDeploymentUrl(input: Record<string, unknown>): string {
   throw new ProviderRequestError(400, "convex deployment_url is required for this action");
 }
 
-export function normalizeDeploymentUrl(value: string): string {
+function normalizeDeploymentUrl(value: string): string {
   const trimmed = value.trim();
   if (!trimmed) {
     throw new ProviderRequestError(400, "convex deployment URL is required");

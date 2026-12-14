@@ -127,8 +127,16 @@ function createSerpwizError(response: Response, payload: unknown, phase: Serpwiz
     optionalString(error?.message) ??
     (typeof payload === "string" && payload.trim() ? payload.trim() : `SerpWiz request failed with ${status}`);
   const details = withRetryAfterSeconds(response, payload);
-  if ((status === 401 || status === 403) && phase === "validate") {
-    return new ProviderRequestError(400, message, details);
+  if (status === 401 && error?.code === "unauthorized") {
+    return new ProviderRequestError(
+      phase === "validate" ? 400 : 401,
+      message,
+      details,
+      phase === "validate" ? "invalid_input" : "authorization_failed",
+    );
+  }
+  if (status === 401 || status === 403) {
+    return new ProviderRequestError(status, message, details, "provider_error");
   }
   if (status === 402) {
     return new ProviderRequestError(402, message, details, "insufficient_credit");

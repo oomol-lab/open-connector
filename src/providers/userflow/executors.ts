@@ -12,7 +12,7 @@ const userflowApiVersion = "2020-01-03";
 
 type UserflowActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const userflowActionHandlers: ProviderActionHandlers<"userflow", UserflowActionHandler> = {
+const userflowActionHandlers: ProviderActionHandlers<"userflow", UserflowActionHandler> = {
   async list_users(input, context) {
     return requestUserflow(context, buildListUsersUrl(input));
   },

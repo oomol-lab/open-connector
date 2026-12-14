@@ -67,6 +67,7 @@ function nanoBananaResultSchema(requireFileSize = false): JsonSchema {
   );
 }
 
+const doubaoFormats = ["mp3", "wav", "pcm", "ogg_opus"];
 export const fusionApiOperations: FusionApiOperation[] = [
   {
     actionName: "ffmpeg_submit",
@@ -478,6 +479,50 @@ export const fusionApiOperations: FusionApiOperation[] = [
         description: "Whether to add a watermark.",
       },
     ],
+  },
+  {
+    actionName: "doubao_tts_generate",
+    operationType: "read",
+    method: "POST",
+    path: "/v1/doubao-tts/action/generate",
+    tag: "doubao-tts",
+    description: "Synthesize speech from text in real time with Doubao",
+    successStatuses: [200],
+    pathParams: [],
+    inputFields: [],
+    inputSchema: {
+      ...s.object(
+        "Speech synthesis parameters.",
+        {
+          text: s.nonWhitespaceString("Text to synthesize, up to 10,000 characters.", { maxLength: 10000 }),
+          voice: s.nonWhitespaceString("Doubao TTS 2.0 or 1.0 speaker ID."),
+          format: s.withDefault(s.stringEnum("Audio format.", doubaoFormats), "mp3"),
+          sampleRate: s.withEnum(
+            s.integer("Sample rate in Hz. Defaults to 48000 for ogg_opus and 24000 otherwise."),
+            [8000, 16000, 22050, 24000, 32000, 44100, 48000],
+          ),
+          speechRate: s.integer("Speech rate adjustment. Zero is normal speed.", { minimum: -50, maximum: 100 }),
+          loudnessRate: s.integer("Volume adjustment. Zero is normal volume.", { minimum: -50, maximum: 100 }),
+        },
+        { required: ["text", "voice"], additionalProperties: true },
+      ),
+      if: { properties: { format: { const: "ogg_opus" } }, required: ["format"] },
+      then: { properties: { sampleRate: { const: 48000 } } },
+    },
+    outputSchema: s.object(
+      "Synthesized speech audio result.",
+      {
+        audioURL: s.string("Temporary audio download URL."),
+        format: s.stringEnum("Audio format.", doubaoFormats),
+        sampleRate: s.integer("Sample rate in Hz."),
+        reqTextLength: s.integer("Requested character count."),
+        synthesizeTextLength: s.integer("Synthesized billable character count."),
+      },
+      {
+        required: ["audioURL", "format", "sampleRate", "reqTextLength", "synthesizeTextLength"],
+        additionalProperties: true,
+      },
+    ),
   },
   {
     actionName: "doubao_tts_result",

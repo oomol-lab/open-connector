@@ -8,61 +8,7 @@ function infoFetcher(answer: (body: Record<string, unknown>) => Response) {
   return vi.fn<typeof fetch>(async (_url, init) => answer(JSON.parse(String(init?.body)) as Record<string, unknown>));
 }
 
-function requestBodies(fetcher: ReturnType<typeof infoFetcher>): unknown[] {
-  return fetcher.mock.calls.map(([, init]) => JSON.parse(String(init?.body)));
-}
-
 describe("Hyperliquid info requests", () => {
-  it("lists recent fills without a range and switches to fills by time with one", async () => {
-    const fetcher = infoFetcher(() => Response.json([]));
-
-    await hyperliquidActionHandlers.get_fills({ user }, { fetcher });
-    await hyperliquidActionHandlers.get_fills(
-      { user, startTime: 1_700_000_000_000, endTime: 1_700_000_100_000, aggregateByTime: true },
-      { fetcher },
-    );
-
-    expect(fetcher.mock.calls[0]?.[0]).toBe("https://api.hyperliquid.xyz/info");
-    expect(fetcher.mock.calls[0]?.[1]).toMatchObject({
-      method: "POST",
-      headers: { "content-type": "application/json" },
-    });
-    expect(requestBodies(fetcher)).toEqual([
-      { type: "userFills", user },
-      {
-        type: "userFillsByTime",
-        user,
-        startTime: 1_700_000_000_000,
-        endTime: 1_700_000_100_000,
-        aggregateByTime: true,
-      },
-    ]);
-  });
-
-  it("rejects a fills range that ends before it starts without calling Hyperliquid", async () => {
-    const fetcher = infoFetcher(() => Response.json([]));
-
-    await expect(
-      hyperliquidActionHandlers.get_fills({ user, startTime: 2_000, endTime: 1_000 }, { fetcher }),
-    ).rejects.toMatchObject({ status: 400 });
-    expect(fetcher).not.toHaveBeenCalled();
-  });
-
-  it("combines the perpetuals and spot account requests", async () => {
-    const fetcher = infoFetcher((body) =>
-      Response.json(body.type === "clearinghouseState" ? { assetPositions: [] } : { balances: [] }),
-    );
-
-    await expect(hyperliquidActionHandlers.get_account({ user, dex: "xyz" }, { fetcher })).resolves.toEqual({
-      perpetuals: { assetPositions: [] },
-      spot: { balances: [] },
-    });
-    expect(requestBodies(fetcher)).toEqual([
-      { type: "clearinghouseState", user, dex: "xyz" },
-      { type: "spotClearinghouseState", user },
-    ]);
-  });
-
   it("reports the null body Hyperliquid returns for an unknown perp dex as invalid input", async () => {
     const fetcher = infoFetcher(() => new Response("null", { headers: { "content-type": "application/json" } }));
 

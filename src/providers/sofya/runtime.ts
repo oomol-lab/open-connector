@@ -150,9 +150,12 @@ async function readSofyaError(
   const body = optionalRecord(payload);
   const message = readSofyaErrorMessage(body?.detail) ?? `Sofya request failed with HTTP ${response.status}`;
   // A rejected key while connecting is a form error, not a reconnect prompt.
-  if (phase === "validate" && (response.status === 401 || response.status === 403)) {
+  if (response.status === 401 && body?.error === "unauthorized") {
+    if (phase === "execute") return new ProviderRequestError(401, message, payload, "authorization_failed");
     return providerInputError(message);
   }
+  if (response.status === 401 || response.status === 403)
+    return new ProviderRequestError(response.status, message, payload, "provider_error");
   if (response.status === 402) {
     // 402 also covers a key that reached a spending limit its owner set. Buying credits does not
     // lift that, so it is reported as the key's own limit, not as an empty balance.

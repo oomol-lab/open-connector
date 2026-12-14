@@ -25,6 +25,7 @@ const fusionApiLongRunningPaths = new Set([
   "/v1/qwen-voice-design/action/generate",
   "/v1/qwen-tts/action/generate",
   "/v1/cosyvoice-tts/action/generate",
+  "/v1/doubao-tts/action/generate",
 ]);
 const fusionApiValidationPath = "/openapi/qwen-image?hideTaskStateAPI=true";
 

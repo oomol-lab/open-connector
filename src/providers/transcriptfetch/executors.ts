@@ -339,8 +339,16 @@ function transcriptfetchRequestError(
   if (status === 402) {
     return new ProviderRequestError(402, message, details, "insufficient_credit");
   }
-  if ((status === 401 || status === 403) && phase === "validate") {
-    return new ProviderRequestError(400, message, details);
+  if (status === 401 && error?.code === "unauthorized") {
+    return new ProviderRequestError(
+      phase === "validate" ? 400 : 401,
+      message,
+      details,
+      phase === "validate" ? "invalid_input" : "authorization_failed",
+    );
+  }
+  if (status === 401 || status === 403) {
+    return new ProviderRequestError(status, message, details, "provider_error");
   }
   return new ProviderRequestError(status >= 500 ? 502 : status, message, details);
 }
