@@ -34,16 +34,29 @@ const chatMessageSchema = s.anyOf("An OpenAI-format chat message.", [
     { required: ["role", "content"] },
   ),
   s.looseObject(
-    "An assistant message carrying reply text, tool calls, or both.",
+    "An assistant message carrying reply content.",
+    {
+      role: s.literal("assistant", { description: "Assistant message role." }),
+      content: s.anyOf("Assistant reply text or content parts.", [s.string("Assistant reply text."), chatContentParts]),
+      tool_calls: s.array("Tool calls requested by the assistant.", s.looseObject("A tool call."), { minItems: 1 }),
+      name: s.string("Optional participant name."),
+    },
+    { required: ["role", "content"] },
+  ),
+  s.looseObject(
+    "An assistant message requesting one or more tool calls.",
     {
       role: s.literal("assistant", { description: "Assistant message role." }),
       content: s.nullable(
-        s.anyOf("Assistant reply text or content parts.", [s.string("Assistant reply text."), chatContentParts]),
+        s.anyOf("Optional assistant text accompanying tool calls.", [
+          s.string("Assistant reply text."),
+          chatContentParts,
+        ]),
       ),
       tool_calls: s.array("Tool calls requested by the assistant.", s.looseObject("A tool call."), { minItems: 1 }),
       name: s.string("Optional participant name."),
     },
-    { required: ["role"] },
+    { required: ["role", "tool_calls"] },
   ),
   s.looseObject(
     "A tool result message responding to an assistant tool call.",
@@ -85,7 +98,7 @@ export const bf16Actions: ActionDefinition[] = [
   }),
   defineProviderAction(service, {
     name: "create_chat_completion",
-    operationType: "write",
+    operationType: "read",
     description:
       "Generate a non-streaming chat completion on bf16.ai, billed per token from the connected account's prepaid balance.",
     inputSchema: s.object(

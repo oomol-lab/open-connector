@@ -9,6 +9,7 @@ import { defineProviderProxy } from "../provider-proxy.ts";
 import {
   ProviderRequestError,
   providerInputError,
+  providerResponseError,
   readProviderErrorBody,
   runProviderRequest,
   withRetryAfterSeconds,
@@ -64,7 +65,7 @@ async function readBf16Error(
 ): Promise<ProviderRequestError> {
   const payload = await readProviderErrorBody(response, providerName, signal);
   const details = withRetryAfterSeconds(response, payload);
-  const fallback = createJsonRequestError(providerName, response.status, details, phase);
+  const fallback = createJsonRequestError(providerName, response.status, payload, phase);
   const error = optionalRecord(optionalRecord(payload)?.error);
   const message = optionalString(error?.message) ?? fallback.message;
   const errorCode = optionalString(error?.code);
@@ -83,7 +84,7 @@ async function readBf16Error(
   }
   // A status alone does not distinguish key failures from account, model, or gateway restrictions.
   return new ProviderRequestError(
-    response.status === 401 || response.status === 403 ? response.status : fallback.status,
+    response.status || fallback.status,
     message,
     details,
     response.status === 401 || response.status === 403 ? "provider_error" : fallback.code,
@@ -95,7 +96,12 @@ async function listModels(
   phase?: ProviderRequestPhase,
 ): Promise<Record<string, unknown>> {
   const result = objectPayload(await requestBf16(context, { path: "/models", phase }), "bf16.ai model list");
-  arrayPayload(result.data, "bf16.ai model list data");
+  const models = arrayPayload(result.data, "bf16.ai model list data");
+  for (const entry of models) {
+    if (!optionalString(optionalRecord(entry)?.id)) {
+      throw providerResponseError("bf16.ai model list entry is missing a non-empty id");
+    }
+  }
   return result;
 }
 
@@ -105,10 +111,18 @@ const handlers: ProviderActionHandlers<"bf16", ProviderRuntimeHandler<ApiKeyProv
   },
   async create_chat_completion(input, context) {
     if (input.stream === true) throw providerInputError("stream=true is not supported by connector actions");
-    return objectPayload(
+    const result = objectPayload(
       await requestBf16(context, { path: "/chat/completions", body: { ...input, stream: false } }),
       "bf16.ai chat completion",
     );
+    if (typeof result.id !== "string") {
+      throw providerResponseError("bf16.ai chat completion is missing a string id");
+    }
+    const choices = arrayPayload(result.choices, "bf16.ai chat completion choices");
+    if (!choices.every((choice) => optionalRecord(choice) !== undefined)) {
+      throw providerResponseError("bf16.ai chat completion choices must be objects");
+    }
+    return result;
   },
 };
 

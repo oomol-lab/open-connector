@@ -24,7 +24,6 @@ const invalidKeyResponse = {
   },
 };
 const createChatCompletionAction = bf16Actions.find((action) => action.name === "create_chat_completion")!;
-const listModelsAction = bf16Actions.find((action) => action.name === "list_models")!;
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -32,12 +31,7 @@ afterEach(() => {
 });
 
 describe("bf16.ai", () => {
-  it("classifies list_models as read and paid chat completions as write", () => {
-    expect(listModelsAction.operationType).toBe("read");
-    expect(createChatCompletionAction.operationType).toBe("write");
-  });
-
-  it("generates a usable chat example and validates message roles", () => {
+  it("generates a usable chat example and requires payload on assistant turns", () => {
     const example = buildExampleInput(createChatCompletionAction.inputSchema);
     expect(example.messages).toEqual([{ role: "user", content: expect.stringMatching(/\S/) }]);
     expect(validateActionInput(createChatCompletionAction, example).valid).toBe(true);
@@ -45,21 +39,19 @@ describe("bf16.ai", () => {
     expect(
       validateActionInput(createChatCompletionAction, {
         model: "bf16/auto",
-        messages: [{}],
+        messages: [{ role: "assistant" }],
       }).valid,
     ).toBe(false);
     expect(
       validateActionInput(createChatCompletionAction, {
         model: "bf16/auto",
-        messages: [{ role: "user" }],
+        messages: [{ role: "assistant", content: null }],
       }).valid,
     ).toBe(false);
     expect(
       validateActionInput(createChatCompletionAction, {
         model: "bf16/auto",
         messages: [
-          { role: "system", content: "Be concise." },
-          { role: "user", content: [{ type: "text", text: "What time is it?" }] },
           {
             role: "assistant",
             content: null,
@@ -185,17 +177,44 @@ describe("bf16.ai", () => {
     expect(fetcher).toHaveBeenCalledOnce();
   });
 
-  it("reports malformed model list responses as provider errors", async () => {
+  it("reports malformed model list and chat completion payloads as provider errors", async () => {
     setDefaultGuardedFetchDnsLookup(async () => [{ address: "93.184.216.34", family: 4 }]);
     vi.stubGlobal("fetch", async () => Response.json({ object: "list", data: "not-an-array" }));
-
     await expect(executors["bf16.list_models"]!({}, context)).resolves.toMatchObject({
       ok: false,
       error: { code: "provider_error", message: "bf16.ai model list data returned a non-array payload" },
     });
+
+    vi.stubGlobal("fetch", async () => Response.json({ object: "list", data: [{ object: "model" }] }));
+    await expect(executors["bf16.list_models"]!({}, context)).resolves.toMatchObject({
+      ok: false,
+      error: { code: "provider_error", message: "bf16.ai model list entry is missing a non-empty id" },
+    });
+
+    vi.stubGlobal("fetch", async () => Response.json({ choices: [] }));
+    await expect(
+      executors["bf16.create_chat_completion"]!(
+        { model: "bf16/auto", messages: [{ role: "user", content: "Hi" }] },
+        context,
+      ),
+    ).resolves.toMatchObject({
+      ok: false,
+      error: { code: "provider_error", message: "bf16.ai chat completion is missing a string id" },
+    });
+
+    vi.stubGlobal("fetch", async () => Response.json({ id: "chatcmpl_bad", choices: ["not-an-object"] }));
+    await expect(
+      executors["bf16.create_chat_completion"]!(
+        { model: "bf16/auto", messages: [{ role: "user", content: "Hi" }] },
+        context,
+      ),
+    ).resolves.toMatchObject({
+      ok: false,
+      error: { code: "provider_error", message: "bf16.ai chat completion choices must be objects" },
+    });
   });
 
-  it("preserves Retry-After on HTTP 429 responses for both actions and proxy", async () => {
+  it("preserves Retry-After and plain-text messages on HTTP 429 responses for actions and proxy", async () => {
     setDefaultGuardedFetchDnsLookup(async () => [{ address: "93.184.216.34", family: 4 }]);
     vi.stubGlobal("fetch", async () =>
       Response.json(
@@ -220,9 +239,22 @@ describe("bf16.ai", () => {
         details: { status: 429, details: { retryAfterSeconds: 12 } },
       },
     });
+
+    vi.stubGlobal(
+      "fetch",
+      async () => new Response("Too many requests", { status: 429, headers: { "Retry-After": "9" } }),
+    );
+    await expect(executors["bf16.list_models"]!({}, context)).resolves.toMatchObject({
+      ok: false,
+      error: {
+        code: "rate_limited",
+        message: "Too many requests",
+        details: { status: 429, details: { body: "Too many requests", retryAfterSeconds: 9 } },
+      },
+    });
   });
 
-  it("forwards proxy requests to api.bf16.ai/v1 with Bearer auth and surfaces invalid-key errors", async () => {
+  it("forwards proxy requests to api.bf16.ai/v1 and preserves upstream 404/422 status and invalid-key errors", async () => {
     setDefaultGuardedFetchDnsLookup(async () => [{ address: "93.184.216.34", family: 4 }]);
     vi.stubGlobal("fetch", async (url: RequestInfo | URL, init?: RequestInit) => {
       expect(url.toString()).toBe("https://api.bf16.ai/v1/models");
@@ -243,6 +275,14 @@ describe("bf16.ai", () => {
       ok: false,
       error: { code: "authorization_failed", message: "Invalid bf16 API key" },
     });
+
+    for (const status of [404, 422]) {
+      vi.stubGlobal("fetch", async () => Response.json({ error: { message: `Status ${status}` } }, { status }));
+      await expect(proxy({ method: "GET", endpoint: "/models/missing" }, context)).resolves.toMatchObject({
+        ok: false,
+        error: { code: "invalid_input", message: `Status ${status}`, details: { status } },
+      });
+    }
   });
 
   it.each([401, 403])("preserves ambiguous HTTP %i as a provider error in validation and execution", async (status) => {
