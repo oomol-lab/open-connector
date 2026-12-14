@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { proxy } from "./executors.ts";
 import { hyperliquidActionHandlers } from "./runtime.ts";
 
@@ -65,12 +65,58 @@ describe("Hyperliquid info requests", () => {
 });
 
 describe("Hyperliquid proxy", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it("refuses endpoints other than /info, such as the signed /exchange endpoint", async () => {
     await expect(
       proxy({ endpoint: "/exchange", method: "POST", body: {} }, { getCredential: async () => undefined }),
     ).resolves.toMatchObject({
       ok: false,
       error: { code: "invalid_input", message: "endpoint is not supported for this provider" },
+    });
+  });
+
+  it("does not follow a redirect from /info to another endpoint", async () => {
+    const fetcher = vi.fn<typeof fetch>(
+      async () => new Response(null, { status: 307, headers: { location: "https://api.hyperliquid.xyz/exchange" } }),
+    );
+    vi.stubGlobal("fetch", fetcher);
+
+    await expect(
+      proxy({ endpoint: "/info", method: "POST", body: { type: "allMids" } }, { getCredential: async () => undefined }),
+    ).resolves.toMatchObject({
+      ok: false,
+      error: { code: "provider_error", message: "provider request failed with HTTP 307" },
+    });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(fetcher.mock.calls[0]?.[1]?.redirect).toBe("manual");
+  });
+
+  it("maps errors like the actions do: 401 and 403 are not credential problems and 429 keeps Retry-After", async () => {
+    for (const status of [401, 403]) {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn<typeof fetch>(async () => new Response("blocked", { status })),
+      );
+      await expect(
+        proxy(
+          { endpoint: "/info", method: "POST", body: { type: "allMids" } },
+          { getCredential: async () => undefined },
+        ),
+      ).resolves.toMatchObject({ ok: false, error: { code: "provider_error", message: "blocked" } });
+    }
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>(async () => new Response("rate limited", { status: 429, headers: { "retry-after": "7" } })),
+    );
+    await expect(
+      proxy({ endpoint: "/info", method: "POST", body: { type: "allMids" } }, { getCredential: async () => undefined }),
+    ).resolves.toMatchObject({
+      ok: false,
+      error: { code: "rate_limited", details: { status: 429, details: { retryAfterSeconds: 7 } } },
     });
   });
 });
