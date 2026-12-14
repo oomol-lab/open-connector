@@ -15,6 +15,7 @@ import {
 const service = "deepseek";
 const deepseekApiBaseUrl = "https://api.deepseek.com";
 const deepseekAnthropicApiBaseUrl = "https://api.deepseek.com/anthropic";
+const inferenceTimeoutMs = 300_000;
 type DeepseekActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 const handlers: Record<string, DeepseekActionHandler> = {
   search(input, context) {
@@ -38,7 +39,7 @@ const handlers: Record<string, DeepseekActionHandler> = {
       path: "/chat/completions",
       method: "POST",
       body: compactObject(input),
-      timeoutMs: 0,
+      timeoutMs: inferenceTimeoutMs,
     });
   },
   create_anthropic_message(input, context) {
@@ -49,7 +50,7 @@ const handlers: Record<string, DeepseekActionHandler> = {
       method: "POST",
       body: compactObject(input),
       anthropic: true,
-      timeoutMs: 0,
+      timeoutMs: inferenceTimeoutMs,
     });
   },
 };
