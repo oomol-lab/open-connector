@@ -5,6 +5,7 @@ import type { IOAuthCredentialRefresher } from "./oauth/oauth-credential-refresh
 
 import { ConnectionError } from "./connection-error.ts";
 import { measureExecutionPhase } from "./core/execution-timing.ts";
+import { isCrossRequestEndedPromiseError } from "./core/promise-cache.ts";
 import { withProviderHttpDispatchResult } from "./providers/provider-runtime.ts";
 
 type OAuthCredential = Extract<ResolvedCredential, { authType: "oauth2" }>;
@@ -125,7 +126,16 @@ export class CredentialResolver {
       const refreshKey = oauthRefreshKey(connection.id, credential);
       const currentRefresh = this.oauthCredentialRefreshes.get(refreshKey);
       if (currentRefresh) {
-        return currentRefresh;
+        try {
+          return await currentRefresh;
+        } catch (error) {
+          if (!isCrossRequestEndedPromiseError(error)) {
+            throw error;
+          }
+          if (this.oauthCredentialRefreshes.get(refreshKey) === currentRefresh) {
+            this.oauthCredentialRefreshes.delete(refreshKey);
+          }
+        }
       }
 
       const refresh = this.refreshOAuthCredential(connection, credential, refresher);

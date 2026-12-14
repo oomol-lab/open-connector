@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PromiseCache } from "./promise-cache.ts";
+import { isCrossRequestEndedPromiseError, PromiseCache } from "./promise-cache.ts";
 
 describe("PromiseCache", () => {
   it("creates once per key and reuses the resolved promise", async () => {
@@ -28,7 +28,6 @@ describe("PromiseCache", () => {
 
     const first = cache.get("k", create);
     const second = cache.get("k", create);
-    expect(first).toBe(second);
     release();
     await expect(Promise.all([first, second])).resolves.toEqual(["value", "value"]);
     expect(creations).toBe(1);
@@ -120,5 +119,57 @@ describe("PromiseCache", () => {
     } finally {
       process.off("unhandledRejection", onUnhandled);
     }
+  });
+
+  it("evicts and retries when an in-flight promise fails with a Cloudflare cross-request ended-request error", async () => {
+    const cache = new PromiseCache<string>();
+    const deadRequestError = new Error(
+      "This promise was created by a request that has since ended, so it can never settle. With the handle_cross_request_promise_resolution compatibility flag, a promise can only settle in the request that created it, and settling it after that request ends is dropped.",
+    );
+    expect(isCrossRequestEndedPromiseError(deadRequestError)).toBe(true);
+    expect(isCrossRequestEndedPromiseError(new Error("normal failure"))).toBe(false);
+
+    let failOrphaned = (): void => {};
+    let creations = 0;
+    const create = (): Promise<string> => {
+      creations++;
+      if (creations === 1) {
+        return new Promise<string>((_resolve, reject) => {
+          failOrphaned = () => reject(deadRequestError);
+        });
+      }
+      return Promise.resolve("recovered-in-next-request");
+    };
+
+    const owner = cache.get("k", create);
+    const waiter = cache.get("k", create);
+    failOrphaned();
+
+    await expect(owner).rejects.toThrow("created by a request that has since ended");
+    await expect(waiter).resolves.toBe("recovered-in-next-request");
+    await expect(cache.get("k", create)).resolves.toBe("recovered-in-next-request");
+    expect(creations).toBe(2);
+  });
+
+  it("bounds cross-request ended-promise retries", async () => {
+    const cache = new PromiseCache<string>();
+    const deadError = new Error("This promise was created by a request that has since ended, so it can never settle.");
+    let attempts = 0;
+    const rejecters: Array<() => void> = [];
+    const create = (): Promise<string> => {
+      attempts++;
+      return new Promise<string>((_resolve, reject) => {
+        rejecters.push(() => reject(deadError));
+      });
+    };
+
+    const owner = cache.get("k", create);
+    const waiter = cache.get("k", create);
+    rejecters.shift()!();
+    await expect(owner).rejects.toThrow("created by a request that has since ended");
+    // Waiter retried once; when that retry also fails as the owner of its own attempt, it rejects.
+    expect(attempts).toBe(2);
+    rejecters.shift()!();
+    await expect(waiter).rejects.toThrow("created by a request that has since ended");
   });
 });

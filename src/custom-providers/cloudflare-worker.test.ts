@@ -2,6 +2,7 @@ import type { AssetsBinding, R2BucketBinding, R2ObjectBinding } from "../server/
 import type { CloudflareEnv } from "../server/cloudflare/cloudflare-env.ts";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { provider as linearProvider } from "../providers/linear/definition.ts";
 import { SqliteD1Database } from "../server/storage/d1/test-database.ts";
 import worker from "./cloudflare-worker.ts";
 
@@ -22,7 +23,8 @@ const unusedR2: R2BucketBinding = {
 
 function createAssets(): AssetsBinding {
   const files: Record<string, unknown> = {
-    "/catalog/index.json": { version: 1, providerCount: 0, chunks: [] },
+    "/catalog/index.json": { version: 1, providerCount: 1, chunks: ["apps-0000.json"] },
+    "/catalog/apps-0000.json": [linearProvider],
   };
   return {
     async fetch(request) {
@@ -46,7 +48,7 @@ describe("custom Cloudflare Worker entry", () => {
     vi.restoreAllMocks();
   });
 
-  it("exposes splitwise and gamba_qwen4 in /v1/actions/search and executes end-to-end through D1", async () => {
+  it("exposes splitwise, gamba_qwen4, and linear.run_query and executes end-to-end through D1", async () => {
     const db = new SqliteD1Database();
     const env: CloudflareEnv = {
       DB: db,
@@ -73,6 +75,14 @@ describe("custom Cloudflare Worker entry", () => {
         }
         if (url.href === "https://llm.example.com/v1/models") {
           return Response.json({ object: "list", data: [{ id: "qwen4-local" }] });
+        }
+        if (url.href === "https://api.linear.app/graphql") {
+          return Response.json({
+            data: {
+              viewer: { id: "usr-1", name: "Nicholas" },
+              issues: { nodes: [{ identifier: "TS-1", title: "Verify worker" }] },
+            },
+          });
         }
         if (url.href === "https://llm.example.com/v1/chat/completions") {
           return Response.json({
@@ -162,10 +172,38 @@ describe("custom Cloudflare Worker entry", () => {
       );
       expect(qwenConnect.status).toBe(200);
 
+      const linearConnect = await worker.fetch(
+        new Request(`${origin}/v1/connections/linear/connect/api-key`, {
+          method: "POST",
+          headers: {
+            "authorization": "Bearer test-admin-token",
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ apiKey: "lin_api_test_key" }),
+        }),
+        env,
+        createExecutionContext(),
+      );
+      expect(linearConnect.status).toBe(200);
+
       const apps = ((await (await request("/v1/apps")).json()) as { data: Array<{ service: string; alias: string }> })
         .data;
       const swAlias = apps.find((app) => app.service === "splitwise")!.alias;
       const qwenAlias = apps.find((app) => app.service === "gamba_qwen4")!.alias;
+      const linearAlias = apps.find((app) => app.service === "linear")!.alias;
+
+      const linearQuery = await request(
+        "/v1/actions/linear.run_query",
+        { input: { query: "{ issues(first: 1) { nodes { identifier title } } }" } },
+        { "x-oo-connector-alias": linearAlias },
+      );
+      expect(linearQuery.status).toBe(200);
+      expect((await linearQuery.json()).data).toEqual({
+        data: {
+          viewer: { id: "usr-1", name: "Nicholas" },
+          issues: { nodes: [{ identifier: "TS-1", title: "Verify worker" }] },
+        },
+      });
 
       const swExpenses = await request(
         "/v1/actions/splitwise.get_expenses",

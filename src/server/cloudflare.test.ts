@@ -165,6 +165,44 @@ describe("cloudflare worker", () => {
     expect(indexAttempts).toBe(2);
   });
 
+  it("recovers when an in-flight cold-start promise is orphaned by an ended Cloudflare request", async () => {
+    vi.resetModules();
+    const { default: isolatedWorker } = await import("./cloudflare.ts");
+    const fallback = memoryAssets(chunkedCatalog());
+    let rejectOrphaned = (): void => {};
+    let indexAttempts = 0;
+    const assets: AssetsBinding = {
+      fetch(request) {
+        if (new URL(request.url).pathname === "/catalog/index.json" && ++indexAttempts === 1) {
+          return new Promise<Response>((_resolve, reject) => {
+            rejectOrphaned = () =>
+              reject(
+                new Error(
+                  "This promise was created by a request that has since ended, so it can never settle. With the handle_cross_request_promise_resolution compatibility flag, a promise can only settle in the request that created it, and settling it after that request ends is dropped.",
+                ),
+              );
+          });
+        }
+        return fallback.fetch(request);
+      },
+    };
+    const env: CloudflareEnv = {
+      DB: new EmptyMarketplaceD1Database(),
+      TRANSIT_FILES: new UnusedR2Bucket(),
+      ASSETS: assets,
+    };
+    const request = (): Request => new Request("https://cross-request-recovery.example.com/health");
+    const first = isolatedWorker.fetch(request(), env, createExecutionContext());
+    await vi.waitFor(() => expect(indexAttempts).toBe(1));
+    const second = isolatedWorker.fetch(request(), env, createExecutionContext());
+    rejectOrphaned();
+
+    await expect(first).rejects.toThrow("created by a request that has since ended");
+    const recovered = await second;
+    expect(recovered.status).toBe(200);
+    expect(indexAttempts).toBe(2);
+  });
+
   it("rejects SaaS configuration when the origin comes only from the request URL", async () => {
     const env = { ...createEnv(), OOMOL_CONNECT_ENCRYPTION_KEY: "saas-origin-test" };
     const response = await worker.fetch(

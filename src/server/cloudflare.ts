@@ -66,9 +66,17 @@ export function createCloudflareWorker(options: CloudflareWorkerOptions = {}): C
   const appCache = new PromiseCache<ConnectApp>();
   const mcpOAuthCache = new PromiseCache<McpOAuthHandler>();
 
-  async function fetchRuntime(request: Request, env: CloudflareEnv): Promise<Response> {
+  async function fetchRuntime(
+    request: Request,
+    env: CloudflareEnv,
+    ctx?: CloudflareExecutionContext,
+  ): Promise<Response> {
     const publicOrigin = resolvePublicOrigin(request, env);
-    const { app } = await appCache.get(createCacheKey(env, publicOrigin), () => createCloudflareApp(env, publicOrigin));
+    const appPromise = appCache.get(createCacheKey(env, publicOrigin), () => createCloudflareApp(env, publicOrigin));
+    // Keep cold-start initialization alive if the first client disconnects mid-boot, so the
+    // isolate finishes warming instead of dropping the in-flight ASSETS fetch.
+    ctx?.waitUntil(appPromise.catch(() => undefined));
+    const { app } = await appPromise;
     const response = await app.fetch(request, env);
     if (response.status === 404 && env.ASSETS && shouldServeAsset(request)) {
       return env.ASSETS.fetch(request);
@@ -210,7 +218,7 @@ export function createCloudflareWorker(options: CloudflareWorkerOptions = {}): C
         });
         return oauth.fetch(request, env, ctx);
       }
-      return fetchRuntime(request, env);
+      return fetchRuntime(request, env, ctx);
     },
   };
 }
