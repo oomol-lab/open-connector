@@ -37,6 +37,26 @@ CI runs both suites.
 
 ## Adding Providers
 
+### Choosing where to publish
+
+We welcome pull requests for built-in providers that connect to hosted or self-hosted
+services through public APIs or standard protocols such as WebDAV, IMAP, and SFTP.
+Providers that require Node.js can still fit the catalog.
+
+Use a [custom provider](docs/headless.md#custom-providers) when an integration reads
+the host user's personal files or application databases, reuses a desktop login, or
+depends on a locally installed app or CLI. For example, reading a Mac's Messages
+database gives every authorized caller access to the same user's messages. Custom
+providers also work well for integrations specific to one organization.
+
+Keep the provider in your application or publish it as a separate package. Register
+it in the `customProviders` array when the host calls `createConnectorRuntime`.
+Its actions appear alongside built-in actions and use the same access policies.
+If the public provider API lacks something you need, we welcome issues and pull
+requests to improve it.
+
+### Adding a built-in provider
+
 Start a public JSON GET provider with the minimal scaffold:
 
 ```bash
