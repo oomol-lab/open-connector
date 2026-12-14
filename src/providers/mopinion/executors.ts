@@ -54,7 +54,7 @@ interface MopinionCollectionPayload {
   meta: Record<string, unknown> | null;
 }
 
-export const mopinionActionHandlers: ProviderActionHandlers<"mopinion", MopinionActionHandler> = {
+const mopinionActionHandlers: ProviderActionHandlers<"mopinion", MopinionActionHandler> = {
   async get_account(_input, context): Promise<unknown> {
     return {
       account: await requestMopinionJson({

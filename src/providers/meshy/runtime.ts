@@ -31,13 +31,10 @@ const balancePath = "/balance";
 // Meshy rejects a textured task without a texture model, so the connector picks its most complete one.
 const defaultTextureModel = "meshy-7";
 
-type MeshyPhase = "validate" | "execute";
-
 interface MeshyRequest {
   method: "GET" | "POST";
   path: string;
   body?: Record<string, unknown>;
-  phase?: MeshyPhase;
 }
 
 const generationPaths: Record<MeshyGenerationMode, string> = {
@@ -104,7 +101,7 @@ export async function validateMeshyCredential(
 ): Promise<CredentialValidationResult> {
   await requestMeshy(
     { apiKey: input.apiKey, fetcher: options.fetcher, signal: options.signal },
-    { method: "GET", path: balancePath, phase: "validate" },
+    { method: "GET", path: balancePath },
   );
   return {
     profile: { accountId: "meshy:api_key", displayName: "Meshy API Key" },
@@ -179,7 +176,7 @@ async function requestMeshy(context: ApiKeyProviderContext, request: MeshyReques
       body: request.body ? JSON.stringify(request.body) : undefined,
       signal,
     });
-    if (!response.ok) throw await readMeshyError(response, request.phase ?? "execute", signal);
+    if (!response.ok) throw await readMeshyError(response, signal);
     const payload = await readProviderJsonBody(response, {
       emptyBody: undefined,
       invalidJsonMessage: "Meshy returned malformed JSON",
@@ -189,30 +186,21 @@ async function requestMeshy(context: ApiKeyProviderContext, request: MeshyReques
 }
 
 /**
- * Read a failed Meshy response for the raw proxy, with the same classification as actions.
- */
-export function readMeshyProxyError(response: Response): Promise<ProviderRequestError> {
-  return readMeshyError(response, "execute");
-}
-
-/**
  * Meshy errors are `{ type, code, message, doc_url }`, except a rejected key, which is `{ message }`.
  */
-async function readMeshyError(
-  response: Response,
-  phase: MeshyPhase,
-  signal?: AbortSignal,
-): Promise<ProviderRequestError> {
+export async function readMeshyError(response: Response, signal?: AbortSignal): Promise<ProviderRequestError> {
   const payload = await readProviderErrorBody(response, "Meshy", signal);
   const body = optionalRecord(payload);
   const message = optionalString(body?.message) ?? `Meshy request failed with HTTP ${response.status}`;
-  // A rejected key while connecting is a form error, not a reconnect prompt.
-  if (phase === "validate" && (response.status === 401 || response.status === 403)) {
-    return providerInputError(message);
-  }
   // Moderation refusals are 403 with an invalid_input type: the input must change, the key is fine.
   if (response.status === 403 && optionalString(body?.type) === "invalid_input") {
     return new ProviderRequestError(403, message, payload, "invalid_input");
   }
-  return new ProviderRequestError(response.status, message, withRetryAfterSeconds(response, payload));
+  // A 401 can also mean the endpoint is unavailable to the key.
+  return new ProviderRequestError(
+    response.status,
+    message,
+    withRetryAfterSeconds(response, payload),
+    response.status === 401 || response.status === 403 ? "provider_error" : undefined,
+  );
 }

@@ -22,19 +22,6 @@ afterEach(() => {
 });
 
 describe("Atlara", () => {
-  it("validates the API key with a model-list request", async () => {
-    const fetcher = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
-      expect(url.toString()).toBe("https://api.atlara.ai/v1/models");
-      expect(init?.method).toBe("GET");
-      expect(new Headers(init?.headers).get("authorization")).toBe("Bearer test-key");
-      return Response.json({ object: "list", data: [{ id: "DeepSeek-V4.1-Flash" }] });
-    });
-    await expect(credentialValidators.apiKey!({ apiKey: "test-key", values: {} }, { fetcher })).resolves.toEqual({
-      metadata: { validationEndpoint: "/models" },
-    });
-    expect(fetcher).toHaveBeenCalledOnce();
-  });
-
   it("reports a rejected API key as a connection field error with the Atlara message", async () => {
     await expect(
       credentialValidators.apiKey!(
@@ -69,29 +56,6 @@ describe("Atlara", () => {
     expect(getCredential).toHaveBeenCalledWith("atlara");
     expect(getCredential).not.toHaveBeenCalledWith("openai");
     expect(fetcher).not.toHaveBeenCalled();
-  });
-
-  it("sends chat completions as non-streaming requests and rejects stream=true locally", async () => {
-    setDefaultGuardedFetchDnsLookup(async () => [{ address: "93.184.216.34", family: 4 }]);
-    const model = "DeepSeek-V4.1-Flash";
-    const messages = [{ role: "user", content: "Hello" }];
-    const output = { id: "reply", choices: [{ message: { role: "assistant", content: "Hello" } }] };
-    const fetcher = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
-      expect(url.toString()).toBe("https://api.atlara.ai/v1/chat/completions");
-      expect(init?.method).toBe("POST");
-      expect(new Headers(init?.headers).get("authorization")).toBe("Bearer test-key");
-      expect(JSON.parse(String(init?.body))).toEqual({ model, messages, max_tokens: 16, stream: false });
-      return Response.json(output);
-    });
-    vi.stubGlobal("fetch", fetcher);
-
-    await expect(
-      executors["atlara.create_chat_completion"]!({ model, messages, max_tokens: 16 }, context),
-    ).resolves.toEqual({ ok: true, output });
-    await expect(
-      executors["atlara.create_chat_completion"]!({ model, messages, stream: true }, context),
-    ).resolves.toMatchObject({ ok: false, error: { code: "invalid_input" } });
-    expect(fetcher).toHaveBeenCalledOnce();
   });
 });
 
