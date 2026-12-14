@@ -213,7 +213,10 @@ function buildUnipileAccountLabel(dsn: string): string {
 }
 
 async function readUnipilePayload(response: Response): Promise<unknown> {
-  const text = await response.text().catch(() => "");
+  const text = await response.text().catch((error) => {
+    if (isAbortLikeError(error)) throw error;
+    return "";
+  });
   if (!text.trim()) {
     return null;
   }

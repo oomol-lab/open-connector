@@ -33,7 +33,7 @@ const positionSchema = s.looseRequiredObject(
       },
       { optional: ["rawUsd"] },
     ),
-    entryPx: s.string("The average entry price as a decimal string."),
+    entryPx: s.nullable(s.string("The average entry price as a decimal string.")),
     positionValue: s.string("The position value as a decimal string."),
     unrealizedPnl: s.string("The unrealized profit and loss as a decimal string."),
     returnOnEquity: s.string("The return on equity as a decimal fraction string."),

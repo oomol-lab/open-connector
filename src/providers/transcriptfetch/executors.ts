@@ -232,6 +232,14 @@ async function transcriptfetchCall(
       if (error instanceof ProviderRequestError && error.status === 504) {
         continue;
       }
+      if (error instanceof ProviderRequestError && error.status === 429) {
+        throw new ProviderRequestError(
+          error.status,
+          error.message,
+          { ...optionalRecord(error.details), jobId, pollUrl: apiBaseUrl + jobPath },
+          error.code,
+        );
+      }
       throw error;
     }
     const status = optionalString(poll.envelope.status);
