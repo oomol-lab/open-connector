@@ -5,7 +5,13 @@ import type { ApiKeyProviderContext } from "../provider-executors.ts";
 import { optionalRecord, optionalString } from "../../core/cast.ts";
 import { arrayPayload, createJsonRequestError, objectPayload, requestJson } from "../http-json-runtime.ts";
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
-import { ProviderRequestError, providerInputError, runProviderRequest } from "../provider-runtime.ts";
+import {
+  ProviderRequestError,
+  providerInputError,
+  readProviderErrorBody,
+  runProviderRequest,
+  withRetryAfterSeconds,
+} from "../provider-runtime.ts";
 
 const service = "ruapi";
 const providerName = "RuAPI API";
@@ -26,13 +32,14 @@ function requestRuAPI(context: ApiKeyProviderContext, input: RuAPIRequest): Prom
       requestJson({
         providerName,
         baseUrl: apiBaseUrl,
-        fetcher: context.fetcher,
+        // Both endpoints are fixed. A redirect must never replay chat input to another origin.
+        fetcher: (url, init) => context.fetcher(url, { ...init, redirect: "manual" }),
         headers: { authorization: `Bearer ${context.apiKey}` },
         signal,
         path: input.path,
         body: input.body,
         phase: input.phase,
-        readError: (response, phase) => readRuAPIError(response, phase, input.path),
+        readError: readRuAPIError,
       }),
   );
 }
@@ -41,29 +48,22 @@ function requestRuAPI(context: ApiKeyProviderContext, input: RuAPIRequest): Prom
 async function readRuAPIError(
   response: Response,
   phase: ProviderRequestPhase,
-  path: RuAPIRequest["path"],
+  signal?: AbortSignal,
 ): Promise<ProviderRequestError> {
-  const text = await response.text();
-  let payload: unknown = text;
-  try {
-    payload = JSON.parse(text) as unknown;
-  } catch {
-    // Keep the raw text as the error detail.
-  }
+  const payload = await readProviderErrorBody(response, providerName, signal);
   const fallback = createJsonRequestError(providerName, response.status, payload, phase);
   const message = optionalString(optionalRecord(optionalRecord(payload)?.error)?.message) ?? fallback.message;
-  // RuAPI answers the model list itself, so a 401 there always means the key was rejected.
-  if (response.status === 401 && path === "/models")
+  // RuAPI documents HTTP 401 as a rejected key on every endpoint.
+  if (response.status === 401)
     return new ProviderRequestError(
       phase === "validate" ? 400 : 401,
       message,
       payload,
       phase === "validate" ? "invalid_input" : "authorization_failed",
     );
-  // Elsewhere a 401 or 403 can also come from the model's upstream provider.
-  if (response.status === 401 || response.status === 403)
-    return new ProviderRequestError(response.status, message, payload, "provider_error");
-  return new ProviderRequestError(fallback.status, message, payload, fallback.code);
+  // RuAPI uses HTTP 403 for balance, key-permission and key-limit failures, not a rejected key.
+  if (response.status === 403) return new ProviderRequestError(403, message, payload, "provider_error");
+  return new ProviderRequestError(fallback.status, message, withRetryAfterSeconds(response, payload), fallback.code);
 }
 
 async function listModels(

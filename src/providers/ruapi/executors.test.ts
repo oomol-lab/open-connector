@@ -49,17 +49,20 @@ describe("ruapi", () => {
     ).rejects.toMatchObject({ status: 400, code: "invalid_input", message: "Invalid API key" });
   });
 
-  it("asks the caller to reconnect when the model list rejects a stored key", async () => {
+  it.each([
+    ["ruapi.list_models", {}],
+    ["ruapi.create_chat_completion", chatInput],
+  ] as const)("asks the caller to reconnect when %s rejects a stored key", async (action, input) => {
     vi.stubGlobal("fetch", async () => errorResponse(401, "Invalid API key"));
 
-    await expect(executors["ruapi.list_models"]!({}, context)).resolves.toMatchObject({
+    await expect(executors[action]!(input, context)).resolves.toMatchObject({
       ok: false,
       error: { code: "authorization_failed", message: "Invalid API key" },
     });
   });
 
-  it.each([401, 403])("keeps an ambiguous chat completion HTTP %i as a provider error", async (status) => {
-    vi.stubGlobal("fetch", async () => errorResponse(status, "Model unavailable"));
+  it("keeps a chat completion HTTP 403 as a provider error", async () => {
+    vi.stubGlobal("fetch", async () => errorResponse(403, "Model unavailable"));
 
     await expect(executors["ruapi.create_chat_completion"]!(chatInput, context)).resolves.toMatchObject({
       ok: false,
@@ -78,6 +81,32 @@ describe("ruapi", () => {
       ok: false,
       error: { code, message: "Request error" },
     });
+  });
+
+  it("passes on Retry-After from a rate-limited response", async () => {
+    vi.stubGlobal("fetch", async () =>
+      Response.json(
+        { error: { message: "Too many requests", type: "api_error", code: "" } },
+        { status: 429, headers: { "retry-after": "5" } },
+      ),
+    );
+
+    await expect(executors["ruapi.create_chat_completion"]!(chatInput, context)).resolves.toMatchObject({
+      ok: false,
+      error: { code: "rate_limited", details: { details: { retryAfterSeconds: 5 } } },
+    });
+  });
+
+  it("does not replay chat input to another origin on a redirect", async () => {
+    const fetcher = vi.fn(
+      async (_url: RequestInfo | URL) =>
+        new Response(null, { status: 307, headers: { location: "https://example.com/v1/chat/completions" } }),
+    );
+    vi.stubGlobal("fetch", fetcher);
+
+    await expect(executors["ruapi.create_chat_completion"]!(chatInput, context)).resolves.toMatchObject({ ok: false });
+    expect(fetcher).toHaveBeenCalledOnce();
+    expect(String(fetcher.mock.calls[0]![0])).toBe("https://www.ruapi.ai/v1/chat/completions");
   });
 
   it("sends chat completions as non-streaming requests and rejects stream=true locally", async () => {
