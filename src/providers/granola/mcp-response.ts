@@ -1,4 +1,4 @@
-import type { GranolaMeeting } from "./actions.ts";
+import type { GranolaMeeting, GranolaMeetingAttachment } from "./actions.ts";
 
 import { XMLParser } from "fast-xml-parser";
 import { SyntaxValidator } from "fast-xml-validator";
@@ -16,18 +16,32 @@ const xml = new XMLParser({
   parseAttributeValue: false,
   trimValues: false,
   processEntities: true,
-  isArray: (name) => name === "meeting",
+  isArray: (name) => name === "meeting" || name === "attachment",
 });
+
+// Granola's guidance for agents is prose, not meeting data, and it quotes `<attachments>` unescaped.
+const attachmentsGuidance = /<attachments_guidance(?:\s[^>]*)?>[\s\S]*?<\/attachments_guidance>/g;
+const preservedXmlRegion = /(<!\[CDATA\[[\s\S]*?\]\]>|<!--[\s\S]*?-->)/g;
+
+function stripAttachmentsGuidance(text: string): string {
+  return text
+    .split(preservedXmlRegion)
+    .map((part, index) => (index % 2 === 1 ? part : part.replace(attachmentsGuidance, "")))
+    .join("");
+}
 
 function parseGranolaXml(text: string): Record<string, unknown> {
   try {
     // Granola uses XML fragments, including access notices beside meeting data. DTDs are unnecessary.
     if (/<!DOCTYPE|<!ENTITY/i.test(text)) throw new Error("Unsupported XML declaration");
-    const response = `<granola_response>${text}</granola_response>`;
+    const response = `<granola_response>${stripAttachmentsGuidance(text)}</granola_response>`;
     SyntaxValidator.validate(response);
     return requiredResponseRecord(xml.parse(response).granola_response, "Granola MCP XML");
-  } catch {
-    throw providerResponseError("Granola returned malformed MCP XML.");
+  } catch (error) {
+    const detail = error instanceof Error ? error.message.replace(/\s+/g, " ").trim().replace(/\.$/, "") : "";
+    throw providerResponseError(
+      detail ? `Granola returned malformed MCP XML: ${detail}.` : "Granola returned malformed MCP XML.",
+    );
   }
 }
 
@@ -55,11 +69,23 @@ export function parseGranolaMeetings(text: string): GranolaMeeting[] {
     ),
     attendees: requiredRawString(meeting.known_participants ?? "", "Granola participants", providerResponseError),
     summary: parseGranolaSummary(meeting.summary),
+    attachments: parseGranolaAttachments(meeting.attachments),
   }));
   if (new Set(meetings.map((meeting) => meeting.id)).size !== meetings.length) {
     throw providerResponseError("Granola returned duplicate meeting IDs.");
   }
   return meetings;
+}
+
+function parseGranolaAttachments(value: unknown): GranolaMeetingAttachment[] | undefined {
+  if (value === undefined) return undefined;
+  const records = objectArray(optionalRecord(value)?.attachment ?? [], "Granola attachment", providerResponseError);
+  return records.map((attachment) => ({
+    id: requiredString(attachment["@_id"], "Granola attachment ID", providerResponseError),
+    type: optionalString(attachment["@_type"]),
+    at: optionalString(attachment["@_at"]),
+    description: optionalString(attachment["#text"]),
+  }));
 }
 
 function parseGranolaSummary(value: unknown): string | undefined {
