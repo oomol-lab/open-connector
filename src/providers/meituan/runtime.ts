@@ -83,7 +83,7 @@ function parseMeituanContent(payload: unknown, label: string): { content: string
   if (!content) {
     throw providerResponseError(`${label} response did not include content`);
   }
-  if (isMeituanAuthErrorMessage(content)) {
+  if (typeof data === "string" && isMeituanAuthErrorText(content)) {
     throw providerResponseError(content);
   }
 
@@ -120,6 +120,14 @@ function extractMeituanErrorMessage(payload: unknown): string | undefined {
     optionalString(record?.data) ??
     optionalString(errorInfo?.reason) ??
     optionalString(errorInfo?.message)
+  );
+}
+
+function isMeituanAuthErrorText(content: string) {
+  const normalized = content.toLowerCase();
+  return (
+    normalized === "无效的访问令牌，请重新创建 token" ||
+    meituanAuthErrorPhrases.some((phrase) => phrase !== "access token" && normalized === phrase)
   );
 }
 

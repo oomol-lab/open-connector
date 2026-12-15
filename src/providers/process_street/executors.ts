@@ -11,7 +11,12 @@ import {
 } from "../../core/cast.ts";
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
-import { ProviderRequestError, providerUserAgent, requiredInputString } from "../provider-runtime.ts";
+import {
+  runProviderRequest,
+  ProviderRequestError,
+  providerUserAgent,
+  requiredInputString,
+} from "../provider-runtime.ts";
 
 const service = "process_street";
 const baseUrl = "https://public-api.process.st/api/v1.1";
@@ -179,9 +184,8 @@ async function requestProcessStreet(input: {
   body?: Record<string, unknown>;
   allowEmptyBody?: boolean;
 }): Promise<Record<string, unknown>> {
-  let response: Response;
-  try {
-    response = await input.context.fetcher(buildUrl(input.path, input.params), {
+  return runProviderRequest({ signal: input.context.signal, label: "Process Street" }, async (signal) => {
+    const response = await input.context.fetcher(buildUrl(input.path, input.params), {
       method: input.method,
       headers: compactObject({
         "accept": "application/json",
@@ -190,18 +194,13 @@ async function requestProcessStreet(input: {
         "x-api-key": input.context.apiKey,
       }) as Record<string, string>,
       body: input.body ? JSON.stringify(input.body) : undefined,
-      signal: input.context.signal,
+      signal,
     });
-  } catch (error) {
-    throw new ProviderRequestError(
-      502,
-      error instanceof Error ? `Process Street request failed: ${error.message}` : "Process Street request failed",
-    );
-  }
-  const payload = await readPayload(response, input.allowEmptyBody === true);
-  if (!response.ok) throw createProcessStreetError(response.status, payload, input.phase);
-  if (payload === null && input.allowEmptyBody) return {};
-  return requireRecord(payload, "Process Street returned an invalid payload");
+    const payload = await readPayload(response, input.allowEmptyBody === true);
+    if (!response.ok) throw createProcessStreetError(response.status, payload, input.phase);
+    if (payload === null && input.allowEmptyBody) return {};
+    return requireRecord(payload, "Process Street returned an invalid payload");
+  });
 }
 
 function buildUrl(path: string, params: Record<string, string | undefined>): URL {

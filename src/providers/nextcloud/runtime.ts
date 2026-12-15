@@ -13,7 +13,10 @@ import {
   ProviderRequestError,
   providerResponseError,
   providerUserAgent,
+  readProviderTextBody,
+  defaultProviderJsonMaxResponseBytes,
   requiredInputString,
+  requiredResponseRecord,
 } from "../provider-runtime.ts";
 
 const requestTimeoutMs = 60_000;
@@ -262,8 +265,12 @@ async function requestDavEntries(
     phase,
     body,
   );
-  // PROPFIND returns the whole directory; a fixed byte limit prevents complete enumeration.
-  const xml = await response.text();
+  const xml = await readProviderTextBody(
+    response,
+    "Nextcloud WebDAV",
+    defaultProviderJsonMaxResponseBytes,
+    context.signal,
+  );
   return parseDavEntries(xml, context);
 }
 
@@ -361,7 +368,30 @@ async function readNextcloudErrorMessage(response: Response): Promise<string | u
   }
 }
 
+function hasForbiddenXmlDeclaration(xml: string): boolean {
+  let offset = 0;
+  while ((offset = xml.indexOf("<", offset)) !== -1) {
+    const end = xml.startsWith("<!--", offset)
+      ? "-->"
+      : xml.startsWith("<![CDATA[", offset)
+        ? "]]>"
+        : xml.startsWith("<?", offset)
+          ? "?>"
+          : undefined;
+    if (end) {
+      const close = xml.indexOf(end, offset + 2);
+      if (close < 0) return true;
+      offset = close + end.length;
+      continue;
+    }
+    if (xml.startsWith("<!", offset)) return true;
+    offset++;
+  }
+  return false;
+}
+
 function parseDavEntries(xml: string, context: NextcloudActionContext): NextcloudFileEntry[] {
+  if (hasForbiddenXmlDeclaration(xml)) throw providerResponseError("Unexpected Nextcloud XML declaration");
   const validation = XMLValidator.validate(xml);
   if (validation !== true) {
     throw new ProviderRequestError(502, "Nextcloud returned malformed WebDAV XML", validation.err);
@@ -378,8 +408,9 @@ function parseDavEntries(xml: string, context: NextcloudActionContext): Nextclou
         : "Nextcloud WebDAV XML parsing failed",
     );
   }
-  const multistatus = optionalRecord(optionalRecord(parsed)?.multistatus);
-  const responses = asRecords(multistatus?.response);
+  const multistatus = optionalRecord(parsed)?.multistatus;
+  if (multistatus === "") return [];
+  const responses = asRecords(requiredResponseRecord(multistatus, "Nextcloud WebDAV multistatus").response);
   return responses.flatMap((response) => {
     const href = optionalString(response.href);
     if (!href) {
@@ -467,7 +498,8 @@ function directoryPropfindBody(): string {
 function searchRequestBody(context: NextcloudActionContext, query: string, path: string, limit: number): string {
   // The scope is relative to the DAV root and is a decoded path, not a request URL.
   const scope = `/files/${context.username}${path === "/" ? "" : path}`;
-  const literal = `%${escapeXml(query)}%`;
+  const pattern = query.replaceAll("\\", "\\\\").replaceAll("%", "\\%").replaceAll("_", "\\_");
+  const literal = `%${escapeXml(pattern)}%`;
   return `<?xml version="1.0" encoding="UTF-8"?>\n<d:searchrequest xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns" xmlns:nc="http://nextcloud.org/ns"><d:basicsearch><d:select><d:prop><d:displayname/><d:getlastmodified/><nc:upload_time/><d:creationdate/><d:getcontentlength/><d:getcontenttype/><d:resourcetype/><d:getetag/><oc:permissions/></d:prop></d:select><d:from><d:scope><d:href>${escapeXml(scope)}</d:href><d:depth>infinity</d:depth></d:scope></d:from><d:where><d:like><d:prop><d:displayname/></d:prop><d:literal>${literal}</d:literal></d:like></d:where><d:limit><d:nresults>${limit}</d:nresults></d:limit></d:basicsearch></d:searchrequest>`;
 }
 

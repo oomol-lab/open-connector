@@ -1,21 +1,24 @@
 import type { ActionDefinition } from "../../core/types.ts";
 
 import { s } from "../../core/json-schema.ts";
-import { defineProviderAction } from "../../core/provider-definition.ts";
-import { researchOutputSchema, range, marketplace } from "./action-schema.ts";
+import { includeFields, marketplace, range, researchAction } from "./action-schema.ts";
+
 export const keywordsActions: readonly ActionDefinition[] = [
-  defineProviderAction("sellersprite_mcp", {
-    name: "keyword.asin.list",
-    description: "Find traffic keywords for up to 10 ASINs and compare their traffic shares.",
-    operationType: "read",
-    inputSchema: s.object(
-      "Find traffic keywords for up to 10 ASINs and compare their traffic shares.",
+  researchAction(
+    "keyword_asin_list",
+    "Find traffic keywords for up to 20 ASINs and compare their traffic shares.",
+    s.object(
+      "Find traffic keywords for up to 20 ASINs and compare their traffic shares.",
       {
         marketplace,
-        asins: s.array("ASIN set, from 1 to 10; deduplicated by the server.", s.string("One asins value."), {
+        asins: s.array("ASIN set, from 1 to 20; deduplicated by the server.", s.string("One asins value."), {
           minItems: 1,
-          maxItems: 10,
+          maxItems: 20,
         }),
+        variationScope: s.stringEnum(
+          "Use the supplied ASINs (default), expand all sibling variants or select the best-selling variants.",
+          ["CURRENT", "ALL_VARIATIONS", "BEST_SELLING_VARIATIONS"],
+        ),
         dataRange: s.stringEnum(
           "LAST_30_DAYS (default) is rolling and forbids month. MONTH uses an archived calendar month; omit month for the latest archive.",
           ["LAST_30_DAYS", "MONTH"],
@@ -48,8 +51,22 @@ export const keywordsActions: readonly ActionDefinition[] = [
           { minItems: 1, maxItems: 16, uniqueItems: true },
         ),
         orderField: s.stringEnum(
-          "Item sort field: searches for monthly estimated search volume or trafficShare for group traffic share (default descending).",
-          ["searches", "trafficShare"],
+          "Sort traffic keywords by a metric such as trafficShare (default descending), searches or bid.",
+          [
+            "searches",
+            "trafficShare",
+            "relationAsin",
+            "searchesRank",
+            "purchases",
+            "purchaseRate",
+            "spr",
+            "titleDensity",
+            "products",
+            "supplyDemandRatio",
+            "adProducts",
+            "monopolyClickRate",
+            "bid",
+          ],
         ),
         orderDesc: s.boolean("Sort descending, default true."),
         page: s.object(
@@ -63,9 +80,9 @@ export const keywordsActions: readonly ActionDefinition[] = [
           },
           { required: [] },
         ),
-        includeFields: s.array(
+        includeFields: includeFields(
           "Select item output fields. Omit for defaults. Does not affect summary or page.",
-          s.stringEnum("One includeFields value.", [
+          [
             "keyword",
             "searchVolume",
             "searchesRank",
@@ -92,19 +109,17 @@ export const keywordsActions: readonly ActionDefinition[] = [
             "matchedAsins",
             "clickShareRate",
             "conversionShareRate",
-          ]),
-          { minItems: 1, maxItems: 26, uniqueItems: true },
+          ],
+          { minItems: 1 },
         ),
       },
       { required: ["marketplace", "asins"] },
     ),
-    outputSchema: researchOutputSchema,
-  }),
-  defineProviderAction("sellersprite_mcp", {
-    name: "keyword.related.list",
-    description: "Expand a seed keyword and compare demand, competition and PPC bids.",
-    operationType: "read",
-    inputSchema: s.object(
+  ),
+  researchAction(
+    "keyword_related_list",
+    "Expand a seed keyword and compare demand, competition and PPC bids.",
+    s.object(
       "Expand a seed keyword and compare demand, competition and PPC bids.",
       {
         marketplace,
@@ -256,9 +271,9 @@ export const keywordsActions: readonly ActionDefinition[] = [
           ],
         ),
         desc: s.boolean("Sort descending, default true."),
-        includeFields: s.array(
+        includeFields: includeFields(
           "Output field selection. Omit or pass an empty list for defaults. Allowed fields are listed in items.enum.",
-          s.stringEnum("One includeFields value.", [
+          [
             "keyword",
             "searchVolume",
             "purchaseVolume",
@@ -268,19 +283,48 @@ export const keywordsActions: readonly ActionDefinition[] = [
             "wordCount",
             "spr",
             "relevancy",
-          ]),
-          { uniqueItems: true, maxItems: 9 },
+            "keywordCn",
+            "keywordJp",
+            "month",
+            "amazonChoice",
+            "titleDensity",
+            "supplyDemandRatio",
+            "avgPrice",
+            "avgRating",
+            "adProducts",
+            "monopolyClickRate",
+            "clicks",
+            "impressions",
+            "avgReviewCount",
+            "searchRank",
+            "searchWeeklyRank",
+            "searchesGrowth",
+            "yearlyGrowthRate",
+            "cvsShareRate",
+            "bidMin",
+            "bidMax",
+            "phrasePpc",
+            "minPhrasePpc",
+            "maxPhrasePpc",
+            "broadPpc",
+            "minBroadPpc",
+            "maxBroadPpc",
+            "exactPpc",
+            "minExactPpc",
+            "maxExactPpc",
+            "departments",
+            "trends",
+            "topAsins",
+          ],
         ),
       },
       { required: ["marketplace", "seedKeyword"] },
     ),
-    outputSchema: researchOutputSchema,
-  }),
-  defineProviderAction("sellersprite_mcp", {
-    name: "keyword.conversion.analysis",
-    description: "Analyze keyword advertising clicks, conversions, ACOS and CPA.",
-    operationType: "read",
-    inputSchema: s.object(
+  ),
+  researchAction(
+    "keyword_conversion_analysis",
+    "Analyze keyword advertising clicks, conversions, ACOS and CPA.",
+    s.object(
       "Analyze keyword advertising clicks, conversions, ACOS and CPA.",
       {
         marketplace,
@@ -367,13 +411,11 @@ export const keywordsActions: readonly ActionDefinition[] = [
       },
       { required: ["marketplace", "keyword", "timeType"] },
     ),
-    outputSchema: researchOutputSchema,
-  }),
-  defineProviderAction("sellersprite_mcp", {
-    name: "keyword.trend",
-    description: "Read keyword search volume, purchase volume and conversion trends.",
-    operationType: "read",
-    inputSchema: s.object(
+  ),
+  researchAction(
+    "keyword_trend",
+    "Read keyword search volume, purchase volume and conversion trends.",
+    s.object(
       "Read keyword search volume, purchase volume and conversion trends.",
       {
         marketplace,
@@ -406,13 +448,11 @@ export const keywordsActions: readonly ActionDefinition[] = [
       },
       { required: ["marketplace", "keyword", "metrics"] },
     ),
-    outputSchema: researchOutputSchema,
-  }),
-  defineProviderAction("sellersprite_mcp", {
-    name: "keyword.google.trend",
-    description: "Read Google Trends interest for a keyword on Web or Shopping.",
-    operationType: "read",
-    inputSchema: s.object(
+  ),
+  researchAction(
+    "keyword_google_trend",
+    "Read Google Trends interest for a keyword on Web or Shopping.",
+    s.object(
       "Read Google Trends interest for a keyword on Web or Shopping.",
       {
         marketplace,
@@ -429,13 +469,11 @@ export const keywordsActions: readonly ActionDefinition[] = [
       },
       { required: ["marketplace", "keyword"] },
     ),
-    outputSchema: researchOutputSchema,
-  }),
-  defineProviderAction("sellersprite_mcp", {
-    name: "keyword.batch.info",
-    description: "Compare search and purchase metrics for up to 20 keywords.",
-    operationType: "read",
-    inputSchema: s.object(
+  ),
+  researchAction(
+    "keyword_batch_info",
+    "Compare search and purchase metrics for up to 20 keywords.",
+    s.object(
       "Compare search and purchase metrics for up to 20 keywords.",
       {
         marketplace,
@@ -479,19 +517,17 @@ export const keywordsActions: readonly ActionDefinition[] = [
       },
       { required: ["marketplace", "keywords"] },
     ),
-    outputSchema: researchOutputSchema,
-  }),
-  defineProviderAction("sellersprite_mcp", {
-    name: "keyword.aba.list",
-    description: "Search ABA keyword rankings or look up rankings by ASIN.",
-    operationType: "read",
-    inputSchema: s.object(
-      "Search ABA keyword rankings or look up rankings by ASIN.",
+  ),
+  researchAction(
+    "keyword_aba_list",
+    "Search ABA keyword rankings or look up rankings by ASIN.",
+    s.object(
+      "Use keyword or includeKeywords for a forward search, or asins for a reverse search. Do not combine the two modes.",
       {
         marketplace,
         keyword: s.string("Forward-query keyword filter."),
-        asins: s.array("Reverse-query ASINs, up to 10.", s.string("One asins value."), {
-          maxItems: 10,
+        asins: s.array("Reverse-query ASINs, up to 20. Variants are not expanded.", s.string("One asins value."), {
+          maxItems: 20,
         }),
         searchModel: s.withEnum(
           s.integer(
@@ -581,6 +617,11 @@ export const keywordsActions: readonly ActionDefinition[] = [
         rankGrowthValue: s.integer(
           "Search rank change since the previous period; positive for improvement and negative for decline.",
         ),
+        orderField: s.stringEnum(
+          "Sort forward or reverse ABA results by this metric. Omit for ascending search frequency rank.",
+          ["monopoly_click_rate", "rankGrowthRate", "rankGrowthValue", "searchRank", "searches"],
+        ),
+        desc: s.boolean("Sort descending with orderField, default true. Use false for best ranks first."),
         page: s.object(
           "Page window. Request additional pages only when the requested result count or explicit export requires them.",
           {
@@ -592,13 +633,11 @@ export const keywordsActions: readonly ActionDefinition[] = [
       },
       { required: [] },
     ),
-    outputSchema: researchOutputSchema,
-  }),
-  defineProviderAction("sellersprite_mcp", {
-    name: "keyword.aba.trend",
-    description: "Read ABA rank, search volume and top-three click and conversion share trends.",
-    operationType: "read",
-    inputSchema: s.object(
+  ),
+  researchAction(
+    "keyword_aba_trend",
+    "Read ABA rank, search volume and top-three click and conversion share trends.",
+    s.object(
       "Read ABA rank, search volume and top-three click and conversion share trends.",
       {
         marketplace,
@@ -627,6 +666,5 @@ export const keywordsActions: readonly ActionDefinition[] = [
       },
       { required: ["marketplace", "keyword"] },
     ),
-    outputSchema: researchOutputSchema,
-  }),
+  ),
 ];

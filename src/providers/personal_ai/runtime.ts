@@ -10,7 +10,12 @@ import {
   optionalString,
 } from "../../core/cast.ts";
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
-import { ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
+import {
+  runProviderRequest,
+  readProviderErrorTextBody,
+  ProviderRequestError,
+  providerUserAgent,
+} from "../provider-runtime.ts";
 
 const personalAiApiBaseUrl = "https://api.personal.ai";
 
@@ -131,30 +136,23 @@ async function requestPersonalAiJson(
   },
   mode: PersonalAiMode,
 ): Promise<unknown> {
-  let response: Response;
-  try {
-    response = await context.fetcher(buildPersonalAiUrl(pathAndQuery), {
+  return runProviderRequest({ signal: context.signal, label: "Personal AI" }, async (signal) => {
+    const response = await context.fetcher(buildPersonalAiUrl(pathAndQuery), {
       method: request.method,
       headers: personalAiHeaders(context.apiKey),
       body: JSON.stringify(request.body),
-      signal: context.signal,
+      signal,
     });
-  } catch (error) {
-    throw new ProviderRequestError(
-      502,
-      error instanceof Error ? `personal_ai request failed: ${error.message}` : "personal_ai request failed",
-    );
-  }
+    const payload = await readPersonalAiPayload(response, signal);
+    if (!response.ok) {
+      throw mapPersonalAiError(response, payload, mode);
+    }
+    if (payload === undefined || typeof payload === "string") {
+      throw new ProviderRequestError(502, "personal_ai returned invalid JSON");
+    }
 
-  const payload = await readPersonalAiPayload(response);
-  if (!response.ok) {
-    throw mapPersonalAiError(response, payload, mode);
-  }
-  if (payload === undefined || typeof payload === "string") {
-    throw new ProviderRequestError(502, "personal_ai returned invalid JSON");
-  }
-
-  return payload;
+    return payload;
+  });
 }
 
 function buildPersonalAiUrl(pathAndQuery: string): string {
@@ -301,8 +299,10 @@ function readMemoryItems(root: Record<string, unknown>): Array<Record<string, un
   });
 }
 
-async function readPersonalAiPayload(response: Response): Promise<unknown> {
-  const text = await response.text().catch(() => "");
+async function readPersonalAiPayload(response: Response, signal: AbortSignal): Promise<unknown> {
+  const text = response.ok
+    ? await response.text()
+    : await readProviderErrorTextBody(response, "personal_ai error response", signal);
   if (text.trim() === "") {
     return undefined;
   }

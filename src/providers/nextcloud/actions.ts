@@ -40,7 +40,7 @@ const userSchema = s.looseRequiredObject(
   { optional: ["email", "enabled", "storageLocation"] },
 );
 
-const downloadedFileSchema = s.object("A file stored in the local transit-file store.", {
+const downloadedFileSchema = s.requiredObject("A file stored in the local transit-file store.", {
   name: s.string("The downloaded filename."),
   mimeType: s.string("The downloaded MIME type."),
   sizeBytes: s.nonNegativeInteger("The downloaded file size in bytes."),
@@ -53,7 +53,7 @@ export const nextcloudActions: ActionDefinition[] = [
     operationType: "read",
     description: "Get the authenticated Nextcloud user's account details.",
     inputSchema: s.object("The input payload for getting the authenticated Nextcloud user.", {}),
-    outputSchema: s.object("The authenticated Nextcloud user.", { user: userSchema }),
+    outputSchema: s.requiredObject("The authenticated Nextcloud user.", { user: userSchema }),
   }),
   defineProviderAction(service, {
     name: "list_directory",
@@ -71,7 +71,7 @@ export const nextcloudActions: ActionDefinition[] = [
       },
       { optional: ["path", "limit", "cursor"] },
     ),
-    outputSchema: s.object("The entries returned from a Nextcloud directory listing.", {
+    outputSchema: s.requiredObject("The entries returned from a Nextcloud directory listing.", {
       path: s.string("The requested directory path."),
       entries: s.array("The files and subdirectories in the requested directory.", fileEntrySchema),
       nextCursor: s.nullableString("Pass as cursor for the next page of this directory, or null when complete."),
@@ -81,8 +81,8 @@ export const nextcloudActions: ActionDefinition[] = [
     name: "get_file_info",
     operationType: "read",
     description: "Get metadata for one Nextcloud file or directory without downloading its contents.",
-    inputSchema: s.object("Input parameters for retrieving Nextcloud file metadata.", { path: pathSchema }),
-    outputSchema: s.object("The requested Nextcloud file or directory metadata.", { entry: fileEntrySchema }),
+    inputSchema: s.requiredObject("Input parameters for retrieving Nextcloud file metadata.", { path: pathSchema }),
+    outputSchema: s.requiredObject("The requested Nextcloud file or directory metadata.", { entry: fileEntrySchema }),
   }),
   defineProviderAction(service, {
     name: "search_files",
@@ -97,7 +97,7 @@ export const nextcloudActions: ActionDefinition[] = [
       },
       { optional: ["path", "limit"] },
     ),
-    outputSchema: s.object("The matching Nextcloud file and directory entries.", {
+    outputSchema: s.requiredObject("The matching Nextcloud file and directory entries.", {
       query: s.string("The search query."),
       path: s.string("The search scope path."),
       entries: s.array("The matching files and directories.", fileEntrySchema),
@@ -107,8 +107,8 @@ export const nextcloudActions: ActionDefinition[] = [
     name: "download_file",
     operationType: "read",
     description: "Download one Nextcloud file into the local transit-file store for the caller to retrieve.",
-    inputSchema: s.object("Input parameters for downloading a Nextcloud file.", { path: pathSchema }),
-    outputSchema: s.object("The local transit-file handle for the downloaded Nextcloud file.", {
+    inputSchema: s.requiredObject("Input parameters for downloading a Nextcloud file.", { path: pathSchema }),
+    outputSchema: s.requiredObject("The local transit-file handle for the downloaded Nextcloud file.", {
       file: downloadedFileSchema,
     }),
   }),

@@ -1,19 +1,19 @@
 import type { ActionDefinition } from "../../core/types.ts";
 
 import { s } from "../../core/json-schema.ts";
-import { defineProviderAction } from "../../core/provider-definition.ts";
-import { researchOutputSchema, range, marketplace } from "./action-schema.ts";
+import { includeFields, marketplace, range, researchAction } from "./action-schema.ts";
+import { shortWindowSortFields, longWindowSortFields } from "./category-sort.ts";
+
 export const categoriesActions: readonly ActionDefinition[] = [
-  defineProviderAction("sellersprite_mcp", {
-    name: "category.trend",
-    description: "Compare category distributions by sales, price, ratings, listing age and sellers.",
-    operationType: "read",
-    inputSchema: s.object(
+  researchAction(
+    "category_trend",
+    "Compare category distributions by sales, price, ratings, listing age and sellers.",
+    s.object(
       "Compare category distributions by sales, price, ratings, listing age and sellers.",
       {
         marketplace,
         categoryId: s.string(
-          "Full colon-separated category path, for example 1055398:284507:289668:289719:3736921. Top-level nodes use one segment. Resolve deeper paths with category.search; short leaf IDs can silently return empty data.",
+          "Full colon-separated category path, for example 1055398:284507:289668:289719:3736921. Top-level nodes use one segment. Resolve deeper paths with category_search; short leaf IDs can silently return empty data.",
         ),
         metrics: s.array(
           "Distinct distribution metrics. Use ratingsCount or ratingValue for rating distributions; rating is unsupported.",
@@ -31,7 +31,7 @@ export const categoriesActions: readonly ActionDefinition[] = [
           { maxItems: 9, minItems: 1, uniqueItems: true },
         ),
         dataMonth: s.string(
-          "Archived month (yyyyMM), only when explicitly requested. Omit for latest available. Unavailable archives fail. industrySales only supports the latest window; use category.report.detail monthlyList for historical sales/revenue within 24 months.",
+          "Archived month (yyyyMM), only when explicitly requested. Omit for latest available. Unavailable archives fail. industrySales only supports the latest window; use category_report_detail monthlyList for historical sales/revenue within 24 months.",
           { pattern: "^\\d{6}$" },
         ),
         topN: s.integer("Number of leading products sampled for distributions, default 100.", {
@@ -41,18 +41,16 @@ export const categoriesActions: readonly ActionDefinition[] = [
       },
       { required: ["marketplace", "categoryId", "metrics"] },
     ),
-    outputSchema: researchOutputSchema,
-  }),
-  defineProviderAction("sellersprite_mcp", {
-    name: "category.top.list",
-    description: "Rank leading products, brands or sellers within a category.",
-    operationType: "read",
-    inputSchema: s.object(
+  ),
+  researchAction(
+    "category_top_list",
+    "Rank leading products, brands or sellers within a category.",
+    s.object(
       "Rank leading products, brands or sellers within a category.",
       {
         marketplace,
         categoryId: s.string(
-          "Full colon-separated category path. Top-level nodes use one segment. Resolve deeper paths with category.search; short leaf IDs can silently return empty data.",
+          "Full colon-separated category path. Top-level nodes use one segment. Resolve deeper paths with category_search; short leaf IDs can silently return empty data.",
         ),
         dimension: s.stringEnum("Ranking dimension.", ["product", "brand", "seller"]),
         dataMonth: s.string(
@@ -64,13 +62,11 @@ export const categoriesActions: readonly ActionDefinition[] = [
       },
       { required: ["marketplace", "categoryId", "dimension"] },
     ),
-    outputSchema: researchOutputSchema,
-  }),
-  defineProviderAction("sellersprite_mcp", {
-    name: "category.ai.feature.list",
-    description: "Explore AI-extracted product attributes for a category.",
-    operationType: "read",
-    inputSchema: s.object(
+  ),
+  researchAction(
+    "category_ai_feature_list",
+    "Explore AI-extracted product attributes for a category.",
+    s.object(
       "Explore AI-extracted product attributes for a category.",
       {
         marketplace,
@@ -78,13 +74,11 @@ export const categoriesActions: readonly ActionDefinition[] = [
       },
       { required: ["marketplace", "categoryId"] },
     ),
-    outputSchema: researchOutputSchema,
-  }),
-  defineProviderAction("sellersprite_mcp", {
-    name: "category.search",
-    description: "Find Amazon categories and their node paths.",
-    operationType: "read",
-    inputSchema: s.object(
+  ),
+  researchAction(
+    "category_search",
+    "Find Amazon categories and their node paths.",
+    s.object(
       "Find Amazon categories and their node paths.",
       {
         marketplace,
@@ -106,18 +100,16 @@ export const categoriesActions: readonly ActionDefinition[] = [
       },
       { required: ["marketplace"] },
     ),
-    outputSchema: researchOutputSchema,
-  }),
-  defineProviderAction("sellersprite_mcp", {
-    name: "category.stats.list",
-    description: "Filter and compare categories by market size, growth and competition.",
-    operationType: "read",
-    inputSchema: s.object(
+  ),
+  researchAction(
+    "category_stats_list",
+    "Filter and compare categories by market size, growth and competition.",
+    s.object(
       "Filter and compare categories by market size, growth and competition.",
       {
         marketplace,
         categoryId: s.string(
-          "Full colon-separated category path. Resolve deeper paths with category.search; short leaf IDs can silently return empty data.",
+          "Full colon-separated category path. Resolve deeper paths with category_search; short leaf IDs can silently return empty data.",
         ),
         dataRange: s.stringEnum("Data window: LAST_30_DAYS (default) or LAST_24_MONTHS.", [
           "LAST_30_DAYS",
@@ -134,7 +126,7 @@ export const categoriesActions: readonly ActionDefinition[] = [
         ),
         sellerNation: s.string("Seller country filter."),
         orderField: s.stringEnum(
-          "Upstream snake_case sort column, default total_sales. LAST_30_DAYS supports total_products/brands/sellers/total_sales/total_revenue/avg_sales/avg_revenue/avg_price/avg_reviews/avg_rating/avg_bsr/avg_volume/avg_weight/avg_profit/yoy_growth_rate/ranking/top_products/top3_avg_*/top5_avg_*/top10_avg_*/l1|l3|l6|l12_new_avg_rating. LAST_24_MONTHS supports total_products/brands/sellers/total_sales/total_revenue/avg_sales/annual_growth_rate/yoy_growth_rate/avg_revenue/avg_price/weighted_avg_price/avg_bsr/avg_ratings/avg_rating/avg_volume/avg_weight/avg_profit/avg_sellers/ebc_ratio/amz_ratio/fba_ratio/fbm_ratio.",
+          "Defaults to total_sales descending. LAST_30_DAYS only: avg_reviews, ranking, top_products, l1/l3/l6/l12_new_avg_rating, new_avg_*, new_count. LAST_24_MONTHS only: annual_growth_rate, weighted_avg_price, avg_ratings, top20_avg_*, new_total_sales, new_total_revenue, new_weighted_avg_price. Both windows support all other fields, including Top 3, 5 and 10 averages.",
           [
             "total_products",
             "brands",
@@ -144,15 +136,12 @@ export const categoriesActions: readonly ActionDefinition[] = [
             "avg_sales",
             "avg_revenue",
             "avg_price",
-            "avg_reviews",
             "avg_rating",
             "avg_bsr",
             "avg_volume",
             "avg_weight",
             "avg_profit",
             "yoy_growth_rate",
-            "ranking",
-            "top_products",
             "top3_avg_bsr",
             "top3_avg_sales",
             "top3_avg_revenue",
@@ -162,18 +151,19 @@ export const categoriesActions: readonly ActionDefinition[] = [
             "top10_avg_bsr",
             "top10_avg_sales",
             "top10_avg_revenue",
-            "l1_new_avg_rating",
-            "l3_new_avg_rating",
-            "l6_new_avg_rating",
-            "l12_new_avg_rating",
-            "annual_growth_rate",
-            "weighted_avg_price",
-            "avg_ratings",
             "avg_sellers",
             "ebc_ratio",
             "amz_ratio",
             "fba_ratio",
             "fbm_ratio",
+            "seller_ratio",
+            "brand_concentration",
+            "new_proportion",
+            "new_sales_ratio",
+            "product_concentration",
+            "seller_concentration",
+            ...shortWindowSortFields,
+            ...longWindowSortFields,
           ],
         ),
         desc: s.boolean("Sort descending, default true."),
@@ -239,18 +229,16 @@ export const categoriesActions: readonly ActionDefinition[] = [
       },
       { required: ["marketplace", "categoryId"] },
     ),
-    outputSchema: researchOutputSchema,
-  }),
-  defineProviderAction("sellersprite_mcp", {
-    name: "category.report.detail",
-    description: "Read a category’s market report for the last 30 days or 24 months.",
-    operationType: "read",
-    inputSchema: s.object(
+  ),
+  researchAction(
+    "category_report_detail",
+    "Read a category’s market report for the last 30 days or 24 months.",
+    s.object(
       "Read a category’s market report for the last 30 days or 24 months.",
       {
         marketplace,
         categoryId: s.string(
-          "Full colon-separated category path. Resolve deeper paths with category.search; short leaf IDs can silently return empty data.",
+          "Full colon-separated category path. Resolve deeper paths with category_search; short leaf IDs can silently return empty data.",
         ),
         dataRange: s.stringEnum("Report window: LAST_30_DAYS (default) or the complete LAST_24_MONTHS report.", [
           "LAST_30_DAYS",
@@ -283,9 +271,9 @@ export const categoriesActions: readonly ActionDefinition[] = [
           ["EN", "CN"],
         ),
         familyMerge: s.boolean("Variant merging mode. LAST_30_DAYS only."),
-        includeFields: s.array(
+        includeFields: includeFields(
           "Select base-report fields for LAST_30_DAYS. Omit or pass an empty list for all supported fields. Unsupported for LAST_24_MONTHS.",
-          s.stringEnum("One includeFields value.", [
+          [
             "categoryId",
             "name",
             "nodePath",
@@ -340,41 +328,36 @@ export const categoriesActions: readonly ActionDefinition[] = [
             "availableMonths",
             "latestMonth",
             "collectFlag",
-          ]),
-          { maxItems: 54, uniqueItems: true },
+          ],
         ),
       },
       { required: ["marketplace", "categoryId"] },
     ),
-    outputSchema: researchOutputSchema,
-  }),
-  defineProviderAction("sellersprite_mcp", {
-    name: "category.demand.report",
-    description: "Read category demand, search and purchase trends from Amazon Product Opportunity Explorer.",
-    operationType: "read",
-    inputSchema: s.object(
+  ),
+  researchAction(
+    "category_demand_report",
+    "Read category demand, search and purchase trends from Amazon Product Opportunity Explorer.",
+    s.object(
       "Read category demand, search and purchase trends from Amazon Product Opportunity Explorer.",
       {
         marketplace,
         categoryId: s.string(
-          "Full colon-separated category path. Resolve deeper paths with category.search; short leaf IDs can silently return empty data.",
+          "Full colon-separated category path. Resolve deeper paths with category_search; short leaf IDs can silently return empty data.",
         ),
         days: s.withEnum(s.integer("Statistics window in days: 7/30/90/365, default 365."), [7, 30, 90, 365]),
       },
       { required: ["marketplace", "categoryId"] },
     ),
-    outputSchema: researchOutputSchema,
-  }),
-  defineProviderAction("sellersprite_mcp", {
-    name: "category.demand.trend",
-    description: "Explore category keyword demand and 24-month search trends.",
-    operationType: "read",
-    inputSchema: s.object(
+  ),
+  researchAction(
+    "category_demand_trend",
+    "Explore category keyword demand and 24-month search trends.",
+    s.object(
       "Explore category keyword demand and 24-month search trends.",
       {
         marketplace,
         categoryId: s.string(
-          "Full colon-separated category path. Resolve deeper paths with category.search; short leaf IDs can silently return empty data.",
+          "Full colon-separated category path. Resolve deeper paths with category_search; short leaf IDs can silently return empty data.",
         ),
         sampleCount: s.integer("Sample size: 100/200/300/400/500, default 100.", {
           minimum: 100,
@@ -392,6 +375,5 @@ export const categoriesActions: readonly ActionDefinition[] = [
       },
       { required: ["marketplace", "categoryId"] },
     ),
-    outputSchema: researchOutputSchema,
-  }),
+  ),
 ];

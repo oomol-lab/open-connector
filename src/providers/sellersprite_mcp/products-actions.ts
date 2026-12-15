@@ -1,16 +1,15 @@
 import type { ActionDefinition } from "../../core/types.ts";
 
 import { s } from "../../core/json-schema.ts";
-import { defineProviderAction } from "../../core/provider-definition.ts";
-import { researchOutputSchema, range, marketplace } from "./action-schema.ts";
-function reviewInput(description: string, limit: number) {
-  return s.object(
+import { includeFields, marketplace, range, researchAction } from "./action-schema.ts";
+
+function reviewAction(name: "asin_review_list" | "asin_review_list_extended", description: string) {
+  const pageSize = name === "asin_review_list" ? 100 : 500;
+  const inputSchema = s.object(
     description,
     {
       marketplace,
-      asin: s.string(
-        "Parent or child ASIN. Reviews are normalized to the parent, not isolated to the requested child.",
-      ),
+      asin: s.string("Parent or child ASIN."),
       star: s.array(
         "Exact star ratings to include; omit for all ratings.",
         s.withEnum(s.integer("One star value."), [1, 2, 3, 4, 5]),
@@ -19,31 +18,24 @@ function reviewInput(description: string, limit: number) {
       hasMedia: s.boolean(
         "True selects reviews with images or video; false selects reviews without either. Omit for both.",
       ),
-      sort: s.stringEnum("Sort order, default DATE_DESC.", [
-        "DATE_DESC",
-        "DATE_ASC",
-        "STAR_DESC",
-        "STAR_ASC",
-        "HELPFUL_DESC",
-        "HELPFUL_ASC",
-      ]),
-      sku: s.string(
-        "Case-insensitive substring filter on review SKU values, for example Silver or Color: Silver. Omit for all SKUs.",
-      ),
-      limit: s.integer(`Number of reviews to return, default and maximum ${limit}.`, {
-        maximum: limit,
+      page: s.integer("One-based page number, default 1.", { minimum: 1 }),
+      size: s.integer(`Reviews per page, default and maximum ${pageSize}.`, {
         minimum: 1,
+        maximum: pageSize,
       }),
+      sortField: s.stringEnum("Sort by rating, likes (default) or date.", ["STAR", "LIKES", "DATE"]),
+      sortOrder: s.stringEnum("Sort direction, default DESC.", ["ASC", "DESC"]),
     },
     { required: ["marketplace", "asin"] },
   );
+  return researchAction(name, description, inputSchema);
 }
+
 export const productsActions: readonly ActionDefinition[] = [
-  defineProviderAction("sellersprite_mcp", {
-    name: "ads.insights.lookup",
-    description: "Look up SP advertising campaigns, ad groups and activity for an ASIN.",
-    operationType: "read",
-    inputSchema: s.object(
+  researchAction(
+    "ads_insights_lookup",
+    "Look up SP advertising campaigns, ad groups and activity for an ASIN.",
+    s.object(
       "Look up SP advertising campaigns, ad groups and activity for an ASIN.",
       {
         marketplace,
@@ -74,27 +66,19 @@ export const productsActions: readonly ActionDefinition[] = [
       },
       { required: ["marketplace", "asin"] },
     ),
-    outputSchema: researchOutputSchema,
-  }),
-  defineProviderAction("sellersprite_mcp", {
-    name: "asin.review.list",
-    description: "Read up to 100 product reviews with rating, media and SKU filters.",
-    operationType: "read",
-    inputSchema: reviewInput("Read up to 100 product reviews with rating, media and SKU filters.", 100),
-    outputSchema: researchOutputSchema,
-  }),
-  defineProviderAction("sellersprite_mcp", {
-    name: "asin.review.list.extended",
-    description: "Read up to 500 product reviews. Extended retrieval may take about two minutes.",
-    operationType: "read",
-    inputSchema: reviewInput("Read up to 500 product reviews. Extended retrieval may take about two minutes.", 500),
-    outputSchema: researchOutputSchema,
-  }),
-  defineProviderAction("sellersprite_mcp", {
-    name: "asin.detail",
-    description: "Read product details for up to 20 ASINs.",
-    operationType: "read",
-    inputSchema: s.object(
+  ),
+  reviewAction(
+    "asin_review_list",
+    "Read a page of product reviews from the current snapshot and start a background refresh.",
+  ),
+  reviewAction(
+    "asin_review_list_extended",
+    "Read a larger page of reviews from the current snapshot and start a background refresh. Use only when extended coverage is requested.",
+  ),
+  researchAction(
+    "asin_detail",
+    "Read product details for up to 20 ASINs.",
+    s.object(
       "Read product details for up to 20 ASINs.",
       {
         asins: s.array(
@@ -103,9 +87,9 @@ export const productsActions: readonly ActionDefinition[] = [
           { minItems: 1, maxItems: 20, uniqueItems: true },
         ),
         marketplace,
-        includeFields: s.array(
+        includeFields: includeFields(
           "Select response fields without changing supplier cost. Omit or pass an empty list for the default fields.",
-          s.stringEnum("One includeFields value.", [
+          [
             "asin",
             "marketplace",
             "title",
@@ -126,28 +110,60 @@ export const productsActions: readonly ActionDefinition[] = [
             "availableDate",
             "recordUpdatedAt",
             "variationList",
-          ]),
-          { maxItems: 20, uniqueItems: true },
+            "highlight",
+            "monthlySales",
+            "monthlySalesScope",
+            "monthlyRevenue",
+            "imageUrl",
+            "zoomImageUrl",
+            "bullets",
+            "overviews",
+            "badges",
+            "lqs",
+            "coupon",
+            "subcategories",
+            "asinUrl",
+            "brandUrl",
+            "bsrId",
+            "bsrLabel",
+            "firstRatingDate",
+            "primePrice",
+            "deliveryPrice",
+            "questions",
+            "variantRatings",
+            "variantReviews",
+            "sellers",
+            "skuList",
+            "createdTime",
+          ],
         ),
       },
       { required: ["marketplace", "asins"] },
     ),
-    outputSchema: researchOutputSchema,
-  }),
-  defineProviderAction("sellersprite_mcp", {
-    name: "asin.list",
-    description: "Find Amazon products by keyword, category, brand, sales and price.",
-    operationType: "read",
-    inputSchema: s.object(
-      "Find Amazon products by keyword, category, brand, sales and price.",
+  ),
+  researchAction(
+    "asin_list",
+    "Find Amazon products by keyword, category, brand, sales and price.",
+    s.object(
+      "Supply keyword, asins, categoryId or brandInclude. Otherwise filter by launch date, months since launch, price, BSR, sales or rating count.",
       {
         marketplace,
         keyword: s.string("Product title keyword."),
+        matchType: s.stringEnum(
+          "Title matching: PHRASE requires all words (default), FUZZY any word, EXACT the contiguous phrase.",
+          ["PHRASE", "FUZZY", "EXACT"],
+        ),
         asins: s.array("Filter to up to 40 ASINs.", s.string("One asins value."), {
           maxItems: 40,
           uniqueItems: true,
         }),
         categoryId: s.string("Category node ID."),
+        filterSub: s.boolean("Filter by the last subcategory node in categoryId. Requires categoryId when true."),
+        subBsr: s.object(
+          "Subcategory BSR range. Lower ranks come first.",
+          { min: s.integer("Minimum rank."), max: s.integer("Maximum rank.") },
+          { required: [] },
+        ),
         categoryIdExact: s.boolean("True searches only this category; otherwise includes subcategories."),
         dataMonth: s.string(
           "Archived month (yyyyMM). Omit for the last 30 days. An explicit unavailable or future archive fails without falling back. The response dataMode/dataMonth identifies the effective period.",
@@ -170,7 +186,7 @@ export const productsActions: readonly ActionDefinition[] = [
           uniqueItems: true,
         }),
         excludeKeywords: s.array("Exclude matching product title keywords.", s.string("One excludeKeywords value."), {
-          maxItems: 20,
+          maxItems: 100,
           uniqueItems: true,
         }),
         excludeAsins: s.array("ASINs to exclude.", s.string("One excludeAsins value."), {
@@ -189,8 +205,8 @@ export const productsActions: readonly ActionDefinition[] = [
         ),
         revenue: range("Monthly revenue range. Filters the monthlyRevenue output."),
         rating: range("Rating range."),
-        monthlyReviewCount: s.object(
-          "Monthly synchronized review count range. Filters monthlyReviewCount, not childReviewCount.",
+        reviewCount: s.object(
+          "Filter by the number of ratings. Written reviews and child ASIN ratings are counted separately.",
           {
             min: s.integer("Minimum value."),
             max: s.integer("Maximum value."),
@@ -253,6 +269,17 @@ export const productsActions: readonly ActionDefinition[] = [
           },
           { required: [] },
         ),
+        dimensionType: s.array(
+          "Marketplace-specific product size tiers, such as SS or LS in the US.",
+          s.string("Product size tier code."),
+          { uniqueItems: true, maxItems: 20 },
+        ),
+        pkgDimensionType: s.array(
+          "Package size tiers returned by pkgDimensionType, such as STANDARD.",
+          s.string("Package size tier code."),
+          { uniqueItems: true, maxItems: 20 },
+        ),
+        weightUnit: s.stringEnum("Unit for the weight filter, default g.", ["g", "kg", "ounces", "pounds"]),
         weight: range("Weight filter."),
         fbaFee: range("FBA fee filter."),
         variations: s.object(
@@ -266,13 +293,22 @@ export const productsActions: readonly ActionDefinition[] = [
         profit: range("Estimated profit range."),
         lqs: range("Listing quality score range."),
         deliveryPrice: range("Delivery fee filter."),
+        availableMonth: s.integer(
+          "Only include products launched within this many months. Can be combined with launch date filters.",
+          { minimum: 1 },
+        ),
         launchDateFrom: s.string("Listing date lower bound (yyyy-MM-dd)."),
         launchDateTo: s.string("Listing date upper bound (yyyy-MM-dd)."),
         firstReviewDateFrom: s.string("First review date lower bound (yyyy-MM-dd)."),
         firstReviewDateTo: s.string("First review date upper bound (yyyy-MM-dd)."),
-        productTags: s.array("Product tag filter.", s.string("One productTags value."), {
-          uniqueItems: true,
-        }),
+        productTags: s.array(
+          "Product tags. NewRelease applies only to the US marketplace.",
+          s.stringEnum("One productTags value.", ["BestSeller", "AmazonChoice", "NewRelease", "A+", "NonA+"]),
+          {
+            uniqueItems: true,
+            maxItems: 5,
+          },
+        ),
         mainImage: s.boolean("Main image/video flag filter."),
         bestSellingVariant: s.boolean(
           "True selects each parent's best-selling variant; false excludes it. Omit for all rows. Ignored when asins is supplied so every requested ASIN can be returned.",
@@ -280,9 +316,29 @@ export const productsActions: readonly ActionDefinition[] = [
         fulfillment: s.array("Fulfillment method filter.", s.stringEnum("One fulfillment value.", ["FBA", "FBM"]), {
           uniqueItems: true,
         }),
-        sellerNation: s.array("Seller country or region codes.", s.string("One sellerNation value."), {
-          uniqueItems: true,
-        }),
+        sellerNation: s.array(
+          "Seller country or region codes.",
+          s.stringEnum("One sellerNation value.", [
+            "CN",
+            "HK",
+            "US",
+            "JP",
+            "GB",
+            "DE",
+            "FR",
+            "IT",
+            "ES",
+            "CA",
+            "IN",
+            "TR",
+            "TW",
+            "MX",
+            "AU",
+            "AE",
+            "BR",
+          ]),
+          { uniqueItems: true, maxItems: 17 },
+        ),
         sellerType: s.array("Seller type filter.", s.stringEnum("One sellerType value.", ["AMAZON", "THIRD_PARTY"]), {
           uniqueItems: true,
         }),
@@ -298,13 +354,31 @@ export const productsActions: readonly ActionDefinition[] = [
           { required: [] },
         ),
         orderField: s.stringEnum(
-          "Sort field: total_amount for revenue, total_units for sales, impression or conversion_rate. Default total_amount descending.",
-          ["total_amount", "total_units", "impression", "conversion_rate"],
+          "Sort by revenue (total_amount) descending by default. Use bsr with desc=false for best ranks first.",
+          [
+            "total_amount",
+            "total_units",
+            "impression",
+            "conversion_rate",
+            "total_units_growth",
+            "total_amount_growth",
+            "bsr",
+            "bsr_rank_cv",
+            "bsr_rank_cr",
+            "reviews_increasement",
+            "available_date",
+            "price",
+            "reviews",
+            "rating",
+            "reviews_rate",
+            "profit",
+            "questions",
+          ],
         ),
         desc: s.boolean("Sort descending, default true."),
-        includeFields: s.array(
-          "Output fields only; asin is always returned. Default fields include title, brand, price, currency, BSR, rating, monthlyReviewCount, monthlySales, monthlyRevenue, fulfillment, sellerName, sellerNation, badges, parent, bestSellingVariant and availableDate. Request childReviewCount, amzUnit, variations, lqs, profit, fba, questions or coupon explicitly.",
-          s.stringEnum("One includeFields value.", [
+        includeFields: includeFields(
+          "Select output fields. ASIN is always returned. Explicitly request childReviewCount, totalReview, amzUnit, variations, lqs, profit, questions, coupon, pkgVolumeWeights, dimensions or weight when needed.",
+          [
             "asin",
             "title",
             "brand",
@@ -312,7 +386,7 @@ export const productsActions: readonly ActionDefinition[] = [
             "currency",
             "bsr",
             "rating",
-            "monthlyReviewCount",
+            "reviewCount",
             "childReviewCount",
             "monthlySales",
             "monthlySalesScope",
@@ -335,19 +409,41 @@ export const productsActions: readonly ActionDefinition[] = [
             "pkgDimensionType",
             "pkgWeight",
             "pkgVolumeWeights",
-          ]),
-          { uniqueItems: true, maxItems: 30 },
+            "highlight",
+            "imageUrl",
+            "totalReview",
+            "salesGrowth",
+            "sellerId",
+            "dimensions",
+            "weight",
+            "brandUrl",
+            "nodeIdPath",
+            "nodeLabelPath",
+            "bsrId",
+            "bsrCv",
+            "bsrCr",
+            "amzUnitDate",
+            "amzSales",
+            "averagePrice",
+            "primePrice",
+            "ratingsCv",
+            "ratingDelta",
+            "ratingsRate",
+            "sellers",
+            "sku",
+            "dimensionsType",
+            "deliveryPrice",
+            "subcategories",
+          ],
         ),
       },
       { required: ["marketplace"] },
     ),
-    outputSchema: researchOutputSchema,
-  }),
-  defineProviderAction("sellersprite_mcp", {
-    name: "asin.sales.trend",
-    description: "Compare monthly parent and child ASIN sales, revenue and rank trends.",
-    operationType: "read",
-    inputSchema: s.object(
+  ),
+  researchAction(
+    "asin_sales_trend",
+    "Compare monthly parent and child ASIN sales, revenue and rank trends.",
+    s.object(
       "Compare monthly parent and child ASIN sales, revenue and rank trends.",
       {
         marketplace,
@@ -383,13 +479,11 @@ export const productsActions: readonly ActionDefinition[] = [
       },
       { required: ["marketplace", "asin", "metrics"] },
     ),
-    outputSchema: researchOutputSchema,
-  }),
-  defineProviderAction("sellersprite_mcp", {
-    name: "asin.related.list",
-    description: "Find products linked through purchases, browsing and advertising.",
-    operationType: "read",
-    inputSchema: s.object(
+  ),
+  researchAction(
+    "asin_related_list",
+    "Find products linked through purchases, browsing and advertising.",
+    s.object(
       "Find products linked through purchases, browsing and advertising.",
       {
         marketplace,
@@ -430,9 +524,9 @@ export const productsActions: readonly ActionDefinition[] = [
           "relationCount",
         ]),
         desc: s.boolean("Sort descending, default true."),
-        includeFields: s.array(
+        includeFields: includeFields(
           "Select response fields without changing supplier cost. Omit or pass an empty list for the default fields.",
-          s.stringEnum("One includeFields value.", [
+          [
             "asin",
             "title",
             "brand",
@@ -446,19 +540,17 @@ export const productsActions: readonly ActionDefinition[] = [
             "pkgDimensionType",
             "pkgWeight",
             "pkgVolumeWeights",
-          ]),
-          { maxItems: 13, uniqueItems: true },
+            "highlight",
+          ],
         ),
       },
       { required: ["marketplace", "asin"] },
     ),
-    outputSchema: researchOutputSchema,
-  }),
-  defineProviderAction("sellersprite_mcp", {
-    name: "keepa.trend",
-    description: "Read historical prices, rankings, ratings and coupon data.",
-    operationType: "read",
-    inputSchema: s.object(
+  ),
+  researchAction(
+    "keepa_trend",
+    "Read historical prices, rankings, ratings and coupon data.",
+    s.object(
       "Read historical prices, rankings, ratings and coupon data.",
       {
         marketplace,
@@ -496,13 +588,11 @@ export const productsActions: readonly ActionDefinition[] = [
       },
       { required: ["marketplace", "asin"] },
     ),
-    outputSchema: researchOutputSchema,
-  }),
-  defineProviderAction("sellersprite_mcp", {
-    name: "asin.coreKeyword.trend",
-    description: "Read monthly search-volume trends for an ASIN’s leading traffic keywords.",
-    operationType: "read",
-    inputSchema: s.object(
+  ),
+  researchAction(
+    "asin_coreKeyword_trend",
+    "Read monthly search-volume trends for an ASIN’s leading traffic keywords.",
+    s.object(
       "Read monthly search-volume trends for an ASIN’s leading traffic keywords.",
       {
         marketplace,
@@ -526,31 +616,27 @@ export const productsActions: readonly ActionDefinition[] = [
       },
       { required: ["marketplace", "asin"] },
     ),
-    outputSchema: researchOutputSchema,
-  }),
-  defineProviderAction("sellersprite_mcp", {
-    name: "asin.prediction.sales",
-    description: "Read recent daily sales and BSR estimates for an ASIN.",
-    operationType: "read",
-    inputSchema: s.object(
-      "Read recent daily sales and BSR estimates for an ASIN.",
+  ),
+  researchAction(
+    "asin_prediction_sales",
+    "Read daily and monthly sales, revenue, price and BSR estimates for an ASIN.",
+    s.object(
+      "Read daily and monthly sales, revenue, price and BSR estimates for an ASIN.",
       {
         marketplace,
         asin: s.string("ASIN.", { pattern: "^B[0-9A-Z]{9}$" }),
         days: s.integer(
-          "Number of recent estimated days, default 27, from 1 to 65. Ends on the latest estimated day.",
-          { minimum: 1, maximum: 65 },
+          "Recent days including today. Omit for 14 calendar months starting on the first day of the month 13 months ago.",
+          { minimum: 1, maximum: 460 },
         ),
       },
       { required: ["marketplace", "asin"] },
     ),
-    outputSchema: researchOutputSchema,
-  }),
-  defineProviderAction("sellersprite_mcp", {
-    name: "asin.content.list",
-    description: "Read product bullet points and main images.",
-    operationType: "read",
-    inputSchema: s.object(
+  ),
+  researchAction(
+    "asin_content_list",
+    "Read product bullet points and main images.",
+    s.object(
       "Read product bullet points and main images.",
       {
         marketplace,
@@ -558,13 +644,11 @@ export const productsActions: readonly ActionDefinition[] = [
       },
       { required: ["marketplace", "asin"] },
     ),
-    outputSchema: researchOutputSchema,
-  }),
-  defineProviderAction("sellersprite_mcp", {
-    name: "bsr.prediction.sales",
-    description: "Estimate daily and monthly sales from a category and BSR rank.",
-    operationType: "read",
-    inputSchema: s.object(
+  ),
+  researchAction(
+    "bsr_prediction_sales",
+    "Estimate daily and monthly sales from a category and BSR rank.",
+    s.object(
       "Estimate daily and monthly sales from a category and BSR rank.",
       {
         marketplace,
@@ -573,9 +657,9 @@ export const productsActions: readonly ActionDefinition[] = [
           minimum: 1,
           maximum: 10000000,
         }),
-        includeFields: s.array(
-          "Select response fields at the same cost. Defaults to marketplace/categoryId/bsr/estDailySales/estMonSales. Request rankSales, curveSales or linerParams explicitly.",
-          s.stringEnum("One includeFields value.", [
+        includeFields: includeFields(
+          "Select response fields at the same cost. Defaults to marketplace, categoryId, categoryLabel, bsr, estDailySales, estMonSales and rankItems. Request rankSales, curveSales or linerParams explicitly.",
+          [
             "marketplace",
             "categoryId",
             "bsr",
@@ -584,12 +668,12 @@ export const productsActions: readonly ActionDefinition[] = [
             "rankSales",
             "curveSales",
             "linerParams",
-          ]),
-          { maxItems: 8, uniqueItems: true },
+            "categoryLabel",
+            "rankItems",
+          ],
         ),
       },
       { required: ["marketplace", "categoryId", "bsr"] },
     ),
-    outputSchema: researchOutputSchema,
-  }),
+  ),
 ];

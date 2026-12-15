@@ -246,7 +246,7 @@ describe("Nextcloud directory pagination", () => {
   });
 
   it("reads a directory response larger than five MiB", async () => {
-    const xml = davXml(`<!--${"x".repeat(5 * 1024 * 1024)}-->${davEntry("/large-directory-child")}`);
+    const xml = davXml(`<!--<!DOCTYPE harmless>${"x".repeat(5 * 1024 * 1024)}-->${davEntry("/large-directory-child")}`);
     const ctx = context(
       async () => new Response(xml, { status: 207, headers: { "content-length": String(Buffer.byteLength(xml)) } }),
     );
@@ -289,7 +289,7 @@ it("searches at the DAV root, scopes by decoded path and returns reusable file p
     expect(String(url)).toBe("https://cloud.example/team/remote.php/dav/");
     expect(options?.method).toBe("SEARCH");
     expect(options?.body).toContain("<d:href>/files/tester/Shared &amp; reports</d:href>");
-    expect(options?.body).toContain("<d:literal>%Q1 &amp; Q2%</d:literal>");
+    expect(options?.body).toContain("<d:literal>%Q1\\_ &amp; Q2\\%%</d:literal>");
     expect(options?.body).toContain("<d:limit><d:nresults>250</d:nresults></d:limit>");
     const relative = davEntry(path).replace("/remote.php/dav/files/", "/files/");
     const full = davEntry("/Shared & reports/Q2.txt").replace("/remote.php/", "/team/remote.php/");
@@ -297,7 +297,7 @@ it("searches at the DAV root, scopes by decoded path and returns reusable file p
   });
   ctx.baseUrl = "https://cloud.example/team";
   const result = await nextcloudActionHandlers.search_files!(
-    { path: "/Shared & reports", query: "Q1 & Q2", limit: 250 },
+    { path: "/Shared & reports", query: "Q1_ & Q2%", limit: 250 },
     ctx,
   );
   expect(result).toMatchObject({ entries: [{ path }, { path: "/Shared & reports/Q2.txt" }] });
@@ -310,4 +310,34 @@ it("uses the user's files root for global search and rejects another user's resu
     return new Response(davXml(foreign), { status: 207 });
   });
   await expect(nextcloudActionHandlers.search_files!({ query: "file" }, ctx)).rejects.toMatchObject({ status: 502 });
+});
+
+it.each(["<html>login</html>", '<!DOCTYPE d:multistatus><d:multistatus xmlns:d="DAV:"/>'])(
+  "rejects non-DAV responses and XML declarations: %s",
+  async (xml) => {
+    await expect(
+      nextcloudActionHandlers.list_directory(
+        {},
+        context(async () => new Response(xml)),
+      ),
+    ).rejects.toMatchObject({ status: 502 });
+  },
+);
+
+it("cancels oversized DAV responses without a content length", async () => {
+  let cancelled = false;
+  let remaining = 22;
+  const chunk = new Uint8Array(1024 * 1024);
+  const stream = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (remaining-- > 0) controller.enqueue(chunk);
+      else controller.close();
+    },
+    cancel() {
+      cancelled = true;
+    },
+  });
+  const ctx = context(async () => new Response(stream, { status: 207 }));
+  await expect(nextcloudActionHandlers.list_directory!({ limit: 1 }, ctx)).rejects.toMatchObject({ status: 413 });
+  expect(cancelled).toBe(true);
 });
