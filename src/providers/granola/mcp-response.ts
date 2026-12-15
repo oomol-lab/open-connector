@@ -1,4 +1,4 @@
-import type { GranolaMeeting } from "./actions.ts";
+import type { GranolaMeeting, GranolaMeetingAttachment } from "./actions.ts";
 
 import { XMLParser } from "fast-xml-parser";
 import { SyntaxValidator } from "fast-xml-validator";
@@ -16,62 +16,33 @@ const xml = new XMLParser({
   parseAttributeValue: false,
   trimValues: false,
   processEntities: true,
-  isArray: (name) => name === "meeting",
+  isArray: (name) => name === "meeting" || name === "attachment",
 });
 
-const xmlEntityPattern = /^&(?:#\d+|#x[\da-fA-F]+|[A-Za-z_][\w.-]*);/;
+// Granola's guidance for agents is prose, not meeting data, and it quotes `<attachments>` unescaped.
+const attachmentsGuidance = /<attachments_guidance(?:\s[^>]*)?>[\s\S]*?<\/attachments_guidance>/g;
+const preservedXmlRegion = /(<!\[CDATA\[[\s\S]*?\]\]>|<!--[\s\S]*?-->)/g;
 
-function escapeBareXmlCharacters(text: string): string {
-  let sanitized = "";
-  let index = 0;
-  while (index < text.length) {
-    if (text.startsWith("<![CDATA[", index)) {
-      const end = text.indexOf("]]>", index + "<![CDATA[".length);
-      const next = end === -1 ? text.length : end + 3;
-      sanitized += text.slice(index, next);
-      index = next;
-      continue;
-    }
-    if (text.startsWith("<!--", index)) {
-      const end = text.indexOf("-->", index + "<!--".length);
-      const next = end === -1 ? text.length : end + 3;
-      sanitized += text.slice(index, next);
-      index = next;
-      continue;
-    }
-    const char = text[index]!;
-    if (char === "&") {
-      const entity = xmlEntityPattern.exec(text.slice(index));
-      if (entity) {
-        sanitized += entity[0];
-        index += entity[0].length;
-      } else {
-        sanitized += "&amp;";
-        index += 1;
-      }
-      continue;
-    }
-    if (char === "<") {
-      const next = text[index + 1];
-      if (next !== undefined && /[\p{L}_:/!?]/u.test(next)) {
-        sanitized += char;
-      } else {
-        sanitized += "&lt;";
-      }
-      index += 1;
-      continue;
-    }
-    sanitized += char;
-    index += 1;
-  }
-  return sanitized;
+// Keep XML entities and markup intact. Comparisons and Markdown autolinks are note text.
+const bareAmpersand = /&(?!(?:amp|lt|gt|apos|quot|#\d+|#x[\da-fA-F]+);)/g;
+const bareLessThan = /<(?!(?:[!?/]|[\p{L}_][\p{L}\p{N}_.:-]*(?:\s*\/?>|\s+[\p{L}_:][\p{L}\p{N}_.:-]*\s*=)))/gu;
+
+function normalizeGranolaXml(text: string): string {
+  return text
+    .split(preservedXmlRegion)
+    .map((part, index) =>
+      index % 2 === 1
+        ? part
+        : part.replace(attachmentsGuidance, "").replace(bareAmpersand, "&amp;").replace(bareLessThan, "&lt;"),
+    )
+    .join("");
 }
 
 function parseGranolaXml(text: string): Record<string, unknown> {
   try {
     // Granola uses XML fragments, including access notices beside meeting data. DTDs are unnecessary.
     if (/<!DOCTYPE|<!ENTITY/i.test(text)) throw new Error("Unsupported XML declaration");
-    const response = `<granola_response>${escapeBareXmlCharacters(text)}</granola_response>`;
+    const response = `<granola_response>${normalizeGranolaXml(text)}</granola_response>`;
     SyntaxValidator.validate(response);
     return requiredResponseRecord(xml.parse(response).granola_response, "Granola MCP XML");
   } catch (error) {
@@ -106,11 +77,23 @@ export function parseGranolaMeetings(text: string): GranolaMeeting[] {
     ),
     attendees: requiredRawString(meeting.known_participants ?? "", "Granola participants", providerResponseError),
     summary: parseGranolaSummary(meeting.summary),
+    attachments: parseGranolaAttachments(meeting.attachments),
   }));
   if (new Set(meetings.map((meeting) => meeting.id)).size !== meetings.length) {
     throw providerResponseError("Granola returned duplicate meeting IDs.");
   }
   return meetings;
+}
+
+function parseGranolaAttachments(value: unknown): GranolaMeetingAttachment[] | undefined {
+  if (value === undefined) return undefined;
+  const records = objectArray(optionalRecord(value)?.attachment ?? [], "Granola attachment", providerResponseError);
+  return records.map((attachment) => ({
+    id: requiredString(attachment["@_id"], "Granola attachment ID", providerResponseError),
+    type: optionalString(attachment["@_type"]),
+    at: optionalString(attachment["@_at"]),
+    description: optionalString(attachment["#text"]),
+  }));
 }
 
 function parseGranolaSummary(value: unknown): string | undefined {

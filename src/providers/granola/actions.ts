@@ -12,6 +12,15 @@ export interface GranolaMeeting {
   date?: string;
   attendees?: string;
   summary?: string;
+  attachments?: GranolaMeetingAttachment[];
+}
+
+/** A shared-screen screenshot, photo or link Granola lists on a meeting; only Granola's text about it. */
+export interface GranolaMeetingAttachment {
+  id: string;
+  type?: string;
+  at?: string;
+  description?: string;
 }
 
 const meetingSchema = s.requiredObject("A Granola meeting.", {
@@ -20,6 +29,21 @@ const meetingSchema = s.requiredObject("A Granola meeting.", {
   date: s.optional(s.string("Meeting date when available, not a creation or update timestamp.")),
   attendees: s.optional(s.string("Participant names and email addresses when available.")),
   summary: s.optional(s.string("Meeting summary, preserving its original Markdown when present.")),
+  attachments: s.optional(
+    s.array(
+      s.requiredObject("An attachment Granola lists on the meeting, such as a shared-screen screenshot.", {
+        id: s.nonEmptyString("Attachment ID."),
+        type: s.optional(s.string("Attachment type, such as screenshot, photo or link, when Granola gives one.")),
+        at: s.optional(
+          s.string("Time after the meeting's first screenshot, as minutes:seconds, when Granola gives one."),
+        ),
+        description: s.optional(
+          s.string("Granola's machine-written description of the screenshot. It can misread exact text and numbers."),
+        ),
+      }),
+      { description: "Attachments Granola lists on the meeting, in its order. Granola may list only some of them." },
+    ),
+  ),
 });
 
 const cursorSchema = s.nonEmptyString("Cursor returned by this action for the same connection and filters.");

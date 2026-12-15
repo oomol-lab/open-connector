@@ -3,7 +3,7 @@ import type { ProviderFetch, ProviderRequestContext } from "../provider-runtime.
 
 import { defineProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
-import { hyperliquidActionHandlers, hyperliquidBaseUrl } from "./runtime.ts";
+import { hyperliquidActionHandlers, hyperliquidBaseUrl, readHyperliquidError } from "./runtime.ts";
 
 const service = "hyperliquid";
 
@@ -21,6 +21,9 @@ export const proxy: ProviderProxyExecutor = defineProviderProxy({
   baseUrl: hyperliquidBaseUrl,
   auth: { type: "none" },
   skipDnsValidation: true,
-  // Read-only provider: keep the signed /exchange trading endpoint out of reach.
+  // Read-only provider: keep the signed /exchange trading endpoint out of reach,
+  // including through a redirect, which would otherwise be followed with the body.
   allowedEndpoint: (endpoint) => endpoint === "/info",
+  redirect: "manual",
+  readError: readHyperliquidError,
 });
