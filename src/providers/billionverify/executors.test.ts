@@ -15,7 +15,7 @@ const envelope = (data: unknown) => Response.json({ success: true, code: "0", me
 const errorResponse = (status: number, message: string, headers?: Record<string, string>) =>
   Response.json({ success: false, code: String(status), message, error: { code: "E", message } }, { status, headers });
 
-function transitStore(): { store: TransitFileStore; files: Map<string, File> } {
+function transitStore(streaming = true): { store: TransitFileStore; files: Map<string, File> } {
   const files = new Map<string, File>();
   const store: TransitFileStore = {
     maxBytes: 1024 * 1024,
@@ -41,6 +41,7 @@ function transitStore(): { store: TransitFileStore; files: Map<string, File> } {
       return files.delete(id);
     },
   };
+  if (!streaming) delete store.createFromStream;
   return { store, files };
 }
 
@@ -53,6 +54,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   setDefaultGuardedFetchDnsLookup(null);
 });
@@ -66,7 +68,7 @@ describe("billionverify", () => {
     });
 
     await expect(credentialValidators.apiKey!({ apiKey: "test-key", values: {} }, { fetcher })).resolves.toEqual({
-      profile: { accountId: "billionverify:acc_1", displayName: "BillionVerify · Agents" },
+      profile: { accountId: "billionverify:acc_1", displayName: "Agents" },
       metadata: { validationEndpoint: "/v1/credits" },
     });
   });
@@ -94,6 +96,17 @@ describe("billionverify", () => {
   });
 
   it.each([
+    ["an empty body", () => new Response(null, { status: 204 })],
+    ["an envelope without data", () => Response.json({ success: true, code: "0", message: "Success" })],
+  ])("reports %s as a provider error", async (_label, response) => {
+    vi.stubGlobal("fetch", async () => response());
+
+    await expect(
+      executors["billionverify.verify_email"]!({ email: "jane@example.com" }, executionContext()),
+    ).resolves.toMatchObject({ ok: false, error: { code: "provider_error" } });
+  });
+
+  it.each([
     [401, "authorization_failed"],
     [402, "insufficient_credit"],
     [400, "invalid_input"],
@@ -107,9 +120,9 @@ describe("billionverify", () => {
     });
   });
 
-  it("turns X-RateLimit-Reset into a retry hint", async () => {
-    const reset = Math.ceil(Date.now() / 1000) + 30;
-    vi.stubGlobal("fetch", async () => errorResponse(429, "Too many requests", { "x-ratelimit-reset": String(reset) }));
+  it("turns X-RateLimit-Reset into a retry hint rounded up to the reset", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(100_250);
+    vi.stubGlobal("fetch", async () => errorResponse(429, "Too many requests", { "x-ratelimit-reset": "101" }));
 
     const result = await executors["billionverify.verify_emails"]!(
       { emails: ["jane@example.com"] },
@@ -118,8 +131,7 @@ describe("billionverify", () => {
     expect(result).toMatchObject({ ok: false, error: { code: "rate_limited" } });
     const retryAfter = (result as { error: { details: { details: { retryAfterSeconds: number } } } }).error.details
       .details.retryAfterSeconds;
-    expect(retryAfter).toBeGreaterThanOrEqual(29);
-    expect(retryAfter).toBeLessThanOrEqual(30);
+    expect(retryAfter).toBe(1);
   });
 
   it("uploads a transit file with its options as multipart form data", async () => {
@@ -144,32 +156,65 @@ describe("billionverify", () => {
     ).resolves.toEqual({ ok: true, output: { task_id: "job-1", status: "pending" } });
   });
 
-  it("downloads redirected results without sending the API key to the storage host", async () => {
+  it.each([
+    ["a streaming", true],
+    ["a buffered", false],
+  ])(
+    "downloads redirected results into %s transit store without sending the API key to the storage host",
+    async (_label, streaming) => {
+      const { store, files } = transitStore(streaming);
+      const fetchMock = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+        const target = new URL(url.toString());
+        if (target.hostname === "api.billionverify.com") {
+          expect(target.pathname).toBe("/v1/verify/file/job-1/results");
+          expect(target.searchParams.get("valid")).toBe("true");
+          expect(target.searchParams.get("catchall")).toBe("true");
+          return new Response(null, {
+            status: 302,
+            headers: { location: "https://storage.example.com/results.csv?sig=1" },
+          });
+        }
+        expect(target.hostname).toBe("storage.example.com");
+        expect(new Headers(init?.headers).has("bv-api-key")).toBe(false);
+        return new Response("email,status\njane@example.com,valid\n", { headers: { "content-type": "text/csv" } });
+      });
+      vi.stubGlobal("fetch", fetchMock);
+
+      const result = await executors["billionverify.download_file_results"]!(
+        { job_id: "job-1", statuses: ["valid", "catchall"] },
+        executionContext(store),
+      );
+      expect(result).toMatchObject({
+        ok: true,
+        output: {
+          file: { fileId: "billionverify-job-1-valid-catchall.csv", name: "billionverify-job-1-valid-catchall.csv" },
+        },
+      });
+      expect(await files.get("billionverify-job-1-valid-catchall.csv")!.text()).toBe(
+        "email,status\njane@example.com,valid\n",
+      );
+    },
+  );
+
+  it("resolves a relative results redirect against the results URL", async () => {
     const { store, files } = transitStore();
     const fetchMock = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
-      const target = new URL(url.toString());
-      if (target.hostname === "api.billionverify.com") {
-        expect(target.pathname).toBe("/v1/verify/file/job-1/results");
-        expect(target.searchParams.get("valid")).toBe("true");
-        expect(target.searchParams.get("catchall")).toBe("true");
-        return new Response(null, {
-          status: 302,
-          headers: { location: "https://storage.example.com/results.csv?sig=1" },
-        });
+      const target = url.toString();
+      if (new Headers(init?.headers).has("bv-api-key")) {
+        return new Response(null, { status: 302, headers: { location: "results.csv?sig=1" } });
       }
-      expect(target.hostname).toBe("storage.example.com");
-      expect(new Headers(init?.headers).has("bv-api-key")).toBe(false);
-      return new Response("email,status\njane@example.com,valid\n", { headers: { "content-type": "text/csv" } });
+      expect(target).toBe("https://api.billionverify.com/v1/verify/file/job-1/results.csv?sig=1");
+      return new Response("email,status\n", { headers: { "content-type": "text/csv" } });
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    const result = await executors["billionverify.download_file_results"]!(
-      { job_id: "job-1", statuses: ["valid", "catchall"] },
-      executionContext(store),
-    );
-    expect(result).toMatchObject({ ok: true, output: { file: { name: "billionverify-job-1-valid-catchall.csv" } } });
-    expect(await files.get("billionverify-job-1-valid-catchall.csv")!.text()).toBe(
-      "email,status\njane@example.com,valid\n",
-    );
+    await expect(
+      executors["billionverify.download_file_results"]!(
+        { job_id: "job-1", statuses: ["valid"] },
+        executionContext(store),
+      ),
+    ).resolves.toMatchObject({ ok: true });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(await files.get("billionverify-job-1-valid.csv")!.text()).toBe("email,status\n");
   });
 });

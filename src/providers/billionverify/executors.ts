@@ -10,7 +10,7 @@ import {
   optionalString,
   requiredStringArray,
 } from "../../core/cast.ts";
-import { assertPublicHttpUrl } from "../../core/request.ts";
+import { assertPublicHttpUrl, storeResponseInTransit } from "../../core/request.ts";
 import { createJsonRequestError } from "../http-json-runtime.ts";
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import { downloadUploadSource, readTransitFileInput } from "../provider-files.ts";
@@ -93,7 +93,7 @@ function requestBillionVerify(context: ApiKeyProviderContext, request: BillionVe
       if (payload.success === false) {
         throw providerResponseError(optionalString(payload.message) ?? `${providerName} reported a failed request`);
       }
-      return payload.data;
+      return requiredResponseRecord(payload.data, `${providerName} response data`);
     },
   );
 }
@@ -121,7 +121,8 @@ function readRateLimitDelay(response: Response): number | undefined {
   const retryAfter = readRetryAfterSeconds(response.headers);
   if (retryAfter !== undefined) return retryAfter;
   const reset = optionalInteger(Number(response.headers.get("x-ratelimit-reset")));
-  return reset ? Math.max(0, reset - Math.ceil(Date.now() / 1000)) : undefined;
+  // Round the remaining time up so a client that obeys the hint never retries before the reset.
+  return reset ? Math.max(0, Math.ceil((reset * 1000 - Date.now()) / 1000)) : undefined;
 }
 
 /** Fields shared by the single and bulk verification endpoints. */
@@ -200,8 +201,8 @@ const handlers: ProviderActionHandlers<typeof service, BillionVerifyHandler> = {
   },
   async download_file_results(input, context) {
     const transitFiles = context.transitFiles;
-    if (!transitFiles?.createFromStream) {
-      throw new ProviderRequestError(503, "Downloading BillionVerify results requires local streaming storage.");
+    if (!transitFiles) {
+      throw new ProviderRequestError(503, "Downloading BillionVerify results requires transit file storage.");
     }
     const jobId = requiredInputString(input.job_id, "job_id");
     const statuses = requiredStringArray(input.statuses, "statuses", providerInputError);
@@ -216,13 +217,22 @@ const handlers: ProviderActionHandlers<typeof service, BillionVerifyHandler> = {
           signal,
         );
         const name = `billionverify-${jobId}-${statuses.join("-")}.csv`;
-        const upload = await transitFiles.createFromStream!({
-          body: response.body ?? new Blob([]).stream(),
+        const upload = await storeResponseInTransit(response, transitFiles, {
           name,
           mimeType: "text/csv",
+          fieldName: `${providerName} results download`,
+          createError: (message) => new ProviderRequestError(413, message),
           signal,
         });
-        return { file: { name, mimeType: "text/csv", sizeBytes: upload.sizeBytes, downloadUrl: upload.downloadUrl } };
+        return {
+          file: {
+            fileId: upload.fileId,
+            name,
+            mimeType: "text/csv",
+            sizeBytes: upload.sizeBytes,
+            downloadUrl: upload.downloadUrl,
+          },
+        };
       },
     );
   },
@@ -241,7 +251,8 @@ async function openResultsCsv(
   query: Record<string, string>,
   signal: AbortSignal,
 ): Promise<Response> {
-  const response = await context.fetcher(buildApiUrl(path, query), {
+  const requestUrl = buildApiUrl(path, query);
+  const response = await context.fetcher(requestUrl, {
     headers: { [apiKeyHeader]: context.apiKey, "accept": "text/csv", "user-agent": providerUserAgent },
     redirect: "manual",
     signal,
@@ -249,7 +260,7 @@ async function openResultsCsv(
   const location = response.status >= 300 && response.status < 400 ? response.headers.get("location") : null;
   if (location) {
     void response.body?.cancel().catch(() => undefined);
-    const target = assertPublicHttpUrl(new URL(location, apiBaseUrl).toString(), {
+    const target = assertPublicHttpUrl(new URL(location, requestUrl).toString(), {
       fieldName: "results location",
       createError: providerResponseError,
     });
@@ -273,6 +284,8 @@ export const proxy: ProviderProxyExecutor = defineProviderProxy({
   baseUrl: apiBaseUrl,
   auth: { type: "api_key_header", name: apiKeyHeader },
   skipDnsValidation: true,
+  // DNS validation is skipped for the fixed API host only, so a redirect is returned rather than followed.
+  redirect: "manual",
   defaultHeaders: { accept: "application/json" },
   readError: (response) => readBillionVerifyError(response, "execute"),
 });
@@ -290,7 +303,7 @@ export const credentialValidators: CredentialValidators = {
     return {
       profile: {
         accountId: accountId ? `billionverify:${accountId}` : `billionverify:key:${sha256Hex(apiKey).slice(0, 16)}`,
-        displayName: keyName ? `BillionVerify · ${keyName}` : "BillionVerify",
+        ...(keyName ? { displayName: keyName } : {}),
       },
       metadata: { validationEndpoint: "/v1/credits" },
     };

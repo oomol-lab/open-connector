@@ -46,6 +46,19 @@ const verificationResultSchema = s.looseObject("The verification result for one 
   domain_suggestion: s.optional(s.string("A suggested correction when the domain looks like a typo.")),
   retryable: s.optional(s.boolean("Whether running the check again with force_refresh could give a different result.")),
   credits_used: s.optional(s.nonNegativeInteger("Credits used for this address.")),
+  retry_after_seconds: s.optional(
+    s.nullable(s.nonNegativeInteger("Seconds to wait before retrying, when the mail server asked for a delay.")),
+  ),
+  domain_reputation: s.optional(
+    s.nullable(
+      s.looseObject("The blacklist reputation of the domain's mail server, returned with include_domain_reputation.", {
+        checked: s.optional(s.boolean("Whether the reputation check ran.")),
+        mx_ip: s.optional(s.nullableString("The IP address of the MX server.")),
+        is_listed: s.optional(s.boolean("Whether the IP is on any blacklist.")),
+        blacklists: s.optional(s.array("The blacklists that list the IP.", s.string("A blacklist."))),
+      }),
+    ),
+  ),
 });
 const deliverabilityBucketsSchema = s.optional(
   s.looseObject("Counts grouped for list cleaning.", {
@@ -106,6 +119,22 @@ export const billionverifyActions: ActionDefinition[] = [
       invalid_emails: s.optional(s.nonNegativeInteger("The number of invalid addresses.")),
       credits_used: s.optional(s.nonNegativeInteger("Credits used by the request.")),
       deliverability_buckets: deliverabilityBucketsSchema,
+      retryable_emails: s.optional(
+        s.nullable(
+          s.array(
+            "Addresses whose result may change on a retry with force_refresh.",
+            s.string("An email address to retry."),
+          ),
+        ),
+      ),
+      deferred_emails: s.optional(
+        s.nullable(
+          s.array("Addresses moved to background processing; check them again later.", s.string("A deferred address.")),
+        ),
+      ),
+      retry_after_seconds: s.optional(
+        s.nullable(s.nonNegativeInteger("Seconds to wait before retrying retryable or deferred addresses.")),
+      ),
     }),
   }),
   defineProviderAction(service, {
@@ -209,6 +238,7 @@ export const billionverifyActions: ActionDefinition[] = [
     outputSchema: s.actionOutput(
       {
         file: s.object("The result CSV stored in the local transit file API.", {
+          fileId: s.nonEmptyString("The transit file ID, usable as a transit file input of later actions."),
           name: s.string("The file name."),
           mimeType: s.string("The file MIME type."),
           sizeBytes: s.nonNegativeInteger("The file size in bytes."),
