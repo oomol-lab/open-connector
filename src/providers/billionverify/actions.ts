@@ -237,7 +237,7 @@ export const billionverifyActions: ActionDefinition[] = [
     ),
     outputSchema: s.actionOutput(
       {
-        file: s.object("The result CSV stored in the local transit file API.", {
+        file: s.requiredObject("The result CSV stored in the local transit file API.", {
           fileId: s.nonEmptyString("The transit file ID, usable as a transit file input of later actions."),
           name: s.string("The file name."),
           mimeType: s.string("The file MIME type."),
