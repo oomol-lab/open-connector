@@ -9,17 +9,26 @@ import type {
 } from "../core/types.ts";
 import type { CustomProvider } from "../provider.ts";
 
-import { compactObject, looseArray, optionalRecord, optionalScalarString, optionalString } from "../core/cast.ts";
+import {
+  base64Bytes,
+  compactObject,
+  looseArray,
+  optionalRecord,
+  optionalScalarString,
+  optionalString,
+} from "../core/cast.ts";
 import { s } from "../core/json-schema.ts";
 import { defineProviderAction } from "../core/provider-definition.ts";
-import { assertPublicHttpUrl, isPrivateNetworkAccessAllowed } from "../core/request.ts";
+import { assertPublicHttpUrl, isPrivateNetworkAccessAllowed, readBoundedResponseBytes } from "../core/request.ts";
 import { requireApiKeyCredential } from "../providers/provider-credentials.ts";
 import { defineProviderExecutors } from "../providers/provider-executors.ts";
 import { defineProviderProxy } from "../providers/provider-proxy.ts";
 import {
   createProviderFetch,
+  providerFetch,
   providerInputError,
   ProviderRequestError,
+  providerResponseError,
   providerUserAgent,
   readProviderErrorTextBody,
   readProviderJsonBody,
@@ -32,6 +41,10 @@ const service = "gamba_qwen4";
 const requestLabel = "Gamba Qwen4";
 const inferenceRequestTimeoutMs = 300_000;
 const validationEndpoint = "/models";
+const maxAudioSourceBytes = 25 * 1024 * 1024;
+const supportedAudioFormats: readonly string[] = ["wav", "mp3", "m4a", "ogg", "webm"];
+const supportedAudioFormatSet = new Set(supportedAudioFormats);
+const audioMultipartEndpoints = new Set(["/audio/transcriptions", "/audio/translations"]);
 
 interface GambaQwen4Context {
   apiKey: string;
@@ -45,8 +58,15 @@ interface GambaQwen4Context {
 interface GambaQwen4RequestInput {
   path: string;
   method?: "GET" | "POST";
-  body?: Record<string, unknown>;
+  body?: Record<string, unknown> | FormData;
   timeoutMs?: number;
+  allowPlainTextResponse?: boolean;
+}
+
+interface GambaQwen4AudioFile {
+  bytes: Uint8Array<ArrayBuffer>;
+  fileName: string;
+  mimeType: string;
 }
 
 interface GambaQwen4ErrorEnvelope {
@@ -64,11 +84,97 @@ const modelListOutputSchema = s.looseRequiredObject("OpenAI-compatible list of a
   data: rawObjectArraySchema,
 });
 
+const textContentPartSchema = s.object(
+  "Plain text content part.",
+  {
+    type: s.stringEnum(["text"], { description: "Text content part discriminator." }),
+    text: s.string("Text content."),
+  },
+  {
+    required: ["type", "text"],
+    additionalProperties: true,
+  },
+);
+
+const imageUrlContentPartSchema = s.object(
+  "Image URL or data-URI content part.",
+  {
+    type: s.stringEnum(["image_url"], { description: "Image content part discriminator." }),
+    image_url: s.object(
+      "Image URL descriptor.",
+      {
+        url: s.nonEmptyString("Public image URL or base64 data URI."),
+        detail: s.stringEnum(["auto", "low", "high"], { description: "Optional image detail level." }),
+      },
+      {
+        required: ["url"],
+        optional: ["detail"],
+        additionalProperties: true,
+      },
+    ),
+  },
+  {
+    required: ["type", "image_url"],
+    additionalProperties: true,
+  },
+);
+
+const inputAudioContentPartSchema = s.object(
+  "Base64-encoded audio content part in OpenAI input_audio format.",
+  {
+    type: s.stringEnum(["input_audio"], { description: "Audio content part discriminator." }),
+    input_audio: s.object(
+      "Audio payload and format.",
+      {
+        data: s.nonEmptyString("Base64-encoded audio bytes."),
+        format: s.stringEnum(supportedAudioFormats, {
+          description: "Audio format (wav, mp3, m4a, ogg, or webm).",
+        }),
+      },
+      {
+        required: ["data", "format"],
+        additionalProperties: true,
+      },
+    ),
+  },
+  {
+    required: ["type", "input_audio"],
+    additionalProperties: true,
+  },
+);
+
+const chatMessageContentPartSchema = s.anyOf(
+  "Multimodal content part (text, image_url, input_audio, or provider extension).",
+  [textContentPartSchema, imageUrlContentPartSchema, inputAudioContentPartSchema, rawObjectSchema],
+);
+
+const chatMessageSchema = s.object(
+  "OpenAI-compatible conversation message supporting plain text or multimodal content parts.",
+  {
+    role: s.nonEmptyString("Message role (for example: system, developer, user, assistant, or tool)."),
+    content: s.anyOf("Plain text content, null, or an ordered list of multimodal content parts.", [
+      s.nullableString("Plain text message content, or null for assistant tool-call messages."),
+      s.array("Ordered multimodal content parts (text, image_url, input_audio, etc.).", chatMessageContentPartSchema, {
+        minItems: 1,
+      }),
+    ]),
+  },
+  {
+    required: ["role"],
+    optional: ["content"],
+    additionalProperties: true,
+  },
+);
+
 const chatCompletionsInputSchema = s.object(
-  "Input parameters for creating an OpenAI-compatible chat completion on Gamba Qwen4.",
+  "Input parameters for creating an OpenAI-compatible chat completion on Gamba Qwen4 (supports text, image_url, and input_audio content parts).",
   {
     model: s.nonEmptyString("Model ID to invoke. Optional when a default model is configured on the connection."),
-    messages: s.array("Ordered list of OpenAI-format conversation messages.", rawObjectSchema, { minItems: 1 }),
+    messages: s.array(
+      "Ordered list of OpenAI-format conversation messages (plain text or multimodal content parts).",
+      chatMessageSchema,
+      { minItems: 1 },
+    ),
     temperature: s.number("Sampling temperature.", { minimum: 0, maximum: 2 }),
     top_p: s.number("Nucleus sampling parameter.", { minimum: 0, maximum: 1 }),
     max_tokens: s.positiveInteger("Maximum number of generated tokens."),
@@ -108,6 +214,53 @@ const chatCompletionsInputSchema = s.object(
       "reasoning_effort",
       "stream",
     ],
+    additionalProperties: true,
+  },
+);
+
+const audioUploadFileSchema = s.object(
+  "Audio file to upload as multipart/form-data. Supply either content_base64 or a public url.",
+  {
+    name: s.nonEmptyString(
+      "Filename with extension (for example: voice.wav, clip.mp3, memo.m4a, note.ogg, or audio.webm).",
+    ),
+    mimetype: s.nonEmptyString("Optional MIME type; inferred from the filename extension when omitted."),
+    content_base64: s.nonEmptyString("Base64-encoded audio bytes (max 25 MiB)."),
+    url: s.nonEmptyString("Public HTTP(S) URL of the audio file to download and upload (max 25 MiB)."),
+  },
+  {
+    required: ["name"],
+    optional: ["mimetype", "content_base64", "url"],
+  },
+);
+
+const audioTranscriptionsInputSchema = s.object(
+  "Input parameters for transcribing spoken audio via Gamba Qwen4 (`/v1/audio/transcriptions`).",
+  {
+    file: audioUploadFileSchema,
+    model: s.nonEmptyString("Model ID to invoke. Optional when a default model is configured on the connection."),
+    language: s.nonEmptyString("Optional ISO-639-1 language code of the spoken audio (for example: en, zh, yue)."),
+    prompt: s.string("Optional guiding prompt or vocabulary hint for transcription."),
+    response_format: s.stringEnum(["json", "text", "srt", "verbose_json", "vtt"], {
+      description: "Desired transcription output format.",
+    }),
+    temperature: s.number("Sampling temperature.", { minimum: 0, maximum: 1 }),
+    stream: s.boolean("Streaming is not supported by connector actions; omit or pass false."),
+  },
+  {
+    required: ["file"],
+    optional: ["model", "language", "prompt", "response_format", "temperature", "stream"],
+    additionalProperties: true,
+  },
+);
+
+const audioTranscriptionsOutputSchema = s.object(
+  "Transcription result returned by Gamba Qwen4 (`/v1/audio/transcriptions`).",
+  {
+    text: s.string("Transcribed text."),
+  },
+  {
+    optional: ["text"],
     additionalProperties: true,
   },
 );
@@ -166,9 +319,17 @@ const gambaQwen4Actions: ActionDefinition[] = [
     name: "chat_completions",
     operationType: "read",
     description:
-      "Create a chat completion via Gamba Qwen4 (`/v1/chat/completions`), falling back to the connection's default model when `model` is omitted.",
+      "Create a chat completion via Gamba Qwen4 (`/v1/chat/completions`), supporting plain text and multimodal content parts (`text`, `image_url`, `input_audio`) and falling back to the connection's default model when `model` is omitted.",
     inputSchema: chatCompletionsInputSchema,
     outputSchema: rawObjectSchema,
+  }),
+  defineProviderAction(service, {
+    name: "audio_transcriptions",
+    operationType: "read",
+    description:
+      "Transcribe spoken audio via Gamba Qwen4 (`/v1/audio/transcriptions`) using multipart/form-data (`wav`, `mp3`, `m4a`, `ogg`, `webm`), falling back to the connection's default model when `model` is omitted.",
+    inputSchema: audioTranscriptionsInputSchema,
+    outputSchema: audioTranscriptionsOutputSchema,
   }),
   defineProviderAction(service, {
     name: "responses",
@@ -184,7 +345,7 @@ export const gambaQwen4Definition: ProviderDefinition = {
   service,
   displayName: requestLabel,
   description:
-    "Call a self-hosted Gamba Qwen4 OpenAI-compatible gateway for chat completions, Responses API calls, and model discovery.",
+    "Call a self-hosted Gamba Qwen4 OpenAI-compatible gateway for multimodal chat completions (text, image, audio), audio transcriptions, Responses API calls, and model discovery.",
   categories: ["AI", "Developer Tools"],
   authTypes: ["api_key"],
   auth: [
@@ -212,7 +373,7 @@ export const gambaQwen4Definition: ProviderDefinition = {
           secret: false,
           placeholder: "qwen4-model-id",
           description:
-            "Optional default model ID used when `model` is omitted from `chat_completions` or `responses`. If blank, the first model returned by `/v1/models` during validation is stored as the default.",
+            "Optional default model ID used when `model` is omitted from `chat_completions`, `audio_transcriptions`, or `responses`. If blank, the first model returned by `/v1/models` during validation is stored as the default.",
         },
       ],
     },
@@ -268,8 +429,8 @@ function createGambaQwen4Context(
   };
 }
 
-function resolveRequestedModel(input: Record<string, unknown>, context: GambaQwen4Context): string {
-  const model = optionalString(input.model) ?? context.defaultModel;
+function resolveRequestedModel(input: Record<string, unknown>, defaultModel?: string): string {
+  const model = optionalString(input.model) ?? defaultModel;
   if (!model) {
     throw providerInputError("model is required when no defaultModel is configured on the connection.");
   }
@@ -280,6 +441,156 @@ function assertStreamingDisabled(input: Record<string, unknown>): void {
   if (input.stream === true) {
     throw providerInputError("stream=true is not supported by connector actions");
   }
+}
+
+function validateChatCompletionAudioParts(messages: unknown): void {
+  if (!Array.isArray(messages)) {
+    return;
+  }
+  for (const message of messages) {
+    const content = optionalRecord(message)?.content;
+    if (!Array.isArray(content)) {
+      continue;
+    }
+    for (const part of content) {
+      const partRecord = optionalRecord(part);
+      if (partRecord?.type !== "input_audio") {
+        continue;
+      }
+      const inputAudio = optionalRecord(partRecord.input_audio);
+      if (!inputAudio) {
+        throw providerInputError("messages[].content[].input_audio must be an object");
+      }
+      requiredInputString(inputAudio.data, "messages[].content[].input_audio.data");
+      const format = requiredInputString(inputAudio.format, "messages[].content[].input_audio.format").toLowerCase();
+      if (!supportedAudioFormatSet.has(format)) {
+        throw providerInputError(
+          `messages[].content[].input_audio.format must be one of: ${supportedAudioFormats.join(", ")}`,
+        );
+      }
+    }
+  }
+}
+
+function inferAudioMimeType(fileName: string): string {
+  const lower = fileName.trim().toLowerCase();
+  const dot = lower.lastIndexOf(".");
+  const ext = dot >= 0 ? lower.slice(dot + 1) : "";
+  switch (ext) {
+    case "wav":
+      return "audio/wav";
+    case "mp3":
+      return "audio/mpeg";
+    case "m4a":
+      return "audio/mp4";
+    case "ogg":
+      return "audio/ogg";
+    case "webm":
+      return "audio/webm";
+    case "flac":
+      return "audio/flac";
+    default:
+      return "application/octet-stream";
+  }
+}
+
+function normalizeContentTypeHeader(value: string | null): string | undefined {
+  if (!value) {
+    return undefined;
+  }
+  const [contentType] = value.split(";", 1);
+  return optionalString(contentType)?.toLowerCase();
+}
+
+async function resolveGambaQwen4AudioFile(fileInput: unknown, signal?: AbortSignal): Promise<GambaQwen4AudioFile> {
+  const file = optionalRecord(fileInput);
+  if (!file) {
+    throw providerInputError("file is required");
+  }
+  const fileName = requiredInputString(file.name, "file.name");
+  const contentBase64 = optionalString(file.content_base64);
+  const url = optionalString(file.url);
+  if (!contentBase64 && !url) {
+    throw providerInputError("file must include either content_base64 or url");
+  }
+  if (contentBase64 && url) {
+    throw providerInputError("provide only one of file.content_base64 or file.url");
+  }
+
+  const explicitMimeType = optionalString(file.mimetype);
+  if (contentBase64) {
+    const bytes = base64Bytes(contentBase64, "file.content_base64", providerInputError);
+    if (bytes.byteLength > maxAudioSourceBytes) {
+      throw providerInputError(`file.content_base64 exceeds ${maxAudioSourceBytes} bytes`);
+    }
+    return {
+      bytes,
+      fileName,
+      mimeType: explicitMimeType ?? inferAudioMimeType(fileName),
+    };
+  }
+
+  // User-supplied download URLs are always validated and fetched public-only.
+  assertPublicHttpUrl(url!, {
+    fieldName: "file.url",
+    createError: providerInputError,
+  });
+  return runProviderRequest({ signal, label: `${requestLabel} audio source` }, async (requestSignal) => {
+    const response = await providerFetch(url!, { signal: requestSignal });
+    if (!response.ok) {
+      throw providerResponseError(`failed to fetch file.url with HTTP ${response.status}`);
+    }
+    const bytes = await readBoundedResponseBytes(response, {
+      maxBytes: maxAudioSourceBytes,
+      fieldName: "file.url",
+      createError: providerInputError,
+      signal: requestSignal,
+    });
+    if (bytes.byteLength === 0) {
+      throw providerInputError("file.url returned an empty audio body");
+    }
+    return {
+      bytes,
+      fileName,
+      mimeType:
+        explicitMimeType ??
+        normalizeContentTypeHeader(response.headers.get("content-type")) ??
+        inferAudioMimeType(fileName),
+    };
+  });
+}
+
+function appendMultipartField(formData: FormData, key: string, value: unknown): void {
+  if (value === undefined || value === null) {
+    return;
+  }
+  formData.append(key, optionalScalarString(value) ?? JSON.stringify(value));
+}
+
+async function buildGambaQwen4AudioFormData(
+  input: Record<string, unknown>,
+  model: string,
+  signal?: AbortSignal,
+): Promise<FormData> {
+  const audioFile = await resolveGambaQwen4AudioFile(input.file, signal);
+  const formData = new FormData();
+  formData.set("file", new File([audioFile.bytes], audioFile.fileName, { type: audioFile.mimeType }));
+  formData.set("model", model);
+
+  for (const [key, value] of Object.entries(input)) {
+    if (key === "file" || key === "model" || key === "stream" || value === undefined || value === null) {
+      continue;
+    }
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        appendMultipartField(formData, `${key}[]`, item);
+      }
+      continue;
+    }
+    appendMultipartField(formData, key, value);
+  }
+
+  return formData;
 }
 
 function parseErrorEnvelope(text: string): GambaQwen4ErrorEnvelope {
@@ -322,22 +633,31 @@ function gambaQwen4Request(input: GambaQwen4RequestInput, context: GambaQwen4Con
   return runProviderRequest(
     { signal: context.signal, label: requestLabel, timeoutMs: input.timeoutMs },
     async (signal) => {
+      const body = input.body;
+      const requestBody: BodyInit | undefined =
+        body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(compactObject(body));
       const headers = new Headers({
         "accept": "application/json",
         "authorization": `Bearer ${context.apiKey}`,
         "user-agent": providerUserAgent,
       });
-      if (input.body !== undefined) {
+      if (body !== undefined && !(body instanceof FormData)) {
         headers.set("content-type", "application/json");
       }
       const response = await context.fetcher(`${context.baseUrl}${input.path}`, {
         method: input.method ?? "GET",
         headers,
-        body: input.body === undefined ? undefined : JSON.stringify(compactObject(input.body)),
+        body: requestBody,
         signal,
       });
       if (!response.ok) {
         throw await readGambaQwen4Error(response, signal);
+      }
+      if (input.allowPlainTextResponse) {
+        const contentType = normalizeContentTypeHeader(response.headers.get("content-type"));
+        if (contentType && contentType !== "application/json" && !contentType.endsWith("+json")) {
+          return { text: await response.text() };
+        }
       }
       return readProviderJsonBody(response, {
         emptyBody: null,
@@ -355,12 +675,28 @@ const gambaQwen4Executors: ProviderExecutors = defineProviderExecutors<GambaQwen
     },
     chat_completions(input, context) {
       assertStreamingDisabled(input);
+      validateChatCompletionAudioParts(input.messages);
       const body = {
         ...input,
-        model: resolveRequestedModel(input, context),
+        model: resolveRequestedModel(input, context.defaultModel),
       };
       return gambaQwen4Request(
         { path: "/chat/completions", method: "POST", body, timeoutMs: inferenceRequestTimeoutMs },
+        context,
+      );
+    },
+    async audio_transcriptions(input, context) {
+      assertStreamingDisabled(input);
+      const model = resolveRequestedModel(input, context.defaultModel);
+      const formData = await buildGambaQwen4AudioFormData(input, model, context.signal);
+      return gambaQwen4Request(
+        {
+          path: "/audio/transcriptions",
+          method: "POST",
+          body: formData,
+          timeoutMs: inferenceRequestTimeoutMs,
+          allowPlainTextResponse: true,
+        },
         context,
       );
     },
@@ -368,7 +704,7 @@ const gambaQwen4Executors: ProviderExecutors = defineProviderExecutors<GambaQwen
       assertStreamingDisabled(input);
       const body = {
         ...input,
-        model: resolveRequestedModel(input, context),
+        model: resolveRequestedModel(input, context.defaultModel),
       };
       return gambaQwen4Request(
         { path: "/responses", method: "POST", body, timeoutMs: inferenceRequestTimeoutMs },
@@ -397,6 +733,21 @@ const gambaQwen4Proxy: ProviderProxyExecutor = defineProviderProxy({
   allowPrivateNetwork: isPrivateNetworkAccessAllowed,
   timeoutMs: inferenceRequestTimeoutMs,
   defaultHeaders: { accept: "application/json" },
+  async customizeRequest({ method, endpoint, body, setBody, credential, context }) {
+    if (method.toUpperCase() !== "POST" || !audioMultipartEndpoints.has(endpoint)) {
+      return;
+    }
+    const bodyRecord = optionalRecord(body);
+    if (!bodyRecord || !optionalRecord(bodyRecord.file)) {
+      return;
+    }
+    const defaultModel =
+      credential?.authType === "api_key"
+        ? resolveGambaQwen4DefaultModel(credential.values, credential.metadata)
+        : undefined;
+    const model = resolveRequestedModel(bodyRecord, defaultModel);
+    setBody(await buildGambaQwen4AudioFormData(bodyRecord, model, context.signal));
+  },
   readError: (response) => readGambaQwen4Error(response),
 });
 

@@ -90,6 +90,9 @@ describe("custom Cloudflare Worker entry", () => {
             choices: [{ message: { role: "assistant", content: "OK" } }],
           });
         }
+        if (url.href === "https://llm.example.com/v1/audio/transcriptions") {
+          return Response.json({ text: "Lunch 68 dollars on HSBC" });
+        }
         return new Response("not found", { status: 404 });
       }),
     );
@@ -141,7 +144,12 @@ describe("custom Cloudflare Worker entry", () => {
         Array.isArray(qwenSearchData.data) ? qwenSearchData.data : (qwenSearchData.data.results ?? [])
       ).map((item) => item.id);
       expect(qwenActionIds).toEqual(
-        expect.arrayContaining(["gamba_qwen4.list_models", "gamba_qwen4.chat_completions", "gamba_qwen4.responses"]),
+        expect.arrayContaining([
+          "gamba_qwen4.list_models",
+          "gamba_qwen4.chat_completions",
+          "gamba_qwen4.audio_transcriptions",
+          "gamba_qwen4.responses",
+        ]),
       );
 
       const swConnect = await worker.fetch(
@@ -217,13 +225,57 @@ describe("custom Cloudflare Worker entry", () => {
 
       const qwenChat = await request(
         "/v1/actions/gamba_qwen4.chat_completions",
-        { input: { messages: [{ role: "user", content: "Ping" }] } },
+        {
+          input: {
+            messages: [
+              {
+                role: "user",
+                content: [
+                  { type: "text", text: "Ping" },
+                  { type: "input_audio", input_audio: { data: "bTRhLWJ5dGVz", format: "m4a" } },
+                ],
+              },
+            ],
+          },
+        },
         { "x-oo-connector-alias": qwenAlias },
       );
       expect(qwenChat.status).toBe(200);
       expect((await qwenChat.json()).data).toEqual({
         id: "chatcmpl-99",
         choices: [{ message: { role: "assistant", content: "OK" } }],
+      });
+
+      const qwenTranscribe = await request(
+        "/v1/actions/gamba_qwen4.audio_transcriptions",
+        {
+          input: {
+            file: { name: "lunch.m4a", content_base64: "bTRhLWJ5dGVz" },
+            language: "en",
+          },
+        },
+        { "x-oo-connector-alias": qwenAlias },
+      );
+      expect(qwenTranscribe.status).toBe(200);
+      expect((await qwenTranscribe.json()).data).toEqual({
+        text: "Lunch 68 dollars on HSBC",
+      });
+
+      const qwenProxyTranscribe = await request(
+        "/v1/proxy/gamba_qwen4",
+        {
+          method: "POST",
+          endpoint: "/audio/transcriptions",
+          body: {
+            file: { name: "lunch.m4a", content_base64: "bTRhLWJ5dGVz" },
+          },
+        },
+        { "x-oo-connector-alias": qwenAlias },
+      );
+      expect(qwenProxyTranscribe.status).toBe(200);
+      expect((await qwenProxyTranscribe.json()).data).toMatchObject({
+        status: 200,
+        data: { text: "Lunch 68 dollars on HSBC" },
       });
     } finally {
       db.close();

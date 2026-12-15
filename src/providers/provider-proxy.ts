@@ -424,9 +424,17 @@ export function defineProviderProxy(input: ProviderProxyDefinition): ProviderPro
           signal: timeout.signal,
         };
         if (requestBody !== undefined) {
-          init.body = typeof requestBody === "string" ? requestBody : JSON.stringify(requestBody);
-          if (!headers.has("content-type") && typeof requestBody !== "string") {
-            headers.set("content-type", "application/json");
+          if (requestBody instanceof FormData) {
+            // Let fetch generate the multipart boundary header from the FormData payload.
+            headers.delete("content-type");
+            init.body = requestBody;
+          } else if (requestBody instanceof Blob || requestBody instanceof ArrayBuffer) {
+            init.body = requestBody;
+          } else {
+            init.body = typeof requestBody === "string" ? requestBody : JSON.stringify(requestBody);
+            if (!headers.has("content-type") && typeof requestBody !== "string") {
+              headers.set("content-type", "application/json");
+            }
           }
         }
 
