@@ -76,13 +76,15 @@ describe("Granola MCP meeting responses", () => {
   });
 
   it("accepts bare less-than signs in element text while keeping markup intact", () => {
-    expect(parseGranolaMeetings(meetings(`meeting_at="${occurredAt}"><summary>a < b and x <= y</summary>`))).toEqual([
+    expect(
+      parseGranolaMeetings(meetings(`meeting_at="${occurredAt}"><summary>List<T> and a < b and x <= y</summary>`)),
+    ).toEqual([
       {
         id: "m1",
         title: "Standup",
         date: occurredAt,
         attendees: "",
-        summary: "a < b and x <= y",
+        summary: "List<T> and a < b and x <= y",
       },
     ]);
   });

@@ -44,6 +44,17 @@ afterEach(() => {
 });
 
 describe("Meituan Business AI Hub actions", () => {
+  it("preserves authentication terms in successful OCR results", async () => {
+    const content = JSON.stringify({ title: "Access Token", text: "unauthorized" });
+    stubMeituanResponse({ code: 0, data: content });
+    expect(
+      await execute("meituan_business", "common_infomation_ocr_recognition", {
+        imageUrl: "https://example.com/test.jpg",
+        vlm_keys: "title,text",
+      }),
+    ).toEqual({ ok: true, output: { content } });
+  });
+
   it("executes a real-time weather query through the generated provider registry", async () => {
     const requests = stubMeituanResponse({ code: 0, data: { condition: "Sunny", temperature: "21" } });
 

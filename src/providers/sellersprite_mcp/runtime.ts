@@ -5,6 +5,7 @@ import { optionalRecord, optionalString } from "../../core/cast.ts";
 import { readBoundedResponseBytes } from "../../core/request.ts";
 import { callMcpTool, listMcpTools } from "../mcp-tools.ts";
 import { providerInputError, providerResponseError, ProviderRequestError } from "../provider-runtime.ts";
+import { shortWindowSortFields, longWindowSortFields } from "./category-sort.ts";
 
 export const endpoint = "https://mcp.sellersprite.com/v2/mcp";
 export const extendedTimeoutMs = 150_000;
@@ -70,6 +71,23 @@ export async function call(
   name: string,
   args: Record<string, unknown>,
 ): Promise<unknown> {
+  if (
+    name === "keyword_aba_list" &&
+    Array.isArray(args.asins) &&
+    args.asins.length > 0 &&
+    (optionalString(args.keyword)?.trim() || (Array.isArray(args.includeKeywords) && args.includeKeywords.length > 0))
+  ) {
+    throw providerInputError("asins cannot be combined with keyword or includeKeywords");
+  }
+  if (name === "category_stats_list" && typeof args.orderField === "string") {
+    const range = args.dataRange ?? "LAST_30_DAYS";
+    if (
+      (range === "LAST_30_DAYS" && longWindowSortFields.includes(args.orderField)) ||
+      (range === "LAST_24_MONTHS" && shortWindowSortFields.includes(args.orderField))
+    ) {
+      throw providerInputError(`orderField ${args.orderField} is unavailable for ${range}`);
+    }
+  }
   if (name === "asin_list" && args.filterSub === true && !optionalString(args.categoryId))
     throw providerInputError("categoryId is required when filterSub is true");
   if (name === "asin_related_list") {

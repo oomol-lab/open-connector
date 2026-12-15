@@ -1,0 +1,25 @@
+export const shortWindowSortFields: readonly string[] = [
+  "avg_reviews",
+  "ranking",
+  "top_products",
+  "l1_new_avg_rating",
+  "l3_new_avg_rating",
+  "l6_new_avg_rating",
+  "l12_new_avg_rating",
+  "new_avg_price",
+  "new_avg_revenue",
+  "new_avg_reviews",
+  "new_avg_sales",
+  "new_count",
+];
+export const longWindowSortFields: readonly string[] = [
+  "annual_growth_rate",
+  "weighted_avg_price",
+  "avg_ratings",
+  "top20_avg_bsr",
+  "top20_avg_sales",
+  "top20_avg_revenue",
+  "new_total_revenue",
+  "new_total_sales",
+  "new_weighted_avg_price",
+];

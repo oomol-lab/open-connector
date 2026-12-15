@@ -33,7 +33,11 @@ function normalizeGranolaXml(text: string): string {
     .map((part, index) =>
       index % 2 === 1
         ? part
-        : part.replace(attachmentsGuidance, "").replace(bareAmpersand, "&amp;").replace(bareLessThan, "&lt;"),
+        : part
+            .replace(attachmentsGuidance, "")
+            .replace(bareAmpersand, "&amp;")
+            .replace(/([\w$])<([A-Z]\w*)>/g, "$1&lt;$2>")
+            .replace(bareLessThan, "&lt;"),
     )
     .join("");
 }
