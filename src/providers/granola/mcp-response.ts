@@ -23,10 +23,18 @@ const xml = new XMLParser({
 const attachmentsGuidance = /<attachments_guidance(?:\s[^>]*)?>[\s\S]*?<\/attachments_guidance>/g;
 const preservedXmlRegion = /(<!\[CDATA\[[\s\S]*?\]\]>|<!--[\s\S]*?-->)/g;
 
-function stripAttachmentsGuidance(text: string): string {
+// Keep XML entities and markup intact. Comparisons and Markdown autolinks are note text.
+const bareAmpersand = /&(?!(?:amp|lt|gt|apos|quot|#\d+|#x[\da-fA-F]+);)/g;
+const bareLessThan = /<(?!(?:[!?/]|[\p{L}_][\p{L}\p{N}_.:-]*(?:\s*\/?>|\s+[\p{L}_:][\p{L}\p{N}_.:-]*\s*=)))/gu;
+
+function normalizeGranolaXml(text: string): string {
   return text
     .split(preservedXmlRegion)
-    .map((part, index) => (index % 2 === 1 ? part : part.replace(attachmentsGuidance, "")))
+    .map((part, index) =>
+      index % 2 === 1
+        ? part
+        : part.replace(attachmentsGuidance, "").replace(bareAmpersand, "&amp;").replace(bareLessThan, "&lt;"),
+    )
     .join("");
 }
 
@@ -34,7 +42,7 @@ function parseGranolaXml(text: string): Record<string, unknown> {
   try {
     // Granola uses XML fragments, including access notices beside meeting data. DTDs are unnecessary.
     if (/<!DOCTYPE|<!ENTITY/i.test(text)) throw new Error("Unsupported XML declaration");
-    const response = `<granola_response>${stripAttachmentsGuidance(text)}</granola_response>`;
+    const response = `<granola_response>${normalizeGranolaXml(text)}</granola_response>`;
     SyntaxValidator.validate(response);
     return requiredResponseRecord(xml.parse(response).granola_response, "Granola MCP XML");
   } catch (error) {

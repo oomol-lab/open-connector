@@ -61,6 +61,44 @@ describe("Granola MCP meeting responses", () => {
     ]);
   });
 
+  it("accepts unescaped ampersands in summaries while preserving entity references", () => {
+    expect(
+      parseGranolaMeetings(meetings(`meeting_at="${occurredAt}"><summary>PR &amp; Agent & MCP & Plugins</summary>`)),
+    ).toEqual([
+      {
+        id: "m1",
+        title: "Standup",
+        date: occurredAt,
+        attendees: "",
+        summary: "PR & Agent & MCP & Plugins",
+      },
+    ]);
+  });
+
+  it("accepts bare less-than signs in element text while keeping markup intact", () => {
+    expect(parseGranolaMeetings(meetings(`meeting_at="${occurredAt}"><summary>a < b and x <= y</summary>`))).toEqual([
+      {
+        id: "m1",
+        title: "Standup",
+        date: occurredAt,
+        attendees: "",
+        summary: "a < b and x <= y",
+      },
+    ]);
+  });
+
+  it("preserves comparisons, links and literal ampersands in meetings with screenshots", () => {
+    const note = "x<y and x<y + 1, R&D-team; <https://example.com> <user@example.com>";
+    const response = screenshotMeetingResponse.replace(
+      /<summary>[\s\S]*?<\/summary>/,
+      "<summary>" + note + "</summary>",
+    );
+    expect(parseGranolaMeetings(response)[0]).toMatchObject({
+      summary: note,
+      attachments: [{ id: "a1" }, { id: "a2" }, { id: "a3" }],
+    });
+  });
+
   it.each([
     '<summary status="empty">No summary. This note is empty: it has no notes and no AI summary has been generated for it.</summary>',
     '<summary status="empty" />',
