@@ -62,6 +62,7 @@ const defaultCardFields = [
   "idBoard",
   "idList",
   "idMembers",
+  "dateLastActivity",
 ];
 
 export const trelloActionHandlers: ProviderActionHandlers<"trello", TrelloActionHandler> = {
@@ -820,6 +821,7 @@ function normalizeCard(payload: Record<string, unknown>) {
     closed: optionalBoolean(payload.closed),
     due: payload.due === null ? null : readOptionalString(payload.due),
     dueComplete: optionalBoolean(payload.dueComplete),
+    dateLastActivity: readOptionalString(payload.dateLastActivity),
   });
 }
 

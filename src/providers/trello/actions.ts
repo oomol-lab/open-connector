@@ -75,6 +75,7 @@ const trelloCardSchema = s.object(
     closed: s.boolean("Whether the card is closed."),
     due: s.nullable(s.dateTime("Card due date in ISO 8601 format.")),
     dueComplete: s.boolean("Whether the card due date is marked complete."),
+    dateLastActivity: s.dateTime("The last activity time on the card, including checklist updates."),
   },
   {
     optional: [
@@ -89,6 +90,7 @@ const trelloCardSchema = s.object(
       "closed",
       "due",
       "dueComplete",
+      "dateLastActivity",
     ],
     additionalProperties: true,
   },
