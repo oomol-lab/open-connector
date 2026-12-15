@@ -14,6 +14,51 @@ type QuoActionHandler = (input: Record<string, unknown>, context: QuoActionConte
 export const quoApiBaseUrl = "https://api.openphone.com";
 
 export const quoActionHandlers: ProviderActionHandlers<"quo", QuoActionHandler> = {
+  list_conversations(input, context) {
+    return quoRequest(
+      {
+        path: "/v1/conversations",
+        query: compactObject({
+          phoneNumbers: readOptionalStringArray(input.phoneNumbers),
+          updatedAfter: readOptionalString(input.updatedAfter),
+          maxResults: readOptionalNumber(input.maxResults),
+          pageToken: readOptionalString(input.pageToken),
+        }),
+      },
+      context,
+    );
+  },
+  list_calls(input, context) {
+    return quoRequest(
+      {
+        path: "/v1/calls",
+        query: compactObject({
+          phoneNumberId: readRequiredString(input.phoneNumberId, "phoneNumberId"),
+          participants: readStringArray(input.participants, "participants"),
+          createdAfter: readOptionalString(input.createdAfter),
+          createdBefore: readOptionalString(input.createdBefore),
+          maxResults: readOptionalNumber(input.maxResults),
+          pageToken: readOptionalString(input.pageToken),
+        }),
+      },
+      context,
+    );
+  },
+  get_call_voicemail(input, context) {
+    return quoRequest(
+      {
+        path: `/v1/call-voicemails/${encodePath(readRequiredString(input.callId, "callId"))}`,
+        missingIsNull: true,
+      },
+      context,
+    );
+  },
+  get_call_recordings(input, context) {
+    return quoRequest(
+      { path: `/v1/call-recordings/${encodePath(readRequiredString(input.callId, "callId"))}` },
+      context,
+    );
+  },
   list_phone_numbers(input, context) {
     return quoRequest(
       {
@@ -176,6 +221,7 @@ interface QuoRequestInput {
   path: string;
   query?: Record<string, QueryValue>;
   body?: Record<string, unknown>;
+  missingIsNull?: boolean;
 }
 
 async function quoRequest(input: QuoRequestInput, context: QuoActionContext) {
@@ -202,6 +248,7 @@ async function quoRequest(input: QuoRequestInput, context: QuoActionContext) {
     );
   }
 
+  if (response.status === 404 && input.missingIsNull) return { data: null };
   if (!response.ok) {
     throw createQuoError(response.status, payload);
   }
