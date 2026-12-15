@@ -23,6 +23,7 @@ export const executors: ProviderExecutors = defineProviderExecutors({
       apiBaseUrl: urls.apiBaseUrl,
       fetcher,
       signal: context.signal,
+      transitFiles: context.transitFiles,
     };
   },
 });
