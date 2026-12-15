@@ -66,6 +66,9 @@ export const todoistActionHandlers: ProviderActionHandlers<"todoist", ProviderRu
   update_task(input, context) {
     return updateTask(input, context);
   },
+  move_task(input, context) {
+    return moveTask(input, context);
+  },
   close_task(input, context) {
     return closeTask(input, context);
   },
@@ -307,15 +310,51 @@ async function createTask(input: Record<string, unknown>, context: BearerProvide
 }
 
 async function updateTask(input: Record<string, unknown>, context: BearerProviderContext): Promise<unknown> {
-  return {
-    task: await requestTodoistJson({
+  const taskId = requiredString(input.taskId, "taskId", providerInputError);
+  const { project_id, section_id, parent_id, ...body } = buildTaskBody(input, false);
+  // Todoist's update endpoint does not move tasks; a new project, section or parent goes to the move endpoint.
+  const destination = compactObject({ project_id, section_id, parent_id });
+  let task: unknown;
+  if (Object.keys(destination).length > 0) {
+    task = await requestTodoistMove(taskId, destination, context);
+  }
+  if (task === undefined || Object.keys(body).length > 0) {
+    task = await requestTodoistJson({
       ...requestContext(context),
-      path: `/tasks/${encodeURIComponent(requiredString(input.taskId, "taskId", providerInputError))}`,
+      path: `/tasks/${encodeURIComponent(taskId)}`,
       method: "POST",
       notFoundAsInvalidInput: true,
-      body: buildTaskBody(input, false),
-    }),
-  };
+      body,
+    });
+  }
+  return { task };
+}
+
+async function moveTask(input: Record<string, unknown>, context: BearerProviderContext): Promise<unknown> {
+  const taskId = requiredString(input.taskId, "taskId", providerInputError);
+  const destination = compactObject({
+    project_id: optionalString(input.projectId),
+    section_id: optionalString(input.sectionId),
+    parent_id: optionalString(input.parentId),
+  });
+  return { task: await requestTodoistMove(taskId, destination, context) };
+}
+
+async function requestTodoistMove(
+  taskId: string,
+  destination: Record<string, unknown>,
+  context: BearerProviderContext,
+): Promise<unknown> {
+  if (Object.keys(destination).length !== 1) {
+    throw providerInputError("Set exactly one of projectId, sectionId or parentId to move a Todoist task.");
+  }
+  return requestTodoistJson({
+    ...requestContext(context),
+    path: `/tasks/${encodeURIComponent(taskId)}/move`,
+    method: "POST",
+    notFoundAsInvalidInput: true,
+    body: destination,
+  });
 }
 
 async function closeTask(input: Record<string, unknown>, context: BearerProviderContext): Promise<unknown> {

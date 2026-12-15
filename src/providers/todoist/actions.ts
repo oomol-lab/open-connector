@@ -153,9 +153,9 @@ const listTasksInput = s.object(
 const taskBodyFields: Record<string, JsonSchema> = {
   content: nonEmpty("Todoist task title."),
   description: s.string("Todoist task description."),
-  projectId: nonEmpty("Project ID that will own the task."),
-  sectionId: nonEmpty("Section ID that will own the task."),
-  parentId: nonEmpty("Parent task ID."),
+  projectId: nonEmpty("Project ID that will own the task. On update, the task is moved there."),
+  sectionId: nonEmpty("Section ID that will own the task. On update, the task is moved there."),
+  parentId: nonEmpty("Parent task ID. On update, the task is moved under it."),
   order: s.integer("Task order."),
   labels: s.stringArray("Todoist label names to attach.", { minItems: 1 }),
   priority: s.integer("Todoist priority from 1 to 4.", { minimum: 1, maximum: 4 }),
@@ -181,6 +181,17 @@ const updateTaskInput = s.object(
   "The input payload for this action.",
   { taskId: nonEmpty("Todoist task ID."), ...taskBodyFields },
   { optional: Object.keys(taskBodyFields) },
+);
+
+const moveTaskInput = s.object(
+  "The input payload for this action. Set exactly one of projectId, sectionId or parentId.",
+  {
+    taskId: nonEmpty("Todoist task ID."),
+    projectId: nonEmpty("Project ID to move the task to."),
+    sectionId: nonEmpty("Section ID to move the task to."),
+    parentId: nonEmpty("Task ID to move the task under."),
+  },
+  { optional: ["projectId", "sectionId", "parentId"] },
 );
 
 const listCommentsInput = s.object(
@@ -331,9 +342,18 @@ export const todoistActions: ActionDefinition[] = [
   defineProviderAction(service, {
     name: "update_task",
     operationType: "write",
-    description: "Update a Todoist task.",
+    description:
+      "Update a Todoist task. A projectId, sectionId or parentId moves the task through Todoist's move endpoint.",
     requiredScopes: todoistOAuthScopes,
     inputSchema: updateTaskInput,
+    outputSchema: s.object({ task: rawObject }),
+  }),
+  defineProviderAction(service, {
+    name: "move_task",
+    operationType: "write",
+    description: "Move a Todoist task to another project or section, or under another task.",
+    requiredScopes: todoistOAuthScopes,
+    inputSchema: moveTaskInput,
     outputSchema: s.object({ task: rawObject }),
   }),
   defineProviderAction(service, {

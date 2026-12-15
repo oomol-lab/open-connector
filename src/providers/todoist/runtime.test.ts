@@ -1,0 +1,100 @@
+import { describe, expect, it } from "vitest";
+import { todoistActionHandlers } from "./runtime.ts";
+
+interface TodoistCall {
+  method: string;
+  path: string;
+  body?: Record<string, unknown>;
+}
+
+// Mirrors Todoist API v1: POST /tasks/{id} ignores project_id, section_id and parent_id and rejects a body with no
+// other field, while POST /tasks/{id}/move takes exactly one of them.
+function fakeTodoist(task: Record<string, unknown>): { calls: TodoistCall[]; fetcher: typeof fetch } {
+  const calls: TodoistCall[] = [];
+  const fetcher = (async (url: URL, init?: RequestInit) => {
+    const path = url.pathname.replace("/api/v1", "");
+    const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : undefined;
+    calls.push({ method: init?.method ?? "GET", path, body });
+    if (path === `/tasks/${task.id}/move`) {
+      Object.assign(task, body);
+      return Response.json(task);
+    }
+    if (path === `/tasks/${task.id}`) {
+      const { project_id: _project, section_id: _section, parent_id: _parent, ...fields } = body ?? {};
+      if (Object.keys(fields).length === 0) {
+        return Response.json(
+          { error: "At least one of supported fields should be set and non-empty", http_code: 400 },
+          { status: 400 },
+        );
+      }
+      Object.assign(task, fields);
+      return Response.json(task);
+    }
+    return Response.json({ error: "Not found" }, { status: 404 });
+  }) as typeof fetch;
+  return { calls, fetcher };
+}
+
+function inboxTask(): Record<string, unknown> {
+  return {
+    id: "6cRwVFPHfGx4M9qp",
+    content: "Send the venue contract back",
+    project_id: "6Jf8VQXxpwv56VQ7",
+    section_id: null,
+    parent_id: null,
+  };
+}
+
+describe("Todoist task moves", () => {
+  it("moves a task when update_task gets only a projectId", async () => {
+    const { calls, fetcher } = fakeTodoist(inboxTask());
+
+    const result = await todoistActionHandlers.update_task(
+      { taskId: "6cRwVFPHfGx4M9qp", projectId: "6X7rM8997g3RQmvh" },
+      { accessToken: "todoist_token", fetcher },
+    );
+
+    expect(result).toMatchObject({ task: { id: "6cRwVFPHfGx4M9qp", project_id: "6X7rM8997g3RQmvh" } });
+    expect(calls).toEqual([
+      { method: "POST", path: "/tasks/6cRwVFPHfGx4M9qp/move", body: { project_id: "6X7rM8997g3RQmvh" } },
+    ]);
+  });
+
+  it("moves a task and updates its other fields in one update_task", async () => {
+    const { calls, fetcher } = fakeTodoist(inboxTask());
+
+    const result = await todoistActionHandlers.update_task(
+      { taskId: "6cRwVFPHfGx4M9qp", sectionId: "6Jf8VR5FqRf6cq2w", priority: 4 },
+      { accessToken: "todoist_token", fetcher },
+    );
+
+    expect(result).toMatchObject({ task: { section_id: "6Jf8VR5FqRf6cq2w", priority: 4 } });
+    expect(calls.map((call) => [call.path, call.body])).toEqual([
+      ["/tasks/6cRwVFPHfGx4M9qp/move", { section_id: "6Jf8VR5FqRf6cq2w" }],
+      ["/tasks/6cRwVFPHfGx4M9qp", { priority: 4 }],
+    ]);
+  });
+
+  it("moves a task with move_task", async () => {
+    const { fetcher } = fakeTodoist(inboxTask());
+
+    const result = await todoistActionHandlers.move_task(
+      { taskId: "6cRwVFPHfGx4M9qp", parentId: "6cRwVCx5pGP2w3Fq" },
+      { accessToken: "todoist_token", fetcher },
+    );
+
+    expect(result).toMatchObject({ task: { parent_id: "6cRwVCx5pGP2w3Fq" } });
+  });
+
+  it("rejects a move to more than one destination before calling Todoist", async () => {
+    const { calls, fetcher } = fakeTodoist(inboxTask());
+
+    await expect(
+      todoistActionHandlers.move_task(
+        { taskId: "6cRwVFPHfGx4M9qp", projectId: "6X7rM8997g3RQmvh", sectionId: "6Jf8VR5FqRf6cq2w" },
+        { accessToken: "todoist_token", fetcher },
+      ),
+    ).rejects.toMatchObject({ status: 400 });
+    expect(calls).toEqual([]);
+  });
+});
