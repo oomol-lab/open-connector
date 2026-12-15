@@ -195,7 +195,7 @@ export function createMailActions<const TService extends string>(
         folder: folderSchema,
         uid: uidSchema,
         expectedUidValidity: s.string(
-          "Reject unless the selected mailbox has this UIDVALIDITY, checked in the same session before fetching.",
+          "For this read only, require the UIDVALIDITY previously returned by get_folder_status for the same folder. The check runs before fetching the UID.",
           { pattern: "^[1-9][0-9]*$" },
         ),
       },
