@@ -70,7 +70,9 @@ export async function call(
   name: string,
   args: Record<string, unknown>,
 ): Promise<unknown> {
-  if (name === "asin.related.list") {
+  if (name === "asin_list" && args.filterSub === true && !optionalString(args.categoryId))
+    throw providerInputError("categoryId is required when filterSub is true");
+  if (name === "asin_related_list") {
     const page = optionalRecord(args.page);
     const cursor = page?.cursor ?? 0;
     const size = page?.size ?? 100;
@@ -81,7 +83,7 @@ export async function call(
   return {
     result: await callMcpTool({
       ...mcpOptions(context),
-      requestTimeoutMs: name === "asin.review.list.extended" ? extendedTimeoutMs : requestTimeoutMs,
+      requestTimeoutMs: name === "asin_review_list_extended" ? extendedTimeoutMs : requestTimeoutMs,
       toolName: name,
       arguments: args,
       transformToolResult: normalize,

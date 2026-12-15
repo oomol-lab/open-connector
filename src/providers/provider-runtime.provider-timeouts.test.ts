@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { abuseipdbActionHandlers } from "./abuseipdb/executors.ts";
 import { datadogActionHandlers } from "./datadog/executors.ts";
+import { eventzillaActionHandlers } from "./eventzilla/runtime.ts";
 import { gammaActionHandlers } from "./gamma/executors.ts";
+import { personalAiActionHandlers } from "./personal_ai/runtime.ts";
+import { processStreetActionHandlers } from "./process_street/executors.ts";
 import { ProviderRequestError } from "./provider-runtime.ts";
+import { signwellActionHandlers } from "./signwell/runtime.ts";
 
 // `AbortSignal.timeout()` aborts with a `TimeoutError`, not an `AbortError`, so
 // a provider whose timeout branch only recognizes `AbortError` reports its own
@@ -109,5 +113,58 @@ describe("provider timeout branches", () => {
 
     expect(error.status).toBe(504);
     expect(error.message).toBe("Gamma request timed out");
+  });
+});
+
+describe.each([
+  { name: "Process Street", run: processStreetActionHandlers.list_workflows },
+  { name: "Personal AI", run: personalAiActionHandlers.send_message },
+  { name: "Eventzilla", run: eventzillaActionHandlers.list_events },
+  { name: "SignWell", run: signwellActionHandlers.get_me },
+])("$name request budget", ({ run }) => {
+  const input = { text: "hello", domainName: "demo" };
+  it("reports a timeout while awaiting headers as 504", async () => {
+    const error = await caught(
+      run(input, {
+        apiKey: "key",
+        fetcher: async () => {
+          throw timeoutAbortError();
+        },
+      }),
+    );
+    expect(error.status).toBe(504);
+  });
+  it.each([200, 403])("propagates timeouts while reading an HTTP %i body", async (status) => {
+    const error = await caught(
+      run(input, {
+        apiKey: "key",
+        fetcher: async () =>
+          new Response(
+            new ReadableStream({
+              start(controller) {
+                controller.error(timeoutAbortError());
+              },
+            }),
+            { status },
+          ),
+      }),
+    );
+    expect(error.status).toBe(504);
+  });
+  it("reports a broken success body as 502", async () => {
+    const error = await caught(
+      run(input, {
+        apiKey: "key",
+        fetcher: async () =>
+          new Response(
+            new ReadableStream({
+              start(controller) {
+                controller.error(new Error("connection closed"));
+              },
+            }),
+          ),
+      }),
+    );
+    expect(error.status).toBe(502);
   });
 });

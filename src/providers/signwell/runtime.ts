@@ -4,12 +4,11 @@ import type { ApiKeyProviderContext } from "../provider-executors.ts";
 
 import { compactObject, optionalBoolean, optionalRecord, optionalString } from "../../core/cast.ts";
 import {
-  createProviderTimeout,
-  isAbortLikeError,
+  readProviderErrorTextBody,
+  runProviderRequest,
   providerUserAgent,
   ProviderRequestError,
   providerInputError,
-  defaultProviderRequestTimeoutMs,
 } from "../provider-runtime.ts";
 
 const signwellApiBaseUrl = "https://www.signwell.com";
@@ -258,16 +257,14 @@ async function requestSignwellJson<T>(input: {
   body?: Record<string, unknown>;
   signal?: AbortSignal;
 }): Promise<T> {
-  const timeoutHandle = createProviderTimeout(input.signal);
-
-  try {
+  return runProviderRequest({ label: "SignWell", signal: input.signal }, async (signal) => {
     const response = await input.fetcher(new URL(input.path, signwellApiBaseUrl), {
       method: input.method ?? "GET",
       headers: buildHeaders(input.apiKey, input.body ? { "content-type": "application/json" } : {}),
       body: input.body ? JSON.stringify(input.body) : undefined,
-      signal: timeoutHandle.signal,
+      signal,
     });
-    const payload = await readPayload(response);
+    const payload = await readPayload(response, signal);
 
     if (!response.ok) {
       throw createSignwellError(response.status, payload, input.phase);
@@ -283,25 +280,7 @@ async function requestSignwellJson<T>(input: {
     }
 
     return record as T;
-  } catch (error) {
-    if (error instanceof ProviderRequestError) {
-      throw error;
-    }
-
-    if (timeoutHandle.didTimeout() || isAbortLikeError(error)) {
-      throw new ProviderRequestError(
-        504,
-        `SignWell request timed out after ${Math.max(1, Math.ceil(defaultProviderRequestTimeoutMs / 1000))} seconds`,
-      );
-    }
-
-    throw new ProviderRequestError(
-      502,
-      error instanceof Error ? `SignWell request failed: ${error.message}` : "SignWell request failed",
-    );
-  } finally {
-    timeoutHandle.cleanup();
-  }
+  });
 }
 
 function buildHeaders(apiKey: string, extraHeaders: Record<string, string>): Record<string, string> {
@@ -313,8 +292,10 @@ function buildHeaders(apiKey: string, extraHeaders: Record<string, string>): Rec
   };
 }
 
-async function readPayload(response: Response): Promise<unknown> {
-  const text = await response.text().catch(() => "");
+async function readPayload(response: Response, signal: AbortSignal): Promise<unknown> {
+  const text = response.ok
+    ? await response.text()
+    : await readProviderErrorTextBody(response, "signwell error response", signal);
   if (!text.trim()) {
     return null;
   }

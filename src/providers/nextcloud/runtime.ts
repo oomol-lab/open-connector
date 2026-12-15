@@ -14,6 +14,7 @@ import {
   providerResponseError,
   providerUserAgent,
   requiredInputString,
+  requiredResponseRecord,
 } from "../provider-runtime.ts";
 
 const requestTimeoutMs = 60_000;
@@ -362,6 +363,7 @@ async function readNextcloudErrorMessage(response: Response): Promise<string | u
 }
 
 function parseDavEntries(xml: string, context: NextcloudActionContext): NextcloudFileEntry[] {
+  if (/<!DOCTYPE|<!ENTITY/i.test(xml)) throw providerResponseError("Unexpected Nextcloud XML declaration");
   const validation = XMLValidator.validate(xml);
   if (validation !== true) {
     throw new ProviderRequestError(502, "Nextcloud returned malformed WebDAV XML", validation.err);
@@ -378,8 +380,9 @@ function parseDavEntries(xml: string, context: NextcloudActionContext): Nextclou
         : "Nextcloud WebDAV XML parsing failed",
     );
   }
-  const multistatus = optionalRecord(optionalRecord(parsed)?.multistatus);
-  const responses = asRecords(multistatus?.response);
+  const multistatus = optionalRecord(parsed)?.multistatus;
+  if (multistatus === "") return [];
+  const responses = asRecords(requiredResponseRecord(multistatus, "Nextcloud WebDAV multistatus").response);
   return responses.flatMap((response) => {
     const href = optionalString(response.href);
     if (!href) {

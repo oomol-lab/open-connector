@@ -311,3 +311,15 @@ it("uses the user's files root for global search and rejects another user's resu
   });
   await expect(nextcloudActionHandlers.search_files!({ query: "file" }, ctx)).rejects.toMatchObject({ status: 502 });
 });
+
+it.each(["<html>login</html>", '<!DOCTYPE d:multistatus><d:multistatus xmlns:d="DAV:"/>'])(
+  "rejects non-DAV responses and XML declarations: %s",
+  async (xml) => {
+    await expect(
+      nextcloudActionHandlers.list_directory(
+        {},
+        context(async () => new Response(xml)),
+      ),
+    ).rejects.toMatchObject({ status: 502 });
+  },
+);
