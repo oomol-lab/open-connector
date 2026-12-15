@@ -194,8 +194,12 @@ export function createMailActions<const TService extends string>(
       {
         folder: folderSchema,
         uid: uidSchema,
+        expectedUidValidity: s.string(
+          "Reject unless the selected mailbox has this UIDVALIDITY, checked in the same session before fetching.",
+          { pattern: "^[1-9][0-9]*$" },
+        ),
       },
-      { optional: ["folder"] },
+      { optional: ["folder", "expectedUidValidity"] },
     ),
     outputSchema: s.requiredObject(mailText("The response returned when fetching one Mail Service email."), {
       folder: nonEmptyStringSchema("The IMAP folder path that contained the message."),

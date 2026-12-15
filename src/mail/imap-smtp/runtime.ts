@@ -299,10 +299,11 @@ export async function executeMailAction(
         };
       }
       case "get_email": {
-        const getInput = input as { folder?: string; uid: number };
+        const getInput = input as { folder?: string; uid: number; expectedUidValidity?: string };
         const folder = getInput.folder ?? defaultFolder;
         const message = await protocol.fetchMessage(credential, folder, getInput.uid, {
           maxBytes: mailMessageFetchByteLimit,
+          expectedUidValidity: getInput.expectedUidValidity,
         });
         return {
           folder,
