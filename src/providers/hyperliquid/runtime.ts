@@ -85,15 +85,7 @@ async function requestInfo(body: InfoRequest, context: ProviderRequestContext): 
       signal,
     });
     if (!response.ok) {
-      // Hyperliquid answers a body it cannot read with 422 and a plain-text reason.
-      const message = (await readProviderErrorTextBody(response, "Hyperliquid error response", signal)).trim();
-      throw new ProviderRequestError(
-        response.status,
-        message || `Hyperliquid request failed with HTTP ${response.status}.`,
-        withRetryAfterSeconds(response),
-        // No request carries a credential, so a 401 or 403 never means "reconnect".
-        response.status === 401 || response.status === 403 ? "provider_error" : undefined,
-      );
+      throw await readHyperliquidError(response, signal);
     }
     // An empty body stays undefined so only a literal JSON null reads as an unknown dex.
     return readProviderJsonBody(response, {
@@ -101,6 +93,19 @@ async function requestInfo(body: InfoRequest, context: ProviderRequestContext): 
       invalidJsonMessage: "Hyperliquid returned invalid JSON.",
     });
   });
+}
+
+/** Map a failed Hyperliquid response the same way for actions and the proxy. */
+export async function readHyperliquidError(response: Response, signal?: AbortSignal): Promise<ProviderRequestError> {
+  // Hyperliquid answers a body it cannot read with 422 and a plain-text reason.
+  const message = (await readProviderErrorTextBody(response, "Hyperliquid error response", signal)).trim();
+  return new ProviderRequestError(
+    response.status,
+    message || `Hyperliquid request failed with HTTP ${response.status}.`,
+    withRetryAfterSeconds(response),
+    // No request carries a credential, so a 401 or 403 never means "reconnect".
+    response.status === 401 || response.status === 403 ? "provider_error" : undefined,
+  );
 }
 
 /**
