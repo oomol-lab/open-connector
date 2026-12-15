@@ -19,15 +19,66 @@ const xml = new XMLParser({
   isArray: (name) => name === "meeting",
 });
 
+const xmlEntityPattern = /^&(?:#\d+|#x[\da-fA-F]+|[A-Za-z_][\w.-]*);/;
+
+function escapeBareXmlCharacters(text: string): string {
+  let sanitized = "";
+  let index = 0;
+  while (index < text.length) {
+    if (text.startsWith("<![CDATA[", index)) {
+      const end = text.indexOf("]]>", index + "<![CDATA[".length);
+      const next = end === -1 ? text.length : end + 3;
+      sanitized += text.slice(index, next);
+      index = next;
+      continue;
+    }
+    if (text.startsWith("<!--", index)) {
+      const end = text.indexOf("-->", index + "<!--".length);
+      const next = end === -1 ? text.length : end + 3;
+      sanitized += text.slice(index, next);
+      index = next;
+      continue;
+    }
+    const char = text[index]!;
+    if (char === "&") {
+      const entity = xmlEntityPattern.exec(text.slice(index));
+      if (entity) {
+        sanitized += entity[0];
+        index += entity[0].length;
+      } else {
+        sanitized += "&amp;";
+        index += 1;
+      }
+      continue;
+    }
+    if (char === "<") {
+      const next = text[index + 1];
+      if (next !== undefined && /[\p{L}_:/!?]/u.test(next)) {
+        sanitized += char;
+      } else {
+        sanitized += "&lt;";
+      }
+      index += 1;
+      continue;
+    }
+    sanitized += char;
+    index += 1;
+  }
+  return sanitized;
+}
+
 function parseGranolaXml(text: string): Record<string, unknown> {
   try {
     // Granola uses XML fragments, including access notices beside meeting data. DTDs are unnecessary.
     if (/<!DOCTYPE|<!ENTITY/i.test(text)) throw new Error("Unsupported XML declaration");
-    const response = `<granola_response>${text}</granola_response>`;
+    const response = `<granola_response>${escapeBareXmlCharacters(text)}</granola_response>`;
     SyntaxValidator.validate(response);
     return requiredResponseRecord(xml.parse(response).granola_response, "Granola MCP XML");
-  } catch {
-    throw providerResponseError("Granola returned malformed MCP XML.");
+  } catch (error) {
+    const detail = error instanceof Error ? error.message.replace(/\s+/g, " ").trim().replace(/\.$/, "") : "";
+    throw providerResponseError(
+      detail ? `Granola returned malformed MCP XML: ${detail}.` : "Granola returned malformed MCP XML.",
+    );
   }
 }
 

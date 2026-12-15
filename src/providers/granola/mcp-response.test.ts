@@ -25,6 +25,38 @@ describe("Granola MCP meeting responses", () => {
     ]);
   });
 
+  it("accepts unescaped ampersands in summaries while preserving entity references", () => {
+    expect(
+      parseGranolaMeetings(meetings(`meeting_at="${occurredAt}"><summary>PR &amp; Agent & MCP & Plugins</summary>`)),
+    ).toEqual([
+      {
+        id: "m1",
+        title: "Standup",
+        date: occurredAt,
+        attendees: "",
+        summary: "PR & Agent & MCP & Plugins",
+      },
+    ]);
+  });
+
+  it("accepts bare less-than signs in element text while keeping markup intact", () => {
+    expect(parseGranolaMeetings(meetings(`meeting_at="${occurredAt}"><summary>a < b and x <= y</summary>`))).toEqual([
+      {
+        id: "m1",
+        title: "Standup",
+        date: occurredAt,
+        attendees: "",
+        summary: "a < b and x <= y",
+      },
+    ]);
+  });
+
+  it("includes the validator reason when MCP XML is malformed", () => {
+    expect(() =>
+      parseGranolaMeetings('<meetings_data count="1"><meeting id="m1" title="Standup"></meetings_data>'),
+    ).toThrow(/Granola returned malformed MCP XML: .*Expected closing tag 'meeting'/);
+  });
+
   it.each([
     '<summary status="empty">No summary. This note is empty: it has no notes and no AI summary has been generated for it.</summary>',
     '<summary status="empty" />',

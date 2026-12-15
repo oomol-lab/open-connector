@@ -40,6 +40,23 @@ describe("granola MCP meeting actions", () => {
       meetings: [{ id: "m1", title: "Standup", date: "2026-11-18T18:37:16+00:00", attendees: "", summary: "" }],
     });
   });
+
+  it("returns a meeting whose summary contains an unescaped ampersand", async () => {
+    client.callTool.mockResolvedValue(
+      meetingXml(' meeting_at="2026-11-18T18:37:16+00:00"><summary>PR & Agent</summary>'),
+    );
+    await expect(granolaMcpActionHandlers.get_meetings({ meeting_ids: ["m1"] }, context)).resolves.toEqual({
+      meetings: [
+        {
+          id: "m1",
+          title: "Standup",
+          date: "2026-11-18T18:37:16+00:00",
+          attendees: "",
+          summary: "PR & Agent",
+        },
+      ],
+    });
+  });
 });
 
 describe("granola MCP get_note", () => {
