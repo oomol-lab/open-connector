@@ -17,6 +17,7 @@ const fileEntrySchema = s.looseRequiredObject(
     name: s.string("The entry display name."),
     type: s.stringEnum("The entry type.", ["file", "directory", "unknown"]),
     href: s.string("The WebDAV resource URL path returned by Nextcloud."),
+    fileId: s.nullableString("Server file ID used in Nextcloud file links."),
     contentType: s.nullableString("The MIME type reported by Nextcloud, when available."),
     sizeBytes: s.nullableInteger("The content length in bytes, when available."),
     uploadedAt: s.nullableString("The server upload time in ISO 8601 format, when available."),
@@ -25,7 +26,9 @@ const fileEntrySchema = s.looseRequiredObject(
     etag: s.nullableString("The entity tag, when available."),
     permissions: s.nullableString("The Nextcloud permissions string, when available."),
   },
-  { optional: ["contentType", "sizeBytes", "uploadedAt", "createdAt", "lastModified", "etag", "permissions"] },
+  {
+    optional: ["fileId", "contentType", "sizeBytes", "uploadedAt", "createdAt", "lastModified", "etag", "permissions"],
+  },
 );
 
 const userSchema = s.looseRequiredObject(
