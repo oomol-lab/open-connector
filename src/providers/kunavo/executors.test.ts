@@ -144,6 +144,7 @@ it.each([307, 308])("never replays chat input to a redirect target on HTTP %i", 
 it.each([
   { code: "model_not_found", type: "invalid_request_error" },
   { code: null, type: "model_not_found" },
+  { code: "not_found_error", type: "not_found_error", param: null },
 ])("suggests discovery for an unknown model without echoing the request or changing models", async (error) => {
   const fetcher = vi.fn(async () => Response.json({ error: { ...error, message: "Private input" } }, { status: 404 }));
   vi.stubGlobal("fetch", fetcher);
@@ -158,6 +159,19 @@ it.each([
   });
   expect(JSON.stringify(result)).not.toContain("Private input");
   expect(fetcher).toHaveBeenCalledOnce();
+});
+
+it("does not suggest model discovery for non-chat 404 responses", async () => {
+  const fetcher = vi.fn(async () => Response.json({ error: { code: "not_found_error" } }, { status: 404 }));
+  vi.stubGlobal("fetch", fetcher);
+  await expect(executors["kunavo.list_chat_models"]!({}, context)).resolves.toMatchObject({
+    ok: false,
+    error: { message: "Kunavo API returned HTTP 404" },
+  });
+  await expect(credentialValidators.apiKey!({ apiKey: "example-key", values: {} }, { fetcher })).rejects.toMatchObject({
+    status: 404,
+    message: "Kunavo API returned HTTP 404",
+  });
 });
 
 it("prefers a specific 404 code to a conflicting error type", async () => {

@@ -26,6 +26,7 @@ const service = "kunavo";
 const providerName = "Kunavo API";
 
 async function readKunavoError(
+  path: KunavoRequest["path"],
   response: Response,
   phase: ProviderRequestPhase,
   signal?: AbortSignal,
@@ -44,7 +45,9 @@ async function readKunavoError(
       "Check your Kunavo balance and the spending limits for your key, group and account.",
     );
   }
-  if (status === 404 && (optionalString(error?.code) ?? error?.type) === "model_not_found") {
+  // The chat route also uses not_found_error for unknown or paused model IDs.
+  const code = optionalString(error?.code) ?? error?.type;
+  if (status === 404 && path === "/chat/completions" && (code === "model_not_found" || code === "not_found_error")) {
     return new ProviderRequestError(
       status,
       "Model unavailable. Use kunavo.list_chat_models to find current model IDs.",
@@ -77,7 +80,7 @@ function requestKunavo(context: ApiKeyProviderContext, request: KunavoRequest): 
         body: request.body,
         phase: request.path === "/balance" ? "validate" : "execute",
         signal,
-        readError: readKunavoError,
+        readError: (response, phase, signal) => readKunavoError(request.path, response, phase, signal),
       }),
   );
 }
