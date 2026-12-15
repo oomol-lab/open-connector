@@ -8,6 +8,7 @@ const service = "mattermost";
 const emptyInputSchema = s.object("No input parameters are required.", {});
 const rawResponseSchema = s.unknown("The raw Mattermost API JSON response.");
 const entitySchema = s.looseObject("A Mattermost API entity object.");
+const postFileActions = ["mattermost.list_post_files", "mattermost.get_file_info", "mattermost.download_file"];
 const postSchema = s.looseObject(
   "A Mattermost post object. file_ids contains attachment IDs accepted by get_file_info and download_file.",
 );
@@ -20,12 +21,12 @@ const fileInfoSchema = s.looseRequiredObject(
   {
     id: fileIdSchema,
     name: s.string("The original filename."),
-    mime_type: s.string("The attachment MIME type, such as image/png."),
+    mime_type: s.string("The attachment MIME type, when supplied by Mattermost."),
     size: s.nonNegativeInteger("The attachment size in bytes."),
     width: s.nonNegativeInteger("The image width in pixels, when available."),
     height: s.nonNegativeInteger("The image height in pixels, when available."),
   },
-  { optional: ["width", "height"] },
+  { optional: ["mime_type", "width", "height"] },
 );
 const pageSchema = s.nonNegativeInteger("The zero-based page number to request.");
 const perPageSchema = s.integer("The number of records to request per page.", { minimum: 1 });
@@ -37,6 +38,7 @@ export const mattermostActions: ProviderActionDefinition[] = [
     description: "Fetch a Mattermost post by ID.",
     inputSchema: s.requiredObject("The ID of the post to fetch.", { postId: idSchema }),
     outputSchema: s.requiredObject("The requested post.", { post: postSchema }),
+    followUpActions: postFileActions,
   }),
   defineProviderAction(service, {
     name: "get_current_user",
@@ -121,7 +123,7 @@ export const mattermostActions: ProviderActionDefinition[] = [
       order: s.array("Mattermost post IDs in response order.", idSchema),
       raw: rawResponseSchema,
     }),
-    followUpActions: ["mattermost.list_post_files", "mattermost.get_file_info", "mattermost.download_file"],
+    followUpActions: postFileActions,
   }),
   defineProviderAction(service, {
     name: "list_post_files",

@@ -161,12 +161,20 @@ describe("Mattermost attachments", () => {
     expect(create).toHaveBeenCalledTimes(mode === "streamed" ? 0 : 1);
   });
 
-  it("downloads non-image attachments and empty files", async () => {
+  it("reads metadata without a MIME type and uses the response type for the download", async () => {
+    const file = { id: "empty-file", name: "empty.txt", size: 0 };
     stubResponses([
-      Response.json({ id: "empty-file", name: "empty.txt", size: 0 }),
+      Response.json([file]),
+      Response.json(file),
+      Response.json(file),
       new Response(null, { headers: { "content-type": "text/plain" } }),
     ]);
-    await expect(execute("download_file", { fileId: "empty-file" })).resolves.toMatchObject({
+    await expect(execute("list_post_files", { postId: "post" })).resolves.toMatchObject({
+      ok: true,
+      output: { files: [file] },
+    });
+    await expect(execute("get_file_info", { fileId: file.id })).resolves.toMatchObject({ ok: true, output: { file } });
+    await expect(execute("download_file", { fileId: file.id })).resolves.toMatchObject({
       ok: true,
       output: { file: { name: "empty.txt", mimeType: "text/plain", sizeBytes: 0 } },
     });
