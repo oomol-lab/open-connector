@@ -13,11 +13,20 @@ describe("Quo conversations and calls", () => {
       }) as typeof fetch,
     };
     await quoActionHandlers.list_calls(
-      { phoneNumberId: "PN1", participants: ["+15555555555"], pageToken: "calls" },
+      { phoneNumberId: "PN1", userId: "US2", participants: ["+15555555555"], pageToken: "calls" },
       context,
     );
     await quoActionHandlers.list_conversations(
-      { phoneNumbers: ["PN1", "+15555555555"], updatedAfter: "2026-10-17T00:00:00Z", pageToken: "conversations" },
+      {
+        phoneNumbers: ["PN1", "+15555555555"],
+        excludeInactive: false,
+        userId: "US1",
+        updatedBefore: "2026-10-18T00:00:00Z",
+        createdAfter: "2026-10-01T00:00:00Z",
+        createdBefore: "2026-10-16T00:00:00Z",
+        updatedAfter: "2026-10-17T00:00:00Z",
+        pageToken: "conversations",
+      },
       context,
     );
     expect(urls.map((url) => url.searchParams.get("maxResults"))).toEqual(["10", "10"]);
@@ -29,6 +38,14 @@ describe("Quo conversations and calls", () => {
     expect(urls.slice(2).map((url) => url.searchParams.get("maxResults"))).toEqual(["1", "100"]);
     expect(urls[0].pathname).toBe("/v1/calls");
     expect(urls[1].pathname).toBe("/v1/conversations");
+    expect(Object.fromEntries(urls[1].searchParams)).toMatchObject({
+      userId: "US1",
+      excludeInactive: "false",
+      updatedBefore: "2026-10-18T00:00:00Z",
+      createdAfter: "2026-10-01T00:00:00Z",
+      createdBefore: "2026-10-16T00:00:00Z",
+    });
+    expect(urls[0].searchParams.get("userId")).toBe("US2");
     expect(urls[1].searchParams.getAll("phoneNumbers")).toEqual(["PN1", "+15555555555"]);
     expect(urls[0].searchParams.getAll("participants")).toEqual(["+15555555555"]);
     expect(urls[0].searchParams.has("participants[]")).toBe(false);

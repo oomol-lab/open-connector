@@ -14,7 +14,7 @@ const checkSmtpSchema = s.optional(
   ),
 );
 const forceRefreshSchema = s.optional(
-  s.boolean("Skip cached results and run a fresh live verification. A fresh verification always uses a credit."),
+  s.boolean("Skip cached results and run a fresh live verification. Check credits_used for the actual charge."),
 );
 const includeDomainReputationSchema = s.optional(
   s.boolean("Also return the blacklist reputation of the domain's mail server in domain_reputation."),
@@ -82,8 +82,7 @@ export const billionverifyActions: ActionDefinition[] = [
   defineProviderAction(service, {
     name: "verify_email",
     operationType: "read",
-    description:
-      "Check whether one email address can receive mail, without sending an email. Uses 1 credit; an unknown result is free.",
+    description: "Check whether one email address can receive mail, without sending an email.",
     inputSchema: s.actionInput(
       {
         email: s.email("The email address to verify."),
@@ -99,8 +98,7 @@ export const billionverifyActions: ActionDefinition[] = [
   defineProviderAction(service, {
     name: "verify_emails",
     operationType: "read",
-    description:
-      "Verify up to 50 email addresses in one request and return a result for each. Uses 1 credit per address; unknown results are free.",
+    description: "Verify up to 50 email addresses in one request and return a result for each.",
     inputSchema: s.actionInput(
       {
         emails: s.array("The email addresses to verify.", s.email("An email address to verify."), {
@@ -143,7 +141,7 @@ export const billionverifyActions: ActionDefinition[] = [
     name: "verify_email_file",
     operationType: "write",
     description:
-      "Upload a CSV, XLSX or TXT file of email addresses for asynchronous verification. Returns a task_id to follow with billionverify.get_file_verification. Uses 1 credit per unique address; unknown results are free.",
+      "Upload a CSV, XLSX or TXT file of email addresses for asynchronous verification. Returns a task_id to follow with billionverify.get_file_verification.",
     asyncLifecycle: fileLifecycle,
     followUpActions: ["billionverify.get_file_verification", "billionverify.download_file_results"],
     inputSchema: s.requireExactlyOneProperty(
@@ -224,17 +222,17 @@ export const billionverifyActions: ActionDefinition[] = [
     name: "download_file_results",
     operationType: "read",
     description:
-      "Download the result CSV of a finished file verification job as a transit file, keeping only the rows with the chosen statuses.",
+      "Download the result CSV of a finished file verification job as a transit file, optionally filtered by status.",
     inputSchema: s.actionInput(
       {
         job_id: jobIdSchema,
         statuses: s.array(
-          "The statuses to keep. For list cleaning, valid plus catchall (and role when role addresses are wanted).",
+          "The statuses to keep. Omit to download all results. For list cleaning, valid plus catchall (and role when role addresses are wanted).",
           s.stringEnum("A verification status.", billionverifyResultStatuses),
           { minItems: 1, uniqueItems: true },
         ),
       },
-      ["job_id", "statuses"],
+      ["job_id"],
       "The finished job and the statuses to keep.",
     ),
     outputSchema: s.actionOutput(

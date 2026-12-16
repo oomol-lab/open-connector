@@ -601,7 +601,8 @@ function createLinkfoxError(
   phase: LinkfoxRequestPhase,
 ) {
   const code = businessCode ?? httpStatus;
-  const message = readErrorMessage(payload) ?? `LinkFox request failed with code ${code}`;
+  const detail = readErrorMessage(payload) ?? `LinkFox request failed with code ${code}`;
+  const message = limitErrorMessage(detail);
   if (businessCode === 401) {
     return new ProviderRequestError(phase === "validate" ? 400 : 401, message);
   }
@@ -614,7 +615,7 @@ function createLinkfoxError(
   if (code === 429 || httpStatus === 429 || code === 1003) {
     return new ProviderRequestError(429, message);
   }
-  if (code === 501 && message.toLowerCase().includes("kalodata api http 5")) {
+  if (code === 501 && detail.toLowerCase().includes("kalodata api http 5")) {
     return providerResponseError(message);
   }
   if ((httpStatus >= 400 && httpStatus < 500) || [400, 403, 404, 422, 501, 1002, 1004, 1005].includes(code)) {
@@ -655,7 +656,11 @@ function cleanErrorMessage(value: unknown) {
     .replace(/<\/?[a-z][^<>]*>/gi, " ")
     .replace(/\s+/g, " ")
     .trim();
-  return Array.from(text).slice(0, 200).join("") || undefined;
+  return text || undefined;
+}
+
+function limitErrorMessage(text: string) {
+  return Array.from(text.slice(0, 400)).slice(0, 200).join("");
 }
 
 function readErrorMessage(payload: unknown) {
@@ -1226,7 +1231,9 @@ function readDeveloperProxyBody(payload: Record<string, unknown>) {
   if (httpStatus >= 200 && httpStatus < 300) {
     return requireRecord(body, "LinkFox developer proxy returned an invalid upstream body");
   }
-  const message = readErrorMessage(body) ?? `Amazon upstream request failed with status ${httpStatus}`;
+  const message = limitErrorMessage(
+    readErrorMessage(body) ?? `Amazon upstream request failed with status ${httpStatus}`,
+  );
   if (httpStatus === 401) {
     throw new ProviderRequestError(401, message);
   }

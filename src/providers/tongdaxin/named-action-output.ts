@@ -9,7 +9,12 @@ import { providerInputError, providerResponseError, requiredResponseRecord } fro
 
 export function normalizeTongdaxinNamedActionOutput(actionName: string, result: unknown, apiKey: string): unknown {
   const resultObject = requiredResponseRecord(result, "Tongdaxin named action result");
-  throwNamedActionFailure(resultObject, apiKey);
+  if (
+    optionalBoolean(resultObject.ok) === false ||
+    optionalBoolean(recordOrEmpty(resultObject.response).ok) === false
+  ) {
+    throwNamedActionFailure(resultObject, apiKey);
+  }
 
   switch (actionName) {
     case "lookup_security":
@@ -130,15 +135,14 @@ function assertNever(value: string): never {
   throw providerResponseError(`unhandled Tongdaxin action output: ${value}`);
 }
 
-function throwNamedActionFailure(result: Record<string, unknown>, apiKey: string) {
-  const response = asObjectOrEmpty(result.response);
-  if (optionalBoolean(result.ok) !== false && optionalBoolean(response.ok) !== false) {
-    return;
-  }
-
+export function throwNamedActionFailure(value: unknown, apiKey: string): never {
+  const result = recordOrEmpty(value);
+  const response = recordOrEmpty(result.response);
   const detail =
-    optionalString(optionalRecord(result.error)?.message)?.trim() ||
-    (response.ok !== true ? optionalString(response.data)?.trim() : undefined);
+    optionalString(recordOrEmpty(result.error).message)?.trim() ||
+    (response.ok !== true ? optionalString(response.data)?.trim() : undefined) ||
+    optionalString(result.message)?.trim() ||
+    optionalString(value)?.trim();
   const summary = "Tongdaxin returned an unsuccessful tool result";
   if (!detail) throw providerResponseError(summary);
   const excerpt = Array.from(detail.replaceAll(apiKey, "[redacted]").slice(0, 240)).slice(0, 120).join("");

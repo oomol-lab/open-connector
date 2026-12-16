@@ -242,12 +242,15 @@ async function invokeTikHubEndpoint(input: Record<string, unknown>, fetcher: typ
         "provider_error",
         "TikHub returned an invalid business code",
         502,
-        compactObject({
-          upstreamStatus: response.status,
-          businessCode: rawBusinessCode,
-          requestId,
-          body: responseBody,
-        }),
+        redactTikHubError(
+          compactObject({
+            upstreamStatus: response.status,
+            businessCode: rawBusinessCode,
+            requestId,
+            body: responseBody,
+          }),
+          apiKey,
+        ),
       );
     }
 
@@ -519,6 +522,25 @@ function assertDynamicStringAllowed(value: string | boolean, path: string) {
   }
 }
 
+function redactTikHubError(value: unknown, apiKey: string, depth = 0): unknown {
+  if (depth > 32) return "[truncated]";
+  if (typeof value === "string") return value.replaceAll(apiKey, "[redacted]");
+  if (Array.isArray(value)) return value.map((item) => redactTikHubError(item, apiKey, depth + 1));
+  if (value && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [
+        key.replaceAll(apiKey, "[redacted]"),
+        redactTikHubError(item, apiKey, depth + 1),
+      ]),
+    );
+  }
+  return value;
+}
+
+function errorExcerpt(text: string | undefined) {
+  return text ? Array.from(text.slice(0, 1000)).slice(0, 500).join("") : undefined;
+}
+
 function createDynamicTikHubError(input: {
   upstreamStatus: number;
   businessCode?: unknown;
@@ -534,11 +556,12 @@ function createDynamicTikHubError(input: {
       : numericBusinessCode && numericBusinessCode >= 400 && numericBusinessCode <= 599
         ? numericBusinessCode
         : 502;
+  const body = redactTikHubError(input.body, input.apiKey);
   const data = compactObject({
     upstreamStatus: input.upstreamStatus,
-    businessCode: input.businessCode,
-    requestId: input.requestId,
-    body: input.body,
+    businessCode: redactTikHubError(input.businessCode, input.apiKey),
+    requestId: redactTikHubError(input.requestId, input.apiKey),
+    body,
   });
 
   if (status === 401) {
@@ -560,7 +583,7 @@ function createDynamicTikHubError(input: {
   }
   if (status >= 400 && status < 500) {
     const summary = "TikHub rejected the endpoint request";
-    const detail = extractTikHubErrorMessage(input.body)?.trim().replaceAll(input.apiKey, "[redacted]").slice(0, 500);
+    const detail = errorExcerpt(extractTikHubErrorMessage(body)?.trim());
     return new TikHubRequestError("invalid_input", detail ? summary + ": " + detail : summary, status, data);
   }
   return new TikHubRequestError("provider_error", "TikHub endpoint request failed", status, data);
@@ -591,7 +614,7 @@ async function requestTikHubUserJson(input: {
     });
     const payload = await readTikHubResponseBody(response, tikhubDynamicResponseMaxBytes);
     if (!response.ok) {
-      throw createUserTikHubError(response.status, payload, input.phase, input.path);
+      throw createUserTikHubError(response.status, redactTikHubError(payload, input.apiKey), input.phase, input.path);
     }
     const record = asOptionalObject(payload);
     if (!record) {
@@ -599,7 +622,7 @@ async function requestTikHubUserJson(input: {
     }
     const code = typeof record.code === "number" ? record.code : undefined;
     if (!isSuccessfulBusinessCode(code)) {
-      throw createUserTikHubError(code ?? 500, record, input.phase, input.path);
+      throw createUserTikHubError(code ?? 500, redactTikHubError(record, input.apiKey), input.phase, input.path);
     }
     return record;
   } catch (error) {
@@ -635,7 +658,7 @@ async function readTikHubResponseBody(response: Response, maxBytes: number) {
 }
 
 function createUserTikHubError(status: number, payload: unknown, phase: TikHubPhase, path: string) {
-  const message = extractTikHubErrorMessage(payload)?.slice(0, 500) ?? `TikHub request failed with status ${status}`;
+  const message = errorExcerpt(extractTikHubErrorMessage(payload)) ?? `TikHub request failed with status ${status}`;
   if (status === 401) {
     return phase === "validate"
       ? new TikHubRequestError("invalid_input", message, 400, payload)
