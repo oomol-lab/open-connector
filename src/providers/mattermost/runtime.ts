@@ -1,10 +1,15 @@
-import type { CredentialValidationResult } from "../../core/types.ts";
+import type { CredentialValidationResult, TransitFileWriter } from "../../core/types.ts";
 import type { ProviderActionHandlers } from "../provider-executors.ts";
 import type { ProviderRuntimeHandler } from "../provider-executors.ts";
 
 import { compactObject, optionalInteger, optionalRecord, optionalString, requiredString } from "../../core/cast.ts";
-import { assertPublicHttpUrl } from "../../core/request.ts";
-import { providerInputError, providerUserAgent, ProviderRequestError } from "../provider-runtime.ts";
+import { assertPublicHttpUrl, storeResponseInTransit } from "../../core/request.ts";
+import {
+  providerInputError,
+  providerUserAgent,
+  ProviderRequestError,
+  runProviderRequest,
+} from "../provider-runtime.ts";
 
 const apiPathPrefix = "/api/v4";
 const validationPath = "/users/me";
@@ -14,12 +19,31 @@ interface MattermostContext {
   apiBaseUrl: string;
   fetcher: typeof fetch;
   signal?: AbortSignal;
+  transitFiles?: TransitFileWriter;
 }
 
 type MattermostPhase = "validate" | "execute";
 type MattermostActionHandler = ProviderRuntimeHandler<MattermostContext>;
 
+interface MattermostRequestOptions {
+  path: string;
+  context: MattermostContext;
+  phase: MattermostPhase;
+  method?: "GET" | "POST";
+  query?: Record<string, unknown>;
+  body?: Record<string, unknown>;
+  accept?: string;
+}
+
 export const mattermostActionHandlers: ProviderActionHandlers<"mattermost", MattermostActionHandler> = {
+  async get_post(input, context) {
+    const post = await requestMattermostJson({
+      path: `/posts/${toPathSegment(input.postId, "postId")}`,
+      context,
+      phase: "execute",
+    });
+    return { post: requireObject(post, "Mattermost post") };
+  },
   async get_current_user(_input, context) {
     const payload = await requestMattermostJson({ path: validationPath, context, phase: "execute" });
     return { user: requireObject(payload, "Mattermost user"), raw: payload };
@@ -71,6 +95,50 @@ export const mattermostActionHandlers: ProviderActionHandlers<"mattermost", Matt
       }),
     });
     return normalizePostListPayload(payload);
+  },
+  async list_post_files(input, context) {
+    const payload = await requestMattermostJson({
+      path: `/posts/${toPathSegment(input.postId, "postId")}/files/info`,
+      context,
+      phase: "execute",
+    });
+    return { files: readObjectArray(payload, "Mattermost post files"), raw: payload };
+  },
+  async get_file_info(input, context) {
+    const payload = await requestMattermostJson({
+      path: `/files/${toPathSegment(input.fileId, "fileId")}/info`,
+      context,
+      phase: "execute",
+    });
+    return { file: requireObject(payload, "Mattermost file"), raw: payload };
+  },
+  async download_file(input, context) {
+    const fileId = requiredString(input.fileId, "fileId", providerInputError);
+    const path = `/files/${toPathSegment(fileId, "fileId")}`;
+    const { transitFiles } = context;
+    if (!transitFiles) {
+      throw providerInputError("Mattermost download_file requires transit file storage");
+    }
+    const metadata = requireObject(
+      await requestMattermostJson({ path: `${path}/info`, context, phase: "execute" }),
+      "Mattermost file",
+    );
+    const reportedSize = optionalInteger(metadata.size);
+    if (reportedSize !== undefined && reportedSize > transitFiles.maxBytes) {
+      throw new ProviderRequestError(413, `Mattermost file exceeds ${transitFiles.maxBytes} bytes`);
+    }
+    const file = await runProviderRequest({ signal: context.signal, label: "Mattermost" }, async (signal) => {
+      const response = await requestMattermostResponse({ path, context, phase: "execute", accept: "*/*" }, signal);
+      return storeResponseInTransit(response, transitFiles, {
+        name: optionalString(metadata.name) ?? fileId,
+        mimeType:
+          optionalString(metadata.mime_type) ?? response.headers.get("content-type") ?? "application/octet-stream",
+        fieldName: "Mattermost file",
+        createError: (message) => new ProviderRequestError(413, message),
+        signal,
+      });
+    });
+    return { fileId, file };
   },
   async create_post(input, context) {
     const payload = await requestMattermostJson({
@@ -141,18 +209,18 @@ export function normalizeMattermostUrls(input: unknown): { instanceUrl: string; 
   return { instanceUrl, apiBaseUrl: `${instanceUrl}${apiPathPrefix}` };
 }
 
-async function requestMattermostJson(options: {
-  path: string;
-  context: MattermostContext;
-  phase: MattermostPhase;
-  method?: "GET" | "POST";
-  query?: Record<string, unknown>;
-  body?: Record<string, unknown>;
-}): Promise<unknown> {
+async function requestMattermostJson(options: MattermostRequestOptions): Promise<unknown> {
+  return runProviderRequest({ signal: options.context.signal, label: "Mattermost" }, async (signal) => {
+    const response = await requestMattermostResponse(options, signal);
+    return readPayload(response);
+  });
+}
+
+async function requestMattermostResponse(options: MattermostRequestOptions, signal: AbortSignal): Promise<Response> {
   const url = new URL(`${options.context.apiBaseUrl}${options.path}`);
   appendQuery(url, options.query);
   const headers = new Headers({
-    "accept": "application/json",
+    "accept": options.accept ?? "application/json",
     "authorization": `Bearer ${options.context.apiKey}`,
     "user-agent": providerUserAgent,
   });
@@ -160,29 +228,16 @@ async function requestMattermostJson(options: {
     headers.set("content-type", "application/json");
   }
 
-  let response: Response;
-  try {
-    response = await options.context.fetcher(url, {
-      method: options.method ?? "GET",
-      headers,
-      body: options.body === undefined ? undefined : JSON.stringify(options.body),
-      signal: options.context.signal,
-    });
-  } catch (error) {
-    if (error instanceof ProviderRequestError) {
-      throw error;
-    }
-    throw new ProviderRequestError(
-      502,
-      error instanceof Error ? `Mattermost request failed: ${error.message}` : "Mattermost request failed",
-    );
-  }
-
-  const payload = await readPayload(response);
+  const response = await options.context.fetcher(url, {
+    method: options.method ?? "GET",
+    headers,
+    body: options.body === undefined ? undefined : JSON.stringify(options.body),
+    signal,
+  });
   if (!response.ok) {
-    throw createMattermostError(response.status, payload, options.phase);
+    throw createMattermostError(response.status, await readPayload(response), options.phase);
   }
-  return payload;
+  return response;
 }
 
 async function readPayload(response: Response): Promise<unknown> {
@@ -224,7 +279,7 @@ function appendQuery(url: URL, query: Record<string, unknown> | undefined): void
 
 function toPathSegment(value: unknown, fieldName: string): string {
   const segment = requiredString(value, fieldName, providerInputError);
-  if (segment.includes("/") || segment.includes("?") || segment.includes("#")) {
+  if (segment === "." || segment === ".." || segment.includes("/") || segment.includes("?") || segment.includes("#")) {
     throw new ProviderRequestError(400, `${fieldName} must be a Mattermost path segment`);
   }
   return encodeURIComponent(segment);
