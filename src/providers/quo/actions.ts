@@ -175,6 +175,40 @@ const messageIdInputSchema = s.object("Input parameters for reading a Quo messag
   id: idString("Quo message ID."),
 });
 
+const listConversationsInputSchema = s.object(
+  "Find Quo conversations, including callers who are not saved contacts.",
+  {
+    phoneNumbers: s.array("Quo phone number IDs or E.164 numbers.", nonEmptyString("Quo number or ID."), {
+      minItems: 1,
+      maxItems: 100,
+    }),
+    updatedAfter: s.dateTime("Only include conversations updated after this timestamp."),
+    maxResults: s.integer("Maximum conversations per page.", { minimum: 1, maximum: 100 }),
+    pageToken: pageTokenSchema,
+  },
+  { optional: ["phoneNumbers", "updatedAfter", "maxResults", "pageToken"] },
+);
+
+const listCallsInputSchema = s.object(
+  "List calls between a Quo number and one external participant.",
+  {
+    phoneNumberId: idString("Quo phone number ID."),
+    participants: s.array("External participant in E.164 format.", e164Phone("Participant phone number."), {
+      minItems: 1,
+      maxItems: 1,
+    }),
+    createdAfter: s.dateTime("Only include calls created after this timestamp."),
+    createdBefore: s.dateTime("Only include calls created before this timestamp."),
+    maxResults: s.integer("Maximum calls per page.", { minimum: 1, maximum: 100 }),
+    pageToken: pageTokenSchema,
+  },
+  { optional: ["createdAfter", "createdBefore", "maxResults", "pageToken"] },
+);
+
+const callIdInputSchema = s.requiredObject("Read content associated with a Quo call.", {
+  callId: idString("Quo call ID."),
+});
+
 const sendTextMessageInputSchema = s.object(
   "Input parameters for sending a Quo text message.",
   {
@@ -225,6 +259,44 @@ const userIdInputSchema = s.object("Input parameters for reading a Quo user.", {
 });
 
 export const quoActions: ProviderActionDefinition[] = [
+  defineProviderAction(service, {
+    name: "list_conversations",
+    operationType: "read",
+    description:
+      "List accessible Quo conversations, including unknown callers, with pagination and an update-time filter.",
+    requiredScopes: [],
+    inputSchema: listConversationsInputSchema,
+    outputSchema: listOutputSchema,
+  }),
+  defineProviderAction(service, {
+    name: "list_calls",
+    operationType: "read",
+    description: "List calls between a Quo phone number and one external participant.",
+    requiredScopes: [],
+    inputSchema: listCallsInputSchema,
+    outputSchema: listOutputSchema,
+  }),
+  defineProviderAction(service, {
+    name: "get_call_voicemail",
+    operationType: "read",
+    description:
+      "Read voicemail metadata and the transcript for a call. Quo voicemail error 1200404 returns null data.",
+    requiredScopes: [],
+    inputSchema: callIdInputSchema,
+    outputSchema: s.requiredObject("Voicemail data or null when no voicemail exists for the call.", {
+      data: s.nullable(looseRecord),
+    }),
+  }),
+  defineProviderAction(service, {
+    name: "get_call_recordings",
+    operationType: "read",
+    description: "List recording metadata and audio URLs for a Quo call, oldest segment first.",
+    requiredScopes: [],
+    inputSchema: callIdInputSchema,
+    outputSchema: s.requiredObject("Recordings associated with the call.", {
+      data: s.array("Recording segments in chronological order.", looseRecord),
+    }),
+  }),
   defineProviderAction(service, {
     name: "list_phone_numbers",
     operationType: "read",
