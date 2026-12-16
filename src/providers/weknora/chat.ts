@@ -64,7 +64,7 @@ export async function requestWeKnoraChatStream(
     async (signal) => {
       const response = await context.fetcher(url, {
         method: "POST",
-        headers: buildWeKnoraHeaders(context, "text/event-stream, application/json", true),
+        headers: await buildWeKnoraHeaders(context, "text/event-stream, application/json", true),
         body: JSON.stringify(body),
         signal,
       });

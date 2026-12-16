@@ -35,8 +35,15 @@ export async function validateWeKnoraCredential(
   const username = optionalString(user?.username);
   const email = optionalString(user?.email);
 
-  const accountId = resolvedTenantId ? `weknora:${host}:tenant:${resolvedTenantId}` : `weknora:${host}:${userId}`;
-  const displayName = tenantName ?? username ?? email ?? `WeKnora ${host}`;
+  const baseAccountId = resolvedTenantId ? `weknora:${host}:tenant:${resolvedTenantId}` : `weknora:${host}:${userId}`;
+  const accountId = context.externalUserId ? `${baseAccountId}:user:${context.externalUserId}` : baseAccountId;
+  const baseDisplayName = tenantName ?? username ?? email ?? `WeKnora ${host}`;
+  const displayName = context.externalUserId ? `${baseDisplayName} (${context.externalUserId})` : baseDisplayName;
+  const externalUserAuthMode = context.externalUserHmacSecret
+    ? "signed_token"
+    : context.externalUserId
+      ? "direct"
+      : undefined;
 
   return {
     profile: { accountId, displayName },
@@ -49,6 +56,8 @@ export async function validateWeKnoraCredential(
       tenantName,
       userId,
       username,
+      externalUserId: context.externalUserId,
+      externalUserAuthMode,
     }),
   };
 }

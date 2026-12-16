@@ -15,7 +15,13 @@ import { defineProviderProxy } from "../provider-proxy.ts";
 import { createProviderFetch, ProviderRequestError } from "../provider-runtime.ts";
 import { validateWeKnoraCredential } from "./credentials.ts";
 import { weknoraActionHandlers } from "./handlers.ts";
-import { createWeKnoraContext, normalizeWeKnoraApiBaseUrl, readWeKnoraError } from "./runtime.ts";
+import {
+  applyWeKnoraExternalUserHeaders,
+  createWeKnoraContext,
+  normalizeWeKnoraApiBaseUrl,
+  readWeKnoraError,
+  resolveWeKnoraExternalUserConfig,
+} from "./runtime.ts";
 
 const service = "weknora";
 
@@ -58,6 +64,12 @@ export const proxy: ProviderProxyExecutor = defineProviderProxy({
     ],
   },
   defaultHeaders: { accept: "application/json" },
+  sensitiveHeaders: ["x-external-user-token", "x-external-user-id"],
+  async customizeRequest({ context, headers, credential }) {
+    const resolved = credential?.authType === "api_key" ? credential : await requireApiKeyCredential(context, service);
+    const principal = resolveWeKnoraExternalUserConfig(resolved.values, resolved.metadata);
+    await applyWeKnoraExternalUserHeaders(headers, principal);
+  },
   readError: (response) => readWeKnoraError(response, "proxy"),
   allowPrivateNetwork: isPrivateNetworkAccessAllowed,
 });
