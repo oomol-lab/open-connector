@@ -10,7 +10,7 @@ import { withMcpClient } from "../mcp-client.ts";
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import { providerUserAgent, ProviderRequestError, requiredInputString } from "../provider-runtime.ts";
 import { tongdaxinActions, tongdaxinReadOnlyToolNames } from "./actions.ts";
-import { normalizeTongdaxinNamedActionOutput } from "./named-action-output.ts";
+import { normalizeTongdaxinNamedActionOutput, throwNamedActionFailure } from "./named-action-output.ts";
 import { isTongdaxinNamedActionName, resolveTongdaxinNamedToolCall } from "./named-action-routing.ts";
 
 const service = "tongdaxin";
@@ -88,12 +88,12 @@ for (const actionName of Object.keys(resolveNamedHandlers())) {
       ),
     );
     assertSufficientTongdaxinCredit(result);
-    if (!("toolResult" in result) && result.isError) {
-      throw new ProviderRequestError(502, `Tongdaxin MCP tool ${toolCall.toolName} returned an error`, result);
-    }
     const normalized =
       "toolResult" in result ? result : (result.structuredContent ?? extractTextContent(result.content));
-    return normalizeTongdaxinNamedActionOutput(actionName, normalized);
+    if (!("toolResult" in result) && result.isError) {
+      throwNamedActionFailure(normalized, context.apiKey);
+    }
+    return normalizeTongdaxinNamedActionOutput(actionName, normalized, context.apiKey);
   };
 }
 

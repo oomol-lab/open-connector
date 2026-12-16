@@ -3,11 +3,11 @@ import type { ProviderActionHandlers } from "../provider-executors.ts";
 import type { ApiKeyProviderContext } from "../provider-executors.ts";
 
 import { createHash } from "node:crypto";
-import { compactObject, optionalRecord, requiredString } from "../../core/cast.ts";
+import { compactObject, optionalBoolean, optionalRecord, requiredString } from "../../core/cast.ts";
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import { providerUserAgent, ProviderRequestError, providerInputError } from "../provider-runtime.ts";
 
-type QueryValue = string | number | readonly string[] | undefined;
+type QueryValue = boolean | string | number | readonly string[] | undefined;
 type QuoActionContext = ApiKeyProviderContext;
 type QuoActionHandler = (input: Record<string, unknown>, context: QuoActionContext) => Promise<unknown>;
 
@@ -20,6 +20,11 @@ export const quoActionHandlers: ProviderActionHandlers<"quo", QuoActionHandler> 
         path: "/v1/conversations",
         query: compactObject({
           phoneNumbers: readOptionalStringArray(input.phoneNumbers),
+          userId: readOptionalString(input.userId),
+          createdAfter: readOptionalString(input.createdAfter),
+          createdBefore: readOptionalString(input.createdBefore),
+          updatedBefore: readOptionalString(input.updatedBefore),
+          excludeInactive: optionalBoolean(input.excludeInactive),
           updatedAfter: readOptionalString(input.updatedAfter),
           maxResults: readOptionalNumber(input.maxResults) ?? 10,
           pageToken: readOptionalString(input.pageToken),
@@ -35,6 +40,7 @@ export const quoActionHandlers: ProviderActionHandlers<"quo", QuoActionHandler> 
         query: compactObject({
           phoneNumberId: readRequiredString(input.phoneNumberId, "phoneNumberId"),
           participants: readStringArray(input.participants, "participants"),
+          userId: readOptionalString(input.userId),
           createdAfter: readOptionalString(input.createdAfter),
           createdBefore: readOptionalString(input.createdBefore),
           maxResults: readOptionalNumber(input.maxResults) ?? 10,

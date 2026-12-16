@@ -5,11 +5,16 @@ import {
   optionalStringOrNull,
   recordOrEmpty,
 } from "../../core/cast.ts";
-import { providerResponseError, requiredResponseRecord } from "../provider-runtime.ts";
+import { providerInputError, providerResponseError, requiredResponseRecord } from "../provider-runtime.ts";
 
-export function normalizeTongdaxinNamedActionOutput(actionName: string, result: unknown): unknown {
+export function normalizeTongdaxinNamedActionOutput(actionName: string, result: unknown, apiKey: string): unknown {
   const resultObject = requiredResponseRecord(result, "Tongdaxin named action result");
-  throwNamedActionFailure(resultObject);
+  if (
+    optionalBoolean(resultObject.ok) === false ||
+    optionalBoolean(recordOrEmpty(resultObject.response).ok) === false
+  ) {
+    throwNamedActionFailure(resultObject, apiKey);
+  }
 
   switch (actionName) {
     case "lookup_security":
@@ -130,13 +135,20 @@ function assertNever(value: string): never {
   throw providerResponseError(`unhandled Tongdaxin action output: ${value}`);
 }
 
-function throwNamedActionFailure(result: Record<string, unknown>) {
-  const response = asObjectOrEmpty(result.response);
-  if (optionalBoolean(result.ok) !== false && optionalBoolean(response.ok) !== false) {
-    return;
-  }
-
-  throw providerResponseError("Tongdaxin returned an unsuccessful tool result");
+export function throwNamedActionFailure(value: unknown, apiKey: string): never {
+  const result = recordOrEmpty(value);
+  const response = recordOrEmpty(result.response);
+  const detail =
+    optionalString(recordOrEmpty(result.error).message)?.trim() ||
+    (response.ok !== true ? optionalString(response.data)?.trim() : undefined) ||
+    optionalString(result.message)?.trim() ||
+    optionalString(value)?.trim();
+  const summary = "Tongdaxin returned an unsuccessful tool result";
+  if (!detail) throw providerResponseError(summary);
+  const excerpt = Array.from(detail.replaceAll(apiKey, "[redacted]").slice(0, 240)).slice(0, 120).join("");
+  const message = summary + ": " + excerpt;
+  if (detail.startsWith("参数不支持")) throw providerInputError(message);
+  throw providerResponseError(message);
 }
 
 function requireResponseArray(value: unknown, label: string) {

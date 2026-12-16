@@ -221,7 +221,8 @@ const handlers: ProviderActionHandlers<typeof service, BillionVerifyHandler> = {
       throw new ProviderRequestError(503, "Downloading BillionVerify results requires transit file storage.");
     }
     const jobId = requiredInputString(input.job_id, "job_id");
-    const statuses = requiredStringArray(input.statuses, "statuses", providerInputError);
+    const statuses =
+      input.statuses === undefined ? [] : requiredStringArray(input.statuses, "statuses", providerInputError);
     return runProviderRequest(
       { label: `${providerName} results download`, signal: context.signal, timeoutMs: fileTransferTimeoutMs },
       async (signal) => {
@@ -232,7 +233,7 @@ const handlers: ProviderActionHandlers<typeof service, BillionVerifyHandler> = {
           query,
           signal,
         );
-        const name = `billionverify-${jobId}-${statuses.join("-")}.csv`;
+        const name = `billionverify-${jobId}-${statuses.join("-") || "all"}.csv`;
         const upload = await storeResponseInTransit(response, transitFiles, {
           name,
           mimeType: "text/csv",

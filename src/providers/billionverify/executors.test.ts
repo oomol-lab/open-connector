@@ -264,7 +264,8 @@ describe("billionverify", () => {
     const fetchMock = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
       const target = url.toString();
       if (new Headers(init?.headers).has("bv-api-key")) {
-        return new Response(null, { status: 302, headers: { location: "results.csv?sig=1" } });
+        expect(target).toBe("https://api.billionverify.com/v1/verify/file/job-1/results");
+        return new Response(null, { status: 307, headers: { location: "results.csv?sig=1" } });
       }
       expect(target).toBe("https://api.billionverify.com/v1/verify/file/job-1/results.csv?sig=1");
       return new Response("email,status\n", { headers: { "content-type": "text/csv" } });
@@ -272,12 +273,9 @@ describe("billionverify", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     await expect(
-      executors["billionverify.download_file_results"]!(
-        { job_id: "job-1", statuses: ["valid"] },
-        executionContext(store),
-      ),
+      executors["billionverify.download_file_results"]!({ job_id: "job-1" }, executionContext(store)),
     ).resolves.toMatchObject({ ok: true });
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(await files.get("billionverify-job-1-valid.csv")!.text()).toBe("email,status\n");
+    expect(await files.get("billionverify-job-1-all.csv")!.text()).toBe("email,status\n");
   });
 });

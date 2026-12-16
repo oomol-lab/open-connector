@@ -571,14 +571,21 @@ async function requestLinkfoxPayload(
   );
 }
 
+const gatewayTimeoutMessage = "LinkFox upstream gateway timed out (504). Try again later.";
 async function readJsonPayload(response: Response) {
   const text = await response.text();
-  if (!text.trim()) {
+  if (response.status < 500 && !text.trim()) {
     return {};
   }
   try {
     return JSON.parse(text) as unknown;
   } catch {
+    if (response.status >= 500) {
+      const status = response.status === 501 && parseErrorMessage(text)?.kalodataFailure ? 502 : response.status;
+      const message =
+        status === 504 ? gatewayTimeoutMessage : `LinkFox upstream service error (${status}). Try again later.`;
+      throw new ProviderRequestError(status, message);
+    }
     if (!response.ok) {
       return text;
     }
@@ -593,7 +600,8 @@ function createLinkfoxError(
   phase: LinkfoxRequestPhase,
 ) {
   const code = businessCode ?? httpStatus;
-  const message = readErrorMessage(payload) ?? `LinkFox request failed with code ${code}`;
+  const detail = readErrorMessage(payload);
+  const message = detail?.message ?? `LinkFox request failed with code ${code}`;
   if (businessCode === 401) {
     return new ProviderRequestError(phase === "validate" ? 400 : 401, message);
   }
@@ -606,7 +614,7 @@ function createLinkfoxError(
   if (code === 429 || httpStatus === 429 || code === 1003) {
     return new ProviderRequestError(429, message);
   }
-  if (code === 501 && message.toLowerCase().includes("kalodata api http 5")) {
+  if (code === 501 && detail?.kalodataFailure) {
     return providerResponseError(message);
   }
   if ((httpStatus >= 400 && httpStatus < 500) || [400, 403, 404, 422, 501, 1002, 1004, 1005].includes(code)) {
@@ -639,16 +647,26 @@ function readGatewayBusinessCode(payload: unknown): number | undefined {
   return undefined;
 }
 
+function parseErrorMessage(value: unknown) {
+  const message = readString(value);
+  if (!message) return undefined;
+  const text = message
+    .replace(/<\/?[a-z][^<>]*>/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const marker = "kalodata api http 5";
+  const kalodataFailure = message.toLowerCase().includes(marker) || text.toLowerCase().includes(marker);
+  if (message.includes("<title>504 Gateway Time-out</title>"))
+    return { kalodataFailure, message: gatewayTimeoutMessage };
+  return text ? { kalodataFailure, message: Array.from(text.slice(0, 400)).slice(0, 200).join("") } : undefined;
+}
+
 function readErrorMessage(payload: unknown) {
-  if (typeof payload === "string" && payload.trim()) {
-    return payload.trim();
-  }
+  if (typeof payload === "string") return parseErrorMessage(payload);
   const record = optionalRecord(payload);
   for (const key of ["errmsg", "msg", "message", "error", "detail"] as const) {
-    const value = readString(record?.[key]);
-    if (value) {
-      return value;
-    }
+    const value = parseErrorMessage(record?.[key]);
+    if (value) return value;
   }
   return undefined;
 }
@@ -1211,7 +1229,7 @@ function readDeveloperProxyBody(payload: Record<string, unknown>) {
   if (httpStatus >= 200 && httpStatus < 300) {
     return requireRecord(body, "LinkFox developer proxy returned an invalid upstream body");
   }
-  const message = readErrorMessage(body) ?? `Amazon upstream request failed with status ${httpStatus}`;
+  const message = readErrorMessage(body)?.message ?? `Amazon upstream request failed with status ${httpStatus}`;
   if (httpStatus === 401) {
     throw new ProviderRequestError(401, message);
   }

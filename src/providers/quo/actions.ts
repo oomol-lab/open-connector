@@ -182,11 +182,28 @@ const listConversationsInputSchema = s.object(
       minItems: 1,
       maxItems: 100,
     }),
+    userId: idString("Quo user ID."),
+    createdAfter: s.dateTime("Only include conversations created after this timestamp."),
+    createdBefore: s.dateTime("Only include conversations created before this timestamp."),
+    updatedBefore: s.dateTime("Only include conversations updated before this timestamp."),
+    excludeInactive: s.boolean("Exclude inactive conversations."),
     updatedAfter: s.dateTime("Only include conversations updated after this timestamp."),
     maxResults: s.integer("Maximum conversations per page.", { minimum: 1, maximum: 100 }),
     pageToken: pageTokenSchema,
   },
-  { optional: ["phoneNumbers", "updatedAfter", "maxResults", "pageToken"] },
+  {
+    optional: [
+      "phoneNumbers",
+      "userId",
+      "createdAfter",
+      "createdBefore",
+      "updatedBefore",
+      "excludeInactive",
+      "updatedAfter",
+      "maxResults",
+      "pageToken",
+    ],
+  },
 );
 
 const listCallsInputSchema = s.object(
@@ -197,12 +214,13 @@ const listCallsInputSchema = s.object(
       minItems: 1,
       maxItems: 1,
     }),
+    userId: idString("Quo user ID. Defaults to the workspace owner."),
     createdAfter: s.dateTime("Only include calls created after this timestamp."),
     createdBefore: s.dateTime("Only include calls created before this timestamp."),
     maxResults: s.integer("Maximum calls per page.", { minimum: 1, maximum: 100 }),
     pageToken: pageTokenSchema,
   },
-  { optional: ["createdAfter", "createdBefore", "maxResults", "pageToken"] },
+  { optional: ["userId", "createdAfter", "createdBefore", "maxResults", "pageToken"] },
 );
 
 const callIdInputSchema = s.requiredObject("Read content associated with a Quo call.", {
