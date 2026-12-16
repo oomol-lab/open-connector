@@ -580,13 +580,12 @@ async function readJsonPayload(response: Response) {
   try {
     return JSON.parse(text) as unknown;
   } catch {
-    if (response.status >= 500)
-      throw new ProviderRequestError(
-        response.status,
-        response.status === 504
-          ? gatewayTimeoutMessage
-          : `LinkFox upstream service error (${response.status}). Try again later.`,
-      );
+    if (response.status >= 500) {
+      const status = response.status === 501 && parseErrorMessage(text)?.kalodataFailure ? 502 : response.status;
+      const message =
+        status === 504 ? gatewayTimeoutMessage : `LinkFox upstream service error (${status}). Try again later.`;
+      throw new ProviderRequestError(status, message);
+    }
     if (!response.ok) {
       return text;
     }
@@ -615,7 +614,7 @@ function createLinkfoxError(
   if (code === 429 || httpStatus === 429 || code === 1003) {
     return new ProviderRequestError(429, message);
   }
-  if (code === 501 && detail?.raw.toLowerCase().includes("kalodata api http 5")) {
+  if (code === 501 && detail?.kalodataFailure) {
     return providerResponseError(message);
   }
   if ((httpStatus >= 400 && httpStatus < 500) || [400, 403, 404, 422, 501, 1002, 1004, 1005].includes(code)) {
@@ -651,12 +650,15 @@ function readGatewayBusinessCode(payload: unknown): number | undefined {
 function parseErrorMessage(value: unknown) {
   const message = readString(value);
   if (!message) return undefined;
-  if (message.includes("<title>504 Gateway Time-out</title>")) return { raw: message, message: gatewayTimeoutMessage };
   const text = message
     .replace(/<\/?[a-z][^<>]*>/gi, " ")
     .replace(/\s+/g, " ")
     .trim();
-  return text ? { raw: message, message: Array.from(text.slice(0, 400)).slice(0, 200).join("") } : undefined;
+  const marker = "kalodata api http 5";
+  const kalodataFailure = message.toLowerCase().includes(marker) || text.toLowerCase().includes(marker);
+  if (message.includes("<title>504 Gateway Time-out</title>"))
+    return { kalodataFailure, message: gatewayTimeoutMessage };
+  return text ? { kalodataFailure, message: Array.from(text.slice(0, 400)).slice(0, 200).join("") } : undefined;
 }
 
 function readErrorMessage(payload: unknown) {
