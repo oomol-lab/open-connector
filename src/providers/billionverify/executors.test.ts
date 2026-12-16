@@ -73,6 +73,30 @@ describe("billionverify", () => {
     });
   });
 
+  it("accepts a zero credit balance", async () => {
+    await expect(
+      credentialValidators.apiKey!(
+        { apiKey: "test-key", values: {} },
+        { fetcher: async () => envelope({ credits_balance: 0, account_id: "acc_1" }) },
+      ),
+    ).resolves.toMatchObject({ profile: { accountId: "billionverify:acc_1" } });
+  });
+
+  it.each([{}, { credits_balance: "0" }, { credits_balance: 1.5 }])(
+    "rejects malformed credit data %j during validation and execution",
+    async (data) => {
+      const fetcher = async () => envelope(data);
+      await expect(credentialValidators.apiKey!({ apiKey: "test-key", values: {} }, { fetcher })).rejects.toMatchObject(
+        { status: 502 },
+      );
+      vi.stubGlobal("fetch", fetcher);
+      await expect(executors["billionverify.get_credit_balance"]!({}, executionContext())).resolves.toMatchObject({
+        ok: false,
+        error: { code: "provider_error" },
+      });
+    },
+  );
+
   it("reports a rejected API key as a connection field error", async () => {
     await expect(
       credentialValidators.apiKey!(
@@ -96,6 +120,7 @@ describe("billionverify", () => {
   });
 
   it.each([
+    ["an empty data object", () => envelope({})],
     ["an empty body", () => new Response(null, { status: 204 })],
     ["an envelope without data", () => Response.json({ success: true, code: "0", message: "Success" })],
   ])("reports %s as a provider error", async (_label, response) => {
@@ -195,6 +220,44 @@ describe("billionverify", () => {
       );
     },
   );
+
+  it("stores the filtered CSV returned directly by the API", async () => {
+    const { store, files } = transitStore();
+    const csv = "email,status\njane@example.com,valid\n";
+    const fetcher = vi.fn(async () => new Response(csv, { headers: { "content-type": "text/csv" } }));
+    vi.stubGlobal("fetch", fetcher);
+    const result = await executors["billionverify.download_file_results"]!(
+      { job_id: "job-1", statuses: ["valid"] },
+      executionContext(store),
+    );
+    expect(result).toMatchObject({ ok: true, output: { file: { sizeBytes: csv.length, mimeType: "text/csv" } } });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(await files.get("billionverify-job-1-valid.csv")!.text()).toBe(csv);
+  });
+
+  it("does not store a missing job error as a CSV", async () => {
+    const { store, files } = transitStore();
+    vi.stubGlobal("fetch", async () => errorResponse(404, "Job not found"));
+    await expect(
+      executors["billionverify.download_file_results"]!(
+        { job_id: "missing", statuses: ["valid"] },
+        executionContext(store),
+      ),
+    ).resolves.toMatchObject({ ok: false, error: { code: "invalid_input", message: "Job not found" } });
+    expect(files.size).toBe(0);
+  });
+
+  it.each([true, false])("rejects oversized CSV results (streaming: %s)", async (streaming) => {
+    const { store, files } = transitStore(streaming);
+    vi.stubGlobal("fetch", async () => new Response("email,status\n"));
+    await expect(
+      executors["billionverify.download_file_results"]!(
+        { job_id: "job-1", statuses: ["valid"] },
+        executionContext({ ...store, maxBytes: 5 }),
+      ),
+    ).resolves.toMatchObject({ ok: false, error: { message: expect.stringContaining("exceeds 5 bytes") } });
+    expect(files.size).toBe(0);
+  });
 
   it("resolves a relative results redirect against the results URL", async () => {
     const { store, files } = transitStore();

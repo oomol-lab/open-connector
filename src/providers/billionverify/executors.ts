@@ -70,7 +70,10 @@ function apiHeaders(apiKey: string, json: boolean): Headers {
  * Send one JSON API request and return the `data` field of BillionVerify's
  * `{ success, code, message, data }` envelope.
  */
-function requestBillionVerify(context: ApiKeyProviderContext, request: BillionVerifyRequest): Promise<unknown> {
+function requestBillionVerify(
+  context: ApiKeyProviderContext,
+  request: BillionVerifyRequest,
+): Promise<Record<string, unknown>> {
   return runProviderRequest(
     { label: providerName, signal: context.signal, timeoutMs: request.timeoutMs },
     async (signal) => {
@@ -93,7 +96,9 @@ function requestBillionVerify(context: ApiKeyProviderContext, request: BillionVe
       if (payload.success === false) {
         throw providerResponseError(optionalString(payload.message) ?? `${providerName} reported a failed request`);
       }
-      return requiredResponseRecord(payload.data, `${providerName} response data`);
+      const data = requiredResponseRecord(payload.data, `${providerName} response data`);
+      if (Object.keys(data).length === 0) throw providerResponseError(`${providerName} returned empty data`);
+      return data;
     },
   );
 }
@@ -123,6 +128,17 @@ function readRateLimitDelay(response: Response): number | undefined {
   const reset = optionalInteger(Number(response.headers.get("x-ratelimit-reset")));
   // Round the remaining time up so a client that obeys the hint never retries before the reset.
   return reset ? Math.max(0, Math.ceil((reset * 1000 - Date.now()) / 1000)) : undefined;
+}
+
+async function getCreditBalance(
+  context: ApiKeyProviderContext,
+  phase: ProviderRequestPhase,
+): Promise<Record<string, unknown>> {
+  const balance = await requestBillionVerify(context, { path: "/v1/credits", phase });
+  if (optionalInteger(balance.credits_balance) === undefined) {
+    throw providerResponseError(`${providerName} returned an invalid credit balance`);
+  }
+  return balance;
 }
 
 /** Fields shared by the single and bulk verification endpoints. */
@@ -237,7 +253,7 @@ const handlers: ProviderActionHandlers<typeof service, BillionVerifyHandler> = {
     );
   },
   get_credit_balance(_input, context) {
-    return requestBillionVerify(context, { path: "/v1/credits" });
+    return getCreditBalance(context, "execute");
   },
 };
 
@@ -294,10 +310,7 @@ export const credentialValidators: CredentialValidators = {
   // The credit balance needs a valid key (401 otherwise) and uses no credits.
   async apiKey(input, { fetcher, signal }) {
     const apiKey = input.apiKey;
-    const balance = requiredResponseRecord(
-      await requestBillionVerify({ apiKey, fetcher, signal }, { path: "/v1/credits", phase: "validate" }),
-      "BillionVerify credit balance",
-    );
+    const balance = await getCreditBalance({ apiKey, fetcher, signal }, "validate");
     const accountId = optionalString(balance.account_id);
     const keyName = optionalString(balance.api_key_name);
     return {

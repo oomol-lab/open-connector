@@ -61,12 +61,14 @@ const verificationResultSchema = s.looseObject("The verification result for one 
   ),
 });
 const deliverabilityBucketsSchema = s.optional(
-  s.looseObject("Counts grouped for list cleaning.", {
-    strict_deliverable: s.optional(s.nonNegativeInteger("valid plus role addresses.")),
-    usable_with_catchall: s.optional(s.nonNegativeInteger("strict_deliverable plus catch-all addresses.")),
-    not_deliverable: s.optional(s.nonNegativeInteger("invalid, disposable and risky addresses to remove.")),
-    unknown: s.optional(s.nonNegativeInteger("Addresses without a conclusion.")),
-  }),
+  s.nullable(
+    s.looseObject("Counts grouped for list cleaning.", {
+      strict_deliverable: s.optional(s.nonNegativeInteger("valid plus role addresses.")),
+      usable_with_catchall: s.optional(s.nonNegativeInteger("strict_deliverable plus catch-all addresses.")),
+      not_deliverable: s.optional(s.nonNegativeInteger("invalid, disposable and risky addresses to remove.")),
+      unknown: s.optional(s.nonNegativeInteger("Addresses without a conclusion.")),
+    }),
+  ),
 );
 const jobIdSchema = s.nonEmptyString(
   "The file verification job ID returned as task_id by billionverify.verify_email_file.",
@@ -175,7 +177,7 @@ export const billionverifyActions: ActionDefinition[] = [
       file_name: s.optional(s.string("The name of the uploaded file.")),
       file_size: s.optional(s.nonNegativeInteger("The size of the uploaded file in bytes.")),
       estimated_count: s.optional(s.nonNegativeInteger("The estimated number of addresses in the file.")),
-      email_column: s.optional(s.string("The detected email column.")),
+      email_column: s.optional(s.nullableString("The detected email column.")),
     }),
   }),
   defineProviderAction(service, {
