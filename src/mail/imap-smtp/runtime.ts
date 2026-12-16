@@ -299,10 +299,11 @@ export async function executeMailAction(
         };
       }
       case "get_email": {
-        const getInput = input as { folder?: string; uid: number };
+        const getInput = input as { folder?: string; uid: number; expectedUidValidity?: string };
         const folder = getInput.folder ?? defaultFolder;
         const message = await protocol.fetchMessage(credential, folder, getInput.uid, {
           maxBytes: mailMessageFetchByteLimit,
+          expectedUidValidity: getInput.expectedUidValidity,
         });
         return {
           folder,
@@ -832,6 +833,8 @@ export function mapProtocolError(
           400,
           `${config.displayName} message UID does not exist in the selected folder.`,
         );
+      case "uid_validity_mismatch":
+        return new ProviderRequestError(400, error.message);
       case "blocked_host":
         // The mailbox host came from the connected credential, so a host the
         // egress policy refuses is invalid input, not an upstream failure — the

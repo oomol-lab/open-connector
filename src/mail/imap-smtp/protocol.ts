@@ -147,6 +147,12 @@ export interface MailFolderStatus {
   uidValidity: string | null;
 }
 
+export interface MailFetchOptions {
+  maxBytes: number;
+  /** UIDVALIDITY observed when the caller obtained the UID, if known. */
+  expectedUidValidity?: string;
+}
+
 export interface MailFetchedMessage {
   summary: MailSummary;
   /** Message-IDs to seed a reply's `References` header, oldest first. */
@@ -174,7 +180,7 @@ export interface MailProtocol {
     credential: MailCredential,
     folder: string,
     uid: number,
-    options: { maxBytes: number },
+    options: MailFetchOptions,
   ): Promise<MailFetchedMessage>;
   downloadAttachment(
     credential: MailCredential,
@@ -324,7 +330,17 @@ export function createMailProtocol(config: MailProtocolConfig, deps: MailProtoco
       });
     },
     async fetchMessage(credential, folder, uid, options) {
-      return await withMailbox(config, deps, credential, folder, true, async (client) => {
+      return await withMailbox(config, deps, credential, folder, true, async (client, mailbox) => {
+        if (options.expectedUidValidity !== undefined) {
+          const actual = readBigIntString(toRecord(mailbox)?.uidValidity);
+          if (!actual) throw new MailProtocolError("provider", "The mailbox did not report UIDVALIDITY.");
+          if (actual !== options.expectedUidValidity) {
+            throw new MailProtocolError(
+              "uid_validity_mismatch",
+              "Mailbox UIDVALIDITY changed. Refresh the message list before retrying.",
+            );
+          }
+        }
         const metadata = await client.fetchOne(
           uid,
           {
@@ -633,11 +649,12 @@ async function withMailbox<T>(
   folder: string,
   /** `true` opens the mailbox with EXAMINE; reads never set \Seen anyway because imapflow always uses BODY.PEEK. */
   readOnly: boolean,
-  callback: (client: RuntimeImapClient) => Promise<T>,
+  callback: (client: RuntimeImapClient, mailbox: unknown) => Promise<T>,
 ) {
   return await withImapClient(config, deps, credential, async (client) => {
+    let mailbox: unknown;
     try {
-      await client.mailboxOpen(folder, { readOnly });
+      mailbox = await client.mailboxOpen(folder, { readOnly });
     } catch (error) {
       if (isFolderMissingError(error)) {
         throw new MailProtocolError("folder_not_found", "Mail folder does not exist.");
@@ -645,7 +662,7 @@ async function withMailbox<T>(
       throw error;
     }
 
-    return await callback(client);
+    return await callback(client, mailbox);
   });
 }
 

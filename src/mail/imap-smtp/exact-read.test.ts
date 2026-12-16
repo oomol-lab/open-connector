@@ -1,0 +1,57 @@
+import { describe, it, expect, vi } from "vitest";
+import { createMailProtocol } from "./protocol.ts";
+import { executeMailAction } from "./runtime.ts";
+
+const credential = {
+  email: "fixture@example.com",
+  authorizationCode: "fixture",
+  imapHost: "imap.example.com",
+  smtpHost: "smtp.example.com",
+};
+
+const config = {
+  service: "fixture",
+  displayName: "Fixture",
+  attachmentFallbackPrefix: "fixture",
+  connectAuthMessage: "Fixture",
+  readCredential: () => credential,
+};
+
+describe("IMAP UIDVALIDITY checks", () => {
+  it.each([
+    { uidValidity: 42n, status: 400 },
+    { uidValidity: undefined, status: 502 },
+  ])(
+    "rejects a mismatched or absent UIDVALIDITY ($uidValidity) before fetching a UID",
+    async ({ uidValidity, status }) => {
+      const fetchOne = vi.fn();
+      const mailboxOpen = vi.fn(async () => ({ uidValidity }));
+      const client = { connect: async () => {}, logout: async () => {}, list: async () => [], mailboxOpen, fetchOne };
+      const protocol = createMailProtocol(config, { createImapClient: () => client });
+      await expect(
+        executeMailAction(
+          "get_email",
+          { folder: "Archive", uid: 1, expectedUidValidity: "41" },
+          { values: {}, fetcher: fetch, protocol, config },
+        ),
+      ).rejects.toMatchObject({ status, message: expect.stringMatching(/UIDVALIDITY/) });
+      expect(mailboxOpen).toHaveBeenCalledWith("Archive", { readOnly: true });
+      expect(fetchOne).not.toHaveBeenCalled();
+    },
+  );
+
+  it("fetches only the requested UID after matching the selected mailbox", async () => {
+    const fetchOne = vi.fn(async (_uid: number) => ({ uid: 7, envelope: {}, bodyStructure: {} }));
+    const client = {
+      connect: async () => {},
+      logout: async () => {},
+      list: async () => [],
+      mailboxOpen: async () => ({ uidValidity: 42n }),
+      fetchOne,
+    };
+    const protocol = createMailProtocol(config, { createImapClient: () => client });
+    await protocol.fetchMessage(credential, "INBOX", 7, { maxBytes: 1024, expectedUidValidity: "42" });
+    expect(fetchOne.mock.calls.length).toBe(1);
+    expect(fetchOne.mock.calls[0]?.[0]).toBe(7);
+  });
+});
