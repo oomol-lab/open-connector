@@ -20,6 +20,13 @@ describe("Quo conversations and calls", () => {
       { phoneNumbers: ["PN1", "+15555555555"], updatedAfter: "2026-10-17T00:00:00Z", pageToken: "conversations" },
       context,
     );
+    expect(urls.map((url) => url.searchParams.get("maxResults"))).toEqual(["10", "10"]);
+    await quoActionHandlers.list_calls(
+      { phoneNumberId: "PN1", participants: ["+15555555555"], maxResults: 1 },
+      context,
+    );
+    await quoActionHandlers.list_conversations({ maxResults: 100 }, context);
+    expect(urls.slice(2).map((url) => url.searchParams.get("maxResults"))).toEqual(["1", "100"]);
     expect(urls[0].pathname).toBe("/v1/calls");
     expect(urls[1].pathname).toBe("/v1/conversations");
     expect(urls[1].searchParams.getAll("phoneNumbers")).toEqual(["PN1", "+15555555555"]);
@@ -31,15 +38,16 @@ describe("Quo conversations and calls", () => {
   });
 
   it("treats a missing voicemail as absent but preserves permission and rate-limit failures", async () => {
-    const read = (status: number) =>
+    const read = (status: number, code?: string) =>
       quoActionHandlers.get_call_voicemail(
         { callId: "AC1" },
         {
           apiKey: "test-key",
-          fetcher: (async () => Response.json({ message: "test" }, { status })) as typeof fetch,
+          fetcher: (async () => Response.json({ message: "test", code }, { status })) as typeof fetch,
         },
       );
-    await expect(read(404)).resolves.toEqual({ data: null });
+    await expect(read(404)).rejects.toMatchObject({ status: 400 });
+    await expect(read(404, "1200404")).resolves.toEqual({ data: null });
     await expect(read(403)).rejects.toMatchObject({ status: 403 });
     await expect(read(429)).rejects.toMatchObject({ status: 429 });
   });

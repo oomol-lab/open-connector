@@ -280,7 +280,7 @@ export const quoActions: ProviderActionDefinition[] = [
     name: "get_call_voicemail",
     operationType: "read",
     description:
-      "Read voicemail metadata and the transcript for a call. A missing voicemail (HTTP 404) returns null data.",
+      "Read voicemail metadata and the transcript for a call. Quo voicemail error 1200404 returns null data.",
     requiredScopes: [],
     inputSchema: callIdInputSchema,
     outputSchema: s.requiredObject("Voicemail data or null when no voicemail exists for the call.", {

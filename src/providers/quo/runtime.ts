@@ -3,7 +3,7 @@ import type { ProviderActionHandlers } from "../provider-executors.ts";
 import type { ApiKeyProviderContext } from "../provider-executors.ts";
 
 import { createHash } from "node:crypto";
-import { compactObject, requiredString } from "../../core/cast.ts";
+import { compactObject, optionalRecord, requiredString } from "../../core/cast.ts";
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import { providerUserAgent, ProviderRequestError, providerInputError } from "../provider-runtime.ts";
 
@@ -21,7 +21,7 @@ export const quoActionHandlers: ProviderActionHandlers<"quo", QuoActionHandler> 
         query: compactObject({
           phoneNumbers: readOptionalStringArray(input.phoneNumbers),
           updatedAfter: readOptionalString(input.updatedAfter),
-          maxResults: readOptionalNumber(input.maxResults),
+          maxResults: readOptionalNumber(input.maxResults) ?? 10,
           pageToken: readOptionalString(input.pageToken),
         }),
       },
@@ -37,7 +37,7 @@ export const quoActionHandlers: ProviderActionHandlers<"quo", QuoActionHandler> 
           participants: readStringArray(input.participants, "participants"),
           createdAfter: readOptionalString(input.createdAfter),
           createdBefore: readOptionalString(input.createdBefore),
-          maxResults: readOptionalNumber(input.maxResults),
+          maxResults: readOptionalNumber(input.maxResults) ?? 10,
           pageToken: readOptionalString(input.pageToken),
         }),
       },
@@ -48,7 +48,7 @@ export const quoActionHandlers: ProviderActionHandlers<"quo", QuoActionHandler> 
     return quoRequest(
       {
         path: `/v1/call-voicemails/${encodePath(readRequiredString(input.callId, "callId"))}`,
-        missingIsNull: true,
+        missingCode: "1200404",
       },
       context,
     );
@@ -221,7 +221,7 @@ interface QuoRequestInput {
   path: string;
   query?: Record<string, QueryValue>;
   body?: Record<string, unknown>;
-  missingIsNull?: boolean;
+  missingCode?: string;
 }
 
 async function quoRequest(input: QuoRequestInput, context: QuoActionContext) {
@@ -248,7 +248,8 @@ async function quoRequest(input: QuoRequestInput, context: QuoActionContext) {
     );
   }
 
-  if (response.status === 404 && input.missingIsNull) return { data: null };
+  if (response.status === 404 && input.missingCode && optionalRecord(payload)?.code === input.missingCode)
+    return { data: null };
   if (!response.ok) {
     throw createQuoError(response.status, payload);
   }
