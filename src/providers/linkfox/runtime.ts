@@ -601,8 +601,8 @@ function createLinkfoxError(
   phase: LinkfoxRequestPhase,
 ) {
   const code = businessCode ?? httpStatus;
-  const detail = readErrorMessage(payload) ?? `LinkFox request failed with code ${code}`;
-  const message = limitErrorMessage(detail);
+  const detail = readErrorMessage(payload);
+  const message = detail?.message ?? `LinkFox request failed with code ${code}`;
   if (businessCode === 401) {
     return new ProviderRequestError(phase === "validate" ? 400 : 401, message);
   }
@@ -615,7 +615,7 @@ function createLinkfoxError(
   if (code === 429 || httpStatus === 429 || code === 1003) {
     return new ProviderRequestError(429, message);
   }
-  if (code === 501 && detail.toLowerCase().includes("kalodata api http 5")) {
+  if (code === 501 && detail?.raw.toLowerCase().includes("kalodata api http 5")) {
     return providerResponseError(message);
   }
   if ((httpStatus >= 400 && httpStatus < 500) || [400, 403, 404, 422, 501, 1002, 1004, 1005].includes(code)) {
@@ -648,26 +648,22 @@ function readGatewayBusinessCode(payload: unknown): number | undefined {
   return undefined;
 }
 
-function cleanErrorMessage(value: unknown) {
+function parseErrorMessage(value: unknown) {
   const message = readString(value);
   if (!message) return undefined;
-  if (message.includes("<title>504 Gateway Time-out</title>")) return gatewayTimeoutMessage;
+  if (message.includes("<title>504 Gateway Time-out</title>")) return { raw: message, message: gatewayTimeoutMessage };
   const text = message
     .replace(/<\/?[a-z][^<>]*>/gi, " ")
     .replace(/\s+/g, " ")
     .trim();
-  return text || undefined;
-}
-
-function limitErrorMessage(text: string) {
-  return Array.from(text.slice(0, 400)).slice(0, 200).join("");
+  return text ? { raw: message, message: Array.from(text.slice(0, 400)).slice(0, 200).join("") } : undefined;
 }
 
 function readErrorMessage(payload: unknown) {
-  if (typeof payload === "string") return cleanErrorMessage(payload);
+  if (typeof payload === "string") return parseErrorMessage(payload);
   const record = optionalRecord(payload);
   for (const key of ["errmsg", "msg", "message", "error", "detail"] as const) {
-    const value = cleanErrorMessage(record?.[key]);
+    const value = parseErrorMessage(record?.[key]);
     if (value) return value;
   }
   return undefined;
@@ -1231,9 +1227,7 @@ function readDeveloperProxyBody(payload: Record<string, unknown>) {
   if (httpStatus >= 200 && httpStatus < 300) {
     return requireRecord(body, "LinkFox developer proxy returned an invalid upstream body");
   }
-  const message = limitErrorMessage(
-    readErrorMessage(body) ?? `Amazon upstream request failed with status ${httpStatus}`,
-  );
+  const message = readErrorMessage(body)?.message ?? `Amazon upstream request failed with status ${httpStatus}`;
   if (httpStatus === 401) {
     throw new ProviderRequestError(401, message);
   }

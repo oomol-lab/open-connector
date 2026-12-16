@@ -700,6 +700,17 @@ function extractTikHubErrorMessage(payload: unknown) {
   if (typeof record.detail === "string" && record.detail.trim() !== "") {
     return record.detail.trim();
   }
+  if (Array.isArray(record.detail)) {
+    for (const item of record.detail) {
+      const issue = asOptionalObject(item);
+      const message = asOptionalString(issue?.msg)?.trim();
+      if (!message) continue;
+      const location = Array.isArray(issue?.loc)
+        ? issue.loc.filter((part: unknown) => typeof part === "string" || typeof part === "number").join(".")
+        : "";
+      return location ? location + ": " + message : message;
+    }
+  }
   const detail = asOptionalObject(record.detail);
   return (
     readRecordMessage(detail) ??
