@@ -56,6 +56,40 @@ async function transitStore(): Promise<TransitFileService> {
 }
 
 describe("Nextcloud paths and downloads", () => {
+  it("reads the server file ID with the existing DAV request", async () => {
+    const ctx = context(async (_url, options) => {
+      expect(options?.body).toContain("<oc:fileid/>");
+      const file = davEntry("/file").replace(
+        "</d:prop>",
+        '<oc:fileid xmlns:oc="http://owncloud.org/ns">9007199254740993</oc:fileid></d:prop>',
+      );
+      return new Response(davXml(file), { status: 207 });
+    });
+    await expect(nextcloudActionHandlers.get_file_info!({ path: "/file" }, ctx)).resolves.toMatchObject({
+      entry: { fileId: "9007199254740993" },
+    });
+  });
+
+  it("requests file IDs and creation times in SEARCH and tolerates missing properties", async () => {
+    const ctx = context(async (_url, options) => {
+      expect(options?.method).toBe("SEARCH");
+      expect(options?.body).toContain("<oc:fileid/>");
+      expect(options?.body).toContain("<nc:creation_time/>");
+      const file = davEntry("/note.txt").replace(
+        "</d:prop>",
+        '<oc:fileid xmlns:oc="http://owncloud.org/ns">42</oc:fileid><nc:creation_time xmlns:nc="http://nextcloud.org/ns">1704067200</nc:creation_time></d:prop>',
+      );
+      return new Response(davXml(file + davEntry("/other.txt")), { status: 207 });
+    });
+    const result = await nextcloudActionHandlers.search_files!({ query: "txt" }, ctx);
+    expect(result).toMatchObject({
+      entries: [
+        { path: "/note.txt", fileId: "42", createdAt: "2024-01-01T00:00:00.000Z" },
+        { path: "/other.txt", fileId: null, createdAt: null },
+      ],
+    });
+  });
+
   it.each([{}, { "content-encoding": "gzip", "content-length": "47" }])(
     "streams decoded DAV data within the configured transit limit",
     async (headers) => {

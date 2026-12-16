@@ -52,6 +52,7 @@ interface NextcloudFileEntry {
   name: string;
   type: "file" | "directory" | "unknown";
   href: string;
+  fileId: string | null;
   contentType: string | null;
   sizeBytes: number | null;
   uploadedAt: string | null;
@@ -444,6 +445,7 @@ function normalizeDavEntry(
     name,
     type,
     href,
+    fileId: optionalString(prop.fileid) ?? null,
     contentType: optionalString(prop.getcontenttype) ?? null,
     sizeBytes: readInteger(prop.getcontentlength),
     uploadedAt: serverDate(prop.upload_time),
@@ -492,7 +494,7 @@ function buildWebDavUrl(context: NextcloudActionContext, path: string, directory
 }
 
 function directoryPropfindBody(): string {
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<d:propfind xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns" xmlns:nc="http://nextcloud.org/ns"><d:prop><d:displayname/><d:getlastmodified/><nc:upload_time/><nc:creation_time/><d:creationdate/><d:getcontentlength/><d:getcontenttype/><d:resourcetype/><d:getetag/><oc:permissions/></d:prop></d:propfind>`;
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<d:propfind xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns" xmlns:nc="http://nextcloud.org/ns"><d:prop><d:displayname/><d:getlastmodified/><nc:upload_time/><nc:creation_time/><d:creationdate/><d:getcontentlength/><d:getcontenttype/><d:resourcetype/><d:getetag/><oc:permissions/><oc:fileid/></d:prop></d:propfind>`;
 }
 
 function searchRequestBody(context: NextcloudActionContext, query: string, path: string, limit: number): string {
@@ -500,7 +502,7 @@ function searchRequestBody(context: NextcloudActionContext, query: string, path:
   const scope = `/files/${context.username}${path === "/" ? "" : path}`;
   const pattern = query.replaceAll("\\", "\\\\").replaceAll("%", "\\%").replaceAll("_", "\\_");
   const literal = `%${escapeXml(pattern)}%`;
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<d:searchrequest xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns" xmlns:nc="http://nextcloud.org/ns"><d:basicsearch><d:select><d:prop><d:displayname/><d:getlastmodified/><nc:upload_time/><d:creationdate/><d:getcontentlength/><d:getcontenttype/><d:resourcetype/><d:getetag/><oc:permissions/></d:prop></d:select><d:from><d:scope><d:href>${escapeXml(scope)}</d:href><d:depth>infinity</d:depth></d:scope></d:from><d:where><d:like><d:prop><d:displayname/></d:prop><d:literal>${literal}</d:literal></d:like></d:where><d:limit><d:nresults>${limit}</d:nresults></d:limit></d:basicsearch></d:searchrequest>`;
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<d:searchrequest xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns" xmlns:nc="http://nextcloud.org/ns"><d:basicsearch><d:select><d:prop><d:displayname/><d:getlastmodified/><nc:upload_time/><nc:creation_time/><d:creationdate/><d:getcontentlength/><d:getcontenttype/><d:resourcetype/><d:getetag/><oc:permissions/><oc:fileid/></d:prop></d:select><d:from><d:scope><d:href>${escapeXml(scope)}</d:href><d:depth>infinity</d:depth></d:scope></d:from><d:where><d:like><d:prop><d:displayname/></d:prop><d:literal>${literal}</d:literal></d:like></d:where><d:limit><d:nresults>${limit}</d:nresults></d:limit></d:basicsearch></d:searchrequest>`;
 }
 
 function normalizeRemotePath(value: string | undefined): string {
