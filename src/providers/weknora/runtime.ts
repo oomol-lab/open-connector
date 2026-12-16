@@ -1,5 +1,6 @@
 import type { TransitFileWriter } from "../../core/types.ts";
 
+import { SignJWT } from "jose";
 import { optionalInteger, optionalRecord, optionalString } from "../../core/cast.ts";
 import { assertPublicHttpUrl, isPrivateNetworkAccessAllowed } from "../../core/request.ts";
 import {
@@ -14,10 +15,16 @@ import {
   withRetryAfterSeconds,
 } from "../provider-runtime.ts";
 
-export interface WeKnoraContext {
+interface WeKnoraExternalUserConfig {
+  tenantId?: string;
+  tokenTenantId?: string;
+  externalUserId?: string;
+  externalUserHmacSecret?: string;
+}
+
+export interface WeKnoraContext extends WeKnoraExternalUserConfig {
   apiKey: string;
   apiBaseUrl: string;
-  tenantId?: string;
   fetcher: typeof fetch;
   signal?: AbortSignal;
   transitFiles?: TransitFileWriter;
@@ -36,6 +43,9 @@ interface WeKnoraRequestOptions {
 const requestLabel = "WeKnora";
 const workspaceMismatchMessagePattern = /cannot switch workspaces|invalid x-tenant-id/iu;
 const tenantRequiredCode = "TENANT_REQUIRED";
+const maxExternalUserIdBytes = 128;
+const externalUserTokenTtlSeconds = 300;
+const externalUserTokenAudience = "weknora";
 
 /**
  * Validates a WeKnora instance URL, rejects embedded credentials and unsafe targets,
@@ -72,6 +82,58 @@ function normalizeWeKnoraTenantId(value: unknown): string | undefined {
   return raw;
 }
 
+function hasControlCharacter(value: string): boolean {
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (code < 0x20 || code === 0x7f) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Validates an optional external user ID matching WeKnora's validateExternalUserID rules. */
+function normalizeWeKnoraExternalUserId(value: unknown): string | undefined {
+  const raw = optionalString(value);
+  if (!raw) {
+    return undefined;
+  }
+  if (Buffer.byteLength(raw) > maxExternalUserIdBytes) {
+    throw providerInputError("externalUserId must be at most 128 bytes.");
+  }
+  if (hasControlCharacter(raw)) {
+    throw providerInputError("externalUserId must not contain control characters.");
+  }
+  return raw;
+}
+
+/** Resolves and validates optional external user principal configuration for WeKnora requests. */
+export function resolveWeKnoraExternalUserConfig(
+  values: Record<string, string>,
+  metadata: Record<string, unknown> = {},
+): WeKnoraExternalUserConfig {
+  const tenantId = normalizeWeKnoraTenantId(optionalString(values.tenantId) ?? optionalString(metadata.tenantId));
+  const tokenTenantId = tenantId ?? normalizeWeKnoraTenantId(optionalString(metadata.resolvedTenantId));
+  const externalUserId = normalizeWeKnoraExternalUserId(
+    optionalString(values.externalUserId) ?? optionalString(metadata.externalUserId),
+  );
+  const externalUserHmacSecret = optionalString(values.externalUserHmacSecret);
+  if (externalUserHmacSecret) {
+    if (!externalUserId) {
+      throw providerInputError("externalUserId is required when externalUserHmacSecret is set.");
+    }
+    if (!tokenTenantId) {
+      throw providerInputError("tenantId is required when externalUserHmacSecret is set.");
+    }
+  }
+  return {
+    tenantId,
+    tokenTenantId,
+    externalUserId,
+    externalUserHmacSecret,
+  };
+}
+
 /** Creates the runtime execution context for WeKnora actions and credential validation. */
 export function createWeKnoraContext(
   values: Record<string, string>,
@@ -83,11 +145,11 @@ export function createWeKnoraContext(
 ): WeKnoraContext {
   const rawBaseUrl =
     optionalString(values.baseUrl) ?? optionalString(metadata.apiBaseUrl) ?? optionalString(metadata.baseUrl);
-  const rawTenantId = optionalString(values.tenantId) ?? optionalString(metadata.tenantId);
+  const principal = resolveWeKnoraExternalUserConfig(values, metadata);
   return {
     apiKey: requiredInputString(apiKey, "apiKey"),
     apiBaseUrl: normalizeWeKnoraApiBaseUrl(rawBaseUrl),
-    tenantId: normalizeWeKnoraTenantId(rawTenantId),
+    ...principal,
     fetcher,
     signal,
     transitFiles,
@@ -174,7 +236,55 @@ export function buildWeKnoraUrl(
   return url;
 }
 
-export function buildWeKnoraHeaders(context: WeKnoraContext, accept: string, isJsonBody: boolean): Headers {
+async function signWeKnoraExternalUserToken(
+  externalUserId: string,
+  tenantId: string,
+  hmacSecret: string,
+): Promise<string> {
+  const now = Math.floor(Date.now() / 1000);
+  const parsedTenantId = Number(tenantId);
+  const tenantIdClaim = Number.isSafeInteger(parsedTenantId) ? parsedTenantId : tenantId;
+  return new SignJWT({ tenant_id: tenantIdClaim })
+    .setProtectedHeader({ alg: "HS256", typ: "JWT" })
+    .setSubject(externalUserId)
+    .setAudience(externalUserTokenAudience)
+    .setIssuedAt(now)
+    .setExpirationTime(now + externalUserTokenTtlSeconds)
+    .sign(new TextEncoder().encode(hmacSecret));
+}
+
+/** Applies direct (X-External-User-ID) or signed_token (X-External-User-Token) headers when configured. */
+export async function applyWeKnoraExternalUserHeaders(
+  headers: Headers,
+  config: WeKnoraExternalUserConfig,
+): Promise<void> {
+  headers.delete("x-external-user-id");
+  headers.delete("x-external-user-token");
+  if (config.externalUserHmacSecret) {
+    if (!config.externalUserId) {
+      throw providerInputError("externalUserId is required when externalUserHmacSecret is set.");
+    }
+    const tokenTenantId = config.tokenTenantId ?? config.tenantId;
+    if (!tokenTenantId) {
+      throw providerInputError("tenantId is required when externalUserHmacSecret is set.");
+    }
+    headers.set(
+      "x-external-user-token",
+      await signWeKnoraExternalUserToken(config.externalUserId, tokenTenantId, config.externalUserHmacSecret),
+    );
+    return;
+  }
+  if (config.externalUserId) {
+    // Fetch accepts a ByteString, while WeKnora reads the raw header bytes as UTF-8.
+    headers.set("x-external-user-id", Buffer.from(config.externalUserId).toString("latin1"));
+  }
+}
+
+export async function buildWeKnoraHeaders(
+  context: WeKnoraContext,
+  accept: string,
+  isJsonBody: boolean,
+): Promise<Headers> {
   const headers = new Headers({
     "accept": accept,
     "user-agent": providerUserAgent,
@@ -183,6 +293,7 @@ export function buildWeKnoraHeaders(context: WeKnoraContext, accept: string, isJ
   if (context.tenantId) {
     headers.set("x-tenant-id", context.tenantId);
   }
+  await applyWeKnoraExternalUserHeaders(headers, context);
   if (isJsonBody) {
     headers.set("content-type", "application/json");
   }
@@ -205,7 +316,7 @@ export async function requestWeKnoraJson(
     async (signal) => {
       const response = await context.fetcher(url, {
         method: options.method ?? (rawBody !== undefined ? "POST" : "GET"),
-        headers: buildWeKnoraHeaders(context, "application/json", isJsonBody),
+        headers: await buildWeKnoraHeaders(context, "application/json", isJsonBody),
         body,
         signal,
       });

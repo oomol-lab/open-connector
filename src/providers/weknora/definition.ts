@@ -37,7 +37,27 @@ export const provider: ProviderDefinition = {
           secret: false,
           placeholder: "1",
           description:
-            "Optional positive integer workspace ID sent in the X-Tenant-ID header. Required when using a platform API key to target a workspace; omit for standard workspace-scoped API keys.",
+            "Optional positive integer workspace ID sent in the X-Tenant-ID header. Required when using a platform API key to target a workspace, or when using External User HMAC Secret (signed_token mode); omit for standard workspace-scoped API keys.",
+        },
+        {
+          key: "externalUserId",
+          label: "External User ID",
+          inputType: "text",
+          required: false,
+          secret: false,
+          placeholder: "user-123",
+          description:
+            "Optional external user ID (up to 128 UTF-8 bytes, no control characters) for workspaces configured with API external user principals. Sent in the X-External-User-ID header in direct mode, or used as the JWT sub claim when External User HMAC Secret is set. Applies to workspace API keys only.",
+        },
+        {
+          key: "externalUserHmacSecret",
+          label: "External User HMAC Secret",
+          inputType: "password",
+          required: false,
+          secret: true,
+          placeholder: "Shared HMAC secret for signed_token mode",
+          description:
+            "Optional HMAC-SHA256 secret configured in workspace api-principal-config for signed_token mode. When set, External User ID and Workspace ID (tenantId) are required; each request sends a short-lived HS256 JWT in the X-External-User-Token header instead of X-External-User-ID.",
         },
       ],
     },
