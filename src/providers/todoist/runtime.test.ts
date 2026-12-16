@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { validateActionInput } from "../../core/validation.ts";
+import { todoistActions } from "./actions.ts";
 import { todoistActionHandlers } from "./runtime.ts";
 
 interface TodoistCall {
@@ -46,6 +48,49 @@ function inboxTask(): Record<string, unknown> {
 }
 
 describe("Todoist task moves", () => {
+  it("requires one destination for moves and allows at most one for updates", () => {
+    const move = todoistActions.find((action) => action.name === "move_task")!;
+    const update = todoistActions.find((action) => action.name === "update_task")!;
+    const input = { taskId: "task", priority: 4 };
+    expect(validateActionInput(update, input).valid).toBe(true);
+    expect(validateActionInput(move, { taskId: "task" }).valid).toBe(false);
+    for (const action of [move, update]) {
+      expect(validateActionInput(action, { taskId: "task", projectId: "p" }).valid).toBe(true);
+      expect(validateActionInput(action, { taskId: "task", sectionId: "s", parentId: "t" }).valid).toBe(false);
+    }
+  });
+
+  it("reports a completed move when the following update is rate limited", async () => {
+    const fetcher: typeof fetch = async (url) =>
+      String(url).endsWith("/move")
+        ? Response.json({ id: "task", section_id: "s" })
+        : Response.json({ error: "Slow down" }, { status: 429, headers: { "Retry-After": "15" } });
+    await expect(
+      todoistActionHandlers.update_task(
+        { taskId: "task", sectionId: "s", priority: 4 },
+        { accessToken: "token", fetcher },
+      ),
+    ).rejects.toMatchObject({
+      status: 429,
+      message: expect.stringContaining("moved"),
+      details: { moveCompleted: true, failedStep: "update", retryAfterSeconds: 15, error: "Slow down" },
+    });
+  });
+
+  it("maps an aborted move response body to a provider timeout", async () => {
+    const fetcher: typeof fetch = async () =>
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.error(new DOMException("Timeout", "TimeoutError"));
+          },
+        }),
+      );
+    await expect(
+      todoistActionHandlers.move_task({ taskId: "task", sectionId: "s" }, { accessToken: "token", fetcher }),
+    ).rejects.toMatchObject({ status: 504 });
+  });
+
   it("moves a task when update_task gets only a projectId", async () => {
     const { calls, fetcher } = fakeTodoist(inboxTask());
 

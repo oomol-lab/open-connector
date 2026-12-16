@@ -177,21 +177,33 @@ const createTaskInput = s.object("The input payload for this action.", taskBodyF
   optional: Object.keys(taskBodyFields).filter((key) => key !== "content"),
 });
 
-const updateTaskInput = s.object(
-  "The input payload for this action.",
-  { taskId: nonEmpty("Todoist task ID."), ...taskBodyFields },
-  { optional: Object.keys(taskBodyFields) },
-);
-
-const moveTaskInput = s.object(
-  "The input payload for this action. Set exactly one of projectId, sectionId or parentId.",
-  {
-    taskId: nonEmpty("Todoist task ID."),
-    projectId: nonEmpty("Project ID to move the task to."),
-    sectionId: nonEmpty("Section ID to move the task to."),
-    parentId: nonEmpty("Task ID to move the task under."),
+const updateTaskInput = {
+  ...s.object(
+    "The input payload for this action.",
+    { taskId: nonEmpty("Todoist task ID."), ...taskBodyFields },
+    { optional: Object.keys(taskBodyFields) },
+  ),
+  not: {
+    anyOf: [
+      { required: ["projectId", "sectionId"] },
+      { required: ["projectId", "parentId"] },
+      { required: ["sectionId", "parentId"] },
+    ],
   },
-  { optional: ["projectId", "sectionId", "parentId"] },
+};
+
+const moveTaskInput = s.requireExactlyOneProperty(
+  s.object(
+    "The input payload for this action. Set exactly one of projectId, sectionId or parentId.",
+    {
+      taskId: nonEmpty("Todoist task ID."),
+      projectId: nonEmpty("Project ID to move the task to."),
+      sectionId: nonEmpty("Section ID to move the task to."),
+      parentId: nonEmpty("Task ID to move the task under."),
+    },
+    { optional: ["projectId", "sectionId", "parentId"] },
+  ),
+  ["projectId", "sectionId", "parentId"],
 );
 
 const listCommentsInput = s.object(
@@ -343,7 +355,7 @@ export const todoistActions: ActionDefinition[] = [
     name: "update_task",
     operationType: "write",
     description:
-      "Update a Todoist task. A projectId, sectionId or parentId moves the task through Todoist's move endpoint.",
+      "Update a Todoist task. Set at most one of projectId, sectionId or parentId. The move completes before other fields are updated.",
     requiredScopes: todoistOAuthScopes,
     inputSchema: updateTaskInput,
     outputSchema: s.object({ task: rawObject }),
