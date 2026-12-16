@@ -41,6 +41,7 @@
     "actions": "Actions",
     "runs": "Exécutions",
     "access": "API Key",
+    "vault": "Coffre-fort",
     "docs": "Connecter des clients"
   },
   "shell": {
@@ -80,6 +81,9 @@
       },
       "access": {
         "title": "API Key"
+      },
+      "vault": {
+        "title": "Coffre-fort"
       },
       "resources": {
         "title": "Connecter des clients"
@@ -961,5 +965,95 @@
     "disable": "Désactiver",
     "enable": "Activer",
     "delete": "Supprimer le service"
+  },
+  "vault": {
+    "loadFailed": "Impossible de charger les données du coffre-fort.",
+    "encryptionActive": "Chiffrement AES-256-GCM actif",
+    "encryptionDisabled": "Clé de chiffrement requise",
+    "encryptionUnconfigured": "Non configuré",
+    "encryptionRequiredTitle": "Clé de chiffrement du coffre-fort non configurée",
+    "encryptionRequiredDescription": "Définissez OOMOL_CONNECT_VAULT_MASTER_KEY ou OOMOL_CONNECT_ENCRYPTION_KEY avant d’enregistrer des clés chiffrées.",
+    "isolationNotice": "Les périmètres personnel et professionnel sont strictement isolés.",
+    "keysTitle": "Clés enregistrées",
+    "keysDescription": "Les clés sont chiffrées au repos avec un IV aléatoire par écriture et un AAD lié au périmètre. Aucun texte en clair n’est affiché.",
+    "addKey": "Ajouter une clé",
+    "scopeFilterLabel": "Filtrer les clés par périmètre",
+    "searchPlaceholder": "Filtrer par nom ou note...",
+    "filters": {
+      "all": "Toutes ({{count}})",
+      "personal": "Personnel ({{count}})",
+      "work": "Professionnel ({{count}})"
+    },
+    "scopes": {
+      "personal": "Personnel",
+      "work": "Professionnel"
+    },
+    "providers": {
+      "cloudflare": "Coffre intégré"
+    },
+    "emptyTitle": "Aucune clé enregistrée",
+    "emptyDescription": "Ajoutez votre première clé chiffrée ou connectez un adaptateur Infisical ou Doppler ci-dessous.",
+    "noMatchTitle": "Aucune clé ne correspond au filtre",
+    "noMatchDescription": "Modifiez l’onglet de périmètre ou la recherche pour afficher d’autres clés.",
+    "maskedValueLabel": "Indice de secret masqué",
+    "rotate": "Renouveler",
+    "delete": "Supprimer",
+    "deleteKeyAria": "Supprimer la clé {{name}}",
+    "addModalTitle": "Ajouter une clé chiffrée",
+    "addModalDescription": "Enregistrer un nouveau secret chiffré en AES-256-GCM dans le périmètre choisi.",
+    "rotateModalTitle": "Renouveler la clé chiffrée",
+    "rotateModalDescription": "Remplacer le texte chiffré par une nouvelle valeur et un nouvel IV aléatoire.",
+    "addSubmit": "Enregistrer la clé",
+    "rotateSubmit": "Renouveler la clé",
+    "keySaved": "Clé {{name}} enregistrée.",
+    "keyRotated": "Clé {{name}} renouvelée.",
+    "saveKeyFailed": "Impossible d’enregistrer la clé.",
+    "deleteModalTitle": "Supprimer la clé enregistrée",
+    "deleteModalDescription": "Supprimer {{name}} du périmètre {{scope}} ? Les appelants utilisant cette clé échoueront immédiatement.",
+    "deleteConfirm": "Supprimer la clé",
+    "keyDeleted": "Clé {{name}} supprimée.",
+    "deleteKeyFailed": "Impossible de supprimer la clé.",
+    "upstreamsTitle": "Adaptateurs de coffre externes",
+    "upstreamsDescription": "Acheminez un périmètre vers Infisical Cloud ou Doppler Cloud tout en gardant les mêmes actions.",
+    "configureUpstream": "Configurer",
+    "editUpstream": "Modifier",
+    "upstreamNotConfigured": "Le périmètre {{scope}} utilise le coffre Cloudflare intégré.",
+    "testConnection": "Tester la connexion",
+    "removeUpstream": "Déconnecter",
+    "upstreamModalTitle": "Configurer l’adaptateur externe ({{scope}})",
+    "upstreamModalDescription": "Les jetons de service sont chiffrés au repos en AES-256-GCM lié au périmètre.",
+    "saveUpstream": "Enregistrer l’adaptateur",
+    "upstreamSaved": "Adaptateur externe enregistré pour {{scope}}.",
+    "saveUpstreamFailed": "Impossible d’enregistrer l’adaptateur externe.",
+    "removeUpstreamTitle": "Déconnecter l’adaptateur externe",
+    "removeUpstreamDescription": "Retirer l’adaptateur externe du périmètre {{scope}} et revenir au coffre intégré uniquement ?",
+    "removeUpstreamConfirm": "Déconnecter",
+    "upstreamRemoved": "Adaptateur externe retiré pour {{scope}}.",
+    "removeUpstreamFailed": "Impossible de retirer l’adaptateur externe.",
+    "upstreamTestPassed": "Connecté au coffre externe {{scope}} ({{count}} clés visibles).",
+    "upstreamTestFailed": "Le test de connexion externe a échoué.",
+    "showValue": "Afficher la valeur",
+    "hideValue": "Masquer la valeur",
+    "fields": {
+      "scope": "Périmètre",
+      "name": "Nom de la clé",
+      "value": "Valeur secrète",
+      "valuePlaceholder": "Coller la valeur secrète",
+      "valueHelp": "Écriture seule. Seul un indice masqué est conservé pour l’affichage.",
+      "description": "Description (facultatif)",
+      "descriptionPlaceholder": "Courte note sur l’usage de cette clé",
+      "provider": "Fournisseur",
+      "serviceToken": "Jeton de service",
+      "serviceTokenKeepPlaceholder": "Laisser vide pour conserver le jeton existant",
+      "tokenHint": "Jeton",
+      "workspaceId": "ID d’espace de travail",
+      "environment": "Environnement",
+      "secretPath": "Chemin des secrets",
+      "project": "Projet",
+      "config": "Configuration",
+      "optionalForServiceToken": "Facultatif avec un jeton de service",
+      "baseUrl": "Point de terminaison",
+      "baseUrlOptional": "URL de base HTTPS personnalisée (facultatif)"
+    }
   }
 }

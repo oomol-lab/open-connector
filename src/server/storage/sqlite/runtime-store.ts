@@ -53,6 +53,7 @@ import {
 import { DEFAULT_RUN_LIMIT } from "../runtime-store.ts";
 import { SaasProjectStore } from "../saas-project-store.ts";
 import { SqlTriggerStore } from "../trigger-store.ts";
+import { SqlVaultStore } from "../vault-store.ts";
 
 type SecretJsonTable = "oauth_client_configs";
 
@@ -115,6 +116,7 @@ export class SqliteRuntimeDatabase implements RuntimeDatabase {
   readonly oauthCodeStore: SqliteOAuthCodeStore;
   readonly oauthTokenStore: SqliteOAuthTokenStore;
   readonly oauthSigningKeyStore: SqliteOAuthSigningKeyStore;
+  readonly vaultStore: SqlVaultStore;
 
   private readonly database: DatabaseSync;
   private readonly secretCodec: ISecretCodec;
@@ -147,6 +149,7 @@ export class SqliteRuntimeDatabase implements RuntimeDatabase {
     this.oauthCodeStore = new SqliteOAuthCodeStore(this.database);
     this.oauthTokenStore = new SqliteOAuthTokenStore(this.database);
     this.oauthSigningKeyStore = new SqliteOAuthSigningKeyStore(this.database);
+    this.vaultStore = new SqlVaultStore(transaction);
   }
 
   close(): void {
@@ -282,6 +285,8 @@ export class SqliteRuntimeDatabase implements RuntimeDatabase {
       delete from custom_mcp;
       delete from marketplace_config;
       delete from provider_preferences;
+      delete from vault_secrets;
+      delete from vault_upstream_configs;
     `);
     });
   }

@@ -1,0 +1,581 @@
+import type { AssetsBinding, R2BucketBinding, R2ObjectBinding } from "../server/cloudflare/cloudflare-bindings.ts";
+import type { CloudflareEnv } from "../server/cloudflare/cloudflare-env.ts";
+
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { provider as vaultProvider } from "../providers/vault/definition.ts";
+import { createCloudflareWorker } from "../server/cloudflare.ts";
+import { SqliteD1Database } from "../server/storage/d1/test-database.ts";
+
+const unusedR2: R2BucketBinding = {
+  async put(): Promise<unknown> {
+    throw new Error("Unexpected R2 put");
+  },
+  async get(): Promise<R2ObjectBinding | null> {
+    throw new Error("Unexpected R2 get");
+  },
+  async delete(): Promise<void> {
+    throw new Error("Unexpected R2 delete");
+  },
+  async list(): Promise<{ objects: { key: string }[]; truncated: boolean }> {
+    throw new Error("Unexpected R2 list");
+  },
+};
+
+function createVaultAssets(): AssetsBinding {
+  const files: Record<string, unknown> = {
+    "/catalog/index.json": { version: 1, providerCount: 1, chunks: ["apps-0000.json"] },
+    "/catalog/apps-0000.json": [vaultProvider],
+  };
+  return {
+    async fetch(request) {
+      const pathname = new URL(request.url).pathname;
+      if (!(pathname in files)) return new Response("not found", { status: 404 });
+      return Response.json(files[pathname]);
+    },
+  };
+}
+
+function createExecutionContext() {
+  return {
+    waitUntil() {},
+    passThroughOnException() {},
+  };
+}
+
+interface TestHarness {
+  db: SqliteD1Database;
+  env: CloudflareEnv;
+  adminRequest(path: string, init?: { method?: string; body?: unknown }): Promise<Response>;
+  runtimeRequest(
+    path: string,
+    token: string,
+    init?: { method?: string; body?: unknown; headers?: Record<string, string> },
+  ): Promise<Response>;
+  createScopedToken(name: string, scope?: string): Promise<string>;
+}
+
+function createHarness(envOverrides: Partial<CloudflareEnv> = {}): TestHarness {
+  const worker = createCloudflareWorker();
+  const db = new SqliteD1Database();
+  const origin = "https://vault-worker.example.com";
+  const env: CloudflareEnv = {
+    DB: db,
+    TRANSIT_FILES: unusedR2,
+    ASSETS: createVaultAssets(),
+    OOMOL_CONNECT_ADMIN_TOKEN: "test-admin-secret",
+    OOMOL_CONNECT_RUNTIME_TOKEN: "test-static-runtime-token",
+    OOMOL_CONNECT_VAULT_MASTER_KEY: "cf-vault-master-key-strong-secret-2026",
+    ...envOverrides,
+  };
+
+  const send = (
+    path: string,
+    token: string,
+    init: { method?: string; body?: unknown; headers?: Record<string, string> } = {},
+  ): Promise<Response> =>
+    worker.fetch(
+      new Request(`${origin}${path}`, {
+        method: init.method ?? (init.body === undefined ? "GET" : "POST"),
+        headers: {
+          authorization: `Bearer ${token}`,
+          ...(init.body === undefined ? {} : { "content-type": "application/json" }),
+          ...init.headers,
+        },
+        body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      }),
+      env,
+      createExecutionContext(),
+    );
+
+  return {
+    db,
+    env,
+    adminRequest: (path, init) => send(path, "test-admin-secret", init),
+    runtimeRequest: (path, token, init) => send(path, token, init),
+    async createScopedToken(name: string, scope?: string): Promise<string> {
+      const response = await send("/api/runtime-tokens", "test-admin-secret", {
+        method: "POST",
+        body: {
+          name,
+          ...(scope === undefined ? {} : { scope }),
+          allowedActions: [],
+          blockedActions: [],
+          allowedProxies: [],
+          allowedConnections: [],
+        },
+      });
+      expect(response.status).toBe(200);
+      const data = (await response.json()) as { token: string };
+      return data.token;
+    },
+  };
+}
+
+describe("Cloudflare Vault + External Adapters (security & integration)", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("enforces strict personal vs work scope isolation (403 cross-scope, scoped list_keys, fail-closed unscoped)", async () => {
+    const h = createHarness();
+    try {
+      const personalToken = await h.createScopedToken("gambo-personal", "personal");
+      const workToken = await h.createScopedToken("work-agent", "work");
+      const unscopedToken = await h.createScopedToken("unscoped-agent");
+      const otherScopeToken = await h.createScopedToken("staging-agent", "staging");
+
+      const personalSecret = "sk-personal-openai-99887766abcd";
+      const workSecret = "sk-work-stripe-live-11223344wxyz";
+      const sharedPersonalSecret = "personal-shared-token-1111aaaa";
+      const sharedWorkSecret = "work-shared-token-2222bbbb";
+
+      expect(
+        (
+          await h.adminRequest("/api/vault/keys", {
+            method: "PUT",
+            body: { scope: "personal", name: "OPENAI_API_KEY", value: personalSecret, description: "Personal LLM key" },
+          })
+        ).status,
+      ).toBe(200);
+      expect(
+        (
+          await h.adminRequest("/api/vault/keys", {
+            method: "PUT",
+            body: { scope: "work", name: "STRIPE_LIVE_KEY", value: workSecret, description: "Production Stripe" },
+          })
+        ).status,
+      ).toBe(200);
+      expect(
+        (
+          await h.adminRequest("/api/vault/keys", {
+            method: "PUT",
+            body: { scope: "personal", name: "SHARED_TOKEN", value: sharedPersonalSecret },
+          })
+        ).status,
+      ).toBe(200);
+      expect(
+        (
+          await h.adminRequest("/api/vault/keys", {
+            method: "PUT",
+            body: { scope: "work", name: "SHARED_TOKEN", value: sharedWorkSecret },
+          })
+        ).status,
+      ).toBe(200);
+
+      // Personal caller requesting work key MUST receive HTTP 403.
+      const crossRead = await h.runtimeRequest("/v1/actions/vault.get_secret", personalToken, {
+        body: { input: { name: "STRIPE_LIVE_KEY", scope: "work" } },
+      });
+      expect(crossRead.status).toBe(403);
+      expect((await crossRead.json()).errorCode).toBe("vault_scope_forbidden");
+
+      // Personal caller listing work scope MUST receive HTTP 403.
+      const crossList = await h.runtimeRequest("/v1/actions/vault.list_keys", personalToken, {
+        body: { input: { scope: "work" } },
+      });
+      expect(crossList.status).toBe(403);
+      expect((await crossList.json()).errorCode).toBe("vault_scope_forbidden");
+
+      // Personal caller listing without explicit scope sees ONLY personal keys and ZERO plaintext.
+      const personalListRes = await h.runtimeRequest("/v1/actions/vault.list_keys", personalToken, {
+        body: { input: {} },
+      });
+      expect(personalListRes.status).toBe(200);
+      const personalListText = await personalListRes.text();
+      expect(personalListText).not.toContain(personalSecret);
+      expect(personalListText).not.toContain(workSecret);
+      expect(personalListText).not.toContain("STRIPE_LIVE_KEY");
+      const personalList = JSON.parse(personalListText) as {
+        data: { scope: string; keys: Array<{ name: string; scope: string; provider: string; hint: string }> };
+      };
+      expect(personalList.data.scope).toBe("personal");
+      expect(personalList.data.keys.map((k) => k.name)).toEqual(["OPENAI_API_KEY", "SHARED_TOKEN"]);
+      expect(personalList.data.keys.every((k) => k.scope === "personal" && k.provider === "cloudflare_vault")).toBe(
+        true,
+      );
+      expect(personalList.data.keys.find((k) => k.name === "OPENAI_API_KEY")?.hint).toBe("••••abcd");
+
+      // Personal caller requesting a work-only key without scope looks only in personal -> 404 (no leak).
+      const implicitCross = await h.runtimeRequest("/v1/actions/vault.get_secret", personalToken, {
+        body: { input: { name: "STRIPE_LIVE_KEY" } },
+      });
+      expect(implicitCross.status).toBe(404);
+      expect((await implicitCross.json()).errorCode).toBe("vault_secret_not_found");
+
+      // Personal caller requesting SHARED_TOKEN gets only personal copy; work caller gets only work copy.
+      const personalShared = await h.runtimeRequest("/v1/actions/vault.get_secret", personalToken, {
+        body: { input: { name: "SHARED_TOKEN" } },
+      });
+      expect(personalShared.status).toBe(200);
+      expect((await personalShared.json()).data).toMatchObject({
+        name: "SHARED_TOKEN",
+        scope: "personal",
+        value: sharedPersonalSecret,
+        provider: "cloudflare_vault",
+      });
+
+      const workShared = await h.runtimeRequest("/v1/actions/vault.get_secret", workToken, {
+        body: { input: { name: "SHARED_TOKEN" } },
+      });
+      expect(workShared.status).toBe(200);
+      expect((await workShared.json()).data).toMatchObject({
+        name: "SHARED_TOKEN",
+        scope: "work",
+        value: sharedWorkSecret,
+        provider: "cloudflare_vault",
+      });
+
+      // Work caller requesting personal scope MUST receive HTTP 403.
+      const workCross = await h.runtimeRequest("/v1/actions/vault.get_secret", workToken, {
+        body: { input: { name: "OPENAI_API_KEY", scope: "personal" } },
+      });
+      expect(workCross.status).toBe(403);
+
+      // Unscoped token, unknown-scope token, and static runtime token fail closed with 403.
+      for (const token of [unscopedToken, otherScopeToken, "test-static-runtime-token"]) {
+        const res = await h.runtimeRequest("/v1/actions/vault.list_keys", token, { body: { input: {} } });
+        expect(res.status).toBe(403);
+      }
+    } finally {
+      h.db.close();
+    }
+  });
+
+  it("sets Cache-Control: no-store and logs zero secret bytes in console, audit runs, or idempotency table", async () => {
+    const h = createHarness();
+    const secretValue = "sk-ultra-sensitive-secret-value-88776655zz99";
+    const infoSpy = vi.spyOn(console, "info").mockImplementation(() => {});
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    try {
+      const workToken = await h.createScopedToken("work-bot", "work");
+      await h.adminRequest("/api/vault/keys", {
+        method: "PUT",
+        body: { scope: "work", name: "PROD_SECRET", value: secretValue },
+      });
+
+      // Raw D1 row must store ciphertext, never plaintext.
+      const rawRow = await h.db
+        .prepare("select ciphertext, hint from vault_secrets where scope = ? and name = ?")
+        .bind("work", "PROD_SECRET")
+        .first<{ ciphertext: string; hint: string }>();
+      expect(rawRow?.ciphertext.startsWith("vault:v1:")).toBe(true);
+      expect(rawRow?.ciphertext).not.toContain(secretValue);
+      expect(rawRow?.hint).toBe("••••zz99");
+
+      // Admin list never leaks plaintext.
+      const adminListRes = await h.adminRequest("/api/vault/keys");
+      expect(adminListRes.status).toBe(200);
+      expect(adminListRes.headers.get("cache-control")).toContain("no-store");
+      expect(await adminListRes.text()).not.toContain(secretValue);
+
+      // Fetch secret with Idempotency-Key header: must return secret with no-store and NEVER persist it.
+      const secretRes = await h.runtimeRequest("/v1/actions/vault.get_secret", workToken, {
+        body: { input: { name: "PROD_SECRET", scope: "work" } },
+        headers: { "idempotency-key": "vault-read-idem-1" },
+      });
+      expect(secretRes.status).toBe(200);
+      expect(secretRes.headers.get("cache-control")).toBe("no-store");
+      expect(secretRes.headers.get("pragma")).toBe("no-cache");
+      expect(secretRes.headers.get("cloudflare-cdn-cache-control")).toBe("no-store");
+      expect((await secretRes.json()).data).toMatchObject({
+        name: "PROD_SECRET",
+        scope: "work",
+        value: secretValue,
+        provider: "cloudflare_vault",
+        hint: "••••zz99",
+      });
+
+      // Zero secret bytes in run audit logs (DB and API).
+      const runsRes = await h.adminRequest("/api/runs");
+      expect(runsRes.status).toBe(200);
+      const runsText = await runsRes.text();
+      expect(runsText).not.toContain(secretValue);
+      expect(runsText).toContain("[redacted]");
+
+      // Zero secret bytes persisted in idempotency_records.
+      const idemRows = await h.db.prepare("select response_value from idempotency_records").all();
+      expect(idemRows.results.length).toBe(0);
+
+      // Zero secret bytes emitted to console logs.
+      const allLogs = [...infoSpy.mock.calls, ...warnSpy.mock.calls, ...errorSpy.mock.calls]
+        .flat()
+        .map((arg) => (typeof arg === "string" ? arg : JSON.stringify(arg)))
+        .join("\n");
+      expect(allLogs).not.toContain(secretValue);
+
+      // Tampering test: copy work ciphertext into a personal row -> AAD mismatch rejects decryption!
+      await h.db
+        .prepare(
+          `insert into vault_secrets (scope, name, ciphertext, hint, description, created_at, updated_at)
+           values ('personal', 'PROD_SECRET', ?, '••••zz99', null, '2026-12-17T00:00:00.000Z', '2026-12-17T00:00:00.000Z')`,
+        )
+        .bind(rawRow!.ciphertext)
+        .run();
+
+      const personalToken = await h.createScopedToken("personal-bot", "personal");
+      const tamperedRes = await h.runtimeRequest("/v1/actions/vault.get_secret", personalToken, {
+        body: { input: { name: "PROD_SECRET", scope: "personal" } },
+      });
+      expect(tamperedRes.status).toBe(500);
+      const tamperedText = await tamperedRes.text();
+      expect(tamperedText).not.toContain(secretValue);
+      expect(JSON.parse(tamperedText).errorCode).toBe("vault_decryption_failed");
+    } finally {
+      h.db.close();
+    }
+  });
+
+  it("routes work scope through Infisical and Doppler Cloud adapters via mocked fetch while preserving scope isolation", async () => {
+    const h = createHarness();
+    const infisicalToken = "st.infisical-work-token-9999xxxx";
+    const infisicalSecret = "infisical-prod-db-secret-44556677abcd";
+    const dopplerToken = "dp.st.prd.doppler-work-token-8888yyyy";
+    const dopplerSecret = "doppler-prod-api-secret-11223344efgh";
+
+    const mockFetch = vi.fn<typeof fetch>(async (input, init) => {
+      const url = new URL(String(input));
+      const authHeader = new Headers(init?.headers).get("authorization");
+
+      // Infisical endpoints
+      if (url.origin === "https://us.infisical.com" && url.pathname === "/api/v3/secrets/raw") {
+        expect(authHeader).toBe(`Bearer ${infisicalToken}`);
+        expect(url.searchParams.get("workspaceId")).toBe("ws-work-123");
+        expect(url.searchParams.get("environment")).toBe("prod");
+        expect(url.searchParams.get("secretPath")).toBe("/backend");
+        expect(url.searchParams.get("viewSecretValue")).toBe("false");
+        return Response.json({
+          secrets: [
+            {
+              secretKey: "PROD_DATABASE_URL",
+              updatedAt: "2026-12-16T10:00:00.000Z",
+              secretComment: "Primary DB",
+            },
+          ],
+        });
+      }
+      if (url.origin === "https://us.infisical.com" && url.pathname === "/api/v3/secrets/raw/PROD_DATABASE_URL") {
+        expect(authHeader).toBe(`Bearer ${infisicalToken}`);
+        return Response.json({
+          secret: {
+            secretKey: "PROD_DATABASE_URL",
+            secretValue: infisicalSecret,
+            updatedAt: "2026-12-16T10:00:00.000Z",
+          },
+        });
+      }
+
+      // Doppler endpoints
+      if (url.origin === "https://api.doppler.com" && url.pathname === "/v3/configs/config/secrets/names") {
+        expect(authHeader).toBe(`Bearer ${dopplerToken}`);
+        expect(url.searchParams.get("project")).toBe("corp-core");
+        expect(url.searchParams.get("config")).toBe("prd");
+        return Response.json({ names: ["STRIPE_WEBHOOK_SECRET"] });
+      }
+      if (url.origin === "https://api.doppler.com" && url.pathname === "/v3/configs/config/secret") {
+        expect(authHeader).toBe(`Bearer ${dopplerToken}`);
+        expect(url.searchParams.get("name")).toBe("STRIPE_WEBHOOK_SECRET");
+        return Response.json({
+          name: "STRIPE_WEBHOOK_SECRET",
+          value: { raw: "${BASE_SECRET}", computed: dopplerSecret },
+        });
+      }
+
+      return new Response("not found", { status: 404 });
+    });
+    vi.stubGlobal("fetch", mockFetch);
+
+    try {
+      const personalToken = await h.createScopedToken("gambo-personal", "personal");
+      const workToken = await h.createScopedToken("work-agent", "work");
+
+      // Reject non-HTTPS and SSRF metadata URLs when configuring upstream adapters.
+      const badHttp = await h.adminRequest("/api/vault/upstreams/work", {
+        method: "PUT",
+        body: {
+          provider: "infisical",
+          serviceToken: infisicalToken,
+          workspaceId: "ws-work-123",
+          environment: "prod",
+          baseUrl: "http://us.infisical.com",
+        },
+      });
+      expect(badHttp.status).toBe(400);
+
+      const badSsrf = await h.adminRequest("/api/vault/upstreams/work", {
+        method: "PUT",
+        body: {
+          provider: "doppler",
+          serviceToken: dopplerToken,
+          baseUrl: "https://169.254.169.254",
+        },
+      });
+      expect(badSsrf.status).toBe(400);
+
+      // 1. Configure Infisical on work scope.
+      const saveInfisical = await h.adminRequest("/api/vault/upstreams/work", {
+        method: "PUT",
+        body: {
+          provider: "infisical",
+          serviceToken: infisicalToken,
+          workspaceId: "ws-work-123",
+          environment: "prod",
+          secretPath: "/backend",
+        },
+      });
+      expect(saveInfisical.status).toBe(200);
+      const saveInfisicalText = await saveInfisical.text();
+      expect(saveInfisicalText).not.toContain(infisicalToken);
+      expect(JSON.parse(saveInfisicalText).item).toMatchObject({
+        scope: "work",
+        provider: "infisical",
+        tokenHint: "••••xxxx",
+        workspaceId: "ws-work-123",
+        environment: "prod",
+        secretPath: "/backend",
+      });
+
+      // Test upstream connection endpoint.
+      const testInfisical = await h.adminRequest("/api/vault/upstreams/work/test", { method: "POST", body: {} });
+      expect(testInfisical.status).toBe(200);
+      expect(await testInfisical.json()).toEqual({
+        ok: true,
+        scope: "work",
+        provider: "infisical",
+        keyCount: 1,
+      });
+
+      // Work caller lists & reads Infisical secret seamlessly.
+      const workListInf = await h.runtimeRequest("/v1/actions/vault.list_keys", workToken, { body: { input: {} } });
+      expect(workListInf.status).toBe(200);
+      const workListInfText = await workListInf.text();
+      expect(workListInfText).not.toContain(infisicalSecret);
+      expect(workListInfText).not.toContain(infisicalToken);
+      expect(JSON.parse(workListInfText).data.keys).toEqual([
+        {
+          name: "PROD_DATABASE_URL",
+          scope: "work",
+          provider: "infisical",
+          updated_at: "2026-12-16T10:00:00.000Z",
+          hint: "••••",
+          description: "Primary DB",
+        },
+      ]);
+
+      const workGetInf = await h.runtimeRequest("/v1/actions/vault.get_secret", workToken, {
+        body: { input: { name: "PROD_DATABASE_URL" } },
+      });
+      expect(workGetInf.status).toBe(200);
+      expect(workGetInf.headers.get("cache-control")).toBe("no-store");
+      expect((await workGetInf.json()).data).toMatchObject({
+        name: "PROD_DATABASE_URL",
+        scope: "work",
+        value: infisicalSecret,
+        provider: "infisical",
+        hint: "••••abcd",
+      });
+
+      // Personal caller STILL receives 403 trying to reach work's Infisical keys.
+      const personalCrossInf = await h.runtimeRequest("/v1/actions/vault.get_secret", personalToken, {
+        body: { input: { name: "PROD_DATABASE_URL", scope: "work" } },
+      });
+      expect(personalCrossInf.status).toBe(403);
+
+      // 2. Switch work scope to Doppler Cloud.
+      const saveDoppler = await h.adminRequest("/api/vault/upstreams/work", {
+        method: "PUT",
+        body: {
+          provider: "doppler",
+          serviceToken: dopplerToken,
+          project: "corp-core",
+          config: "prd",
+        },
+      });
+      expect(saveDoppler.status).toBe(200);
+      expect(await saveDoppler.text()).not.toContain(dopplerToken);
+
+      const workListDoppler = await h.runtimeRequest("/v1/actions/vault.list_keys", workToken, {
+        body: { input: {} },
+      });
+      expect(workListDoppler.status).toBe(200);
+      expect((await workListDoppler.json()).data.keys).toMatchObject([
+        { name: "STRIPE_WEBHOOK_SECRET", scope: "work", provider: "doppler", hint: "••••" },
+      ]);
+
+      const workGetDoppler = await h.runtimeRequest("/v1/actions/vault.get_secret", workToken, {
+        body: { input: { name: "STRIPE_WEBHOOK_SECRET" } },
+      });
+      expect(workGetDoppler.status).toBe(200);
+      expect((await workGetDoppler.json()).data).toMatchObject({
+        name: "STRIPE_WEBHOOK_SECRET",
+        scope: "work",
+        value: dopplerSecret,
+        provider: "doppler",
+        hint: "••••efgh",
+      });
+
+      // Disconnect upstream -> reverts to built-in Cloudflare Vault cleanly.
+      const removeUpstream = await h.adminRequest("/api/vault/upstreams/work", { method: "DELETE" });
+      expect(removeUpstream.status).toBe(200);
+      const upstreamsAfter = (await (await h.adminRequest("/api/vault/upstreams")).json()) as { items: unknown[] };
+      expect(upstreamsAfter.items).toEqual([]);
+    } finally {
+      h.db.close();
+    }
+  });
+
+  it("fails closed with 503 when no encryption key is configured and falls back to OOMOL_CONNECT_ENCRYPTION_KEY", async () => {
+    const unencrypted = createHarness({
+      OOMOL_CONNECT_VAULT_MASTER_KEY: undefined,
+      OOMOL_CONNECT_ENCRYPTION_KEY: undefined,
+    });
+    try {
+      const status = (await (await unencrypted.adminRequest("/api/vault/status")).json()) as {
+        encryptionConfigured: boolean;
+        keySource: string;
+      };
+      expect(status.encryptionConfigured).toBe(false);
+      expect(status.keySource).toBe("none");
+
+      const putAttempt = await unencrypted.adminRequest("/api/vault/keys", {
+        method: "PUT",
+        body: { scope: "personal", name: "SHOULD_FAIL", value: "plaintext-never-stored" },
+      });
+      expect(putAttempt.status).toBe(503);
+    } finally {
+      unencrypted.db.close();
+    }
+
+    const fallback = createHarness({
+      OOMOL_CONNECT_VAULT_MASTER_KEY: undefined,
+      OOMOL_CONNECT_ENCRYPTION_KEY: "shared-open-connector-encryption-key",
+    });
+    try {
+      const status = (await (await fallback.adminRequest("/api/vault/status")).json()) as {
+        encryptionConfigured: boolean;
+        keySource: string;
+      };
+      expect(status.encryptionConfigured).toBe(true);
+      expect(status.keySource).toBe("encryption_key");
+
+      const token = await fallback.createScopedToken("personal-fallback", "personal");
+      expect(
+        (
+          await fallback.adminRequest("/api/vault/keys", {
+            method: "PUT",
+            body: { scope: "personal", name: "FALLBACK_KEY", value: "secret-via-shared-key-1234" },
+          })
+        ).status,
+      ).toBe(200);
+      const fetched = await fallback.runtimeRequest("/v1/actions/vault.get_secret", token, {
+        body: { input: { name: "FALLBACK_KEY" } },
+      });
+      expect(fetched.status).toBe(200);
+      expect((await fetched.json()).data.value).toBe("secret-via-shared-key-1234");
+    } finally {
+      fallback.db.close();
+    }
+  });
+});

@@ -34,6 +34,12 @@ const safeErrorMessages: Record<string, string> = {
   oauth_source_protocol_error: "SaaS returned an incompatible response.",
   oauth_source_unsupported: "The SaaS connection does not support this action.",
   oauth_source_response_too_large: "The SaaS execution response exceeded the size limit.",
+  vault_scope_forbidden: "Vault access is not permitted for the requested scope.",
+  vault_secret_not_found: "The requested vault secret was not found.",
+  vault_encryption_required: "Vault encryption is not configured on this runtime.",
+  vault_decryption_failed: "The vault secret could not be decrypted.",
+  vault_upstream_error: "The external vault upstream request failed.",
+  vault_unavailable: "The vault service is unavailable.",
 };
 
 /** Most JSON Pointers one execution request may list in `redactInputPaths`. */

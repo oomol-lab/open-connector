@@ -14,6 +14,7 @@ import type { SaasOAuthService } from "../saas/saas-oauth-service.ts";
 import type { SaasProjectService } from "../saas/saas-project-service.ts";
 import type { TriggerMaintenance } from "../triggers/maintenance.ts";
 import type { TriggerRunner } from "../triggers/trigger-runner.ts";
+import type { VaultService } from "../vault/vault-service.ts";
 import type { LocalAuthOptions } from "./api/auth.ts";
 import type { PolicySnapshotProvider } from "./api/policy-snapshot.ts";
 import type { ITransitFileService } from "./files/transit-file-store.ts";
@@ -65,6 +66,7 @@ import { createSaasProjectRoutes } from "./api/saas-project-routes.ts";
 import { createScopeRoutes } from "./api/scope-routes.ts";
 import { createTransitFileRoutes } from "./api/transit-file-routes.ts";
 import { createTriggerRoutes } from "./api/trigger-routes.ts";
+import { createVaultRoutes } from "./api/vault-routes.ts";
 import { CimdClient } from "./oauth/cimd-client.ts";
 import { resolveOAuthServerConfig } from "./oauth/config.ts";
 import { createOAuthRoutes } from "./oauth/routes.ts";
@@ -133,6 +135,7 @@ export interface IConnectServerOptions {
   saasProject?: SaasProjectService;
   saas?: SaasExecutionService;
   saasOAuth?: SaasOAuthService;
+  vault?: VaultService;
 }
 
 /**
@@ -327,6 +330,9 @@ export class ConnectServer {
 
     if (this.options.marketplace) {
       app.route("/api", createMarketplaceRoutes({ marketplace: this.options.marketplace }));
+    }
+    if (this.options.vault) {
+      app.route("/api", createVaultRoutes({ vault: this.options.vault }));
     }
     app.route("/api", createRunLogRoutes({ actions: this.options.actions }));
     app.route("/api", createTransitFileRoutes(this.options));

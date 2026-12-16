@@ -49,6 +49,7 @@ import {
 import { DEFAULT_RUN_LIMIT } from "../runtime-store.ts";
 import { SaasProjectStore } from "../saas-project-store.ts";
 import { SqlTriggerStore } from "../trigger-store.ts";
+import { SqlVaultStore } from "../vault-store.ts";
 
 type SecretJsonTable = "oauth_client_configs";
 
@@ -74,6 +75,7 @@ export class D1RuntimeDatabase implements RuntimeDatabase {
   readonly oauthCodeStore: D1OAuthCodeStore;
   readonly oauthTokenStore: D1OAuthTokenStore;
   readonly oauthSigningKeyStore: D1OAuthSigningKeyStore;
+  readonly vaultStore: SqlVaultStore;
 
   constructor(database: D1DatabaseBinding, options: D1RuntimeDatabaseOptions = {}) {
     const secretCodec = options.secretCodec ?? new PlainTextSecretCodec();
@@ -101,6 +103,7 @@ export class D1RuntimeDatabase implements RuntimeDatabase {
     this.oauthCodeStore = new D1OAuthCodeStore(database);
     this.oauthTokenStore = new D1OAuthTokenStore(database);
     this.oauthSigningKeyStore = new D1OAuthSigningKeyStore(database);
+    this.vaultStore = new SqlVaultStore(transaction);
   }
 }
 

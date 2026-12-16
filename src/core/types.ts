@@ -1,5 +1,6 @@
 import type { TriggerKeySnapshot } from "../triggers/common/types.ts";
 import type { TriggerPermission } from "../triggers/metadata.ts";
+import type { ScopedVaultAccess } from "../vault/vault-types.ts";
 /**
  * JSON Schema object used for action input and output contracts.
  *
@@ -397,6 +398,8 @@ export interface ExecutionContext {
   getCredential(service: string): Promise<ResolvedCredential | undefined>;
   /** Optional local temporary file storage for actions that produce downloadable files. */
   transitFiles?: TransitFileWriter;
+  /** Optional scope-bound Vault access for `vault.*` actions. */
+  vault?: ScopedVaultAccess;
   /** Optional cancellation signal propagated from the HTTP request or runner. */
   signal?: AbortSignal;
   /** Host logger for provider diagnostics, absent when the host supplies none. */

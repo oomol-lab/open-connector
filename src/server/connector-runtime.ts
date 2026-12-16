@@ -73,6 +73,8 @@ export interface ConnectorRuntimeOptions {
   publicOriginConfigured?: boolean;
   /** Encrypts stored credentials, OAuth client configuration, pending OAuth state and replayed action responses. Omit to store them in plain text. */
   encryptionKey?: string;
+  /** Optional dedicated master key for the built-in encrypted Vault. Falls back to `encryptionKey` when omitted. */
+  vaultMasterKey?: string;
   /** Bearer token required for management requests such as connections, OAuth clients and policies. Omit to leave them open. */
   adminToken?: string;
   /** Static bearer token for the /v1 and /mcp execution API. JWT verification and console-issued tokens are the alternatives. */
@@ -242,6 +244,8 @@ export async function createConnectorRuntime(options: ConnectorRuntimeOptions): 
       publicOrigin,
       configuredOrigin: options.publicOriginConfigured === false ? undefined : publicOrigin,
       secretCodec,
+      vaultMasterKey: options.vaultMasterKey,
+      vaultEncryptionKeyFallback: options.encryptionKey,
       adminToken: options.adminToken,
       runtimeToken: options.runtimeToken,
       authMode: options.authMode,

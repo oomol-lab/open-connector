@@ -41,6 +41,7 @@
     "actions": "Actions",
     "runs": "Runs",
     "access": "API Key",
+    "vault": "Vault",
     "docs": "Connect clients"
   },
   "shell": {
@@ -80,6 +81,9 @@
       },
       "access": {
         "title": "API Key"
+      },
+      "vault": {
+        "title": "Vault"
       },
       "resources": {
         "title": "Connect clients"
@@ -961,5 +965,95 @@
     "disable": "Disable",
     "enable": "Enable",
     "delete": "Delete service"
+  },
+  "vault": {
+    "loadFailed": "Could not load vault data.",
+    "encryptionActive": "AES-256-GCM encryption active",
+    "encryptionDisabled": "Encryption key required",
+    "encryptionUnconfigured": "Unconfigured",
+    "encryptionRequiredTitle": "Vault encryption key not configured",
+    "encryptionRequiredDescription": "Set OOMOL_CONNECT_VAULT_MASTER_KEY or OOMOL_CONNECT_ENCRYPTION_KEY before storing encrypted keys.",
+    "isolationNotice": "Personal and work scopes are strictly isolated.",
+    "keysTitle": "Stored keys",
+    "keysDescription": "Keys are encrypted at rest with per-write random IVs and scope-bound AAD. Plaintext is never displayed here.",
+    "addKey": "Add key",
+    "scopeFilterLabel": "Filter keys by scope",
+    "searchPlaceholder": "Filter keys by name or note...",
+    "filters": {
+      "all": "All ({{count}})",
+      "personal": "Personal ({{count}})",
+      "work": "Work ({{count}})"
+    },
+    "scopes": {
+      "personal": "Personal",
+      "work": "Work"
+    },
+    "providers": {
+      "cloudflare": "Built-in Vault"
+    },
+    "emptyTitle": "No keys stored yet",
+    "emptyDescription": "Add your first encrypted key or connect an Infisical or Doppler upstream adapter below.",
+    "noMatchTitle": "No keys match your filter",
+    "noMatchDescription": "Adjust the scope tab or search query to see other keys.",
+    "maskedValueLabel": "Masked secret hint",
+    "rotate": "Rotate",
+    "delete": "Delete",
+    "deleteKeyAria": "Delete key {{name}}",
+    "addModalTitle": "Add encrypted key",
+    "addModalDescription": "Store a new secret encrypted with AES-256-GCM inside the selected scope.",
+    "rotateModalTitle": "Rotate encrypted key",
+    "rotateModalDescription": "Replace the stored ciphertext with a new secret value and fresh random IV.",
+    "addSubmit": "Save key",
+    "rotateSubmit": "Rotate key",
+    "keySaved": "Saved key {{name}}.",
+    "keyRotated": "Rotated key {{name}}.",
+    "saveKeyFailed": "Could not save key.",
+    "deleteModalTitle": "Delete stored key",
+    "deleteModalDescription": "Delete {{name}} from the {{scope}} scope? Callers requesting this key will immediately fail.",
+    "deleteConfirm": "Delete key",
+    "keyDeleted": "Deleted key {{name}}.",
+    "deleteKeyFailed": "Could not delete key.",
+    "upstreamsTitle": "External vault adapters",
+    "upstreamsDescription": "Optionally route a scope to Infisical Cloud or Doppler Cloud behind the same vault actions.",
+    "configureUpstream": "Configure",
+    "editUpstream": "Edit",
+    "upstreamNotConfigured": "Using the built-in Cloudflare Vault for the {{scope}} scope.",
+    "testConnection": "Test connection",
+    "removeUpstream": "Disconnect",
+    "upstreamModalTitle": "Configure {{scope}} upstream adapter",
+    "upstreamModalDescription": "Service tokens are encrypted at rest with scope-bound AES-256-GCM.",
+    "saveUpstream": "Save adapter",
+    "upstreamSaved": "Saved upstream adapter for {{scope}}.",
+    "saveUpstreamFailed": "Could not save upstream adapter.",
+    "removeUpstreamTitle": "Disconnect upstream adapter",
+    "removeUpstreamDescription": "Remove the external adapter for the {{scope}} scope and revert to the built-in Vault only?",
+    "removeUpstreamConfirm": "Disconnect",
+    "upstreamRemoved": "Removed upstream adapter for {{scope}}.",
+    "removeUpstreamFailed": "Could not remove upstream adapter.",
+    "upstreamTestPassed": "Connected to {{scope}} upstream ({{count}} keys visible).",
+    "upstreamTestFailed": "Upstream connection test failed.",
+    "showValue": "Show value",
+    "hideValue": "Hide value",
+    "fields": {
+      "scope": "Scope",
+      "name": "Key name",
+      "value": "Secret value",
+      "valuePlaceholder": "Paste secret value",
+      "valueHelp": "Write-only. Only a masked hint is kept for display.",
+      "description": "Description (optional)",
+      "descriptionPlaceholder": "Short note about what this key is for",
+      "provider": "Provider",
+      "serviceToken": "Service token",
+      "serviceTokenKeepPlaceholder": "Leave blank to keep existing token",
+      "tokenHint": "Token",
+      "workspaceId": "Workspace ID",
+      "environment": "Environment",
+      "secretPath": "Secret path",
+      "project": "Project",
+      "config": "Config",
+      "optionalForServiceToken": "Optional with service token",
+      "baseUrl": "Endpoint",
+      "baseUrlOptional": "Custom HTTPS base URL (optional)"
+    }
   }
 }

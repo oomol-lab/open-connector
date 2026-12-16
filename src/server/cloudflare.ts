@@ -15,6 +15,8 @@ import { listOAuthClientEnvironmentVariables } from "../oauth/oauth-client-confi
 import { ProviderLoader } from "../providers/provider-loader.ts";
 import { excludedServices, executorModules } from "../providers/registry.cloudflare.generated.ts";
 import { SaasCleanupService } from "../saas/saas-cleanup-service.ts";
+import { VaultCrypto } from "../vault/vault-crypto.ts";
+import { resolveVaultMasterKey } from "../vault/vault-service.ts";
 import { isConsoleShellPath } from "./api/console-paths.ts";
 import { DEFAULT_OAUTH_CLOSE_DELAY_SECONDS, parseOAuthResultOrigins } from "./api/oauth-completion-page.ts";
 import { loadCatalogFromAssets } from "./cloudflare/catalog-assets.ts";
@@ -35,6 +37,7 @@ export interface CloudflareExecutionContext {
 }
 
 const secretCodecCache = new PromiseCache<ISecretCodec>();
+const vaultCryptoCache = new PromiseCache<VaultCrypto>();
 
 export interface CloudflareWorkerOptions {
   /**
@@ -95,6 +98,11 @@ export function createCloudflareWorker(options: CloudflareWorkerOptions = {}): C
     // is served the same way as every later one.
     await preloadOptionalServerModules();
     const secretCodec = await createSecretCodec(env.OOMOL_CONNECT_ENCRYPTION_KEY);
+    const { masterKey: vaultMasterKey, keySource: vaultKeySource } = resolveVaultMasterKey({
+      vaultMasterKey: env.OOMOL_CONNECT_VAULT_MASTER_KEY,
+      encryptionKey: env.OOMOL_CONNECT_ENCRYPTION_KEY,
+    });
+    const vaultCrypto = vaultMasterKey ? await createCachedVaultCrypto(vaultMasterKey) : undefined;
     return await createConnectApp({
       customProviderServices: customProviders.map((provider) => provider.definition.service),
       network: {
@@ -126,6 +134,8 @@ export function createCloudflareWorker(options: CloudflareWorkerOptions = {}): C
       publicOrigin,
       configuredOrigin: env.OOMOL_CONNECT_ORIGIN,
       secretCodec,
+      vaultCrypto,
+      vaultKeySource,
       adminToken: env.OOMOL_CONNECT_ADMIN_TOKEN,
       runtimeToken: env.OOMOL_CONNECT_RUNTIME_TOKEN,
       eventVerifyToken: env.OOMOL_CONNECT_EVENT_VERIFY_TOKEN,
@@ -245,6 +255,10 @@ function createSecretCodec(encryptionKey: string | undefined): Promise<ISecretCo
   return secretCodecCache.get(encryptionKey ?? "", () => createWorkerSecretCodec(encryptionKey));
 }
 
+function createCachedVaultCrypto(masterKey: string): Promise<VaultCrypto> {
+  return vaultCryptoCache.get(masterKey, () => VaultCrypto.create(masterKey));
+}
+
 function createCacheKey(env: CloudflareEnv, publicOrigin: string): string {
   return JSON.stringify({
     publicOrigin,
@@ -257,6 +271,7 @@ function createCacheKey(env: CloudflareEnv, publicOrigin: string): string {
     mcpOutputMode: env.OOMOL_CONNECT_MCP_OUTPUT_MODE ?? "",
     requireRuntimeAuth: Boolean(env.OAUTH_KV),
     encryptionKey: env.OOMOL_CONNECT_ENCRYPTION_KEY ?? "",
+    vaultMasterKey: env.OOMOL_CONNECT_VAULT_MASTER_KEY ?? "",
     allowedActions: env.OOMOL_CONNECT_ALLOWED_ACTIONS ?? "",
     blockedActions: env.OOMOL_CONNECT_BLOCKED_ACTIONS ?? "",
     allowedProxies: env.OOMOL_CONNECT_ALLOWED_PROXIES ?? "",

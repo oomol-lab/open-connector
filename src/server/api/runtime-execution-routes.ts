@@ -19,7 +19,7 @@ import {
   readIdempotencyKey,
 } from "../actions/action-idempotency.ts";
 import { readRedactInputPaths } from "../actions/run-log-summary.ts";
-import { readRuntimeGrant } from "./auth.ts";
+import { hasAdminAuth, readRuntimeGrant } from "./auth.ts";
 import { HttpRequestError, readConnectionName, readJsonBody } from "./http-utils.ts";
 import {
   mapConnectionErrorStatus,
@@ -57,6 +57,7 @@ export function createRuntimeExecutionRoutes({
     connectionName: string | undefined,
     policy: ActionPolicySnapshot,
     runtimeGrant: RuntimeGrant | undefined,
+    isAdmin: boolean,
     signal: AbortSignal | undefined,
     connectionId?: string,
   ): Promise<RuntimeActionHttpResult> => {
@@ -71,6 +72,7 @@ export function createRuntimeExecutionRoutes({
         policy,
         runtimeTokenId: runtimeGrant?.tokenId,
         scope: runtimeGrant?.scope,
+        isAdmin,
         signal,
       });
       if (!run) {
@@ -122,6 +124,13 @@ export function createRuntimeExecutionRoutes({
     const connectionName = readConnectionName(context, body);
     const connectionId = optionalString(context.req.header("x-oo-connector-app-id"));
     const runtimeGrant = readRuntimeGrant(context);
+    const isAdmin = hasAdminAuth(context);
+    const isSecretReadAction = actionId === "vault.get_secret";
+    if (isSecretReadAction) {
+      context.header("Cache-Control", "no-store");
+      context.header("Pragma", "no-cache");
+      context.header("Cloudflare-CDN-Cache-Control", "no-store");
+    }
     let policy: ActionPolicySnapshot;
     try {
       policy = await getPolicySnapshot(context);
@@ -143,6 +152,7 @@ export function createRuntimeExecutionRoutes({
           connectionName,
           policy,
           runtimeGrant,
+          isAdmin,
           context.req.raw.signal,
           connectionId,
         ),
@@ -158,7 +168,7 @@ export function createRuntimeExecutionRoutes({
       });
     }
 
-    if (!idempotencyKey.key) {
+    if (!idempotencyKey.key || isSecretReadAction) {
       return writeRuntimeActionHttpResult(
         context,
         await executeRuntimeAction(
@@ -168,6 +178,7 @@ export function createRuntimeExecutionRoutes({
           connectionName,
           policy,
           runtimeGrant,
+          isAdmin,
           context.req.raw.signal,
           connectionId,
         ),
@@ -232,6 +243,7 @@ export function createRuntimeExecutionRoutes({
       connectionName,
       policy,
       runtimeGrant,
+      isAdmin,
       context.req.raw.signal,
       connectionId,
     );

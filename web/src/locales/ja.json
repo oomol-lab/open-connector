@@ -41,6 +41,7 @@
     "actions": "アクション",
     "runs": "実行履歴",
     "access": "API Key",
+    "vault": "シークレット保管庫",
     "docs": "接続ガイド"
   },
   "shell": {
@@ -80,6 +81,9 @@
       },
       "access": {
         "title": "API Key"
+      },
+      "vault": {
+        "title": "シークレット保管庫"
       },
       "resources": {
         "title": "接続ガイド"
@@ -961,5 +965,95 @@
     "disable": "無効化",
     "enable": "有効化",
     "delete": "サービスを削除"
+  },
+  "vault": {
+    "loadFailed": "保管庫データの読み込みに失敗しました。",
+    "encryptionActive": "AES-256-GCM 暗号化が有効です",
+    "encryptionDisabled": "暗号化キーが必要です",
+    "encryptionUnconfigured": "未設定",
+    "encryptionRequiredTitle": "保管庫の暗号化キーが未設定です",
+    "encryptionRequiredDescription": "暗号化キーを保存する前に OOMOL_CONNECT_VAULT_MASTER_KEY または OOMOL_CONNECT_ENCRYPTION_KEY を設定してください。",
+    "isolationNotice": "個人スコープと業務スコープは厳密に分離されます。",
+    "keysTitle": "保存済みキー",
+    "keysDescription": "各書き込みでランダム IV とスコープ紐付け AAD により暗号化され、平文は表示されません。",
+    "addKey": "キーを追加",
+    "scopeFilterLabel": "スコープでキーを絞り込む",
+    "searchPlaceholder": "名前またはメモで検索...",
+    "filters": {
+      "all": "すべて ({{count}})",
+      "personal": "個人 ({{count}})",
+      "work": "業務 ({{count}})"
+    },
+    "scopes": {
+      "personal": "個人",
+      "work": "業務"
+    },
+    "providers": {
+      "cloudflare": "内蔵保管庫"
+    },
+    "emptyTitle": "保存済みキーはありません",
+    "emptyDescription": "最初の暗号化キーを追加するか、下で Infisical または Doppler の外部アダプターを接続してください。",
+    "noMatchTitle": "一致するキーがありません",
+    "noMatchDescription": "スコープタブまたは検索語を変更して他のキーを表示してください。",
+    "maskedValueLabel": "マスクされたシークレットのヒント",
+    "rotate": "ローテーション",
+    "delete": "削除",
+    "deleteKeyAria": "キー {{name}} を削除",
+    "addModalTitle": "暗号化キーを追加",
+    "addModalDescription": "選択したスコープ内に AES-256-GCM で新しいシークレットを保存します。",
+    "rotateModalTitle": "暗号化キーをローテーション",
+    "rotateModalDescription": "新しいシークレット値と新しいランダム IV で保存済みの暗号文を置き換えます。",
+    "addSubmit": "キーを保存",
+    "rotateSubmit": "キーをローテーション",
+    "keySaved": "キー {{name}} を保存しました。",
+    "keyRotated": "キー {{name}} をローテーションしました。",
+    "saveKeyFailed": "キーの保存に失敗しました。",
+    "deleteModalTitle": "保存済みキーを削除",
+    "deleteModalDescription": "{{scope}}スコープから {{name}} を削除しますか？このキーを参照する呼び出しは直ちに失敗します。",
+    "deleteConfirm": "キーを削除",
+    "keyDeleted": "キー {{name}} を削除しました。",
+    "deleteKeyFailed": "キーの削除に失敗しました。",
+    "upstreamsTitle": "外部保管庫アダプター",
+    "upstreamsDescription": "同じアクションのまま、スコープごとに Infisical Cloud または Doppler Cloud へ任意でルーティングできます。",
+    "configureUpstream": "設定",
+    "editUpstream": "編集",
+    "upstreamNotConfigured": "{{scope}}スコープは内蔵 Cloudflare 保管庫を使用しています。",
+    "testConnection": "接続テスト",
+    "removeUpstream": "切断",
+    "upstreamModalTitle": "{{scope}}の外部アダプターを設定",
+    "upstreamModalDescription": "サービストークンはスコープ紐付けの AES-256-GCM で暗号化保存されます。",
+    "saveUpstream": "アダプターを保存",
+    "upstreamSaved": "{{scope}}の外部アダプターを保存しました。",
+    "saveUpstreamFailed": "外部アダプターの保存に失敗しました。",
+    "removeUpstreamTitle": "外部アダプターを切断",
+    "removeUpstreamDescription": "{{scope}}スコープの外部アダプターを削除し、内蔵保管庫のみに戻しますか？",
+    "removeUpstreamConfirm": "切断する",
+    "upstreamRemoved": "{{scope}}の外部アダプターを削除しました。",
+    "removeUpstreamFailed": "外部アダプターの削除に失敗しました。",
+    "upstreamTestPassed": "{{scope}}の外部保管庫に接続しました（{{count}} 件のキーを検出）。",
+    "upstreamTestFailed": "外部接続テストに失敗しました。",
+    "showValue": "値を表示",
+    "hideValue": "値を非表示",
+    "fields": {
+      "scope": "スコープ",
+      "name": "キー名",
+      "value": "シークレット値",
+      "valuePlaceholder": "シークレット値を貼り付け",
+      "valueHelp": "書き込み専用です。表示用にマスク済みヒントのみ保持します。",
+      "description": "説明（任意）",
+      "descriptionPlaceholder": "このキーの用途メモ",
+      "provider": "プロバイダー",
+      "serviceToken": "サービストークン",
+      "serviceTokenKeepPlaceholder": "既存のトークンを維持する場合は空欄",
+      "tokenHint": "トークン",
+      "workspaceId": "ワークスペース ID",
+      "environment": "環境",
+      "secretPath": "シークレットパス",
+      "project": "プロジェクト",
+      "config": "設定名",
+      "optionalForServiceToken": "サービストークン使用時は任意",
+      "baseUrl": "エンドポイント",
+      "baseUrlOptional": "カスタム HTTPS ベース URL（任意）"
+    }
   }
 }

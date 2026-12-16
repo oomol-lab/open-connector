@@ -8,6 +8,7 @@ import type { ExecutionTarget } from "../../execution-target.ts";
 import type { MarketplaceService } from "../../marketplace/marketplace-service.ts";
 import type { IProviderLoader } from "../../providers/provider-loader.ts";
 import type { SaasExecutionService } from "../../saas/saas-execution-service.ts";
+import type { VaultService } from "../../vault/vault-service.ts";
 import type { IRunLogStore, RunLog, RunLogCaller, RunLogListInput, RunLogPage } from "../storage/runtime-store.ts";
 
 import { ConnectionError } from "../../connection-error.ts";
@@ -34,6 +35,7 @@ export interface ActionRunnerOptions extends RuntimeExecutionOptions {
   logger?: RuntimeLogger;
   marketplace?: MarketplaceService;
   saas?: SaasExecutionService;
+  vault?: VaultService;
 }
 
 export interface RunActionInput {
@@ -51,6 +53,8 @@ export interface RunActionInput {
   runtimeTokenId?: string;
   /** Scope of the calling runtime token; stored with the run so it can be listed and purged per scope. */
   scope?: string;
+  /** True when the caller authenticated with administrator credentials. */
+  isAdmin?: boolean;
   signal?: AbortSignal;
 }
 
@@ -191,6 +195,7 @@ export class ActionRunner {
             async (service) => (connection?.kind === "local" ? connection.getCredential(service) : undefined),
             input.signal,
             input.scope,
+            input.isAdmin,
           ),
         );
         if (input.signal?.aborted) {
@@ -240,7 +245,7 @@ export class ActionRunner {
       ...(input.scope === undefined ? {} : { scope: input.scope }),
       policy,
       inputSummary,
-      outputSummary: result.ok ? summarizeForRunLog(result.output, redaction.output) : undefined,
+      outputSummary: result.ok ? summarizeActionOutputForRunLog(action.id, result.output, redaction.output) : undefined,
       ...auditError,
     };
 
@@ -300,6 +305,7 @@ export class ActionRunner {
     getCredential: ExecutionContext["getCredential"],
     signal: AbortSignal | undefined,
     scope: string | undefined,
+    isAdmin: boolean | undefined,
   ): ExecutionContext {
     const context: ExecutionContext = {
       getCredential,
@@ -310,8 +316,32 @@ export class ActionRunner {
       // Files an executor creates carry the caller's scope, and it can read back only files of that scope.
       context.transitFiles = bindTransitFilesToScope(this.options.transitFiles, scope);
     }
+    if (this.options.vault) {
+      context.vault = this.options.vault.bindToCaller({ scope, isAdmin });
+    }
     return context;
   }
+}
+
+function summarizeActionOutputForRunLog(
+  actionId: string,
+  output: unknown,
+  redaction: Parameters<typeof summarizeForRunLog>[1],
+): unknown {
+  if (actionId === "vault.get_secret") {
+    if (output && typeof output === "object" && !Array.isArray(output)) {
+      const record = output as Record<string, unknown>;
+      return {
+        name: typeof record.name === "string" ? record.name : undefined,
+        scope: typeof record.scope === "string" ? record.scope : undefined,
+        provider: typeof record.provider === "string" ? record.provider : undefined,
+        hint: typeof record.hint === "string" ? record.hint : undefined,
+        value: "[redacted]",
+      };
+    }
+    return "[redacted]";
+  }
+  return summarizeForRunLog(output, redaction);
 }
 
 function cancelledExecutionResult(): ExecutionResult {

@@ -5,6 +5,8 @@ import type { ProviderNetworkPolicy } from "../core/provider-network-policy.ts";
 import type { RuntimeLogger, TransitFileUpload } from "../core/types.ts";
 import type { McpOAuthClientMetadata } from "../custom-mcp/definition.ts";
 import type { IProviderLoader } from "../providers/provider-loader.ts";
+import type { VaultCrypto } from "../vault/vault-crypto.ts";
+import type { VaultKeySource } from "../vault/vault-types.ts";
 import type { RuntimeJwtVerifier } from "./api/runtime-jwt.ts";
 import type { ITransitFileService } from "./files/transit-file-store.ts";
 import type { McpOutputMode } from "./mcp-settings.ts";
@@ -31,6 +33,7 @@ import { SaasOAuthService } from "../saas/saas-oauth-service.ts";
 import { SaasProjectService } from "../saas/saas-project-service.ts";
 import { TriggerMaintenance } from "../triggers/maintenance.ts";
 import { TriggerRunner } from "../triggers/trigger-runner.ts";
+import { createVaultCryptoFromEnv, VaultService } from "../vault/vault-service.ts";
 import { ActionRunner } from "./actions/action-runner.ts";
 import { normalizeOAuthResultOrigins } from "./api/oauth-completion-page.ts";
 import { ConnectServer } from "./connect-server.ts";
@@ -53,6 +56,12 @@ export interface ConnectAppOptions {
   publicOrigin: string;
   configuredOrigin?: string;
   secretCodec: ISecretCodec;
+  /** Optional pre-derived Vault AES-256-GCM crypto helper (cached per Worker isolate). */
+  vaultCrypto?: VaultCrypto;
+  vaultKeySource?: VaultKeySource;
+  /** Raw master key for Vault encryption; falls back to `vaultEncryptionKeyFallback` when unset. */
+  vaultMasterKey?: string;
+  vaultEncryptionKeyFallback?: string;
   adminToken?: string;
   runtimeToken?: string;
   eventVerifyToken?: string;
@@ -176,6 +185,17 @@ export async function createConnectApp(options: ConnectAppOptions): Promise<Conn
     logger: options.logger,
     marketplace,
   });
+  const resolvedVaultCrypto = options.vaultCrypto
+    ? { crypto: options.vaultCrypto, keySource: options.vaultKeySource ?? ("vault_master_key" as const) }
+    : await createVaultCryptoFromEnv({
+        vaultMasterKey: options.vaultMasterKey,
+        encryptionKey: options.vaultEncryptionKeyFallback,
+      });
+  const vault = new VaultService({
+    store: options.runtimeDatabase.vaultStore,
+    crypto: resolvedVaultCrypto.crypto,
+    keySource: resolvedVaultCrypto.keySource,
+  });
   const actions = new ActionRunner({
     network,
     providerHttpDispatch: options.providerHttpDispatch,
@@ -187,6 +207,7 @@ export async function createConnectApp(options: ConnectAppOptions): Promise<Conn
     transitFiles: options.transitFiles,
     logger: options.logger,
     marketplace,
+    vault,
   });
 
   const triggers = new TriggerRunner({
@@ -274,6 +295,7 @@ export async function createConnectApp(options: ConnectAppOptions): Promise<Conn
       saas,
       saasProject,
       saasOAuth,
+      vault,
       compressApiResponses: options.compressApiResponses,
       serveDocumentation: options.serveDocumentation,
       oauthCloseDelaySeconds: options.oauthCloseDelaySeconds,

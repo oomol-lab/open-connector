@@ -41,6 +41,7 @@
     "actions": "操作",
     "runs": "运行记录",
     "access": "API Key",
+    "vault": "密钥库",
     "docs": "接入指南"
   },
   "shell": {
@@ -80,6 +81,9 @@
       },
       "access": {
         "title": "API Key"
+      },
+      "vault": {
+        "title": "密钥库"
       },
       "resources": {
         "title": "接入指南"
@@ -961,5 +965,95 @@
     "disable": "停用",
     "enable": "启用",
     "delete": "删除服务"
+  },
+  "vault": {
+    "loadFailed": "无法加载密钥库数据。",
+    "encryptionActive": "已启用 AES-256-GCM 加密",
+    "encryptionDisabled": "需要配置加密密钥",
+    "encryptionUnconfigured": "未配置",
+    "encryptionRequiredTitle": "尚未配置密钥库主密钥",
+    "encryptionRequiredDescription": "存储加密密钥前，请先配置 OOMOL_CONNECT_VAULT_MASTER_KEY 或 OOMOL_CONNECT_ENCRYPTION_KEY。",
+    "isolationNotice": "个人与工作作用域严格隔离。",
+    "keysTitle": "已存密钥",
+    "keysDescription": "密钥采用每次写入随机 IV 与作用域绑定 AAD 静态加密，此页面永不展示明文。",
+    "addKey": "添加密钥",
+    "scopeFilterLabel": "按作用域筛选密钥",
+    "searchPlaceholder": "按名称或备注筛选密钥...",
+    "filters": {
+      "all": "全部 ({{count}})",
+      "personal": "个人 ({{count}})",
+      "work": "工作 ({{count}})"
+    },
+    "scopes": {
+      "personal": "个人",
+      "work": "工作"
+    },
+    "providers": {
+      "cloudflare": "内置密钥库"
+    },
+    "emptyTitle": "暂无已存密钥",
+    "emptyDescription": "点击添加首个加密密钥，或在下方接入 Infisical / Doppler 外部密钥库。",
+    "noMatchTitle": "没有匹配的密钥",
+    "noMatchDescription": "请调整作用域标签或搜索词以查看其他密钥。",
+    "maskedValueLabel": "脱敏密钥提示",
+    "rotate": "轮换",
+    "delete": "删除",
+    "deleteKeyAria": "删除密钥 {{name}}",
+    "addModalTitle": "添加加密密钥",
+    "addModalDescription": "使用 AES-256-GCM 在所选作用域中安全保存新密钥。",
+    "rotateModalTitle": "轮换加密密钥",
+    "rotateModalDescription": "使用新密钥值和全新随机 IV 覆盖当前密文。",
+    "addSubmit": "保存密钥",
+    "rotateSubmit": "轮换密钥",
+    "keySaved": "已保存密钥 {{name}}。",
+    "keyRotated": "已轮换密钥 {{name}}。",
+    "saveKeyFailed": "保存密钥失败。",
+    "deleteModalTitle": "删除已存密钥",
+    "deleteModalDescription": "确认从{{scope}}作用域删除 {{name}}？依赖该密钥的调用将立即失效。",
+    "deleteConfirm": "确认删除",
+    "keyDeleted": "已删除密钥 {{name}}。",
+    "deleteKeyFailed": "删除密钥失败。",
+    "upstreamsTitle": "外部密钥库适配器",
+    "upstreamsDescription": "可按作用域接入 Infisical Cloud 或 Doppler Cloud，代理命令保持完全不变。",
+    "configureUpstream": "配置",
+    "editUpstream": "编辑",
+    "upstreamNotConfigured": "{{scope}}作用域当前使用内置 Cloudflare 密钥库。",
+    "testConnection": "测试连接",
+    "removeUpstream": "断开连接",
+    "upstreamModalTitle": "配置{{scope}}外部适配器",
+    "upstreamModalDescription": "服务令牌使用作用域绑定的 AES-256-GCM 静态加密存储。",
+    "saveUpstream": "保存适配器",
+    "upstreamSaved": "已保存 {{scope}} 外部适配器。",
+    "saveUpstreamFailed": "保存外部适配器失败。",
+    "removeUpstreamTitle": "断开外部适配器",
+    "removeUpstreamDescription": "确认移除{{scope}}作用域的外部适配器，并切回仅使用内置密钥库？",
+    "removeUpstreamConfirm": "确认断开",
+    "upstreamRemoved": "已移除 {{scope}} 外部适配器。",
+    "removeUpstreamFailed": "移除外部适配器失败。",
+    "upstreamTestPassed": "已连接到 {{scope}} 外部密钥库（可见 {{count}} 个密钥）。",
+    "upstreamTestFailed": "外部连接测试失败。",
+    "showValue": "显示内容",
+    "hideValue": "隐藏内容",
+    "fields": {
+      "scope": "作用域",
+      "name": "密钥名称",
+      "value": "密钥值",
+      "valuePlaceholder": "粘贴密钥值",
+      "valueHelp": "仅可写入，页面只保留脱敏提示。",
+      "description": "备注（可选）",
+      "descriptionPlaceholder": "简要说明该密钥用途",
+      "provider": "服务提供商",
+      "serviceToken": "服务令牌",
+      "serviceTokenKeepPlaceholder": "留空以保留现有令牌",
+      "tokenHint": "令牌",
+      "workspaceId": "工作区 ID",
+      "environment": "环境",
+      "secretPath": "密钥路径",
+      "project": "项目",
+      "config": "配置",
+      "optionalForServiceToken": "使用服务令牌时可选",
+      "baseUrl": "服务端点",
+      "baseUrlOptional": "自定义 HTTPS 地址（可选）"
+    }
   }
 }

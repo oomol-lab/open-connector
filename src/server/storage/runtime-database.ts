@@ -11,6 +11,7 @@ import type { IRuntimePolicyStore } from "./runtime-policy-store.ts";
 import type { IRunLogStore } from "./runtime-store.ts";
 import type { IRuntimeTokenStore } from "./runtime-token-service.ts";
 import type { SaasProjectStore } from "./saas-project-store.ts";
+import type { IVaultStore } from "./vault-store.ts";
 
 export interface RuntimeDatabase {
   customMcpStore: CustomMcpStore;
@@ -29,4 +30,5 @@ export interface RuntimeDatabase {
   oauthCodeStore: IOAuthCodeStore;
   oauthTokenStore: IOAuthTokenStore;
   oauthSigningKeyStore: IOAuthSigningKeyStore;
+  vaultStore: IVaultStore;
 }

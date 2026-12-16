@@ -41,6 +41,7 @@
     "actions": "Действия",
     "runs": "Запуски",
     "access": "API Key",
+    "vault": "Хранилище",
     "docs": "Подключить клиентов"
   },
   "shell": {
@@ -80,6 +81,9 @@
       },
       "access": {
         "title": "API Key"
+      },
+      "vault": {
+        "title": "Хранилище"
       },
       "resources": {
         "title": "Подключить клиентов"
@@ -961,5 +965,95 @@
     "disable": "Отключить",
     "enable": "Включить",
     "delete": "Удалить сервис"
+  },
+  "vault": {
+    "loadFailed": "Не удалось загрузить данные хранилища.",
+    "encryptionActive": "Шифрование AES-256-GCM активно",
+    "encryptionDisabled": "Требуется ключ шифрования",
+    "encryptionUnconfigured": "Не настроено",
+    "encryptionRequiredTitle": "Ключ шифрования хранилища не настроен",
+    "encryptionRequiredDescription": "Задайте OOMOL_CONNECT_VAULT_MASTER_KEY или OOMOL_CONNECT_ENCRYPTION_KEY перед сохранением секретов.",
+    "isolationNotice": "Личная и рабочая области строго изолированы.",
+    "keysTitle": "Сохранённые ключи",
+    "keysDescription": "Ключи шифруются при записи со случайным IV и AAD по области; открытый текст здесь не отображается.",
+    "addKey": "Добавить ключ",
+    "scopeFilterLabel": "Фильтровать ключи по области",
+    "searchPlaceholder": "Фильтровать ключи по имени или заметке...",
+    "filters": {
+      "all": "Все ({{count}})",
+      "personal": "Личные ({{count}})",
+      "work": "Рабочие ({{count}})"
+    },
+    "scopes": {
+      "personal": "Личные",
+      "work": "Рабочие"
+    },
+    "providers": {
+      "cloudflare": "Встроенное хранилище"
+    },
+    "emptyTitle": "Ключи ещё не добавлены",
+    "emptyDescription": "Добавьте первый зашифрованный ключ или подключите адаптер Infisical или Doppler ниже.",
+    "noMatchTitle": "Нет подходящих ключей",
+    "noMatchDescription": "Измените фильтр области или поисковый запрос.",
+    "maskedValueLabel": "Маскированная подсказка секрета",
+    "rotate": "Обновить",
+    "delete": "Удалить",
+    "deleteKeyAria": "Удалить ключ {{name}}",
+    "addModalTitle": "Добавить зашифрованный ключ",
+    "addModalDescription": "Сохранить новый секрет с шифрованием AES-256-GCM в выбранной области.",
+    "rotateModalTitle": "Ротация зашифрованного ключа",
+    "rotateModalDescription": "Заменить шифротекст новым значением и новым случайным IV.",
+    "addSubmit": "Сохранить ключ",
+    "rotateSubmit": "Обновить ключ",
+    "keySaved": "Ключ {{name}} сохранён.",
+    "keyRotated": "Ключ {{name}} обновлён.",
+    "saveKeyFailed": "Не удалось сохранить ключ.",
+    "deleteModalTitle": "Удалить сохранённый ключ",
+    "deleteModalDescription": "Удалить {{name}} из области {{scope}}? Запросы к этому ключу сразу перестанут работать.",
+    "deleteConfirm": "Удалить ключ",
+    "keyDeleted": "Ключ {{name}} удалён.",
+    "deleteKeyFailed": "Не удалось удалить ключ.",
+    "upstreamsTitle": "Внешние адаптеры хранилища",
+    "upstreamsDescription": "При необходимости направьте область в Infisical Cloud или Doppler Cloud через те же действия.",
+    "configureUpstream": "Настроить",
+    "editUpstream": "Изменить",
+    "upstreamNotConfigured": "Для области {{scope}} используется встроенное хранилище Cloudflare.",
+    "testConnection": "Проверить соединение",
+    "removeUpstream": "Отключить",
+    "upstreamModalTitle": "Настроить внешний адаптер ({{scope}})",
+    "upstreamModalDescription": "Сервисные токены шифруются при хранении с помощью AES-256-GCM с привязкой к области.",
+    "saveUpstream": "Сохранить адаптер",
+    "upstreamSaved": "Внешний адаптер для {{scope}} сохранён.",
+    "saveUpstreamFailed": "Не удалось сохранить внешний адаптер.",
+    "removeUpstreamTitle": "Отключить внешний адаптер",
+    "removeUpstreamDescription": "Удалить внешний адаптер для области {{scope}} и вернуться только к встроенному хранилищу?",
+    "removeUpstreamConfirm": "Отключить",
+    "upstreamRemoved": "Внешний адаптер для {{scope}} удалён.",
+    "removeUpstreamFailed": "Не удалось удалить внешний адаптер.",
+    "upstreamTestPassed": "Подключение к {{scope}} успешно (видно ключей: {{count}}).",
+    "upstreamTestFailed": "Проверка внешнего подключения не удалась.",
+    "showValue": "Показать значение",
+    "hideValue": "Скрыть значение",
+    "fields": {
+      "scope": "Область",
+      "name": "Имя ключа",
+      "value": "Значение секрета",
+      "valuePlaceholder": "Вставьте значение секрета",
+      "valueHelp": "Только запись. Для отображения хранится лишь маскированная подсказка.",
+      "description": "Описание (необязательно)",
+      "descriptionPlaceholder": "Краткая заметка о назначении ключа",
+      "provider": "Провайдер",
+      "serviceToken": "Сервисный токен",
+      "serviceTokenKeepPlaceholder": "Оставьте пустым, чтобы сохранить текущий токен",
+      "tokenHint": "Токен",
+      "workspaceId": "ID рабочего пространства",
+      "environment": "Окружение",
+      "secretPath": "Путь секретов",
+      "project": "Проект",
+      "config": "Конфигурация",
+      "optionalForServiceToken": "Необязательно для сервисного токена",
+      "baseUrl": "Конечная точка",
+      "baseUrlOptional": "Пользовательский HTTPS-адрес (необязательно)"
+    }
   }
 }

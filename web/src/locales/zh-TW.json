@@ -41,6 +41,7 @@
     "actions": "動作",
     "runs": "執行記錄",
     "access": "API 金鑰",
+    "vault": "金鑰庫",
     "docs": "接入指南"
   },
   "shell": {
@@ -80,6 +81,9 @@
       },
       "access": {
         "title": "API 金鑰"
+      },
+      "vault": {
+        "title": "金鑰庫"
       },
       "resources": {
         "title": "接入指南"
@@ -961,5 +965,95 @@
     "disable": "停用",
     "enable": "啟用",
     "delete": "刪除服務"
+  },
+  "vault": {
+    "loadFailed": "無法載入金鑰庫資料。",
+    "encryptionActive": "已啟用 AES-256-GCM 加密",
+    "encryptionDisabled": "需要設定加密金鑰",
+    "encryptionUnconfigured": "尚未設定",
+    "encryptionRequiredTitle": "尚未設定金鑰庫主金鑰",
+    "encryptionRequiredDescription": "儲存加密金鑰前，請先設定 OOMOL_CONNECT_VAULT_MASTER_KEY 或 OOMOL_CONNECT_ENCRYPTION_KEY。",
+    "isolationNotice": "個人與工作作用域嚴格隔離。",
+    "keysTitle": "已存金鑰",
+    "keysDescription": "金鑰採用每次寫入隨機 IV 與作用域綁定 AAD 靜態加密，此頁面永不顯示明文。",
+    "addKey": "新增金鑰",
+    "scopeFilterLabel": "依作用域篩選金鑰",
+    "searchPlaceholder": "依名稱或備註篩選金鑰...",
+    "filters": {
+      "all": "全部 ({{count}})",
+      "personal": "個人 ({{count}})",
+      "work": "工作 ({{count}})"
+    },
+    "scopes": {
+      "personal": "個人",
+      "work": "工作"
+    },
+    "providers": {
+      "cloudflare": "內建金鑰庫"
+    },
+    "emptyTitle": "尚未儲存金鑰",
+    "emptyDescription": "新增第一筆加密金鑰，或在下方連接 Infisical / Doppler 外部金鑰庫。",
+    "noMatchTitle": "沒有符合條件的金鑰",
+    "noMatchDescription": "請調整作用域篩選或搜尋條件以檢視其他金鑰。",
+    "maskedValueLabel": "遮罩金鑰提示",
+    "rotate": "輪換",
+    "delete": "刪除",
+    "deleteKeyAria": "刪除金鑰 {{name}}",
+    "addModalTitle": "新增加密金鑰",
+    "addModalDescription": "使用 AES-256-GCM 在指定作用域中安全儲存新金鑰。",
+    "rotateModalTitle": "輪換加密金鑰",
+    "rotateModalDescription": "使用新金鑰值與全新隨機 IV 覆寫目前密文。",
+    "addSubmit": "儲存金鑰",
+    "rotateSubmit": "輪換金鑰",
+    "keySaved": "已儲存金鑰 {{name}}。",
+    "keyRotated": "已輪換金鑰 {{name}}。",
+    "saveKeyFailed": "儲存金鑰失敗。",
+    "deleteModalTitle": "刪除已存金鑰",
+    "deleteModalDescription": "確定從{{scope}}作用域刪除 {{name}}？依賴此金鑰的呼叫將立即失敗。",
+    "deleteConfirm": "確認刪除",
+    "keyDeleted": "已刪除金鑰 {{name}}。",
+    "deleteKeyFailed": "刪除金鑰失敗。",
+    "upstreamsTitle": "外部金鑰庫配接器",
+    "upstreamsDescription": "可依作用域連接 Infisical Cloud 或 Doppler Cloud，代理指令無需變更。",
+    "configureUpstream": "設定",
+    "editUpstream": "編輯",
+    "upstreamNotConfigured": "{{scope}}作用域目前使用內建 Cloudflare 金鑰庫。",
+    "testConnection": "測試連線",
+    "removeUpstream": "中斷連線",
+    "upstreamModalTitle": "設定{{scope}}外部配接器",
+    "upstreamModalDescription": "服務權杖使用作用域綁定的 AES-256-GCM 靜態加密儲存。",
+    "saveUpstream": "儲存配接器",
+    "upstreamSaved": "已儲存 {{scope}} 外部配接器。",
+    "saveUpstreamFailed": "儲存外部配接器失敗。",
+    "removeUpstreamTitle": "中斷外部配接器",
+    "removeUpstreamDescription": "確定移除{{scope}}作用域的外部配接器並切回僅使用內建金鑰庫？",
+    "removeUpstreamConfirm": "確認中斷",
+    "upstreamRemoved": "已移除 {{scope}} 外部配接器。",
+    "removeUpstreamFailed": "移除外部配接器失敗。",
+    "upstreamTestPassed": "已連線至 {{scope}} 外部金鑰庫（可見 {{count}} 筆金鑰）。",
+    "upstreamTestFailed": "外部連線測試失敗。",
+    "showValue": "顯示內容",
+    "hideValue": "隱藏內容",
+    "fields": {
+      "scope": "作用域",
+      "name": "金鑰名稱",
+      "value": "金鑰值",
+      "valuePlaceholder": "貼上金鑰值",
+      "valueHelp": "僅供寫入，介面只保留遮罩提示。",
+      "description": "備註（選填）",
+      "descriptionPlaceholder": "簡短說明此金鑰用途",
+      "provider": "服務提供者",
+      "serviceToken": "服務權杖",
+      "serviceTokenKeepPlaceholder": "留空以保留現有權杖",
+      "tokenHint": "權杖",
+      "workspaceId": "工作區 ID",
+      "environment": "環境",
+      "secretPath": "金鑰路徑",
+      "project": "專案",
+      "config": "組態",
+      "optionalForServiceToken": "使用服務權杖時選填",
+      "baseUrl": "服務端點",
+      "baseUrlOptional": "自訂 HTTPS 網址（選填）"
+    }
   }
 }

@@ -22,6 +22,7 @@ import {
   Home,
   KeyRound,
   Loader2,
+  Lock,
   Monitor,
   Moon,
   RefreshCw,
@@ -47,6 +48,7 @@ import { ResourcesPage } from "./resources-page";
 import { RunsPage } from "./runs-page";
 import { InlineError, StatusDot } from "./shared-ui";
 import { useThemeMode } from "./theme";
+import { VaultPage } from "./vault-page";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -62,6 +64,7 @@ const navItems = [
   { path: "/actions", labelKey: "nav.actions", icon: TerminalSquare },
   { path: "/runs", labelKey: "nav.runs", icon: Activity },
   { path: "/access", labelKey: "nav.access", icon: KeyRound },
+  { path: "/vault", labelKey: "nav.vault", icon: Lock },
   { path: "/resources", labelKey: "nav.docs", icon: BookOpen },
 ] as const;
 
@@ -507,6 +510,7 @@ function AppShell(props: {
                 />
               }
             />
+            <Route path="/vault" element={<VaultPage />} />
             <Route
               path="/resources"
               element={<ResourcesPage gatewayUrl={clientGatewayUrl} onGatewayUrlChange={setClientGatewayUrl} />}
@@ -674,6 +678,9 @@ function headingForPath(pathname: string): string {
   }
   if (section === "access") {
     return "access";
+  }
+  if (section === "vault") {
+    return "vault";
   }
   if (section === "resources") {
     return "resources";

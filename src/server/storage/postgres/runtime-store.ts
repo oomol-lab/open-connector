@@ -53,6 +53,7 @@ import {
 import { DEFAULT_RUN_LIMIT } from "../runtime-store.ts";
 import { SaasProjectStore } from "../saas-project-store.ts";
 import { SqlTriggerStore } from "../trigger-store.ts";
+import { SqlVaultStore } from "../vault-store.ts";
 import { assertPostgresSchemaReady } from "./migrations.ts";
 
 export interface PostgresRuntimeDatabaseOptions {
@@ -81,6 +82,7 @@ export class PostgresRuntimeDatabase implements RuntimeDatabase {
   readonly oauthCodeStore: IOAuthCodeStore;
   readonly oauthTokenStore: IOAuthTokenStore;
   readonly oauthSigningKeyStore: IOAuthSigningKeyStore;
+  readonly vaultStore: SqlVaultStore;
 
   private readonly pool: Pool;
   private readonly secretCodec: ISecretCodec;
@@ -126,6 +128,7 @@ export class PostgresRuntimeDatabase implements RuntimeDatabase {
     this.oauthCodeStore = new PostgresOAuthCodeStore(pool);
     this.oauthTokenStore = new PostgresOAuthTokenStore(pool);
     this.oauthSigningKeyStore = new PostgresOAuthSigningKeyStore(pool);
+    this.vaultStore = new SqlVaultStore(transaction);
   }
 
   static async open(
@@ -176,6 +179,8 @@ export class PostgresRuntimeDatabase implements RuntimeDatabase {
         delete from custom_mcp;
       delete from marketplace_config;
         delete from provider_preferences;
+        delete from vault_secrets;
+        delete from vault_upstream_configs;
       `);
     });
   }
