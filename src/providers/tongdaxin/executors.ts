@@ -93,7 +93,7 @@ for (const actionName of Object.keys(resolveNamedHandlers())) {
     }
     const normalized =
       "toolResult" in result ? result : (result.structuredContent ?? extractTextContent(result.content));
-    return normalizeTongdaxinNamedActionOutput(actionName, normalized);
+    return normalizeTongdaxinNamedActionOutput(actionName, normalized, context.apiKey);
   };
 }
 

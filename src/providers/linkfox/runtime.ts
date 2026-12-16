@@ -571,14 +571,22 @@ async function requestLinkfoxPayload(
   );
 }
 
+const gatewayTimeoutMessage = "LinkFox upstream gateway timed out (504). Try again later.";
 async function readJsonPayload(response: Response) {
   const text = await response.text();
-  if (!text.trim()) {
+  if (response.status < 500 && !text.trim()) {
     return {};
   }
   try {
     return JSON.parse(text) as unknown;
   } catch {
+    if (response.status >= 500)
+      throw new ProviderRequestError(
+        response.status,
+        response.status === 504
+          ? gatewayTimeoutMessage
+          : `LinkFox upstream service error (${response.status}). Try again later.`,
+      );
     if (!response.ok) {
       return text;
     }
@@ -639,16 +647,23 @@ function readGatewayBusinessCode(payload: unknown): number | undefined {
   return undefined;
 }
 
+function cleanErrorMessage(value: unknown) {
+  const message = readString(value);
+  if (!message) return undefined;
+  if (message.includes("<title>504 Gateway Time-out</title>")) return gatewayTimeoutMessage;
+  const text = message
+    .replace(/<\/?[a-z][^<>]*>/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return Array.from(text).slice(0, 200).join("") || undefined;
+}
+
 function readErrorMessage(payload: unknown) {
-  if (typeof payload === "string" && payload.trim()) {
-    return payload.trim();
-  }
+  if (typeof payload === "string") return cleanErrorMessage(payload);
   const record = optionalRecord(payload);
   for (const key of ["errmsg", "msg", "message", "error", "detail"] as const) {
-    const value = readString(record?.[key]);
-    if (value) {
-      return value;
-    }
+    const value = cleanErrorMessage(record?.[key]);
+    if (value) return value;
   }
   return undefined;
 }

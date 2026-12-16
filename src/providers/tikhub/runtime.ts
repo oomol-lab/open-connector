@@ -225,6 +225,7 @@ async function invokeTikHubEndpoint(input: Record<string, unknown>, fetcher: typ
         throw createDynamicTikHubError({
           upstreamStatus: response.status,
           body: { bodyTooLarge: true, bodyTruncated: true },
+          apiKey,
           requiredScope: finalPolicy.requiredScope,
         });
       }
@@ -256,6 +257,7 @@ async function invokeTikHubEndpoint(input: Record<string, unknown>, fetcher: typ
         businessCode: rawBusinessCode,
         requestId,
         body: responseBody,
+        apiKey,
         requiredScope: finalPolicy.requiredScope,
       });
     }
@@ -522,6 +524,7 @@ function createDynamicTikHubError(input: {
   businessCode?: unknown;
   requestId?: string;
   body: unknown;
+  apiKey: string;
   requiredScope: string;
 }) {
   const numericBusinessCode = typeof input.businessCode === "number" ? input.businessCode : undefined;
@@ -556,7 +559,9 @@ function createDynamicTikHubError(input: {
     return new TikHubRequestError("rate_limited", "TikHub rate limit exceeded", 429, data);
   }
   if (status >= 400 && status < 500) {
-    return new TikHubRequestError("invalid_input", "TikHub rejected the endpoint request", status, data);
+    const summary = "TikHub rejected the endpoint request";
+    const detail = extractTikHubErrorMessage(input.body)?.trim().replaceAll(input.apiKey, "[redacted]").slice(0, 500);
+    return new TikHubRequestError("invalid_input", detail ? summary + ": " + detail : summary, status, data);
   }
   return new TikHubRequestError("provider_error", "TikHub endpoint request failed", status, data);
 }
@@ -630,7 +635,7 @@ async function readTikHubResponseBody(response: Response, maxBytes: number) {
 }
 
 function createUserTikHubError(status: number, payload: unknown, phase: TikHubPhase, path: string) {
-  const message = extractTikHubErrorMessage(payload) ?? `TikHub request failed with status ${status}`;
+  const message = extractTikHubErrorMessage(payload)?.slice(0, 500) ?? `TikHub request failed with status ${status}`;
   if (status === 401) {
     return phase === "validate"
       ? new TikHubRequestError("invalid_input", message, 400, payload)
@@ -663,21 +668,21 @@ function createUserTikHubError(status: number, payload: unknown, phase: TikHubPh
 
 function extractTikHubErrorMessage(payload: unknown) {
   if (typeof payload === "string" && payload.trim() !== "") {
-    return payload.slice(0, 500);
+    return payload;
   }
   const record = asOptionalObject(payload);
   if (!record) {
     return undefined;
   }
   if (typeof record.detail === "string" && record.detail.trim() !== "") {
-    return record.detail.trim().slice(0, 500);
+    return record.detail.trim();
   }
   const detail = asOptionalObject(record.detail);
   return (
     readRecordMessage(detail) ??
-    asOptionalString(record.message)?.trim().slice(0, 500) ??
-    asOptionalString(record.error)?.trim().slice(0, 500) ??
-    asOptionalString(record.error_message)?.trim().slice(0, 500)
+    asOptionalString(record.message)?.trim() ??
+    asOptionalString(record.error)?.trim() ??
+    asOptionalString(record.error_message)?.trim()
   );
 }
 
@@ -686,10 +691,10 @@ function readRecordMessage(record: Record<string, unknown> | undefined) {
     return undefined;
   }
   return (
-    asOptionalString(record.message)?.trim().slice(0, 500) ??
-    asOptionalString(record.message_zh)?.trim().slice(0, 500) ??
-    asOptionalString(record.error)?.trim().slice(0, 500) ??
-    asOptionalString(record.error_message)?.trim().slice(0, 500)
+    asOptionalString(record.message)?.trim() ??
+    asOptionalString(record.message_zh)?.trim() ??
+    asOptionalString(record.error)?.trim() ??
+    asOptionalString(record.error_message)?.trim()
   );
 }
 
