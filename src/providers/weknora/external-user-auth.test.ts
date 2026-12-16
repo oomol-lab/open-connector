@@ -28,7 +28,8 @@ describe("WeKnora external user principal auth", () => {
     setDefaultGuardedFetchDnsLookup(null);
   });
 
-  it("sends X-External-User-ID in direct mode during validation, action execution, and proxy calls", async () => {
+  it.each(["ext-user-42", "用户é"])("sends direct user %s as UTF-8", async (externalUserId) => {
+    const headerValue = String.fromCharCode(...new TextEncoder().encode(externalUserId));
     let validationHeaders: Headers | undefined;
     const validateFetcher = vi.fn(async (_input: unknown, init?: RequestInit) => {
       validationHeaders = new Headers(init?.headers);
@@ -43,23 +44,23 @@ describe("WeKnora external user principal auth", () => {
         apiKey: "sk-workspace",
         values: {
           baseUrl: "https://weknora.example.com",
-          externalUserId: "  ext-user-42  ",
+          externalUserId: `  ${externalUserId}  `,
         },
       },
       { fetcher: validateFetcher as unknown as typeof fetch },
     );
 
     expect(validationHeaders?.get("x-api-key")).toBe("sk-workspace");
-    expect(validationHeaders?.get("x-external-user-id")).toBe("ext-user-42");
+    expect(validationHeaders?.get("x-external-user-id")).toBe(headerValue);
     expect(validationHeaders?.get("x-external-user-token")).toBeNull();
     expect(validationHeaders?.get("x-tenant-id")).toBeNull();
     expect(validation).toMatchObject({
       profile: {
-        accountId: "weknora:weknora.example.com:tenant:7:user:ext-user-42",
-        displayName: "Engineering (ext-user-42)",
+        accountId: `weknora:weknora.example.com:tenant:7:user:${externalUserId}`,
+        displayName: `Engineering (${externalUserId})`,
       },
       metadata: {
-        externalUserId: "ext-user-42",
+        externalUserId,
         externalUserAuthMode: "direct",
       },
     });
@@ -71,14 +72,14 @@ describe("WeKnora external user principal auth", () => {
     });
     vi.stubGlobal("fetch", actionFetcher);
 
-    const credential = buildCredential({ externalUserId: "ext-user-42" }, { resolvedTenantId: "7" });
+    const credential = buildCredential({ externalUserId }, { resolvedTenantId: "7" });
     const actionResult = await executors["weknora.list_knowledge_bases"]!(
       {},
       { getCredential: async () => credential },
     );
 
     expect(actionResult.ok).toBe(true);
-    expect(actionHeaders?.get("x-external-user-id")).toBe("ext-user-42");
+    expect(actionHeaders?.get("x-external-user-id")).toBe(headerValue);
     expect(actionHeaders?.get("x-external-user-token")).toBeNull();
     expect(actionHeaders?.get("x-tenant-id")).toBeNull();
 
@@ -102,8 +103,28 @@ describe("WeKnora external user principal auth", () => {
     );
 
     expect(proxyResult.ok).toBe(true);
-    expect(proxyHeaders?.get("x-external-user-id")).toBe("ext-user-42");
+    expect(proxyHeaders?.get("x-external-user-id")).toBe(headerValue);
     expect(proxyHeaders?.get("x-external-user-token")).toBeNull();
+  });
+
+  it("strips caller-supplied principal headers on workspace-only connections", async () => {
+    let headers: Headers | undefined;
+    vi.stubGlobal("fetch", async (_input: unknown, init?: RequestInit) => {
+      headers = new Headers(init?.headers);
+      return Response.json({ success: true, data: [] });
+    });
+    const result = await proxy(
+      {
+        method: "GET",
+        endpoint: "/knowledge-bases",
+        headers: { "X-External-User-ID": "spoofed-user", "X-External-User-Token": "spoofed-token" },
+      },
+      { getCredential: async () => buildCredential({}) },
+    );
+
+    expect(result.ok).toBe(true);
+    expect(headers?.get("x-external-user-id")).toBeNull();
+    expect(headers?.get("x-external-user-token")).toBeNull();
   });
 
   it("mints a short-lived HS256 JWT in X-External-User-Token for signed_token mode", async () => {
@@ -123,7 +144,7 @@ describe("WeKnora external user principal auth", () => {
         values: {
           baseUrl: "https://weknora.example.com",
           tenantId: "42",
-          externalUserId: "alice@corp",
+          externalUserId: "用户@corp",
           externalUserHmacSecret: hmacSecret,
         },
       },
@@ -140,7 +161,7 @@ describe("WeKnora external user principal auth", () => {
       audience: "weknora",
     });
     expect(verified.protectedHeader).toEqual({ alg: "HS256", typ: "JWT" });
-    expect(verified.payload.sub).toBe("alice@corp");
+    expect(verified.payload.sub).toBe("用户@corp");
     expect(verified.payload.tenant_id).toBe(42);
     expect(typeof verified.payload.iat).toBe("number");
     expect(typeof verified.payload.exp).toBe("number");
@@ -148,7 +169,7 @@ describe("WeKnora external user principal auth", () => {
 
     expect(validation).toMatchObject({
       metadata: {
-        externalUserId: "alice@corp",
+        externalUserId: "用户@corp",
         externalUserAuthMode: "signed_token",
       },
     });
@@ -163,7 +184,7 @@ describe("WeKnora external user principal auth", () => {
 
     const credential = buildCredential({
       tenantId: "42",
-      externalUserId: "alice@corp",
+      externalUserId: "用户@corp",
       externalUserHmacSecret: hmacSecret,
     });
     const proxyResult = await proxy(
@@ -183,7 +204,7 @@ describe("WeKnora external user principal auth", () => {
       algorithms: ["HS256"],
       audience: "weknora",
     });
-    expect(verifiedProxy.payload.sub).toBe("alice@corp");
+    expect(verifiedProxy.payload.sub).toBe("用户@corp");
     expect(verifiedProxy.payload.tenant_id).toBe(42);
   });
 
@@ -264,7 +285,7 @@ describe("WeKnora external user principal auth", () => {
 
     const credential = buildCredential({
       tenantId: "42",
-      externalUserId: "alice@corp",
+      externalUserId: "用户@corp",
       externalUserHmacSecret: "super-secret-hmac-key",
     });
     const result = await proxy(

@@ -15,7 +15,7 @@ import {
   withRetryAfterSeconds,
 } from "../provider-runtime.ts";
 
-export interface WeKnoraExternalUserConfig {
+interface WeKnoraExternalUserConfig {
   tenantId?: string;
   tokenTenantId?: string;
   externalUserId?: string;
@@ -98,7 +98,7 @@ function normalizeWeKnoraExternalUserId(value: unknown): string | undefined {
   if (!raw) {
     return undefined;
   }
-  if (new TextEncoder().encode(raw).byteLength > maxExternalUserIdBytes) {
+  if (Buffer.byteLength(raw) > maxExternalUserIdBytes) {
     throw providerInputError("externalUserId must be at most 128 bytes.");
   }
   if (hasControlCharacter(raw)) {
@@ -149,10 +149,7 @@ export function createWeKnoraContext(
   return {
     apiKey: requiredInputString(apiKey, "apiKey"),
     apiBaseUrl: normalizeWeKnoraApiBaseUrl(rawBaseUrl),
-    tenantId: principal.tenantId,
-    tokenTenantId: principal.tokenTenantId,
-    externalUserId: principal.externalUserId,
-    externalUserHmacSecret: principal.externalUserHmacSecret,
+    ...principal,
     fetcher,
     signal,
     transitFiles,
@@ -261,6 +258,8 @@ export async function applyWeKnoraExternalUserHeaders(
   headers: Headers,
   config: WeKnoraExternalUserConfig,
 ): Promise<void> {
+  headers.delete("x-external-user-id");
+  headers.delete("x-external-user-token");
   if (config.externalUserHmacSecret) {
     if (!config.externalUserId) {
       throw providerInputError("externalUserId is required when externalUserHmacSecret is set.");
@@ -269,7 +268,6 @@ export async function applyWeKnoraExternalUserHeaders(
     if (!tokenTenantId) {
       throw providerInputError("tenantId is required when externalUserHmacSecret is set.");
     }
-    headers.delete("x-external-user-id");
     headers.set(
       "x-external-user-token",
       await signWeKnoraExternalUserToken(config.externalUserId, tokenTenantId, config.externalUserHmacSecret),
@@ -277,8 +275,8 @@ export async function applyWeKnoraExternalUserHeaders(
     return;
   }
   if (config.externalUserId) {
-    headers.delete("x-external-user-token");
-    headers.set("x-external-user-id", config.externalUserId);
+    // Fetch accepts a ByteString, while WeKnora reads the raw header bytes as UTF-8.
+    headers.set("x-external-user-id", Buffer.from(config.externalUserId).toString("latin1"));
   }
 }
 

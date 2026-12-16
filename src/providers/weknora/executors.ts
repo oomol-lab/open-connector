@@ -64,7 +64,6 @@ export const proxy: ProviderProxyExecutor = defineProviderProxy({
     ],
   },
   defaultHeaders: { accept: "application/json" },
-  sensitiveHeaders: ["x-external-user-token", "x-external-user-id"],
   async customizeRequest({ context, headers, credential }) {
     const resolved = credential?.authType === "api_key" ? credential : await requireApiKeyCredential(context, service);
     const principal = resolveWeKnoraExternalUserConfig(resolved.values, resolved.metadata);
