@@ -15,7 +15,14 @@ import {
 import { jsonError, readJsonBody } from "./http-utils.ts";
 
 const vaultRequestMaxBytes = 128 * 1024;
-const ephemeralFallbackUnlockSecret = crypto.randomUUID();
+let cachedEphemeralFallbackUnlockSecret: string | undefined;
+
+function getEphemeralFallbackUnlockSecret(): string {
+  if (!cachedEphemeralFallbackUnlockSecret) {
+    cachedEphemeralFallbackUnlockSecret = crypto.randomUUID();
+  }
+  return cachedEphemeralFallbackUnlockSecret;
+}
 
 export interface VaultRoutesOptions {
   vault: VaultService;
@@ -40,7 +47,8 @@ export function clearVaultUnlockCookie(context: Context): void {
  */
 export function createVaultRoutes({ vault, publicOrigin, unlockSigningSecret }: VaultRoutesOptions): Hono {
   const app = new Hono();
-  const signingSecret = unlockSigningSecret?.trim() || ephemeralFallbackUnlockSecret;
+  const configuredSigningSecret = unlockSigningSecret?.trim() || "";
+  const resolveSigningSecret = (): string => configuredSigningSecret || getEphemeralFallbackUnlockSecret();
 
   const resolveOrigin = (context: Context): string => {
     if (publicOrigin) {
@@ -57,7 +65,7 @@ export function createVaultRoutes({ vault, publicOrigin, unlockSigningSecret }: 
     context: Context,
   ): Promise<{ unlocked: boolean; unlockedUntil?: string; credentialId?: string }> => {
     const cookieValue = getCookie(context, VAULT_UNLOCK_COOKIE_NAME);
-    const verified = await verifyVaultUnlockToken(cookieValue, signingSecret);
+    const verified = await verifyVaultUnlockToken(cookieValue, resolveSigningSecret());
     if (!verified.valid) {
       return { unlocked: false };
     }
@@ -76,7 +84,7 @@ export function createVaultRoutes({ vault, publicOrigin, unlockSigningSecret }: 
 
   const issueUnlockCookie = async (context: Context, credentialId: string): Promise<{ unlockedUntil: string }> => {
     const issued = await createVaultUnlockToken({
-      signingSecret,
+      signingSecret: resolveSigningSecret(),
       credentialId,
     });
     setCookie(context, VAULT_UNLOCK_COOKIE_NAME, issued.token, {
