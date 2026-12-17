@@ -32,6 +32,7 @@ export const executors: ProviderExecutors = defineApiKeyProviderExecutors("perpl
 export async function validatePerplexityCredential(
   input: Record<string, string>,
   fetcher: typeof fetch,
+  signal?: AbortSignal,
 ): Promise<CredentialValidationResult> {
   const payload = await perplexityRequest(
     "/v1/models",
@@ -40,6 +41,7 @@ export async function validatePerplexityCredential(
     {
       apiKey: input.apiKey,
       fetcher,
+      signal,
     },
     "validate",
   );
@@ -74,6 +76,7 @@ async function perplexityRequest(
       method,
       headers: perplexityHeaders(context.apiKey),
       body: method === "POST" ? JSON.stringify(compactObject(input)) : undefined,
+      signal: context.signal,
     });
   } catch (error) {
     throw new ProviderRequestError(
@@ -143,8 +146,9 @@ async function readPerplexityError(response: Response): Promise<{
   code?: string;
   message: string;
 }> {
+  const rawText = await response.text().catch(() => "");
   try {
-    const payload = optionalRecord(await response.json());
+    const payload = optionalRecord(JSON.parse(rawText));
     const nestedError = optionalRecord(payload?.error);
 
     return {
@@ -158,10 +162,9 @@ async function readPerplexityError(response: Response): Promise<{
         `perplexity request failed with ${response.status}`,
     };
   } catch {
-    const message = (await response.text().catch(() => "")) || `perplexity request failed with ${response.status}`;
     return {
       type: "provider_error",
-      message,
+      message: rawText.trim() || `perplexity request failed with ${response.status}`,
     };
   }
 }

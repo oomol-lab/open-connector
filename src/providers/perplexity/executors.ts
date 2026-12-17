@@ -16,7 +16,7 @@ export const proxy: ProviderProxyExecutor = defineProviderProxy({
 });
 
 export const credentialValidators: CredentialValidators = {
-  apiKey(input, { fetcher }) {
-    return validatePerplexityCredential({ apiKey: input.apiKey, ...input.values }, fetcher);
+  apiKey(input, { fetcher, signal }) {
+    return validatePerplexityCredential({ apiKey: input.apiKey, ...input.values }, fetcher, signal);
   },
 };
