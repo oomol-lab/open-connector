@@ -33,7 +33,6 @@ export interface KlingMultimodalLimits {
   maxVoices: number;
   requireImageReferenceIDs: boolean;
   promptMode: boolean;
-  draftToVideo: boolean;
 }
 
 interface KlingSettingsContract {
@@ -83,7 +82,6 @@ const fullMultimodal: KlingMultimodalLimits = {
   maxVoices: 3,
   requireImageReferenceIDs: true,
   promptMode: false,
-  draftToVideo: false,
 };
 const fastMultimodal: KlingMultimodalLimits = {
   maxDuration: 20,
@@ -97,7 +95,6 @@ const fastMultimodal: KlingMultimodalLimits = {
   maxVoices: 0,
   requireImageReferenceIDs: false,
   promptMode: false,
-  draftToVideo: false,
 };
 const previewMultimodal: KlingMultimodalLimits = {
   maxDuration: 45,
@@ -111,7 +108,6 @@ const previewMultimodal: KlingMultimodalLimits = {
   maxVoices: 0,
   requireImageReferenceIDs: false,
   promptMode: true,
-  draftToVideo: true,
 };
 
 // Official model capabilities and defaults drive protocol validation and request mapping.

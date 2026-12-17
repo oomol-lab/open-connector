@@ -218,7 +218,7 @@ const submitCrossFieldConstraints: JsonSchema[] = [
           elements: limits.omni ? { maxItems: 7 } : false,
           voices: limits.maxVoices ? { maxItems: limits.maxVoices } : false,
           media: {
-            ...(limits.omni ? {} : { maxItems: limits.lastFrame ? 2 : 1 }),
+            maxItems: limits.omni ? undefined : limits.lastFrame ? 2 : 1,
             items: {
               properties: {
                 role: {
