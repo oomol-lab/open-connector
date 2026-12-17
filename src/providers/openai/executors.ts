@@ -96,7 +96,7 @@ export const proxy: ProviderProxyExecutor = defineProviderProxy({
 });
 
 export const credentialValidators: CredentialValidators = {
-  async apiKey(input, { fetcher }) {
+  async apiKey(input, { fetcher, signal }) {
     const payload = (await openaiJsonRequest(
       input.apiKey,
       {
@@ -104,6 +104,7 @@ export const credentialValidators: CredentialValidators = {
         mode: "validate",
       },
       fetcher,
+      signal,
     )) as {
       data?: Array<{ id?: unknown }>;
     };
@@ -129,6 +130,7 @@ async function openaiListModels(context: ApiKeyProviderContext) {
       path: "/models",
     },
     context.fetcher,
+    context.signal,
   );
 }
 
@@ -139,6 +141,7 @@ async function openaiGetModel(input: Record<string, unknown>, context: ApiKeyPro
       path: `/models/${encodePathSegment(requireStringField(input, "model"))}`,
     },
     context.fetcher,
+    context.signal,
   );
 }
 
@@ -152,6 +155,7 @@ async function openaiCreateResponse(input: Record<string, unknown>, context: Api
       body: compactObject(input),
     },
     context.fetcher,
+    context.signal,
   );
 }
 
@@ -164,6 +168,7 @@ async function openaiGetResponse(input: Record<string, unknown>, context: ApiKey
       }),
     },
     context.fetcher,
+    context.signal,
   );
 }
 
@@ -182,6 +187,7 @@ async function openaiListInputItems(input: Record<string, unknown>, context: Api
       ),
     },
     context.fetcher,
+    context.signal,
   );
 }
 
@@ -194,6 +200,7 @@ async function openaiGetInputTokenCounts(input: Record<string, unknown>, context
       body: compactObject(input),
     },
     context.fetcher,
+    context.signal,
   );
 }
 
@@ -206,6 +213,7 @@ async function openaiCreateEmbeddings(input: Record<string, unknown>, context: A
       body: compactObject(input),
     },
     context.fetcher,
+    context.signal,
   );
 }
 
@@ -218,6 +226,7 @@ async function openaiCreateModeration(input: Record<string, unknown>, context: A
       body: compactObject(input),
     },
     context.fetcher,
+    context.signal,
   );
 }
 
@@ -231,6 +240,7 @@ async function openaiCreateImage(input: Record<string, unknown>, context: ApiKey
       body: compactObject(input),
     },
     context.fetcher,
+    context.signal,
   );
 }
 
@@ -248,6 +258,7 @@ async function openaiCreateSpeech(input: Record<string, unknown>, context: ApiKe
       },
     },
     context.fetcher,
+    context.signal,
   );
 
   const bytes = Buffer.from(await response.arrayBuffer());
@@ -273,6 +284,7 @@ async function openaiCreateAudioTranscription(input: Record<string, unknown>, co
       }),
     },
     context.fetcher,
+    context.signal,
   );
 
   return openaiReadJsonOrTextResponse(response);
@@ -287,6 +299,7 @@ async function openaiCreateAudioTranslation(input: Record<string, unknown>, cont
       body: await buildOpenAiAudioFormData(input, context),
     },
     context.fetcher,
+    context.signal,
   );
 
   return openaiReadJsonOrTextResponse(response);
@@ -301,6 +314,7 @@ async function openaiCreateBatch(input: Record<string, unknown>, context: ApiKey
       body: compactObject(input),
     },
     context.fetcher,
+    context.signal,
   );
 }
 
@@ -311,6 +325,7 @@ async function openaiGetBatch(input: Record<string, unknown>, context: ApiKeyPro
       path: `/batches/${encodePathSegment(requireStringField(input, "batch_id"))}`,
     },
     context.fetcher,
+    context.signal,
   );
 }
 
@@ -322,6 +337,7 @@ async function openaiCancelBatch(input: Record<string, unknown>, context: ApiKey
       path: `/batches/${encodePathSegment(requireStringField(input, "batch_id"))}/cancel`,
     },
     context.fetcher,
+    context.signal,
   );
 }
 
@@ -352,12 +368,22 @@ function assertSpeechStreamingDisabled(input: Record<string, unknown>): void {
   }
 }
 
-async function openaiJsonRequest(apiKey: string, input: OpenAiRequestInput, fetcher: typeof fetch): Promise<unknown> {
-  const response = await openaiRawRequest(apiKey, input, fetcher);
+async function openaiJsonRequest(
+  apiKey: string,
+  input: OpenAiRequestInput,
+  fetcher: typeof fetch,
+  signal?: AbortSignal,
+): Promise<unknown> {
+  const response = await openaiRawRequest(apiKey, input, fetcher, signal);
   return response.json();
 }
 
-async function openaiRawRequest(apiKey: string, input: OpenAiRequestInput, fetcher: typeof fetch): Promise<Response> {
+async function openaiRawRequest(
+  apiKey: string,
+  input: OpenAiRequestInput,
+  fetcher: typeof fetch,
+  signal?: AbortSignal,
+): Promise<Response> {
   let body: BodyInit | undefined;
   let headers: Record<string, string>;
   if (input.body instanceof FormData) {
@@ -376,6 +402,7 @@ async function openaiRawRequest(apiKey: string, input: OpenAiRequestInput, fetch
       method: input.method ?? "GET",
       headers,
       body,
+      signal,
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "unknown network error";
@@ -416,8 +443,18 @@ async function assertOpenAiResponse(response: Response, mode: "validate" | "exec
 }
 
 async function readOpenAiError(response: Response): Promise<{ type: string; code?: string; message: string }> {
+  const fallbackMessage = `openai request failed with ${response.status}`;
+  const rawText = await response.text().catch(() => "");
+  if (!rawText) {
+    return {
+      type: "provider_error",
+      code: undefined,
+      message: fallbackMessage,
+    };
+  }
+
   try {
-    const payload = (await response.json()) as {
+    const payload = JSON.parse(rawText) as {
       error?: {
         type?: unknown;
         code?: unknown;
@@ -426,7 +463,15 @@ async function readOpenAiError(response: Response): Promise<{ type: string; code
       type?: unknown;
       code?: unknown;
       message?: unknown;
-    };
+    } | null;
+
+    if (!payload || typeof payload !== "object") {
+      return {
+        type: "provider_error",
+        code: undefined,
+        message: rawText.trim() || fallbackMessage,
+      };
+    }
 
     return {
       type:
@@ -446,14 +491,13 @@ async function readOpenAiError(response: Response): Promise<{ type: string; code
           ? payload.error.message
           : typeof payload.message === "string"
             ? payload.message
-            : `openai request failed with ${response.status}`,
+            : fallbackMessage,
     };
   } catch {
-    const message = (await response.text().catch(() => "")) || `openai request failed with ${response.status}`;
     return {
       type: "provider_error",
       code: undefined,
-      message,
+      message: rawText.trim() || fallbackMessage,
     };
   }
 }
