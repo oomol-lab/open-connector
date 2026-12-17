@@ -478,10 +478,15 @@ export const googleMonitorRequest: JsonSchema = {
     },
     pages: {
       description:
-        "Number of search results pages to scrape (1-10). Paid add-on: +2 credits per page after the first ([pricing](/guides/providers#google-search-multi-page-pricing)). Cannot be combined with 'url' — in that shape, depth comes from the URL's 'num' (rounded up to whole pages of 10, capped at 10 pages).",
+        "Number of search results pages to scrape (1-10). Without `infiniteScroll`, at most 3 on every device: Google asks for sign-in on page 4 and later, so a request past result 30 returns a 400. With `infiniteScroll` on a phone, up to 10. Paid add-on: +2 credits per page after the first ([pricing](/guides/providers#google-search-multi-page-pricing)). Cannot be combined with 'url' — in that shape, depth comes from the URL's 'num' (rounded up to whole pages of 10, capped at 10 pages).",
       type: "integer",
       minimum: 1,
       maximum: 10,
+    },
+    infiniteScroll: {
+      description:
+        "Phones only (`device` `mobile`, `ios` or `android`; `desktop` returns a 400). Loads pages 2 to `pages` below page 1, as Google's phone page does when you press \"More search results\", and returns them as one page. This is the only way to get results past page 3. Every result has `page` 1 and `position` counts on from 1. With 'url', depth comes from 'num', and a 'start' above 0 returns a 400. Costs the same as the same number of `pages`.",
+      type: "boolean",
     },
     include: {
       description: "Optional flags for including additional response data",
