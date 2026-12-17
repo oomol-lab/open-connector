@@ -86,6 +86,63 @@
   font-size: 12px;
 }
 
+.vault-status-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.vault-biometric-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--muted);
+  color: var(--foreground);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.vault-biometric-pill:hover {
+  background: var(--accent);
+}
+
+.vault-biometric-pill.unlocked {
+  border-color: color-mix(in oklab, #16a34a 45%, var(--border));
+  background: color-mix(in oklab, #16a34a 10%, var(--card));
+  color: #15803d;
+}
+
+.dark .vault-biometric-pill.unlocked {
+  color: #4ade80;
+}
+
+.vault-biometric-pill.locked {
+  border-color: color-mix(in oklab, #d97706 45%, var(--border));
+  background: color-mix(in oklab, #d97706 10%, var(--card));
+  color: #b45309;
+}
+
+.dark .vault-biometric-pill.locked {
+  color: #fbbf24;
+}
+
+.dark .vault-duplicate-badge {
+  color: #fbbf24;
+}
+
+.vault-biometric-setup-btn {
+  gap: 6px;
+}
+
 .vault-panel {
   overflow: hidden;
   border: 1px solid var(--border);
@@ -377,6 +434,82 @@
   padding-left: 30px;
 }
 
+.vault-selection-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in oklab, var(--muted) 30%, var(--card));
+}
+
+.vault-selection-bar.active {
+  background: color-mix(in oklab, var(--accent) 55%, var(--card));
+}
+
+.vault-selection-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.vault-select-all-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--foreground);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+}
+
+.vault-checkbox {
+  flex: 0 0 auto;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+
+.vault-row-checkbox {
+  margin-right: 2px;
+}
+
+.vault-selected-count {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.vault-duplicate-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border: 1px solid color-mix(in oklab, #d97706 45%, var(--border));
+  border-radius: 999px;
+  background: color-mix(in oklab, #d97706 12%, var(--card));
+  color: #b45309;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.vault-selection-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
 .vault-loading {
   display: flex;
   align-items: center;
@@ -405,6 +538,10 @@
 
 .vault-key-row + .vault-key-row {
   border-top: 1px solid var(--border);
+}
+
+.vault-key-row.selected {
+  background: color-mix(in oklab, var(--accent) 38%, var(--card));
 }
 
 .vault-key-identity {
@@ -640,6 +777,97 @@
   justify-content: flex-end;
   gap: 8px;
   padding-top: 8px;
+}
+
+.vault-duplicate-list {
+  display: grid;
+  gap: 8px;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.vault-duplicate-item {
+  display: grid;
+  gap: 4px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in oklab, #d97706 40%, var(--border));
+  border-radius: 6px;
+  background: color-mix(in oklab, #d97706 8%, var(--card));
+}
+
+.vault-duplicate-name {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.vault-duplicate-paths {
+  margin: 0;
+  padding-left: 16px;
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+
+.vault-duplicate-paths code {
+  font-family: var(--font-mono);
+  word-break: break-all;
+}
+
+.vault-biometric-devices {
+  display: grid;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.vault-biometric-devices-title {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.vault-biometric-device-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.vault-biometric-device-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--background);
+}
+
+.vault-biometric-device-meta {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.vault-biometric-device-meta strong {
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vault-biometric-device-meta span {
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+
+.vault-biometric-empty {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 12px;
 }
 
 @media (max-width: 920px) {

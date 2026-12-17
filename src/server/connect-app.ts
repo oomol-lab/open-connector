@@ -296,6 +296,10 @@ export async function createConnectApp(options: ConnectAppOptions): Promise<Conn
       saasProject,
       saasOAuth,
       vault,
+      vaultUnlockSecret:
+        [options.adminToken, options.vaultMasterKey ?? options.vaultEncryptionKeyFallback]
+          .filter((part): part is string => Boolean(part?.trim()))
+          .join(":") || undefined,
       compressApiResponses: options.compressApiResponses,
       serveDocumentation: options.serveDocumentation,
       oauthCloseDelaySeconds: options.oauthCloseDelaySeconds,

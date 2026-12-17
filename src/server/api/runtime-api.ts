@@ -15,7 +15,7 @@ import { optionalInteger, optionalString, optionalRecord, requiredRecord } from 
 import { connectionExecutionError } from "../../core/execution-error.ts";
 import { describeProviderAuth } from "../../core/provider-setup.ts";
 
-export type RuntimeStatus = 400 | 401 | 402 | 403 | 404 | 409 | 413 | 429 | 500 | 501 | 502 | 503 | 504;
+export type RuntimeStatus = 400 | 401 | 402 | 403 | 404 | 409 | 413 | 428 | 429 | 500 | 501 | 502 | 503 | 504;
 
 export type RuntimeResponseMeta = Record<string, unknown>;
 

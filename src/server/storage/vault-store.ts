@@ -4,10 +4,11 @@ import type {
   VaultScope,
   VaultUpstreamProviderKind,
 } from "../../vault/vault-types.ts";
+import type { StoredWebAuthnChallenge, StoredWebAuthnCredential } from "../../vault/vault-webauthn.ts";
 import type { RequestTransaction } from "./connection-request-store.ts";
 import type { RuntimeRow } from "./runtime-sql.ts";
 
-import { readString } from "./runtime-sql.ts";
+import { readInteger, readString } from "./runtime-sql.ts";
 
 export interface VaultMoveUpdate {
   folder: string;
@@ -33,6 +34,13 @@ export interface IVaultStore {
   getUpstreamConfig(scope: VaultScope): Promise<StoredVaultUpstreamRecord | undefined>;
   upsertUpstreamConfig(record: StoredVaultUpstreamRecord): Promise<void>;
   deleteUpstreamConfig(scope: VaultScope): Promise<boolean>;
+  listWebAuthnCredentials(): Promise<StoredWebAuthnCredential[]>;
+  getWebAuthnCredential(credentialId: string): Promise<StoredWebAuthnCredential | undefined>;
+  insertWebAuthnCredential(record: StoredWebAuthnCredential): Promise<void>;
+  updateWebAuthnCredentialUsage(credentialId: string, signCount: number, lastUsedAt: string): Promise<void>;
+  deleteWebAuthnCredential(credentialId: string): Promise<boolean>;
+  insertWebAuthnChallenge(record: StoredWebAuthnChallenge): Promise<void>;
+  consumeWebAuthnChallenge(challenge: string, kind: "register" | "authenticate", nowIso: string): Promise<boolean>;
 }
 
 /**
@@ -252,6 +260,115 @@ export class SqlVaultStore implements IVaultStore {
     ]);
     return (rows?.length ?? 0) > 0;
   }
+
+  async listWebAuthnCredentials(): Promise<StoredWebAuthnCredential[]> {
+    const [rows] = await this.transaction([
+      {
+        sql: `
+          select credential_id, public_key_spki, algorithm, sign_count, label, transports, created_at, last_used_at
+          from vault_webauthn_credentials
+          order by created_at asc
+        `,
+        values: [],
+      },
+    ]);
+    return (rows ?? []).map(readWebAuthnCredentialRow);
+  }
+
+  async getWebAuthnCredential(credentialId: string): Promise<StoredWebAuthnCredential | undefined> {
+    const [rows] = await this.transaction([
+      {
+        sql: `
+          select credential_id, public_key_spki, algorithm, sign_count, label, transports, created_at, last_used_at
+          from vault_webauthn_credentials
+          where credential_id = ?
+        `,
+        values: [credentialId],
+      },
+    ]);
+    const row = rows?.[0];
+    return row ? readWebAuthnCredentialRow(row) : undefined;
+  }
+
+  async insertWebAuthnCredential(record: StoredWebAuthnCredential): Promise<void> {
+    await this.transaction([
+      {
+        sql: `
+          insert into vault_webauthn_credentials (
+            credential_id, public_key_spki, algorithm, sign_count, label, transports, created_at, last_used_at
+          )
+          values (?, ?, ?, ?, ?, ?, ?, ?)
+        `,
+        values: [
+          record.credentialId,
+          record.publicKeySpki,
+          record.algorithm,
+          record.signCount,
+          record.label,
+          record.transports.length > 0 ? JSON.stringify(record.transports) : null,
+          record.createdAt,
+          record.lastUsedAt ?? null,
+        ],
+      },
+    ]);
+  }
+
+  async updateWebAuthnCredentialUsage(credentialId: string, signCount: number, lastUsedAt: string): Promise<void> {
+    await this.transaction([
+      {
+        sql: `
+          update vault_webauthn_credentials
+          set sign_count = ?, last_used_at = ?
+          where credential_id = ?
+        `,
+        values: [signCount, lastUsedAt, credentialId],
+      },
+    ]);
+  }
+
+  async deleteWebAuthnCredential(credentialId: string): Promise<boolean> {
+    const [rows] = await this.transaction([
+      {
+        sql: "delete from vault_webauthn_credentials where credential_id = ? returning credential_id",
+        values: [credentialId],
+      },
+    ]);
+    return (rows?.length ?? 0) > 0;
+  }
+
+  async insertWebAuthnChallenge(record: StoredWebAuthnChallenge): Promise<void> {
+    await this.transaction([
+      {
+        sql: "delete from vault_webauthn_challenges where expires_at <= ?",
+        values: [record.createdAt],
+      },
+      {
+        sql: `
+          insert into vault_webauthn_challenges (challenge, kind, expires_at, created_at)
+          values (?, ?, ?, ?)
+        `,
+        values: [record.challenge, record.kind, record.expiresAt, record.createdAt],
+      },
+    ]);
+  }
+
+  async consumeWebAuthnChallenge(
+    challenge: string,
+    kind: "register" | "authenticate",
+    nowIso: string,
+  ): Promise<boolean> {
+    const [rows] = await this.transaction([
+      {
+        sql: `
+          delete from vault_webauthn_challenges
+          where challenge = ? and kind = ? and expires_at > ?
+          returning challenge
+        `,
+        values: [challenge, kind, nowIso],
+      },
+    ]);
+    return (rows?.length ?? 0) > 0;
+  }
 }
 
 function isUniqueConstraintError(error: unknown): boolean {
@@ -287,5 +404,29 @@ function readUpstreamRow(row: RuntimeRow): StoredVaultUpstreamRecord {
     label: row.label == null ? undefined : readString(row, "label"),
     createdAt: readString(row, "created_at"),
     updatedAt: readString(row, "updated_at"),
+  };
+}
+
+function readWebAuthnCredentialRow(row: RuntimeRow): StoredWebAuthnCredential {
+  let transports: string[] = [];
+  if (row.transports != null) {
+    try {
+      const parsed = JSON.parse(readString(row, "transports")) as unknown;
+      if (Array.isArray(parsed)) {
+        transports = parsed.filter((item): item is string => typeof item === "string");
+      }
+    } catch {
+      transports = [];
+    }
+  }
+  return {
+    credentialId: readString(row, "credential_id"),
+    publicKeySpki: readString(row, "public_key_spki"),
+    algorithm: readInteger(row, "algorithm"),
+    signCount: readInteger(row, "sign_count"),
+    label: readString(row, "label"),
+    transports,
+    createdAt: readString(row, "created_at"),
+    lastUsedAt: row.last_used_at == null ? undefined : readString(row, "last_used_at"),
   };
 }

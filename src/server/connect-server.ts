@@ -66,7 +66,7 @@ import { createSaasProjectRoutes } from "./api/saas-project-routes.ts";
 import { createScopeRoutes } from "./api/scope-routes.ts";
 import { createTransitFileRoutes } from "./api/transit-file-routes.ts";
 import { createTriggerRoutes } from "./api/trigger-routes.ts";
-import { createVaultRoutes } from "./api/vault-routes.ts";
+import { clearVaultUnlockCookie, createVaultRoutes } from "./api/vault-routes.ts";
 import { CimdClient } from "./oauth/cimd-client.ts";
 import { resolveOAuthServerConfig } from "./oauth/config.ts";
 import { createOAuthRoutes } from "./oauth/routes.ts";
@@ -136,6 +136,7 @@ export interface IConnectServerOptions {
   saas?: SaasExecutionService;
   saasOAuth?: SaasOAuthService;
   vault?: VaultService;
+  vaultUnlockSecret?: string;
 }
 
 /**
@@ -325,6 +326,7 @@ export class ConnectServer {
     app.get("/api/auth/session", async (context) => context.json(await readLocalAuthSession(context, auth)));
     app.post("/api/auth/logout", (context) => {
       clearLocalAuthCookie(context);
+      clearVaultUnlockCookie(context);
       return context.json({ ok: true });
     });
 
@@ -332,7 +334,14 @@ export class ConnectServer {
       app.route("/api", createMarketplaceRoutes({ marketplace: this.options.marketplace }));
     }
     if (this.options.vault) {
-      app.route("/api", createVaultRoutes({ vault: this.options.vault }));
+      app.route(
+        "/api",
+        createVaultRoutes({
+          vault: this.options.vault,
+          publicOrigin: this.options.publicOrigin,
+          unlockSigningSecret: this.options.vaultUnlockSecret ?? auth.adminToken,
+        }),
+      );
     }
     app.route("/api", createRunLogRoutes({ actions: this.options.actions }));
     app.route("/api", createTransitFileRoutes(this.options));

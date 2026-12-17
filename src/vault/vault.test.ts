@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { provider as vaultProvider } from "../providers/vault/definition.ts";
 import { createCloudflareWorker } from "../server/cloudflare.ts";
 import { SqliteD1Database } from "../server/storage/d1/test-database.ts";
+import { toBase64Url } from "./vault-webauthn.ts";
 
 const unusedR2: R2BucketBinding = {
   async put(): Promise<unknown> {
@@ -45,7 +46,10 @@ function createExecutionContext() {
 interface TestHarness {
   db: SqliteD1Database;
   env: CloudflareEnv;
-  adminRequest(path: string, init?: { method?: string; body?: unknown }): Promise<Response>;
+  adminRequest(
+    path: string,
+    init?: { method?: string; body?: unknown; headers?: Record<string, string> },
+  ): Promise<Response>;
   runtimeRequest(
     path: string,
     token: string,
@@ -955,6 +959,312 @@ describe("Cloudflare Vault + External Adapters (security & integration)", () => 
       infoSpy.mockRestore();
       warnSpy.mockRestore();
       errorSpy.mockRestore();
+      h.db.close();
+    }
+  });
+
+  it("enforces Touch ID / Face ID WebAuthn lock for .env export & reveal with real ES256 crypto, replay/signCount guards, and duplicate checks", async () => {
+    const h = createHarness();
+    const rpId = "vault-worker.example.com";
+    const origin = `https://${rpId}`;
+
+    // Minimal CBOR encoder for test authenticator attestationObject & ES256 COSE key.
+    const cborUint = (major: number, val: number): Uint8Array => {
+      if (val < 24) return new Uint8Array([(major << 5) | val]);
+      if (val < 256) return new Uint8Array([(major << 5) | 24, val]);
+      return new Uint8Array([(major << 5) | 25, (val >> 8) & 0xff, val & 0xff]);
+    };
+    const cborInt = (val: number): Uint8Array => (val >= 0 ? cborUint(0, val) : cborUint(1, -1 - val));
+    const cborBytes = (bytes: Uint8Array): Uint8Array => concatBytes(cborUint(2, bytes.byteLength), bytes);
+    const cborText = (text: string): Uint8Array => {
+      const encoded = new TextEncoder().encode(text);
+      return concatBytes(cborUint(3, encoded.byteLength), encoded);
+    };
+    const cborMap = (entries: Array<[Uint8Array, Uint8Array]>): Uint8Array =>
+      concatBytes(cborUint(5, entries.length), ...entries.flat());
+    const concatBytes = (...parts: Uint8Array[]): Uint8Array<ArrayBuffer> => {
+      const total = parts.reduce((sum, p) => sum + p.byteLength, 0);
+      const out = new Uint8Array(new ArrayBuffer(total));
+      let off = 0;
+      for (const p of parts) {
+        out.set(p, off);
+        off += p.byteLength;
+      }
+      return out;
+    };
+    const p1363ToDer = (sig: Uint8Array): Uint8Array => {
+      const encodeInt = (bytes: Uint8Array): Uint8Array => {
+        let i = 0;
+        while (i < bytes.byteLength - 1 && bytes[i] === 0) i += 1;
+        let trimmed = bytes.subarray(i);
+        if (trimmed[0]! & 0x80) trimmed = concatBytes(new Uint8Array([0]), trimmed);
+        return concatBytes(new Uint8Array([0x02, trimmed.byteLength]), trimmed);
+      };
+      const r = encodeInt(sig.subarray(0, 32));
+      const s = encodeInt(sig.subarray(32, 64));
+      return concatBytes(new Uint8Array([0x30, r.byteLength + s.byteLength]), r, s);
+    };
+    const readCookiePair = (res: Response, name = "oomol_connect_vault_unlock"): string => {
+      const cookies = typeof res.headers.getSetCookie === "function" ? res.headers.getSetCookie() : [];
+      const prefix = `${name}=`;
+      for (const entry of cookies) {
+        if (entry.startsWith(prefix)) {
+          return entry.split(";")[0] ?? "";
+        }
+      }
+      const match = (res.headers.get("set-cookie") ?? "").match(new RegExp(`${name}=[^;,\\s]+`));
+      return match ? match[0] : "";
+    };
+
+    try {
+      const personalToken = await h.createScopedToken("personal-runtime", "personal");
+      await h.adminRequest("/api/vault/keys", {
+        method: "PUT",
+        body: {
+          scope: "personal",
+          folder: "apps/eatwhat/dev",
+          name: "DATABASE_URL",
+          value: "postgres://dev:pass#1@localhost/eatwhat",
+        },
+      });
+      await h.adminRequest("/api/vault/keys", {
+        method: "PUT",
+        body: {
+          scope: "personal",
+          folder: "apps/eatwhat/prod",
+          name: "DATABASE_URL",
+          value: "postgres://prod:pass $2@db.neon.tech/eatwhat",
+        },
+      });
+      await h.adminRequest("/api/vault/keys", {
+        method: "PUT",
+        body: {
+          scope: "personal",
+          folder: "apps/eatwhat/prod",
+          name: "MULTILINE_CERT",
+          value: "line1\nline2",
+        },
+      });
+
+      // Runtime oct_ token rejected with 401 on export & webauthn routes.
+      expect(
+        (
+          await h.runtimeRequest("/api/vault/keys/export", personalToken, {
+            body: { items: [{ scope: "personal", folder: "apps/eatwhat/prod", name: "DATABASE_URL" }] },
+          })
+        ).status,
+      ).toBe(401);
+      expect((await h.runtimeRequest("/api/vault/webauthn/status", personalToken, { method: "GET" })).status).toBe(401);
+
+      // Export BEFORE registering a Touch ID / Face ID passkey -> 428 vault_biometric_setup_required.
+      const preSetupExport = await h.adminRequest("/api/vault/keys/export", {
+        method: "POST",
+        body: { items: [{ scope: "personal", folder: "apps/eatwhat/prod", name: "DATABASE_URL" }] },
+      });
+      expect(preSetupExport.status).toBe(428);
+      expect((await preSetupExport.json()).error.code).toBe("vault_biometric_setup_required");
+
+      // 1. Register a real ES256 P-256 platform authenticator.
+      const regOptsRes = await h.adminRequest("/api/vault/webauthn/register/options", { method: "POST", body: {} });
+      expect(regOptsRes.status).toBe(200);
+      const { options: regOpts } = (await regOptsRes.json()) as {
+        options: { challenge: string; rp: { id: string } };
+      };
+      expect(regOpts.rp.id).toBe(rpId);
+
+      const keyPair = (await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
+        "sign",
+        "verify",
+      ])) as CryptoKeyPair;
+      const publicJwk = await crypto.subtle.exportKey("jwk", keyPair.publicKey);
+      const xBytes = new Uint8Array(Buffer.from(publicJwk.x!, "base64url"));
+      const yBytes = new Uint8Array(Buffer.from(publicJwk.y!, "base64url"));
+      const coseKey = cborMap([
+        [cborInt(1), cborInt(2)], // kty: EC2
+        [cborInt(3), cborInt(-7)], // alg: ES256
+        [cborInt(-1), cborInt(1)], // crv: P-256
+        [cborInt(-2), cborBytes(xBytes)],
+        [cborInt(-3), cborBytes(yBytes)],
+      ]);
+
+      const rpIdHash = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(rpId)));
+      const credIdBytes = crypto.getRandomValues(new Uint8Array(32));
+      const credId = toBase64Url(credIdBytes);
+      const regAuthData = concatBytes(
+        rpIdHash,
+        new Uint8Array([0x01 | 0x04 | 0x40]), // UP + UV + AT
+        new Uint8Array([0, 0, 0, 1]), // initial signCount = 1
+        new Uint8Array(16), // aaguid
+        new Uint8Array([0, credIdBytes.byteLength]),
+        credIdBytes,
+        coseKey,
+      );
+      const attestationObject = cborMap([
+        [cborText("fmt"), cborText("none")],
+        [cborText("attStmt"), cborMap([])],
+        [cborText("authData"), cborBytes(regAuthData)],
+      ]);
+      const regClientData = toBase64Url(
+        new TextEncoder().encode(JSON.stringify({ type: "webauthn.create", challenge: regOpts.challenge, origin })),
+      );
+
+      const regVerifyRes = await h.adminRequest("/api/vault/webauthn/register/verify", {
+        method: "POST",
+        body: {
+          rawId: credId,
+          label: "MacBook Touch ID",
+          transports: ["internal"],
+          response: {
+            clientDataJSON: regClientData,
+            attestationObject: toBase64Url(attestationObject),
+          },
+        },
+      });
+      expect(regVerifyRes.status).toBe(200);
+      expect(regVerifyRes.headers.get("set-cookie")).toContain("oomol_connect_vault_unlock=");
+      expect(regVerifyRes.headers.get("set-cookie")).toContain("HttpOnly");
+
+      // Replaying the same registration challenge MUST fail.
+      const replayReg = await h.adminRequest("/api/vault/webauthn/register/verify", {
+        method: "POST",
+        body: {
+          rawId: credId,
+          response: { clientDataJSON: regClientData, attestationObject: toBase64Url(attestationObject) },
+        },
+      });
+      expect(replayReg.status).toBe(400);
+
+      // 2. Without the unlock cookie, both export AND reveal are locked -> 428 vault_biometric_required!
+      const lockedExport = await h.adminRequest("/api/vault/keys/export", {
+        method: "POST",
+        body: { items: [{ scope: "personal", folder: "apps/eatwhat/prod", name: "DATABASE_URL" }] },
+      });
+      expect(lockedExport.status).toBe(428);
+      expect((await lockedExport.json()).error.code).toBe("vault_biometric_required");
+
+      const lockedReveal = await h.adminRequest("/api/vault/keys/reveal", {
+        method: "POST",
+        body: { scope: "personal", folder: "apps/eatwhat/prod", name: "DATABASE_URL" },
+      });
+      expect(lockedReveal.status).toBe(428);
+
+      // 3. Authenticate with real ES256 DER signature (signCount = 2 > 1).
+      const buildAssertion = async (challenge: string, signCount: number, flags = 0x01 | 0x04) => {
+        const clientDataBytes = new TextEncoder().encode(JSON.stringify({ type: "webauthn.get", challenge, origin }));
+        const clientDataHash = new Uint8Array(await crypto.subtle.digest("SHA-256", clientDataBytes));
+        const countBytes = new Uint8Array(4);
+        new DataView(countBytes.buffer).setUint32(0, signCount, false);
+        const authData = concatBytes(rpIdHash, new Uint8Array([flags]), countBytes);
+        const signed = concatBytes(authData, clientDataHash);
+        const rawSig = new Uint8Array(
+          await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, keyPair.privateKey, signed),
+        );
+        return {
+          clientDataJSON: toBase64Url(clientDataBytes),
+          authenticatorData: toBase64Url(authData),
+          signature: toBase64Url(p1363ToDer(rawSig)),
+        };
+      };
+
+      const authOptsRes = await h.adminRequest("/api/vault/webauthn/authenticate/options", {
+        method: "POST",
+        body: {},
+      });
+      expect(authOptsRes.status).toBe(200);
+      const { options: authOpts } = (await authOptsRes.json()) as { options: { challenge: string } };
+      const validAssertion = await buildAssertion(authOpts.challenge, 2);
+
+      const authVerifyRes = await h.adminRequest("/api/vault/webauthn/authenticate/verify", {
+        method: "POST",
+        body: { id: credId, rawId: credId, response: validAssertion },
+      });
+      expect(authVerifyRes.status).toBe(200);
+      const unlockCookie = readCookiePair(authVerifyRes);
+      expect(unlockCookie).toContain("oomol_connect_vault_unlock=");
+
+      // Challenge replay fails.
+      const replayAuth = await h.adminRequest("/api/vault/webauthn/authenticate/verify", {
+        method: "POST",
+        body: { id: credId, rawId: credId, response: validAssertion },
+      });
+      expect(replayAuth.status).toBe(400);
+
+      // Stale signCount (2 <= 2) rejected as potential clone/replay!
+      const staleOpts = (await (
+        await h.adminRequest("/api/vault/webauthn/authenticate/options", { method: "POST", body: {} })
+      ).json()) as { options: { challenge: string } };
+      const staleAssertion = await buildAssertion(staleOpts.options.challenge, 2);
+      const staleRes = await h.adminRequest("/api/vault/webauthn/authenticate/verify", {
+        method: "POST",
+        body: { id: credId, rawId: credId, response: staleAssertion },
+      });
+      expect(staleRes.status).toBe(403);
+
+      // 4. With valid unlock cookie: duplicate key names return 409 unless allowDuplicates: true!
+      const dupExport = await h.adminRequest("/api/vault/keys/export", {
+        method: "POST",
+        headers: { cookie: unlockCookie },
+        body: {
+          items: [
+            { scope: "personal", folder: "apps/eatwhat/dev", name: "DATABASE_URL" },
+            { scope: "personal", folder: "apps/eatwhat/prod", name: "DATABASE_URL" },
+          ],
+        },
+      });
+      expect(dupExport.status).toBe(409);
+      expect((await dupExport.json()).error.code).toBe("vault_export_duplicate_names");
+
+      // Clean single-folder export succeeds with escaped .env & no-store headers!
+      const okExport = await h.adminRequest("/api/vault/keys/export", {
+        method: "POST",
+        headers: { cookie: unlockCookie },
+        body: {
+          items: [
+            { scope: "personal", folder: "apps/eatwhat/prod", name: "DATABASE_URL" },
+            { scope: "personal", folder: "apps/eatwhat/prod", name: "MULTILINE_CERT" },
+          ],
+        },
+      });
+      expect(okExport.status).toBe(200);
+      expect(okExport.headers.get("cache-control")).toBe("no-store");
+      const exported = (await okExport.json()) as { content: string; filename: string; count: number };
+      expect(exported.count).toBe(2);
+      expect(exported.filename).toBe("apps-eatwhat-prod.env");
+      expect(exported.content).toBe(
+        'DATABASE_URL="postgres://prod:pass \\$2@db.neon.tech/eatwhat"\nMULTILINE_CERT="line1\\nline2"\n',
+      );
+
+      // Reveal also succeeds with the same unlock cookie.
+      const unlockedReveal = await h.adminRequest("/api/vault/keys/reveal", {
+        method: "POST",
+        headers: { cookie: unlockCookie },
+        body: { scope: "personal", folder: "apps/eatwhat/prod", name: "MULTILINE_CERT" },
+      });
+      expect(unlockedReveal.status).toBe(200);
+      expect((await unlockedReveal.json()).item.value).toBe("line1\nline2");
+
+      // Explicit lock clears the unlock cookie.
+      const lockRes = await h.adminRequest("/api/vault/webauthn/lock", {
+        method: "POST",
+        headers: { cookie: unlockCookie },
+        body: {},
+      });
+      expect(lockRes.status).toBe(200);
+      expect(lockRes.headers.get("set-cookie") ?? "").toContain("Max-Age=0");
+
+      // Deleting the credential clears lock and removes device.
+      const delCred = await h.adminRequest(`/api/vault/webauthn/credentials/${encodeURIComponent(credId)}`, {
+        method: "DELETE",
+        headers: { cookie: unlockCookie },
+      });
+      expect(delCred.status).toBe(200);
+      const statusAfter = (await (await h.adminRequest("/api/vault/webauthn/status")).json()) as {
+        configured: boolean;
+        credentials: unknown[];
+      };
+      expect(statusAfter.configured).toBe(false);
+      expect(statusAfter.credentials).toHaveLength(0);
+    } finally {
       h.db.close();
     }
   });

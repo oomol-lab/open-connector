@@ -1,5 +1,6 @@
 import type { ProviderFetch } from "../providers/provider-runtime.ts";
 import type { IVaultStore } from "../server/storage/vault-store.ts";
+import type { VaultDotEnvEntry, VaultExportDuplicate, VaultExportKeyRef } from "./vault-dotenv.ts";
 import type {
   DopplerUpstreamConfig,
   InfisicalUpstreamConfig,
@@ -16,9 +17,12 @@ import type {
   VaultUpstreamConfigInput,
   VaultUpstreamConfigSummary,
 } from "./vault-types.ts";
+import type { WebAuthnCredentialSummary } from "./vault-webauthn.ts";
 
+import { Buffer } from "node:buffer";
 import { ExecutionError } from "../core/execution-error.ts";
 import { buildSecretAad, buildUpstreamAad, VaultCrypto } from "./vault-crypto.ts";
+import { findDuplicateExportNames, formatDotEnv, suggestDotEnvFilename } from "./vault-dotenv.ts";
 import {
   computeSecretHint,
   isValidVaultKeyName,
@@ -35,6 +39,15 @@ import {
   listUpstreamKeys,
   normalizeUpstreamBaseUrl,
 } from "./vault-upstream.ts";
+import {
+  generateWebAuthnChallenge,
+  toBase64Url,
+  VAULT_CHALLENGE_TTL_MS,
+  verifyWebAuthnAuthentication,
+  verifyWebAuthnRegistration,
+  WEBAUTHN_ALG_ES256,
+  WEBAUTHN_ALG_RS256,
+} from "./vault-webauthn.ts";
 
 export interface VaultServiceOptions {
   store: IVaultStore;
@@ -65,6 +78,38 @@ export interface RevealVaultSecretInput {
   folder?: string;
   name: string;
 }
+
+export interface ExportVaultDotEnvInput {
+  items: ReadonlyArray<{ scope: string; folder?: string; name: string }>;
+  allowDuplicates?: boolean;
+}
+
+export interface ExportVaultDotEnvResult {
+  content: string;
+  filename: string;
+  count: number;
+  duplicates: VaultExportDuplicate[];
+}
+
+export interface CompleteWebAuthnRegistrationInput {
+  origin: string;
+  rawId: string;
+  clientDataJSON: string;
+  attestationObject: string;
+  transports?: string[];
+  label?: string;
+}
+
+export interface CompleteWebAuthnAuthenticationInput {
+  origin: string;
+  credentialId: string;
+  clientDataJSON: string;
+  authenticatorData: string;
+  signature: string;
+}
+
+const maxVaultExportItems = 200;
+const webAuthnUserIdBase64Url = toBase64Url(new TextEncoder().encode("open-connector-vault-owner"));
 
 /**
  * Core Cloudflare-hosted Vault service with strict `personal` vs `work` isolation,
@@ -255,6 +300,311 @@ export class VaultService {
       updated_at: record.updatedAt,
       hint: record.hint,
     };
+  }
+
+  /**
+   * Admin bulk export of selected built-in secrets as a shell-safe `.env` payload.
+   * Rejects colliding env variable names with HTTP 409 unless `allowDuplicates: true` is explicitly confirmed.
+   */
+  async exportAdminDotEnv(input: ExportVaultDotEnvInput): Promise<ExportVaultDotEnvResult> {
+    if (!Array.isArray(input.items) || input.items.length === 0) {
+      throw new ExecutionError("invalid_input", "Select at least one key to export.", "invalid_input");
+    }
+    if (input.items.length > maxVaultExportItems) {
+      throw new ExecutionError(
+        "invalid_input",
+        `Cannot export more than ${maxVaultExportItems} keys in a single request.`,
+        "invalid_input",
+      );
+    }
+
+    const refs: VaultExportKeyRef[] = [];
+    const seen = new Set<string>();
+    for (const raw of input.items) {
+      const scope = requireScope(raw.scope);
+      const folder = requireFolder(raw.folder);
+      const name = requireKeyName(raw.name);
+      const dedupeKey = `${scope}\0${folder}\0${name}`;
+      if (seen.has(dedupeKey)) {
+        continue;
+      }
+      seen.add(dedupeKey);
+      refs.push({ scope, folder, name });
+    }
+
+    const duplicates = findDuplicateExportNames(refs);
+    if (duplicates.length > 0 && !input.allowDuplicates) {
+      const summary = duplicates.map((dup) => `${dup.name} (${dup.locations.join(", ")})`).join("; ");
+      throw new ExecutionError(
+        "vault_export_duplicate_names",
+        `Duplicate key names detected in selection: ${summary}. Narrow your selection or confirm duplicate export.`,
+        "conflict",
+      );
+    }
+
+    const crypto = this.requireCrypto();
+    const entries: VaultDotEnvEntry[] = [];
+    for (const ref of refs) {
+      const record = await this.store.getSecret(ref.scope, ref.name, ref.folder);
+      if (!record) {
+        throw new ExecutionError(
+          "vault_secret_not_found",
+          `Secret '${ref.name}' was not found in folder '${formatFolderDisplay(ref.folder)}' (scope '${ref.scope}').`,
+          "not_found",
+        );
+      }
+      const value = await decryptSecretRecord(crypto, record);
+      entries.push({
+        scope: record.scope,
+        folder: record.folder,
+        name: record.name,
+        value,
+      });
+    }
+
+    return {
+      content: formatDotEnv(entries),
+      filename: suggestDotEnvFilename(refs),
+      count: entries.length,
+      duplicates,
+    };
+  }
+
+  /** List registered Touch ID / Face ID WebAuthn passkeys (public metadata only). */
+  async listWebAuthnCredentials(): Promise<WebAuthnCredentialSummary[]> {
+    const records = await this.store.listWebAuthnCredentials();
+    return records.map((record) => ({
+      credentialId: record.credentialId,
+      label: record.label,
+      algorithm: record.algorithm,
+      transports: record.transports,
+      createdAt: record.createdAt,
+      lastUsedAt: record.lastUsedAt,
+    }));
+  }
+
+  async hasWebAuthnCredentials(): Promise<boolean> {
+    const records = await this.store.listWebAuthnCredentials();
+    return records.length > 0;
+  }
+
+  /** Begin registering a hardware platform authenticator (Touch ID / Face ID). */
+  async beginWebAuthnRegistration(origin: string): Promise<{
+    challenge: string;
+    rp: { id: string; name: string };
+    user: { id: string; name: string; displayName: string };
+    pubKeyCredParams: Array<{ type: "public-key"; alg: number }>;
+    timeout: number;
+    attestation: "none";
+    authenticatorSelection: {
+      authenticatorAttachment: "platform";
+      userVerification: "required";
+      residentKey: "preferred";
+    };
+    excludeCredentials: Array<{ type: "public-key"; id: string; transports?: string[] }>;
+  }> {
+    const rpId = resolveRpIdFromOrigin(origin);
+    const challenge = generateWebAuthnChallenge();
+    const nowMs = Date.now();
+    await this.store.insertWebAuthnChallenge({
+      challenge,
+      kind: "register",
+      createdAt: new Date(nowMs).toISOString(),
+      expiresAt: new Date(nowMs + VAULT_CHALLENGE_TTL_MS).toISOString(),
+    });
+    const existing = await this.store.listWebAuthnCredentials();
+    return {
+      challenge,
+      rp: { id: rpId, name: "Open Connector Vault" },
+      user: {
+        id: webAuthnUserIdBase64Url,
+        name: "vault-admin",
+        displayName: "Vault Owner",
+      },
+      pubKeyCredParams: [
+        { type: "public-key", alg: WEBAUTHN_ALG_ES256 },
+        { type: "public-key", alg: WEBAUTHN_ALG_RS256 },
+      ],
+      timeout: 60_000,
+      attestation: "none",
+      authenticatorSelection: {
+        authenticatorAttachment: "platform",
+        userVerification: "required",
+        residentKey: "preferred",
+      },
+      excludeCredentials: existing.map((cred) => ({
+        type: "public-key",
+        id: cred.credentialId,
+        transports: cred.transports.length > 0 ? cred.transports : undefined,
+      })),
+    };
+  }
+
+  /** Verify and store a newly registered Touch ID / Face ID credential. */
+  async completeWebAuthnRegistration(input: CompleteWebAuthnRegistrationInput): Promise<WebAuthnCredentialSummary> {
+    const rpId = resolveRpIdFromOrigin(input.origin);
+    const expectedOrigin = new URL(input.origin).origin;
+    const challenge = extractChallengeFromClientData(input.clientDataJSON);
+    const consumed = await this.store.consumeWebAuthnChallenge(challenge, "register", new Date().toISOString());
+    if (!consumed) {
+      throw new ExecutionError(
+        "vault_webauthn_challenge_invalid",
+        "Biometric registration challenge is missing, expired, or already used.",
+        "invalid_input",
+      );
+    }
+
+    let verified: Awaited<ReturnType<typeof verifyWebAuthnRegistration>>;
+    try {
+      verified = await verifyWebAuthnRegistration({
+        expectedChallenge: challenge,
+        expectedOrigin,
+        expectedRpId: rpId,
+        rawId: input.rawId,
+        clientDataJSON: input.clientDataJSON,
+        attestationObject: input.attestationObject,
+      });
+    } catch (error) {
+      throw new ExecutionError(
+        "vault_webauthn_invalid",
+        error instanceof Error ? error.message : "Biometric registration verification failed.",
+        "invalid_input",
+      );
+    }
+
+    const existing = await this.store.getWebAuthnCredential(verified.credentialId);
+    if (existing) {
+      throw new ExecutionError("vault_webauthn_duplicate", "This biometric device is already registered.", "conflict");
+    }
+
+    const now = new Date().toISOString();
+    const label = normalizeOptionalText(input.label, 80) ?? "Touch ID / Face ID";
+    const transports = Array.isArray(input.transports)
+      ? input.transports.filter((item): item is string => typeof item === "string").slice(0, 8)
+      : [];
+
+    await this.store.insertWebAuthnCredential({
+      credentialId: verified.credentialId,
+      publicKeySpki: verified.publicKeySpki,
+      algorithm: verified.algorithm,
+      signCount: verified.signCount,
+      label,
+      transports,
+      createdAt: now,
+      lastUsedAt: now,
+    });
+
+    return {
+      credentialId: verified.credentialId,
+      label,
+      algorithm: verified.algorithm,
+      transports,
+      createdAt: now,
+      lastUsedAt: now,
+    };
+  }
+
+  /** Begin a WebAuthn biometric assertion prompt (`userVerification: "required"`). */
+  async beginWebAuthnAuthentication(origin: string): Promise<{
+    challenge: string;
+    rpId: string;
+    timeout: number;
+    userVerification: "required";
+    allowCredentials: Array<{ type: "public-key"; id: string; transports?: string[] }>;
+  }> {
+    const credentials = await this.store.listWebAuthnCredentials();
+    if (credentials.length === 0) {
+      throw new ExecutionError(
+        "vault_biometric_setup_required",
+        "No Touch ID / Face ID passkey is registered yet.",
+        "invalid_input",
+      );
+    }
+    const rpId = resolveRpIdFromOrigin(origin);
+    const challenge = generateWebAuthnChallenge();
+    const nowMs = Date.now();
+    await this.store.insertWebAuthnChallenge({
+      challenge,
+      kind: "authenticate",
+      createdAt: new Date(nowMs).toISOString(),
+      expiresAt: new Date(nowMs + VAULT_CHALLENGE_TTL_MS).toISOString(),
+    });
+    return {
+      challenge,
+      rpId,
+      timeout: 60_000,
+      userVerification: "required",
+      allowCredentials: credentials.map((cred) => ({
+        type: "public-key",
+        id: cred.credentialId,
+        transports: cred.transports.length > 0 ? cred.transports : undefined,
+      })),
+    };
+  }
+
+  /** Verify a WebAuthn Touch ID / Face ID assertion signature and update signCount. */
+  async completeWebAuthnAuthentication(
+    input: CompleteWebAuthnAuthenticationInput,
+  ): Promise<{ credentialId: string; label: string; signCount: number }> {
+    const rpId = resolveRpIdFromOrigin(input.origin);
+    const expectedOrigin = new URL(input.origin).origin;
+    const challenge = extractChallengeFromClientData(input.clientDataJSON);
+    const consumed = await this.store.consumeWebAuthnChallenge(challenge, "authenticate", new Date().toISOString());
+    if (!consumed) {
+      throw new ExecutionError(
+        "vault_webauthn_challenge_invalid",
+        "Biometric authentication challenge is missing, expired, or already used.",
+        "invalid_input",
+      );
+    }
+
+    const credential = await this.store.getWebAuthnCredential(input.credentialId);
+    if (!credential) {
+      throw new ExecutionError(
+        "vault_webauthn_not_found",
+        "Biometric credential is not recognized for this vault.",
+        "not_found",
+      );
+    }
+
+    let verified: Awaited<ReturnType<typeof verifyWebAuthnAuthentication>>;
+    try {
+      verified = await verifyWebAuthnAuthentication({
+        expectedChallenge: challenge,
+        expectedOrigin,
+        expectedRpId: rpId,
+        credential,
+        clientDataJSON: input.clientDataJSON,
+        authenticatorData: input.authenticatorData,
+        signature: input.signature,
+      });
+    } catch (error) {
+      throw new ExecutionError(
+        "vault_webauthn_invalid",
+        error instanceof Error ? error.message : "Biometric verification failed.",
+        "forbidden",
+      );
+    }
+
+    await this.store.updateWebAuthnCredentialUsage(
+      credential.credentialId,
+      verified.signCount,
+      new Date().toISOString(),
+    );
+    return {
+      credentialId: credential.credentialId,
+      label: credential.label,
+      signCount: verified.signCount,
+    };
+  }
+
+  /** Remove one registered biometric passkey device. */
+  async deleteWebAuthnCredential(credentialId: string): Promise<boolean> {
+    const trimmed = credentialId.trim();
+    if (!trimmed) {
+      throw new ExecutionError("invalid_input", "credentialId is required.", "invalid_input");
+    }
+    return this.store.deleteWebAuthnCredential(trimmed);
   }
 
   /** Admin listing of configured external upstream adapters (never returns tokens). */
@@ -649,6 +999,29 @@ function requireFolder(value: unknown): string {
     );
   }
   return normalized;
+}
+
+function resolveRpIdFromOrigin(origin: string): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(origin);
+  } catch {
+    throw new ExecutionError("invalid_input", "A valid request origin is required for WebAuthn.", "invalid_input");
+  }
+  return parsed.hostname;
+}
+
+function extractChallengeFromClientData(clientDataBase64Url: string): string {
+  try {
+    const raw = Buffer.from(clientDataBase64Url, "base64url").toString("utf8");
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (typeof parsed.challenge === "string" && parsed.challenge.length > 0) {
+      return parsed.challenge;
+    }
+  } catch {
+    // Fall through to invalid error.
+  }
+  throw new ExecutionError("vault_webauthn_invalid", "Malformed WebAuthn clientDataJSON.", "invalid_input");
 }
 
 function formatFolderDisplay(folder: string): string {

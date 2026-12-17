@@ -97,6 +97,7 @@ describe("SqliteRuntimeDatabase", () => {
       "0025_vault.sql",
       "0026_vault_folders.sql",
       "0027_vault_folder_unique.sql",
+      "0028_vault_webauthn.sql",
     ];
     expect(entries.filter((entry) => entry.message === "sqlite migration started")).toEqual(
       migrations.map((migration) => ({ fields: { migration }, message: "sqlite migration started" })),

@@ -1,7 +1,9 @@
+import type { VaultExportDuplicate, VaultExportResponse, VaultWebAuthnStatus } from "./vault-webauthn";
 import type { ReactNode, SubmitEvent } from "react";
 
 import { useTranslate } from "@embra/i18n/react";
 import {
+  AlertTriangle,
   Briefcase,
   Check,
   CheckCircle2,
@@ -9,8 +11,10 @@ import {
   ChevronRight,
   Cloud,
   Copy,
+  Download,
   Eye,
   EyeOff,
+  Fingerprint,
   Folder,
   FolderInput,
   FolderOpen,
@@ -28,12 +32,25 @@ import {
   Trash2,
   Unplug,
   User,
+  X,
 } from "lucide-react";
-import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from "./api";
 import { formatDate } from "./model";
 import { Badge, EmptyState, FormStatus, InlineError } from "./shared-ui";
+import {
+  authenticateVaultPasskey,
+  deleteVaultPasskey,
+  findDuplicateExportNames,
+  formatWebAuthnError,
+  getVaultWebAuthnStatus,
+  isPlatformWebAuthnSupported,
+  lockVaultBiometric,
+  readBiometricGateCode,
+  registerVaultPasskey,
+  suggestDeviceLabel,
+} from "./vault-webauthn";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -101,6 +118,18 @@ interface MoveDraft {
   folder: string;
 }
 
+type ExportActionMode = "download" | "copy";
+
+type PendingBiometricAction =
+  | { kind: "export"; mode: ExportActionMode; allowDuplicates: boolean }
+  | { kind: "copy"; item: VaultKeyMetadata }
+  | { kind: "reveal"; item: VaultKeyMetadata };
+
+interface DuplicateWarningState {
+  mode: ExportActionMode;
+  duplicates: VaultExportDuplicate[];
+}
+
 interface NewFolderDraft {
   scope: VaultScope;
   path: string;
@@ -128,6 +157,43 @@ const REVEAL_AUTO_HIDE_MS = 15_000;
 /** Stable row identifier for a `(scope, folder, name)` key namespace entry. */
 export function vaultKeyRowId(item: Pick<VaultKeyMetadata, "scope" | "folder" | "name">): string {
   return `${item.scope}\0${item.folder}\0${item.name}`;
+}
+
+/** Summarize checkbox state for the filtered `Select all (N)` control. */
+export function computeVisibleSelectionState(
+  visibleKeys: readonly VaultKeyMetadata[],
+  selectedRowIds: ReadonlySet<string>,
+): { selectedVisibleCount: number; allSelected: boolean; someSelected: boolean } {
+  if (visibleKeys.length === 0) {
+    return { selectedVisibleCount: 0, allSelected: false, someSelected: false };
+  }
+  let selectedVisibleCount = 0;
+  for (const item of visibleKeys) {
+    if (selectedRowIds.has(vaultKeyRowId(item))) {
+      selectedVisibleCount += 1;
+    }
+  }
+  return {
+    selectedVisibleCount,
+    allSelected: selectedVisibleCount === visibleKeys.length,
+    someSelected: selectedVisibleCount > 0 && selectedVisibleCount < visibleKeys.length,
+  };
+}
+
+function triggerTextFileDownload(filename: string, content: string): void {
+  const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.style.display = "none";
+  document.body.appendChild(link);
+  try {
+    link.click();
+  } finally {
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+  }
 }
 
 async function writeTextWithFallback(text: string): Promise<void> {
@@ -379,11 +445,32 @@ export function VaultPage(): ReactNode {
   const [revealingId, setRevealingId] = useState<string | null>(null);
   const [revealedSecret, setRevealedSecret] = useState<{ id: string; value: string } | null>(null);
 
+  const [selectedRowIds, setSelectedRowIds] = useState<ReadonlySet<string>>(() => new Set());
+  const selectAllRef = useRef<HTMLInputElement | null>(null);
+  const [exportingMode, setExportingMode] = useState<ExportActionMode | null>(null);
+  const [copiedEnv, setCopiedEnv] = useState(false);
+  const [duplicateWarning, setDuplicateWarning] = useState<DuplicateWarningState | null>(null);
+
+  const [biometricStatus, setBiometricStatus] = useState<VaultWebAuthnStatus | null>(null);
+  const [biometricModalOpen, setBiometricModalOpen] = useState(false);
+  const [biometricSetupPrompt, setBiometricSetupPrompt] = useState(false);
+  const [biometricDeviceLabel, setBiometricDeviceLabel] = useState<string>(suggestDeviceLabel);
+  const [biometricBusy, setBiometricBusy] = useState(false);
+  const [biometricError, setBiometricError] = useState<string | null>(null);
+  const [removingCredentialId, setRemovingCredentialId] = useState<string | null>(null);
+  const pendingBiometricActionRef = useRef<PendingBiometricAction | null>(null);
+
   useEffect(() => {
     if (!copiedId) return;
     const timer = window.setTimeout(() => setCopiedId(null), COPY_FEEDBACK_MS);
     return () => window.clearTimeout(timer);
   }, [copiedId]);
+
+  useEffect(() => {
+    if (!copiedEnv) return;
+    const timer = window.setTimeout(() => setCopiedEnv(false), COPY_FEEDBACK_MS);
+    return () => window.clearTimeout(timer);
+  }, [copiedEnv]);
 
   useEffect(() => {
     if (!revealedSecret) return;
@@ -409,20 +496,43 @@ export function VaultPage(): ReactNode {
     setLoadError(null);
     setRevealedSecret(null);
     try {
-      const [nextStatus, keysResponse, upstreamsResponse] = await Promise.all([
+      const [nextStatus, keysResponse, upstreamsResponse, nextBiometric] = await Promise.all([
         apiGet<VaultStatus>("/api/vault/status"),
         apiGet<{ items: VaultKeyMetadata[] }>("/api/vault/keys"),
         apiGet<{ items: VaultUpstreamConfigSummary[] }>("/api/vault/upstreams"),
+        getVaultWebAuthnStatus().catch(() => null),
       ]);
+      const normalizedKeys = (keysResponse.items ?? []).map((item) => ({ ...item, folder: item.folder ?? "" }));
+      const validIds = new Set(normalizedKeys.map((item) => vaultKeyRowId(item)));
       setStatus(nextStatus);
-      setKeys((keysResponse.items ?? []).map((item) => ({ ...item, folder: item.folder ?? "" })));
+      setKeys(normalizedKeys);
       setUpstreams(upstreamsResponse.items ?? []);
+      if (nextBiometric) {
+        setBiometricStatus(nextBiometric);
+      }
+      setSelectedRowIds((prev) => {
+        if (prev.size === 0) return prev;
+        const next = new Set<string>();
+        for (const id of prev) {
+          if (validIds.has(id)) next.add(id);
+        }
+        return next.size === prev.size ? prev : next;
+      });
     } catch (error) {
       setLoadError(error instanceof Error ? error.message : t("vault.loadFailed"));
     } finally {
       setLoading(false);
     }
   }, [t]);
+
+  const refreshBiometricStatus = useCallback(async () => {
+    try {
+      const next = await getVaultWebAuthnStatus();
+      setBiometricStatus(next);
+    } catch {
+      // Non-fatal: keep previous status if a background refresh fails.
+    }
+  }, []);
 
   useEffect(() => {
     void loadVault();
@@ -432,6 +542,30 @@ export function VaultPage(): ReactNode {
     () => filterVaultKeysBySelection(keys, selection, searchQuery),
     [keys, selection, searchQuery],
   );
+
+  const selectedKeys = useMemo(
+    () => keys.filter((item) => selectedRowIds.has(vaultKeyRowId(item))),
+    [keys, selectedRowIds],
+  );
+
+  const visibleSelectionState = useMemo(
+    () => computeVisibleSelectionState(filteredKeys, selectedRowIds),
+    [filteredKeys, selectedRowIds],
+  );
+
+  const selectedDuplicates = useMemo(
+    () =>
+      findDuplicateExportNames(
+        selectedKeys.map((item) => ({ scope: item.scope, folder: item.folder, name: item.name })),
+      ),
+    [selectedKeys],
+  );
+
+  useEffect(() => {
+    if (selectAllRef.current) {
+      selectAllRef.current.indeterminate = visibleSelectionState.someSelected;
+    }
+  }, [visibleSelectionState.someSelected]);
 
   const scopeCounts = useMemo(
     () => ({
@@ -467,6 +601,182 @@ export function VaultPage(): ReactNode {
   }, [upstreams]);
 
   const encryptionReady = status?.encryptionConfigured ?? true;
+  const webAuthnSupported = useMemo(() => isPlatformWebAuthnSupported(), []);
+
+  function toggleKeySelection(item: VaultKeyMetadata): void {
+    const id = vaultKeyRowId(item);
+    setSelectedRowIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  }
+
+  function toggleSelectAllVisible(): void {
+    if (filteredKeys.length === 0) return;
+    setSelectedRowIds((prev) => {
+      const next = new Set(prev);
+      if (visibleSelectionState.allSelected) {
+        for (const item of filteredKeys) {
+          next.delete(vaultKeyRowId(item));
+        }
+      } else {
+        for (const item of filteredKeys) {
+          next.add(vaultKeyRowId(item));
+        }
+      }
+      return next;
+    });
+  }
+
+  function clearSelection(): void {
+    setSelectedRowIds(new Set());
+  }
+
+  function openBiometricModal(setupRequired = false): void {
+    setBiometricError(null);
+    setBiometricSetupPrompt(setupRequired);
+    setBiometricDeviceLabel((prev) => prev.trim() || suggestDeviceLabel());
+    setBiometricModalOpen(true);
+  }
+
+  async function unlockWithBiometrics(): Promise<boolean> {
+    setBiometricBusy(true);
+    setBiometricError(null);
+    try {
+      const result = await authenticateVaultPasskey();
+      await refreshBiometricStatus();
+      toast.success(t("vault.biometricUnlockedToast", { label: result.label }));
+      return true;
+    } catch (error) {
+      const message = formatWebAuthnError(error, t("vault.exportEnvFailed"));
+      setBiometricError(message);
+      toast.error(message);
+      return false;
+    } finally {
+      setBiometricBusy(false);
+    }
+  }
+
+  async function handleLockNow(): Promise<void> {
+    setBiometricBusy(true);
+    try {
+      await lockVaultBiometric();
+      setRevealedSecret(null);
+      await refreshBiometricStatus();
+      toast.success(t("vault.biometricLockedToast"));
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t("vault.loadFailed"));
+    } finally {
+      setBiometricBusy(false);
+    }
+  }
+
+  async function handleRegisterPasskey(event: SubmitEvent<HTMLFormElement>): Promise<void> {
+    event.preventDefault();
+    setBiometricBusy(true);
+    setBiometricError(null);
+    try {
+      const result = await registerVaultPasskey(biometricDeviceLabel);
+      await refreshBiometricStatus();
+      setBiometricSetupPrompt(false);
+      toast.success(t("vault.biometricRegisteredToast", { label: result.credential.label }));
+      const pending = pendingBiometricActionRef.current;
+      pendingBiometricActionRef.current = null;
+      if (pending) {
+        setBiometricModalOpen(false);
+        await runPendingBiometricAction(pending);
+      }
+    } catch (error) {
+      setBiometricError(formatWebAuthnError(error, t("vault.exportEnvFailed")));
+    } finally {
+      setBiometricBusy(false);
+    }
+  }
+
+  async function handleRemovePasskey(credentialId: string, label: string): Promise<void> {
+    setRemovingCredentialId(credentialId);
+    setBiometricError(null);
+    try {
+      await deleteVaultPasskey(credentialId);
+      setRevealedSecret(null);
+      await refreshBiometricStatus();
+      toast.success(t("vault.biometricRemovedToast", { label }));
+    } catch (error) {
+      setBiometricError(error instanceof Error ? error.message : t("vault.loadFailed"));
+    } finally {
+      setRemovingCredentialId(null);
+    }
+  }
+
+  async function runPendingBiometricAction(action: PendingBiometricAction): Promise<void> {
+    if (action.kind === "export") {
+      await executeDotEnvExport(action.mode, action.allowDuplicates, false);
+    } else if (action.kind === "copy") {
+      await copyKeyValue(action.item, false);
+    } else {
+      await toggleRevealKey(action.item, false);
+    }
+  }
+
+  function requestDotEnvExport(mode: ExportActionMode): void {
+    if (selectedKeys.length === 0) return;
+    if (selectedDuplicates.length > 0) {
+      setDuplicateWarning({ mode, duplicates: selectedDuplicates });
+      return;
+    }
+    void executeDotEnvExport(mode, false, true);
+  }
+
+  async function executeDotEnvExport(
+    mode: ExportActionMode,
+    allowDuplicates: boolean,
+    allowBiometricPrompt: boolean,
+  ): Promise<void> {
+    if (selectedKeys.length === 0) return;
+    setExportingMode(mode);
+    try {
+      const response = await apiPost<VaultExportResponse>("/api/vault/keys/export", {
+        items: selectedKeys.map((item) => ({ scope: item.scope, folder: item.folder, name: item.name })),
+        allowDuplicates,
+      });
+      if (mode === "download") {
+        triggerTextFileDownload(response.filename, response.content);
+        toast.success(t("vault.exportedEnvToast", { count: response.count, filename: response.filename }));
+      } else {
+        try {
+          await writeTextWithFallback(response.content);
+          setCopiedEnv(true);
+          toast.success(t("vault.copiedEnvToast", { count: response.count }));
+        } catch {
+          toast.info(t("vault.biometricUnlockedRetryCopy"));
+        }
+      }
+      setDuplicateWarning(null);
+    } catch (error) {
+      const gate = readBiometricGateCode(error);
+      if (gate === "vault_biometric_setup_required") {
+        pendingBiometricActionRef.current = { kind: "export", mode, allowDuplicates };
+        setDuplicateWarning(null);
+        openBiometricModal(true);
+        return;
+      }
+      if (gate === "vault_biometric_required" && allowBiometricPrompt) {
+        const unlocked = await unlockWithBiometrics();
+        if (unlocked) {
+          await executeDotEnvExport(mode, allowDuplicates, false);
+        }
+        return;
+      }
+      toast.error(error instanceof Error ? error.message : t("vault.exportEnvFailed"));
+    } finally {
+      setExportingMode(null);
+    }
+  }
 
   function selectTreeNode(next: VaultSelection): void {
     setSelection(next);
@@ -625,7 +935,7 @@ export function VaultPage(): ReactNode {
     }
   }
 
-  async function copyKeyValue(item: VaultKeyMetadata): Promise<void> {
+  async function copyKeyValue(item: VaultKeyMetadata, allowBiometricPrompt = true): Promise<void> {
     const id = vaultKeyRowId(item);
     setCopyingId(id);
     try {
@@ -654,19 +964,37 @@ export function VaultPage(): ReactNode {
 
       if (!copied) {
         const value = await valuePromise;
-        await writeTextWithFallback(value);
+        try {
+          await writeTextWithFallback(value);
+        } catch {
+          toast.info(t("vault.biometricUnlockedRetryCopy"));
+          return;
+        }
       }
 
       setCopiedId(id);
       toast.success(t("vault.keyCopied", { name: item.name }));
     } catch (error) {
+      const gate = readBiometricGateCode(error);
+      if (gate === "vault_biometric_setup_required") {
+        pendingBiometricActionRef.current = { kind: "copy", item };
+        openBiometricModal(true);
+        return;
+      }
+      if (gate === "vault_biometric_required" && allowBiometricPrompt) {
+        const unlocked = await unlockWithBiometrics();
+        if (unlocked) {
+          await copyKeyValue(item, false);
+        }
+        return;
+      }
       toast.error(error instanceof Error ? error.message : t("vault.copyKeyFailed"));
     } finally {
       setCopyingId((current) => (current === id ? null : current));
     }
   }
 
-  async function toggleRevealKey(item: VaultKeyMetadata): Promise<void> {
+  async function toggleRevealKey(item: VaultKeyMetadata, allowBiometricPrompt = true): Promise<void> {
     const id = vaultKeyRowId(item);
     if (revealedSecret?.id === id) {
       setRevealedSecret(null);
@@ -681,6 +1009,19 @@ export function VaultPage(): ReactNode {
       });
       setRevealedSecret({ id, value: response.item.value });
     } catch (error) {
+      const gate = readBiometricGateCode(error);
+      if (gate === "vault_biometric_setup_required") {
+        pendingBiometricActionRef.current = { kind: "reveal", item };
+        openBiometricModal(true);
+        return;
+      }
+      if (gate === "vault_biometric_required" && allowBiometricPrompt) {
+        const unlocked = await unlockWithBiometrics();
+        if (unlocked) {
+          await toggleRevealKey(item, false);
+        }
+        return;
+      }
       toast.error(error instanceof Error ? error.message : t("vault.revealKeyFailed"));
     } finally {
       setRevealingId((current) => (current === id ? null : current));
@@ -936,10 +1277,52 @@ export function VaultPage(): ReactNode {
           {status ? <code className="vault-key-source">{keySourceLabel(status.keySource)}</code> : null}
           <span className="vault-isolation-note">{t("vault.isolationNotice")}</span>
         </div>
-        <Button variant="outline" size="sm" onClick={() => void loadVault()} disabled={loading}>
-          {loading ? <Loader2 size={14} className="spin" /> : <RefreshCw size={14} />}
-          {t("common.refresh")}
-        </Button>
+        <div className="vault-status-actions">
+          {biometricStatus?.configured ? (
+            <>
+              <button
+                type="button"
+                className={biometricStatus.unlocked ? "vault-biometric-pill unlocked" : "vault-biometric-pill locked"}
+                onClick={() => openBiometricModal(false)}
+              >
+                <Fingerprint size={14} aria-hidden="true" />
+                <span>
+                  {biometricStatus.unlocked ? t("vault.biometricUnlockedPill") : t("vault.biometricLockedPill")}
+                </span>
+              </button>
+              {biometricStatus.unlocked ? (
+                <Button variant="outline" size="sm" onClick={() => void handleLockNow()} disabled={biometricBusy}>
+                  <Lock size={13} />
+                  {t("vault.biometricLockNowBtn")}
+                </Button>
+              ) : (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void unlockWithBiometrics()}
+                  disabled={biometricBusy || !webAuthnSupported}
+                >
+                  {biometricBusy ? <Loader2 size={13} className="spin" /> : <Fingerprint size={13} />}
+                  {t("vault.biometricUnlockBtn")}
+                </Button>
+              )}
+            </>
+          ) : (
+            <Button
+              variant="outline"
+              size="sm"
+              className="vault-biometric-setup-btn"
+              onClick={() => openBiometricModal(false)}
+            >
+              <Fingerprint size={14} />
+              {t("vault.biometricSetupPill")}
+            </Button>
+          )}
+          <Button variant="outline" size="sm" onClick={() => void loadVault()} disabled={loading}>
+            {loading ? <Loader2 size={14} className="spin" /> : <RefreshCw size={14} />}
+            {t("common.refresh")}
+          </Button>
+        </div>
       </section>
 
       <section className="vault-panel vault-explorer">
@@ -1037,6 +1420,69 @@ export function VaultPage(): ReactNode {
             </div>
           </div>
 
+          {filteredKeys.length > 0 || selectedKeys.length > 0 ? (
+            <div className={selectedKeys.length > 0 ? "vault-selection-bar active" : "vault-selection-bar"}>
+              <div className="vault-selection-left">
+                {filteredKeys.length > 0 ? (
+                  <label className="vault-select-all-label">
+                    <input
+                      ref={selectAllRef}
+                      type="checkbox"
+                      className="vault-checkbox"
+                      checked={visibleSelectionState.allSelected}
+                      onChange={toggleSelectAllVisible}
+                    />
+                    <span>{t("vault.selectAll", { count: filteredKeys.length })}</span>
+                  </label>
+                ) : null}
+                {selectedKeys.length > 0 ? (
+                  <span className="vault-selected-count">
+                    {t("vault.selectedCount", { count: selectedKeys.length })}
+                  </span>
+                ) : null}
+                {selectedDuplicates.length > 0 ? (
+                  <span className="vault-duplicate-badge" role="status">
+                    <AlertTriangle size={12} aria-hidden="true" />
+                    <span>{t("vault.duplicateWarningBadge", { count: selectedDuplicates.length })}</span>
+                  </span>
+                ) : null}
+              </div>
+
+              {selectedKeys.length > 0 ? (
+                <div className="vault-selection-actions">
+                  <Button
+                    size="sm"
+                    onClick={() => requestDotEnvExport("download")}
+                    disabled={!encryptionReady || exportingMode !== null}
+                  >
+                    {exportingMode === "download" ? <Loader2 size={14} className="spin" /> : <Download size={14} />}
+                    {t("vault.exportEnv")}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className={copiedEnv ? "vault-copy-btn copied" : "vault-copy-btn"}
+                    onClick={() => requestDotEnvExport("copy")}
+                    disabled={!encryptionReady || exportingMode !== null}
+                  >
+                    {exportingMode === "copy" ? (
+                      <Loader2 size={14} className="spin" />
+                    ) : copiedEnv ? (
+                      <Check size={14} />
+                    ) : (
+                      <Copy size={14} />
+                    )}
+                    {copiedEnv ? t("vault.copiedEnv") : t("vault.copyEnv")}
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={clearSelection} disabled={exportingMode !== null}>
+                    <X size={14} />
+                    {t("vault.clearSelection")}
+                  </Button>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+
           {loading && keys.length === 0 ? (
             <div className="vault-loading">
               <Loader2 size={16} className="spin" />
@@ -1054,6 +1500,7 @@ export function VaultPage(): ReactNode {
             <div className="vault-key-list" role="list">
               {filteredKeys.map((item) => {
                 const rowId = vaultKeyRowId(item);
+                const isSelected = selectedRowIds.has(rowId);
                 const isCopying = copyingId === rowId;
                 const isCopied = copiedId === rowId;
                 const isRevealing = revealingId === rowId;
@@ -1063,9 +1510,20 @@ export function VaultPage(): ReactNode {
                   (selection.kind === "all" || (selection.kind === "scope" && selection.folder !== item.folder));
 
                 return (
-                  <div className="vault-key-row" role="listitem" key={`${item.scope}:${item.folder}:${item.name}`}>
+                  <div
+                    className={isSelected ? "vault-key-row selected" : "vault-key-row"}
+                    role="listitem"
+                    key={`${item.scope}:${item.folder}:${item.name}`}
+                  >
                     <div className="vault-key-identity">
                       <div className="vault-key-title-line">
+                        <input
+                          type="checkbox"
+                          className="vault-checkbox vault-row-checkbox"
+                          checked={isSelected}
+                          onChange={() => toggleKeySelection(item)}
+                          aria-label={t("vault.selectKeyAria", { name: item.name })}
+                        />
                         <code className="vault-key-name">{item.name}</code>
                         {showFolderChip ? (
                           <button
@@ -1682,6 +2140,151 @@ export function VaultPage(): ReactNode {
               </div>
             </form>
           ) : null}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={duplicateWarning !== null} onOpenChange={(open) => !open && setDuplicateWarning(null)}>
+        <DialogContent className="vault-dialog">
+          <DialogHeader>
+            <DialogTitle>{t("vault.duplicateModalTitle")}</DialogTitle>
+            <DialogDescription>{t("vault.duplicateModalDescription")}</DialogDescription>
+          </DialogHeader>
+          {duplicateWarning ? (
+            <div className="vault-duplicate-list">
+              {duplicateWarning.duplicates.map((dup) => (
+                <div className="vault-duplicate-item" key={dup.name}>
+                  <code className="vault-duplicate-name">{dup.name}</code>
+                  <ul className="vault-duplicate-paths">
+                    {dup.locations.map((loc) => (
+                      <li key={loc}>
+                        <code>{loc}</code>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          ) : null}
+          <div className="vault-dialog-actions">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setDuplicateWarning(null)}
+              disabled={exportingMode !== null}
+            >
+              {t("common.cancel")}
+            </Button>
+            {duplicateWarning ? (
+              <Button
+                type="button"
+                variant="destructive"
+                onClick={() => void executeDotEnvExport(duplicateWarning.mode, true, true)}
+                disabled={exportingMode !== null}
+              >
+                {exportingMode !== null ? <Loader2 size={14} className="spin" /> : <AlertTriangle size={14} />}
+                {duplicateWarning.mode === "copy" ? t("vault.copyAnyway") : t("vault.exportAnyway")}
+              </Button>
+            ) : null}
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={biometricModalOpen}
+        onOpenChange={(open) => {
+          if (!open) {
+            setBiometricModalOpen(false);
+            setBiometricSetupPrompt(false);
+            pendingBiometricActionRef.current = null;
+          }
+        }}
+      >
+        <DialogContent className="vault-dialog">
+          <DialogHeader>
+            <DialogTitle>{t("vault.biometricModalTitle")}</DialogTitle>
+            <DialogDescription>{t("vault.biometricModalDescription")}</DialogDescription>
+          </DialogHeader>
+
+          {biometricSetupPrompt ? (
+            <div className="vault-banner vault-banner-warning" role="status">
+              <Fingerprint size={16} aria-hidden="true" />
+              <div className="vault-banner-copy">
+                <p>{t("vault.biometricSetupRequiredBanner")}</p>
+              </div>
+            </div>
+          ) : null}
+
+          {!webAuthnSupported ? (
+            <FormStatus message={t("vault.biometricUnsupported")} />
+          ) : (
+            <form className="form-grid" onSubmit={(event) => void handleRegisterPasskey(event)}>
+              <div className="field">
+                <Label htmlFor="vault-biometric-label">{t("vault.biometricDeviceLabel")}</Label>
+                <Input
+                  id="vault-biometric-label"
+                  value={biometricDeviceLabel}
+                  onChange={(event) => setBiometricDeviceLabel(event.target.value)}
+                  placeholder="Mac Touch ID / iPhone Face ID"
+                  autoComplete="off"
+                  required
+                />
+              </div>
+              {biometricError ? <FormStatus message={biometricError} /> : null}
+              <div className="vault-dialog-actions">
+                {biometricStatus?.configured && !biometricStatus.unlocked ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => void unlockWithBiometrics()}
+                    disabled={biometricBusy}
+                  >
+                    <Fingerprint size={14} />
+                    {t("vault.biometricUnlockBtn")}
+                  </Button>
+                ) : null}
+                <Button type="submit" disabled={biometricBusy || !biometricDeviceLabel.trim()}>
+                  {biometricBusy ? <Loader2 size={14} className="spin" /> : <Fingerprint size={14} />}
+                  {t("vault.biometricRegisterBtn")}
+                </Button>
+              </div>
+            </form>
+          )}
+
+          <div className="vault-biometric-devices">
+            <h3 className="vault-biometric-devices-title">{t("vault.biometricDevicesTitle")}</h3>
+            {biometricStatus && biometricStatus.credentials.length > 0 ? (
+              <ul className="vault-biometric-device-list">
+                {biometricStatus.credentials.map((cred) => (
+                  <li className="vault-biometric-device-row" key={cred.credentialId}>
+                    <div className="vault-biometric-device-meta">
+                      <strong>{cred.label}</strong>
+                      <span>
+                        {cred.lastUsedAt
+                          ? t("vault.biometricLastUsed", { date: formatDate(cred.lastUsedAt) })
+                          : t("vault.biometricNeverUsed")}
+                      </span>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={t("vault.biometricRemoveAria", { label: cred.label })}
+                      disabled={removingCredentialId === cred.credentialId}
+                      onClick={() => void handleRemovePasskey(cred.credentialId, cred.label)}
+                    >
+                      {removingCredentialId === cred.credentialId ? (
+                        <Loader2 size={14} className="spin" />
+                      ) : (
+                        <Trash2 size={14} />
+                      )}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="vault-biometric-empty">{t("vault.biometricNoDevices")}</p>
+            )}
+          </div>
         </DialogContent>
       </Dialog>
 

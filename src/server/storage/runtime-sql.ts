@@ -37,6 +37,18 @@ export function readString(row: RuntimeRow, key: string): string {
   return value;
 }
 
+/** Read an integer column returned as number or bigint across SQLite, D1, and PostgreSQL drivers. */
+export function readInteger(row: RuntimeRow, key: string): number {
+  const value = row[key];
+  if (typeof value === "number" && Number.isInteger(value)) {
+    return value;
+  }
+  if (typeof value === "bigint") {
+    return Number(value);
+  }
+  throw new Error(`Expected column ${key} to be an integer.`);
+}
+
 /** Read a nullable string column, treating both SQL null and a missing column as absent. */
 function readOptionalString(row: RuntimeRow, key: string): string | undefined {
   return row[key] == null ? undefined : readString(row, key);

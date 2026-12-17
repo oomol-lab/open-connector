@@ -7,12 +7,14 @@ import { describe, expect, it } from "vitest";
 import { createAppI18n } from "./i18n";
 import {
   buildVaultFolderTree,
+  computeVisibleSelectionState,
   filterVaultKeys,
   filterVaultKeysBySelection,
   listKnownFoldersForScope,
   vaultKeyRowId,
   VaultPage,
 } from "./vault-page";
+import { findDuplicateExportNames } from "./vault-webauthn";
 
 const sampleKeys: VaultKeyMetadata[] = [
   {
@@ -155,10 +157,75 @@ describe("VaultPage", () => {
     expect(markup).toContain("Personal");
     expect(markup).toContain("Work");
     expect(markup).toContain("Copy or reveal on demand (admin session only).");
+    expect(markup).toContain("Set up Touch ID / Face ID");
 
     // Row IDs cleanly distinguish identical names across folders & scopes.
     expect(vaultKeyRowId({ scope: "personal", folder: "apps/eatwhat/dev", name: "DATABASE_URL" })).not.toBe(
       vaultKeyRowId({ scope: "personal", folder: "apps/eatwhat/prod", name: "DATABASE_URL" }),
     );
+  });
+
+  it("tracks filtered Select-all indeterminate state and detects duplicate .env names across folders", () => {
+    const devDb: VaultKeyMetadata = {
+      name: "DATABASE_URL",
+      scope: "personal",
+      folder: "apps/eatwhat/dev",
+      provider: "cloudflare_vault",
+      updated_at: "2026-12-17T00:00:00.000Z",
+      hint: "••••dev1",
+    };
+    const prodDb: VaultKeyMetadata = {
+      name: "DATABASE_URL",
+      scope: "personal",
+      folder: "apps/eatwhat/prod",
+      provider: "cloudflare_vault",
+      updated_at: "2026-12-17T00:00:00.000Z",
+      hint: "••••prd2",
+    };
+    const prodApi: VaultKeyMetadata = {
+      name: "API_SECRET",
+      scope: "personal",
+      folder: "apps/eatwhat/prod",
+      provider: "cloudflare_vault",
+      updated_at: "2026-12-17T00:00:00.000Z",
+      hint: "••••api3",
+    };
+
+    const visible = [prodDb, prodApi];
+    expect(computeVisibleSelectionState(visible, new Set())).toEqual({
+      selectedVisibleCount: 0,
+      allSelected: false,
+      someSelected: false,
+    });
+    expect(computeVisibleSelectionState(visible, new Set([vaultKeyRowId(prodDb)]))).toEqual({
+      selectedVisibleCount: 1,
+      allSelected: false,
+      someSelected: true,
+    });
+    expect(computeVisibleSelectionState(visible, new Set([vaultKeyRowId(prodDb), vaultKeyRowId(prodApi)]))).toEqual({
+      selectedVisibleCount: 2,
+      allSelected: true,
+      someSelected: false,
+    });
+
+    expect(
+      findDuplicateExportNames([
+        { scope: "personal", folder: "apps/eatwhat/prod", name: "DATABASE_URL" },
+        { scope: "personal", folder: "apps/eatwhat/prod", name: "API_SECRET" },
+      ]),
+    ).toEqual([]);
+
+    expect(
+      findDuplicateExportNames([
+        { scope: devDb.scope, folder: devDb.folder, name: devDb.name },
+        { scope: prodDb.scope, folder: prodDb.folder, name: prodDb.name },
+        { scope: prodApi.scope, folder: prodApi.folder, name: prodApi.name },
+      ]),
+    ).toEqual([
+      {
+        name: "DATABASE_URL",
+        locations: ["personal/apps/eatwhat/dev/DATABASE_URL", "personal/apps/eatwhat/prod/DATABASE_URL"],
+      },
+    ]);
   });
 });
