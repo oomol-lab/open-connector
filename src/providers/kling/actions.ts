@@ -3,7 +3,7 @@ import type { JsonSchema } from "../../core/types.ts";
 
 import { s } from "../../core/json-schema.ts";
 import { defineProviderAction } from "../../core/provider-definition.ts";
-import { defaultKlingModel, klingModelDefinitions, klingModels } from "./models.ts";
+import { defaultKlingModel, klingDraftModels, klingModelDefinitions, klingModels } from "./models.ts";
 
 const service = "kling";
 
@@ -11,12 +11,19 @@ const taskIdSchema = s.string("The opaque Kling AI task handle returned by the s
   minLength: 1,
   maxLength: 512,
 });
+const draftIdSchema = s.string("The 480p draft video ID returned in videoId by a succeeded Kling 4.5 Preview task.", {
+  minLength: 1,
+  maxLength: 1024,
+});
 const modelSchema = s.withDefault(s.stringEnum("The Kling AI video model.", klingModels), defaultKlingModel);
-const resolutionSchema = s.stringEnum("Output resolution. Defaults to 1080p for Kling 4.0, otherwise 720p.", [
-  "720p",
-  "1080p",
-  "4k",
-]);
+const resolutionSchema = s.stringEnum(
+  "Output resolution. Defaults to 1080p for Kling 4.0 and Kling 4.5 Preview, otherwise 720p. Kling 4.5 Preview supports 480p drafts and 1080p.",
+  ["480p", "720p", "1080p", "4k"],
+);
+const promptModeSchema = s.stringEnum(
+  "Kling 4.5 Preview prompt execution mode. Defaults to director; precision follows prompt details more strictly when enabled on your account.",
+  ["director", "precision"],
+);
 const audioModeSchema = s.stringEnum("How the generated video uses audio.", ["off", "native", "original"]);
 const mediaSchema = s.object(
   "A URL-based image or video input for Kling AI.",
@@ -87,15 +94,31 @@ const succeededTaskSchema = s.object(
   {
     ...commonTaskProperties,
     state: s.literal("succeeded", { description: "The task succeeded." }),
+    videoId: s.nonEmptyString(
+      "The generated video ID when reported. For Kling 4.5 Preview 480p drafts, pass this value as draftId to submit_draft_to_video.",
+    ),
     videoUrl: s.nonEmptyString("The temporary generated video URL."),
     watermarkVideoUrl: s.nonEmptyString("The temporary watermarked video URL when requested."),
     duration: s.number("The generated video duration in seconds."),
     resolution: s.string("The generated video resolution when reported."),
     framesPerSecond: s.integer("The generated video frame rate when reported."),
     audioMode: audioModeSchema,
+    draftExpiresAt: s.integer(
+      "The draft expiration Unix timestamp in milliseconds when reported for a 480p preview draft.",
+    ),
   },
   {
-    optional: ["watermarkVideoUrl", "duration", "resolution", "framesPerSecond", "audioMode", "createdAt", "updatedAt"],
+    optional: [
+      "videoId",
+      "watermarkVideoUrl",
+      "duration",
+      "resolution",
+      "framesPerSecond",
+      "audioMode",
+      "draftExpiresAt",
+      "createdAt",
+      "updatedAt",
+    ],
   },
 );
 
@@ -123,7 +146,12 @@ const klingTaskSchema: JsonSchema = {
 };
 
 const multimodalModels = klingModels.filter((model) => klingModelDefinitions[model].multimodal);
+const omniMultimodalModels = klingModels.filter((model) => klingModelDefinitions[model].multimodal?.omni);
 const hdrModels = klingModels.filter((model) => klingModelDefinitions[model].multimodal?.dynamicRange);
+const requireFirstFrameForLastFrameModels = klingModels.filter((model) => {
+  const { multimodal } = klingModelDefinitions[model];
+  return !multimodal || multimodal.requireFirstFrameForLastFrame;
+});
 
 const submitCrossFieldConstraints: JsonSchema[] = [
   {
@@ -135,12 +163,18 @@ const submitCrossFieldConstraints: JsonSchema[] = [
     },
     else: {
       properties: {
+        resolution: { enum: ["720p", "1080p", "4k"] },
         duration: { maximum: 15 },
         prompt: { maxLength: 2500 },
         media: { maxItems: 9 },
       },
       not: {
-        anyOf: [{ required: ["dynamicRange"] }, { required: ["elements"] }, { required: ["voices"] }],
+        anyOf: [
+          { required: ["dynamicRange"] },
+          { required: ["promptMode"] },
+          { required: ["elements"] },
+          { required: ["voices"] },
+        ],
       },
       allOf: [
         {
@@ -165,28 +199,30 @@ const submitCrossFieldConstraints: JsonSchema[] = [
   },
   ...multimodalModels.map((model): JsonSchema => {
     const limits = klingModelDefinitions[model].multimodal!;
+    const allowedMediaRoles = [
+      "first_frame",
+      ...(limits.middleFrame ? ["middle_frame"] : []),
+      ...(limits.lastFrame ? ["last_frame"] : []),
+      ...(limits.omni ? ["reference_image", "reference_video", "source_video"] : []),
+    ];
     return {
       if: { properties: { model: { const: model } }, required: ["model"] },
       then: {
         properties: {
+          prompt: { maxLength: limits.maxPromptLength },
           resolution: { enum: limits.resolutions },
           duration: { maximum: limits.maxDuration },
+          audioMode: limits.omni ? { enum: ["native", "original"] } : { const: "native" },
           dynamicRange: limits.dynamicRange ? { enum: ["sdr", "hdr"] } : false,
+          promptMode: limits.promptMode ? { enum: ["director", "precision"] } : false,
+          elements: limits.omni ? { maxItems: 7 } : false,
           voices: limits.maxVoices ? { maxItems: limits.maxVoices } : false,
           media: {
+            ...(limits.omni ? {} : { maxItems: limits.lastFrame ? 2 : 1 }),
             items: {
               properties: {
                 role: {
-                  enum: limits.frameSequence
-                    ? [
-                        "first_frame",
-                        "middle_frame",
-                        "last_frame",
-                        "reference_image",
-                        "reference_video",
-                        "source_video",
-                      ]
-                    : ["first_frame", "reference_image", "reference_video", "source_video"],
+                  enum: allowedMediaRoles,
                 },
               },
             },
@@ -274,7 +310,7 @@ const submitCrossFieldConstraints: JsonSchema[] = [
     then: {
       required: ["model", "media"],
       properties: {
-        model: { enum: ["kling-3.0-omni", ...multimodalModels] },
+        model: { enum: ["kling-3.0-omni", ...omniMultimodalModels] },
         media: {
           type: "array",
           contains: {
@@ -288,10 +324,10 @@ const submitCrossFieldConstraints: JsonSchema[] = [
   },
   {
     if: {
-      not: {
-        properties: { model: { enum: multimodalModels } },
-        required: ["model"],
-      },
+      anyOf: [
+        { not: { required: ["model"] } },
+        { properties: { model: { enum: requireFirstFrameForLastFrameModels } }, required: ["model"] },
+      ],
       required: ["media"],
       properties: {
         media: {
@@ -323,32 +359,28 @@ const klingSubmitInputSchema: JsonSchema = s.object(
   {
     model: modelSchema,
     prompt: s.string(
-      "The video prompt with @referenceId references. Kling 3: up to 2500 characters. Kling 4: 26000 English or 11000 non-English characters; mixed-language limits apply.",
+      "The video prompt with @referenceId references. Kling 3: up to 2500 characters; Kling 4.0/4.0 Flash: up to 26000 English or 11000 non-English characters; Kling 4.5 Preview: up to 52000 English or 22000 non-English characters. Mixed-language limits apply.",
       {
         minLength: 1,
-        maxLength: 26000,
+        maxLength: 52000,
       },
     ),
     media: s.array("URL-based media inputs for Kling AI.", mediaSchema, { maxItems: 15 }),
     resolution: resolutionSchema,
-    aspectRatio: s.stringEnum("Output aspect ratio. Defaults to adaptive for Kling 4, otherwise 16:9.", [
-      "16:9",
-      "9:16",
-      "1:1",
-      "21:9",
-      "4:3",
-      "3:4",
-      "adaptive",
-    ]),
+    aspectRatio: s.stringEnum(
+      "Output aspect ratio. Defaults to adaptive for Kling 4 and 4.5 Preview, otherwise 16:9.",
+      ["16:9", "9:16", "1:1", "21:9", "4:3", "3:4", "adaptive"],
+    ),
     duration: s.integer(
-      "Requested seconds: Kling 3 defaults to 5; Kling 4 may infer duration from the prompt or base video, otherwise 10.",
-      { minimum: 3, maximum: 30 },
+      "Requested seconds: Kling 3 defaults to 5; Kling 4 supports 3-30 (Flash 3-20) and Kling 4.5 Preview supports 3-45 (inferred from prompt or defaults when omitted).",
+      { minimum: 3, maximum: 45 },
     ),
     audioMode: audioModeSchema,
     multiShot: multiShotSchema,
     dynamicRange: s.stringEnum("Kling 4.0 output dynamic range. HDR requires 1080p or 4k.", ["sdr", "hdr"]),
+    promptMode: promptModeSchema,
     elements: s.array(
-      "Kling 4 subject references. At most 3 video subjects; video subjects plus videos must not exceed 5.",
+      "Kling 4.0 subject references. At most 3 video subjects; video subjects plus videos must not exceed 5.",
       s.requiredObject("A subject reference.", {
         elementId: s.string("The official or owned subject ID.", { minLength: 1 }),
         referenceId: s.nonWhitespaceString("A unique reference ID used as @referenceId in the prompt."),
@@ -356,7 +388,7 @@ const klingSubmitInputSchema: JsonSchema = s.object(
       { maxItems: 7 },
     ),
     voices: s.array(
-      "Kling 4.0 voice references, unavailable with original audio or Flash.",
+      "Kling 4.0 voice references, unavailable with original audio, Flash, or 4.5 Preview.",
       s.requiredObject("A voice reference.", {
         voiceId: s.string("The official or owned voice ID.", { minLength: 1 }),
         referenceId: s.nonWhitespaceString("A unique reference ID used as @referenceId in the prompt."),
@@ -386,6 +418,27 @@ export const klingActions: ActionDefinition[] = [
     followUpActions: [resultActionId],
     asyncLifecycle: { startActionId: "kling.submit_video_generation", statusActionId: "kling.get_video_generation" },
     inputSchema: klingSubmitInputSchema,
+    outputSchema: s.actionOutput({ taskId: taskIdSchema }, "The submitted Kling AI task handle."),
+  }),
+  defineProviderAction(service, {
+    name: "submit_draft_to_video",
+    operationType: "write",
+    requiredScopes: [],
+    description: "Convert a succeeded Kling 4.5 Preview 480p draft into a 1080p video asynchronously.",
+    followUpActions: [resultActionId],
+    asyncLifecycle: { startActionId: "kling.submit_draft_to_video", statusActionId: "kling.get_video_generation" },
+    inputSchema: s.actionInput(
+      {
+        model: s.withDefault(
+          s.stringEnum("The Kling AI model supporting draft-to-video conversion.", klingDraftModels),
+          "kling-4.5-preview",
+        ),
+        draftId: draftIdSchema,
+        watermark: s.withDefault(s.boolean("Whether Kling AI should also generate a watermarked video."), false),
+      },
+      ["draftId"],
+      "A Kling AI draft-to-video 1080p conversion request.",
+    ),
     outputSchema: s.actionOutput({ taskId: taskIdSchema }, "The submitted Kling AI task handle."),
   }),
   defineProviderAction(service, {
