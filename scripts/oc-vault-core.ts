@@ -23,10 +23,11 @@ export interface VaultKeyListItem {
   description?: string;
 }
 
-/** One `--env ENV_VAR=vault_key_name` binding requested for `oc-vault run`. */
+/** One `--env VAR[=key_name]` binding requested for `oc-vault run`. */
 export interface VaultEnvBinding {
   envVar: string;
   keyName: string;
+  folder?: string;
 }
 
 /** Parsed CLI command for `oc-vault`. */
@@ -42,6 +43,7 @@ export type ParsedOcVaultCommand =
   | {
       kind: "run";
       scope: OcVaultScope;
+      folder?: string;
       bindings: VaultEnvBinding[];
       command: string[];
       origin?: string;
@@ -184,6 +186,7 @@ function parseListArgs(args: readonly string[]): ParsedOcVaultCommand {
 
 function parseRunArgs(args: readonly string[]): ParsedOcVaultCommand {
   let scope: OcVaultScope | undefined;
+  let folder: string | undefined;
   let origin: string | undefined;
   const bindings: VaultEnvBinding[] = [];
   let command: string[] = [];
@@ -213,10 +216,22 @@ function parseRunArgs(args: readonly string[]): ParsedOcVaultCommand {
       scope = value;
       continue;
     }
+    if (arg === "--folder") {
+      const value = args[++i];
+      if (value === undefined) {
+        throw new OcVaultError("--folder requires a folder path value.", 2);
+      }
+      folder = normalizeFolderPath(value);
+      continue;
+    }
+    if (arg.startsWith("--folder=")) {
+      folder = normalizeFolderPath(arg.slice("--folder=".length));
+      continue;
+    }
     if (arg === "--env" || arg === "-e") {
       const value = args[++i];
       if (!value) {
-        throw new OcVaultError("--env requires a VAR=key_name mapping.", 2);
+        throw new OcVaultError("--env requires a VAR or VAR=key_name mapping.", 2);
       }
       bindings.push(parseEnvBinding(value));
       continue;
@@ -244,19 +259,29 @@ function parseRunArgs(args: readonly string[]): ParsedOcVaultCommand {
     throw new OcVaultError("'oc-vault run' requires --scope personal|work.", 2);
   }
   if (bindings.length === 0) {
-    throw new OcVaultError("'oc-vault run' requires at least one --env VAR=key_name binding.", 2);
+    throw new OcVaultError("'oc-vault run' requires at least one --env VAR[=key_name] binding.", 2);
   }
   if (command.length === 0) {
     throw new OcVaultError("'oc-vault run' requires a command after '--'.", 2);
   }
 
-  return { kind: "run", scope, bindings, command, origin };
+  const resolvedBindings = bindings.map((binding) =>
+    folder !== undefined && binding.folder === undefined ? { ...binding, folder } : binding,
+  );
+  return { kind: "run", scope, folder, bindings: resolvedBindings, command, origin };
 }
 
 function parseEnvBinding(raw: string): VaultEnvBinding {
   const eqIndex = raw.indexOf("=");
-  if (eqIndex <= 0 || eqIndex === raw.length - 1) {
-    throw new OcVaultError(`Invalid --env mapping '${raw}'. Expected VAR=key_name.`, 2);
+  if (eqIndex === -1) {
+    const envVar = raw.trim();
+    if (!envVarNamePattern.test(envVar)) {
+      throw new OcVaultError(`Invalid environment variable name '${envVar}'.`, 2);
+    }
+    return { envVar, keyName: envVar };
+  }
+  if (eqIndex === 0 || eqIndex === raw.length - 1) {
+    throw new OcVaultError(`Invalid --env mapping '${raw}'. Expected VAR or VAR=key_name.`, 2);
   }
   const envVar = raw.slice(0, eqIndex).trim();
   const keyName = raw.slice(eqIndex + 1).trim();
@@ -701,20 +726,36 @@ function matchesFolderOrPathPrefix(folder: string, keyName: string, filterFolder
   return keyName.startsWith(`${filterFolder}/`);
 }
 
-/** Call `vault.get_secret` for one named secret in the requested scope. */
+/** Canonical map key for deduplicating `(folder, keyName)` fetches within one CLI invocation. */
+export function bindingLookupKey(binding: Pick<VaultEnvBinding, "folder" | "keyName">): string {
+  return `${binding.folder ?? ""}\0${binding.keyName}`;
+}
+
+/** Human-readable display/redaction label for a secret binding (never includes secret plaintext). */
+export function formatBindingLabel(binding: Pick<VaultEnvBinding, "folder" | "keyName">): string {
+  return binding.folder ? `${binding.folder}/${binding.keyName}` : binding.keyName;
+}
+
+/** Call `vault.get_secret` for one named secret in the requested scope (and optional folder). */
 export async function fetchVaultSecret(
   config: OcVaultClientConfig,
   scope: OcVaultScope,
   name: string,
   fetcher?: OcVaultFetch,
-): Promise<{ name: string; scope: OcVaultScope; value: string }> {
-  const data = await callVaultAction(config, "vault.get_secret", { scope, name }, fetcher);
+  folder?: string,
+): Promise<{ name: string; scope: OcVaultScope; folder: string; value: string }> {
+  const input: Record<string, string> = { scope, name };
+  if (folder !== undefined) {
+    input.folder = normalizeFolderPath(folder);
+  }
+  const data = await callVaultAction(config, "vault.get_secret", input, fetcher);
   if (typeof data.value !== "string") {
     throw new OcVaultError(`Vault returned an invalid payload for key '${name}'.`);
   }
   return {
     name: typeof data.name === "string" ? data.name : name,
     scope: isOcVaultScope(data.scope) ? data.scope : scope,
+    folder: typeof data.folder === "string" ? normalizeFolderPath(data.folder) : (folder ?? ""),
     value: data.value,
   };
 }
@@ -760,11 +801,13 @@ async function callVaultAction(
     const errorCode = typeof payload.errorCode === "string" ? payload.errorCode : `http_${response.status}`;
     const message =
       typeof payload.message === "string" ? payload.message : `Request failed with HTTP ${response.status}.`;
-    const scopeHint =
+    const extraHint =
       errorCode === "vault_scope_forbidden"
         ? ` (Token source: ${config.tokenSource}. Create a scope-bound runtime token in ${config.origin}/tokens and store it in ~/.config/open-connector/vault.json with chmod 600.)`
-        : "";
-    throw new OcVaultError(`Vault API error (${response.status} ${errorCode}): ${message}${scopeHint}`);
+        : errorCode === "vault_secret_ambiguous"
+          ? " Pass --folder <path> (or --env VAR=folder/KEY) to select the exact environment or host."
+          : "";
+    throw new OcVaultError(`Vault API error (${response.status} ${errorCode}): ${message}${extraHint}`);
   }
 
   const data = payload.data;
@@ -818,12 +861,13 @@ export async function runWithVaultSecrets(options: RunWithVaultSecretsOptions): 
   const redactorEntries: RedactorSecretEntry[] = [];
 
   for (const binding of options.envBindings) {
-    const value = options.secretValuesByKey.get(binding.keyName);
+    const lookupKey = bindingLookupKey(binding);
+    const value = options.secretValuesByKey.get(lookupKey) ?? options.secretValuesByKey.get(binding.keyName);
     if (value === undefined) {
-      throw new OcVaultError(`Missing fetched secret for key '${binding.keyName}'.`);
+      throw new OcVaultError(`Missing fetched secret for key '${formatBindingLabel(binding)}'.`);
     }
     childEnv[binding.envVar] = value;
-    redactorEntries.push({ keyName: binding.keyName, value });
+    redactorEntries.push({ keyName: formatBindingLabel(binding), value });
   }
 
   const redactor = new SecretRedactor(redactorEntries);
@@ -893,7 +937,12 @@ export function getOcVaultHelpText(): string {
     "",
     "Usage:",
     "  oc-vault list [--scope personal|work] [--folder <path>] [--json] [--origin <url>]",
-    "  oc-vault run --scope <personal|work> --env VAR=key_name [--env VAR2=key2] -- <command...>",
+    "  oc-vault run --scope <personal|work> [--folder <path>] --env VAR[=key_name] [--env ...] -- <command...>",
+    "",
+    "Multi-env & multi-host examples:",
+    "  oc-vault run --scope personal --folder apps/eatwhat/prod --env DATABASE_URL -- node migrate.mjs",
+    "  oc-vault run --scope personal --folder board/hosts/mba-ny --env BOARD_OWNER_KEY -- ./sync.sh",
+    '  oc-vault run --scope personal --env DATABASE_URL=apps/eatwhat/prod/DATABASE_URL -- psql "$DATABASE_URL"',
     "",
     "Auth config (checked in order):",
     "  1. Env vars: OC_VAULT_<SCOPE>_TOKEN, OC_VAULT_TOKEN, OOMOL_CONNECT_RUNTIME_TOKEN, OOMOL_CONNECT_ADMIN_TOKEN",
@@ -955,11 +1004,17 @@ export async function executeOcVaultCli(
       env: io.env,
       homeDir: io.homeDir,
     });
-    const uniqueKeyNames = [...new Set(parsed.bindings.map((b) => b.keyName))];
+    const uniqueBindings = new Map<string, VaultEnvBinding>();
+    for (const binding of parsed.bindings) {
+      const key = bindingLookupKey(binding);
+      if (!uniqueBindings.has(key)) {
+        uniqueBindings.set(key, binding);
+      }
+    }
     const secretValuesByKey = new Map<string, string>();
-    for (const keyName of uniqueKeyNames) {
-      const fetched = await fetchVaultSecret(config, parsed.scope, keyName, io.fetcher);
-      secretValuesByKey.set(keyName, fetched.value);
+    for (const [lookupKey, binding] of uniqueBindings) {
+      const fetched = await fetchVaultSecret(config, parsed.scope, binding.keyName, io.fetcher, binding.folder);
+      secretValuesByKey.set(lookupKey, fetched.value);
     }
 
     return await runWithVaultSecrets({

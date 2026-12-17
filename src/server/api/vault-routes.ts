@@ -56,21 +56,24 @@ export function createVaultRoutes({ vault }: VaultRoutesOptions): Hono {
     const scope = context.req.param("scope");
     const name = context.req.param("name");
     const body = await readJsonBody(context, vaultRequestMaxBytes);
+    const queryFolder = context.req.query("folder");
+    const fromFolder = typeof body.fromFolder === "string" ? body.fromFolder : queryFolder;
     const folder = typeof body.folder === "string" ? body.folder : "";
     const hasDescription = Object.hasOwn(body, "description");
     const description = typeof body.description === "string" ? body.description : undefined;
-    const item = await vault.moveSecret({ scope, name, folder, description, hasDescription });
+    const item = await vault.moveSecret({ scope, fromFolder, name, folder, description, hasDescription });
     return context.json({ item });
   });
 
   app.delete("/vault/keys/:scope/:name{.+}", async (context) => {
     const scope = context.req.param("scope");
     const name = context.req.param("name");
-    const deleted = await vault.deleteSecret(scope, name);
+    const folder = context.req.query("folder");
+    const deleted = await vault.deleteSecret(scope, name, folder);
     if (!deleted) {
       return jsonError(context, 404, "vault_secret_not_found", `Secret '${name}' was not found in scope '${scope}'.`);
     }
-    return context.json({ scope, name, deleted: true });
+    return context.json({ scope, folder: folder ?? "", name, deleted: true });
   });
 
   app.get("/vault/upstreams", async (context) => {

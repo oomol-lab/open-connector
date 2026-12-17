@@ -90,9 +90,12 @@ export class VaultCrypto {
   }
 }
 
-/** Canonical AAD binding a secret ciphertext to its exact scope and key name. */
-export function buildSecretAad(scope: VaultScope, name: string): string {
-  return `vault:v1:secret:${scope}:${name}`;
+/**
+ * Canonical AAD binding a secret ciphertext to its exact scope, folder, and key name.
+ * Root keys (`folder === ""`) keep the `vault:v1:secret:<scope>:<name>` format for backwards compatibility.
+ */
+export function buildSecretAad(scope: VaultScope, name: string, folder = ""): string {
+  return folder ? `vault:v1:secret:${scope}:${folder}:${name}` : `vault:v1:secret:${scope}:${name}`;
 }
 
 /** Canonical AAD binding an upstream provider config ciphertext to its exact scope and provider. */

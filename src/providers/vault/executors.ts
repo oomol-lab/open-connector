@@ -28,7 +28,8 @@ export const executors: ProviderExecutors<"vault"> = {
       throw new ExecutionError("invalid_input", "name is required.", "invalid_input");
     }
     const scope = optionalString(record.scope);
-    const secret = await context.vault.getSecret(name, scope, context.signal);
+    const folder = typeof record.folder === "string" ? record.folder : undefined;
+    const secret = await context.vault.getSecret(name, scope, context.signal, folder);
     return {
       ok: true,
       output: secret,

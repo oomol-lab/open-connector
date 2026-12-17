@@ -52,11 +52,16 @@ const listKeysOutputSchema = s.object(
 const getSecretInputSchema = s.object(
   "Fetch one decrypted secret value from the caller's authorized vault scope.",
   {
-    name: s.nonEmptyString("Exact vault key name, such as OPENAI_API_KEY."),
+    name: s.nonEmptyString(
+      "Vault key name (e.g. DATABASE_URL) or folder/name path (e.g. apps/eatwhat/prod/DATABASE_URL).",
+    ),
     scope: scopeSchema,
+    folder: s.string(
+      "Optional folder path (empty string for scope root), such as 'apps/eatwhat/prod' or 'board/hosts/mba-ny'. Required when the same key name exists in multiple folders.",
+    ),
   },
   {
-    optional: ["scope"],
+    optional: ["scope", "folder"],
   },
 );
 

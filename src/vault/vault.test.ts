@@ -580,7 +580,7 @@ describe("Cloudflare Vault + External Adapters (security & integration)", () => 
     }
   });
 
-  it("supports nested folders, subtree listing, and moving keys without touching ciphertext or AAD", async () => {
+  it("supports nested folders, subtree listing, and moving keys with folder-bound AAD re-encryption", async () => {
     const h = createHarness();
     try {
       const personalToken = await h.createScopedToken("gambo-personal", "personal");
@@ -663,10 +663,10 @@ describe("Cloudflare Vault + External Adapters (security & integration)", () => 
         .first<{ ciphertext: string; folder: string }>();
       expect(beforeMove?.folder).toBe("cloud/cloudflare");
 
-      // Move key to a new folder via PATCH: ciphertext must stay byte-identical and decrypt cleanly.
+      // Move key to a new folder via PATCH: re-encrypts with fresh IV + destination folder AAD and decrypts cleanly.
       const moveRes = await h.adminRequest("/api/vault/keys/personal/CF_API_TOKEN", {
         method: "PATCH",
-        body: { folder: "infra/cloudflare/prod" },
+        body: { fromFolder: "cloud/cloudflare", folder: "infra/cloudflare/prod" },
       });
       expect(moveRes.status).toBe(200);
       expect(moveRes.headers.get("cache-control")).toBe("no-store");
@@ -681,12 +681,17 @@ describe("Cloudflare Vault + External Adapters (security & integration)", () => 
         .bind("personal", "CF_API_TOKEN")
         .first<{ ciphertext: string; folder: string }>();
       expect(afterMove?.folder).toBe("infra/cloudflare/prod");
-      expect(afterMove?.ciphertext).toBe(beforeMove?.ciphertext);
+      expect(afterMove?.ciphertext).not.toBe(beforeMove?.ciphertext);
 
-      // Rotating without specifying folder preserves existing folder.
+      // Rotating within the same folder updates that exact (scope, folder, name) row.
       const rotateRes = await h.adminRequest("/api/vault/keys", {
         method: "PUT",
-        body: { scope: "personal", name: "CF_API_TOKEN", value: "cf-personal-rotated-9999zzzz" },
+        body: {
+          scope: "personal",
+          folder: "infra/cloudflare/prod",
+          name: "CF_API_TOKEN",
+          value: "cf-personal-rotated-9999zzzz",
+        },
       });
       expect(rotateRes.status).toBe(200);
       expect((await rotateRes.json()).item.folder).toBe("infra/cloudflare/prod");
@@ -701,6 +706,161 @@ describe("Cloudflare Vault + External Adapters (security & integration)", () => 
         folder: "infra/cloudflare/prod",
         value: "cf-personal-rotated-9999zzzz",
       });
+    } finally {
+      h.db.close();
+    }
+  });
+
+  it("supports per-folder namespace uniqueness for multi-env and multi-host keys, 409 conflict/ambiguity, and folder-AAD tamper rejection", async () => {
+    const h = createHarness();
+    try {
+      const personalToken = await h.createScopedToken("gambo-personal", "personal");
+      const workToken = await h.createScopedToken("work-agent", "work");
+
+      // Multi-env: same service key name `DATABASE_URL` in dev and prod folders.
+      expect(
+        (
+          await h.adminRequest("/api/vault/keys", {
+            method: "PUT",
+            body: {
+              scope: "personal",
+              folder: "apps/eatwhat/dev",
+              name: "DATABASE_URL",
+              value: "postgres://dev-user:dev-pass@db.dev.local/eatwhat",
+              description: "EatWhat dev database",
+            },
+          })
+        ).status,
+      ).toBe(200);
+      expect(
+        (
+          await h.adminRequest("/api/vault/keys", {
+            method: "PUT",
+            body: {
+              scope: "personal",
+              folder: "apps/eatwhat/prod",
+              name: "DATABASE_URL",
+              value: "postgres://prod-user:prod-pass@db.prod.neon.tech/eatwhat",
+              description: "EatWhat prod database",
+            },
+          })
+        ).status,
+      ).toBe(200);
+
+      // Multi-host: same service key name `BOARD_OWNER_KEY` across board hosts.
+      for (const [host, secret] of [
+        ["mba-ny", "board-key-mba-ny-1111"],
+        ["mba-datax", "board-key-mba-datax-2222"],
+        ["ny-pc", "board-key-ny-pc-3333"],
+      ] as const) {
+        expect(
+          (
+            await h.adminRequest("/api/vault/keys", {
+              method: "PUT",
+              body: {
+                scope: "personal",
+                folder: `board/hosts/${host}`,
+                name: "BOARD_OWNER_KEY",
+                value: secret,
+              },
+            })
+          ).status,
+        ).toBe(200);
+      }
+
+      // list_keys preserves ALL 5 keys across folders without collisions.
+      const listRes = await h.runtimeRequest("/v1/actions/vault.list_keys", personalToken, { body: { input: {} } });
+      expect(listRes.status).toBe(200);
+      const listed = (await listRes.json()).data as {
+        keys: Array<{ folder: string; name: string }>;
+      };
+      expect(listed.keys.map((k) => `${k.folder}/${k.name}`)).toEqual([
+        "apps/eatwhat/dev/DATABASE_URL",
+        "apps/eatwhat/prod/DATABASE_URL",
+        "board/hosts/mba-datax/BOARD_OWNER_KEY",
+        "board/hosts/mba-ny/BOARD_OWNER_KEY",
+        "board/hosts/ny-pc/BOARD_OWNER_KEY",
+      ]);
+
+      // Ambiguous get_secret without folder -> HTTP 409 vault_secret_ambiguous (lists folders, never values).
+      const ambiguousGet = await h.runtimeRequest("/v1/actions/vault.get_secret", personalToken, {
+        body: { input: { name: "DATABASE_URL" } },
+      });
+      expect(ambiguousGet.status).toBe(409);
+      const ambiguousBody = (await ambiguousGet.json()) as { errorCode: string; message: string };
+      expect(ambiguousBody.errorCode).toBe("vault_secret_ambiguous");
+      expect(ambiguousBody.message).toContain("apps/eatwhat/dev");
+      expect(ambiguousBody.message).toContain("apps/eatwhat/prod");
+      expect(ambiguousBody.message).not.toContain("prod-pass");
+
+      // Explicit folder lookup returns exact env/host value.
+      const prodDb = await h.runtimeRequest("/v1/actions/vault.get_secret", personalToken, {
+        body: { input: { folder: "apps/eatwhat/prod", name: "DATABASE_URL" } },
+      });
+      expect(prodDb.status).toBe(200);
+      expect(prodDb.headers.get("cache-control")).toBe("no-store");
+      expect((await prodDb.json()).data).toMatchObject({
+        folder: "apps/eatwhat/prod",
+        name: "DATABASE_URL",
+        value: "postgres://prod-user:prod-pass@db.prod.neon.tech/eatwhat",
+      });
+
+      // Shorthand `folder/name` path lookup works cleanly too.
+      const dataxBoard = await h.runtimeRequest("/v1/actions/vault.get_secret", personalToken, {
+        body: { input: { name: "board/hosts/mba-datax/BOARD_OWNER_KEY" } },
+      });
+      expect(dataxBoard.status).toBe(200);
+      expect((await dataxBoard.json()).data).toMatchObject({
+        folder: "board/hosts/mba-datax",
+        name: "BOARD_OWNER_KEY",
+        value: "board-key-mba-datax-2222",
+      });
+
+      // Work caller cannot read personal env/host folders -> 403.
+      const crossScope = await h.runtimeRequest("/v1/actions/vault.get_secret", workToken, {
+        body: { input: { scope: "personal", folder: "apps/eatwhat/prod", name: "DATABASE_URL" } },
+      });
+      expect(crossScope.status).toBe(403);
+
+      // Moving onto an occupied (scope, target_folder, name) returns 409 Conflict without overwriting.
+      const conflictMove = await h.adminRequest("/api/vault/keys/personal/DATABASE_URL", {
+        method: "PATCH",
+        body: { fromFolder: "apps/eatwhat/dev", folder: "apps/eatwhat/prod" },
+      });
+      expect(conflictMove.status).toBe(409);
+      expect((await conflictMove.json()).error.code).toBe("vault_secret_conflict");
+
+      // Ambiguous DELETE without ?folder= fails closed with 409 instead of deleting an arbitrary env.
+      const ambiguousDelete = await h.adminRequest("/api/vault/keys/personal/DATABASE_URL", { method: "DELETE" });
+      expect(ambiguousDelete.status).toBe(409);
+
+      // Targeted DELETE with ?folder= deletes ONLY dev, leaving prod intact.
+      const deleteDev = await h.adminRequest(
+        `/api/vault/keys/personal/DATABASE_URL?folder=${encodeURIComponent("apps/eatwhat/dev")}`,
+        { method: "DELETE" },
+      );
+      expect(deleteDev.status).toBe(200);
+      const prodStillThere = await h.runtimeRequest("/v1/actions/vault.get_secret", personalToken, {
+        body: { input: { folder: "apps/eatwhat/prod", name: "DATABASE_URL" } },
+      });
+      expect(prodStillThere.status).toBe(200);
+      expect((await prodStillThere.json()).data.value).toBe("postgres://prod-user:prod-pass@db.prod.neon.tech/eatwhat");
+
+      // Tampering test: copying mba-ny ciphertext into mba-datax row fails folder-bound AAD decryption!
+      const nyRow = await h.db
+        .prepare("select ciphertext from vault_secrets where scope = ? and folder = ? and name = ?")
+        .bind("personal", "board/hosts/mba-ny", "BOARD_OWNER_KEY")
+        .first<{ ciphertext: string }>();
+      await h.db
+        .prepare("update vault_secrets set ciphertext = ? where scope = ? and folder = ? and name = ?")
+        .bind(nyRow!.ciphertext, "personal", "board/hosts/mba-datax", "BOARD_OWNER_KEY")
+        .run();
+
+      const tamperedFolderRead = await h.runtimeRequest("/v1/actions/vault.get_secret", personalToken, {
+        body: { input: { folder: "board/hosts/mba-datax", name: "BOARD_OWNER_KEY" } },
+      });
+      expect(tamperedFolderRead.status).toBe(500);
+      expect((await tamperedFolderRead.json()).errorCode).toBe("vault_decryption_failed");
     } finally {
       h.db.close();
     }

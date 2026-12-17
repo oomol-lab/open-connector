@@ -196,5 +196,5 @@ export interface ScopedVaultAccess {
     signal?: AbortSignal,
     folder?: string,
   ): Promise<{ scope?: VaultScope; keys: VaultKeyMetadata[] }>;
-  getSecret(name: string, requestedScope?: string, signal?: AbortSignal): Promise<VaultSecretValue>;
+  getSecret(name: string, requestedScope?: string, signal?: AbortSignal, folder?: string): Promise<VaultSecretValue>;
 }

@@ -532,7 +532,7 @@ export function VaultPage(): ReactNode {
       const normalizedFolder = normalizeFolderPath(moveDraft.folder);
       await apiPatch<{ item: VaultKeyMetadata }>(
         `/api/vault/keys/${encodeURIComponent(moveDraft.item.scope)}/${encodeURIComponent(moveDraft.item.name)}`,
-        { folder: normalizedFolder },
+        { fromFolder: moveDraft.item.folder, folder: normalizedFolder },
       );
       toast.success(
         t("vault.keyMoved", {
@@ -554,7 +554,7 @@ export function VaultPage(): ReactNode {
     setDeleting(true);
     try {
       await apiDelete(
-        `/api/vault/keys/${encodeURIComponent(deleteTarget.scope)}/${encodeURIComponent(deleteTarget.name)}`,
+        `/api/vault/keys/${encodeURIComponent(deleteTarget.scope)}/${encodeURIComponent(deleteTarget.name)}?folder=${encodeURIComponent(deleteTarget.folder)}`,
       );
       toast.success(t("vault.keyDeleted", { name: deleteTarget.name }));
       setDeleteTarget(null);
@@ -937,7 +937,7 @@ export function VaultPage(): ReactNode {
                   (selection.kind === "all" || (selection.kind === "scope" && selection.folder !== item.folder));
 
                 return (
-                  <div className="vault-key-row" role="listitem" key={`${item.scope}:${item.name}`}>
+                  <div className="vault-key-row" role="listitem" key={`${item.scope}:${item.folder}:${item.name}`}>
                     <div className="vault-key-identity">
                       <div className="vault-key-title-line">
                         <code className="vault-key-name">{item.name}</code>
@@ -1128,7 +1128,7 @@ export function VaultPage(): ReactNode {
                   id="vault-new-folder-path"
                   value={newFolderDraft.path}
                   onChange={(event) => setNewFolderDraft({ ...newFolderDraft, path: event.target.value })}
-                  placeholder="finance/pft"
+                  placeholder="apps/eatwhat/prod or board/hosts/mba-ny"
                   autoComplete="off"
                   required
                 />
@@ -1185,8 +1185,9 @@ export function VaultPage(): ReactNode {
                     id="vault-key-folder"
                     list={`vault-folder-suggestions-${keyDraft.scope}`}
                     value={keyDraft.folder}
+                    disabled={keyDraft.mode === "rotate"}
                     onChange={(event) => setKeyDraft({ ...keyDraft, folder: event.target.value })}
-                    placeholder="ai/providers"
+                    placeholder="apps/eatwhat/prod"
                     autoComplete="off"
                   />
                   <datalist id={`vault-folder-suggestions-${keyDraft.scope}`}>
@@ -1270,7 +1271,9 @@ export function VaultPage(): ReactNode {
             <DialogDescription>
               {moveDraft
                 ? t("vault.moveModalDescription", {
-                    name: moveDraft.item.name,
+                    name: moveDraft.item.folder
+                      ? `${moveDraft.item.folder}/${moveDraft.item.name}`
+                      : moveDraft.item.name,
                     scope: scopeLabel(moveDraft.item.scope),
                   })
                 : ""}
@@ -1284,7 +1287,7 @@ export function VaultPage(): ReactNode {
                   id="vault-move-folder"
                   value={moveDraft.folder}
                   onChange={(event) => setMoveDraft({ ...moveDraft, folder: event.target.value })}
-                  placeholder="finance/pft"
+                  placeholder="apps/eatwhat/prod or board/hosts/mba-ny"
                   autoComplete="off"
                 />
                 <small>{t("vault.fields.folderHelp")}</small>
@@ -1339,7 +1342,10 @@ export function VaultPage(): ReactNode {
             <DialogTitle>{t("vault.deleteModalTitle")}</DialogTitle>
             <DialogDescription>
               {deleteTarget
-                ? t("vault.deleteModalDescription", { name: deleteTarget.name, scope: scopeLabel(deleteTarget.scope) })
+                ? t("vault.deleteModalDescription", {
+                    name: deleteTarget.folder ? `${deleteTarget.folder}/${deleteTarget.name}` : deleteTarget.name,
+                    scope: scopeLabel(deleteTarget.scope),
+                  })
                 : ""}
             </DialogDescription>
           </DialogHeader>

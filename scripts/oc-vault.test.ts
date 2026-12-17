@@ -75,6 +75,32 @@ describe("oc-vault argument parsing", () => {
       command: ["sh", "-c", "echo ok"],
       origin: undefined,
     });
+    expect(
+      parseOcVaultArgs([
+        "run",
+        "--scope",
+        "personal",
+        "--folder",
+        "/apps/eatwhat/prod/",
+        "--env",
+        "DATABASE_URL",
+        "--env",
+        "DB_REPLICA=REPLICA_URL",
+        "--",
+        "node",
+        "migrate.mjs",
+      ]),
+    ).toEqual({
+      kind: "run",
+      scope: "personal",
+      folder: "apps/eatwhat/prod",
+      bindings: [
+        { envVar: "DATABASE_URL", keyName: "DATABASE_URL", folder: "apps/eatwhat/prod" },
+        { envVar: "DB_REPLICA", keyName: "REPLICA_URL", folder: "apps/eatwhat/prod" },
+      ],
+      command: ["node", "migrate.mjs"],
+      origin: undefined,
+    });
   });
 
   it("rejects invalid scopes, bad env var names, and missing commands", () => {
@@ -338,5 +364,105 @@ describe("executeOcVaultCli end-to-end", () => {
     expect(code).toBe(1);
     expect(stdout.read()).toBe("");
     expect(stderr.read()).toContain("403 vault_scope_forbidden");
+  });
+
+  it("supports --folder shorthand and multi-env/multi-host inline paths with distinct redaction labels", async () => {
+    const devSecret = "postgres://dev_user:dev_secret_111@localhost/eatwhat";
+    const prodSecret = "postgres://prod_user:prod_secret_222@db.neon.tech/eatwhat";
+    const hostSecret = "board_host_secret_mba_ny_333";
+
+    const stdout = captureStream();
+    const stderr = captureStream();
+
+    const fetcher = async (_url: string | URL, init?: RequestInit): Promise<Response> => {
+      const body = JSON.parse(String(init?.body ?? "{}")) as {
+        input?: { scope?: string; folder?: string; name?: string };
+      };
+      const key = body.input?.folder ? `${body.input.folder}/${body.input.name}` : body.input?.name;
+      const map: Record<string, { folder: string; name: string; value: string }> = {
+        "apps/eatwhat/dev/DATABASE_URL": { folder: "apps/eatwhat/dev", name: "DATABASE_URL", value: devSecret },
+        "apps/eatwhat/prod/DATABASE_URL": { folder: "apps/eatwhat/prod", name: "DATABASE_URL", value: prodSecret },
+        "board/hosts/mba-ny/BOARD_OWNER_KEY": {
+          folder: "board/hosts/mba-ny",
+          name: "BOARD_OWNER_KEY",
+          value: hostSecret,
+        },
+      };
+      const match = key ? map[key] : undefined;
+      if (!match) {
+        return new Response(JSON.stringify({ ok: false, errorCode: "vault_secret_not_found", message: "Not found" }), {
+          status: 404,
+        });
+      }
+      return new Response(
+        JSON.stringify({
+          ok: true,
+          data: {
+            ...match,
+            scope: "personal",
+            provider: "cloudflare_vault",
+            updated_at: "2026-12-17T05:00:00.000Z",
+            hint: "••••0000",
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } },
+      );
+    };
+
+    // 1. Folder + shorthand `--env BOARD_OWNER_KEY`
+    const hostCode = await executeOcVaultCli(
+      [
+        "run",
+        "--scope",
+        "personal",
+        "--folder",
+        "board/hosts/mba-ny",
+        "--env",
+        "BOARD_OWNER_KEY",
+        "--",
+        process.execPath,
+        "-e",
+        'console.log("len=" + process.env.BOARD_OWNER_KEY.length + " val=" + process.env.BOARD_OWNER_KEY)',
+      ],
+      {
+        stdout: stdout.stream,
+        stderr: stderr.stream,
+        env: { ...process.env, OC_VAULT_TOKEN: "oct_test_personal", OC_VAULT_ORIGIN: "https://vault.test" },
+        homeDir: createTempDir(),
+        fetcher,
+      },
+    );
+    expect(hostCode).toBe(0);
+    expect(stdout.read()).toContain(`len=${hostSecret.length} val=[REDACTED:board/hosts/mba-ny/BOARD_OWNER_KEY]`);
+
+    // 2. Two envs of the SAME key name in one invocation via inline `folder/name` paths
+    const multiOut = captureStream();
+    const multiErr = captureStream();
+    const multiCode = await executeOcVaultCli(
+      [
+        "run",
+        "--scope",
+        "personal",
+        "--env",
+        "DEV_DB=apps/eatwhat/dev/DATABASE_URL",
+        "--env",
+        "PROD_DB=apps/eatwhat/prod/DATABASE_URL",
+        "--",
+        process.execPath,
+        "-e",
+        'console.log("dev=" + process.env.DEV_DB + " prod=" + process.env.PROD_DB)',
+      ],
+      {
+        stdout: multiOut.stream,
+        stderr: multiErr.stream,
+        env: { ...process.env, OC_VAULT_TOKEN: "oct_test_personal", OC_VAULT_ORIGIN: "https://vault.test" },
+        homeDir: createTempDir(),
+        fetcher,
+      },
+    );
+    expect(multiCode).toBe(0);
+    expect(multiOut.read().trim()).toBe(
+      "dev=[REDACTED:apps/eatwhat/dev/DATABASE_URL] prod=[REDACTED:apps/eatwhat/prod/DATABASE_URL]",
+    );
   });
 });

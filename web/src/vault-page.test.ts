@@ -83,6 +83,62 @@ describe("filterVaultKeys & folder selection", () => {
       "finance/pft",
     ]);
   });
+
+  it("handles identical key names across multi-env and multi-host folders cleanly", () => {
+    const multiNamespaceKeys: VaultKeyMetadata[] = [
+      {
+        name: "DATABASE_URL",
+        scope: "personal",
+        folder: "apps/eatwhat/dev",
+        provider: "cloudflare_vault",
+        updated_at: "2026-12-17T00:00:00.000Z",
+        hint: "••••dev1",
+      },
+      {
+        name: "DATABASE_URL",
+        scope: "personal",
+        folder: "apps/eatwhat/prod",
+        provider: "cloudflare_vault",
+        updated_at: "2026-12-17T00:00:00.000Z",
+        hint: "••••prd2",
+      },
+      {
+        name: "BOARD_OWNER_KEY",
+        scope: "personal",
+        folder: "board/hosts/mba-ny",
+        provider: "cloudflare_vault",
+        updated_at: "2026-12-17T00:00:00.000Z",
+        hint: "••••ny01",
+      },
+      {
+        name: "BOARD_OWNER_KEY",
+        scope: "personal",
+        folder: "board/hosts/mba-datax",
+        provider: "cloudflare_vault",
+        updated_at: "2026-12-17T00:00:00.000Z",
+        hint: "••••dx02",
+      },
+    ];
+
+    expect(
+      filterVaultKeysBySelection(
+        multiNamespaceKeys,
+        { kind: "scope", scope: "personal", folder: "apps/eatwhat" },
+        "",
+      ).map((k) => `${k.folder}/${k.name}`),
+    ).toEqual(["apps/eatwhat/dev/DATABASE_URL", "apps/eatwhat/prod/DATABASE_URL"]);
+
+    expect(
+      filterVaultKeysBySelection(
+        multiNamespaceKeys,
+        { kind: "scope", scope: "personal", folder: "board/hosts/mba-datax" },
+        "",
+      ).map((k) => `${k.folder}/${k.name}`),
+    ).toEqual(["board/hosts/mba-datax/BOARD_OWNER_KEY"]);
+
+    const tree = buildVaultFolderTree(multiNamespaceKeys, "personal");
+    expect(tree.map((n) => `${n.path}:${n.totalCount}`)).toEqual(["apps:2", "board:2"]);
+  });
 });
 
 describe("VaultPage", () => {

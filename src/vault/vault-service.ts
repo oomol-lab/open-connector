@@ -4,6 +4,7 @@ import type {
   DopplerUpstreamConfig,
   InfisicalUpstreamConfig,
   ScopedVaultAccess,
+  StoredVaultSecretRecord,
   StoredVaultUpstreamRecord,
   VaultCallerContext,
   VaultKeyMetadata,
@@ -52,6 +53,7 @@ export interface PutVaultSecretInput {
 
 export interface MoveVaultSecretInput {
   scope: string;
+  fromFolder?: string;
   name: string;
   folder: string;
   description?: string;
@@ -92,7 +94,8 @@ export class VaultService {
     return {
       listKeys: (requestedScope, signal, folder) =>
         this.listKeysForCaller(allowedScopes, requestedScope, signal, folder),
-      getSecret: (name, requestedScope, signal) => this.getSecretForCaller(allowedScopes, name, requestedScope, signal),
+      getSecret: (name, requestedScope, signal, folder) =>
+        this.getSecretForCaller(allowedScopes, name, requestedScope, signal, folder),
     };
   }
 
@@ -113,20 +116,20 @@ export class VaultService {
       }));
   }
 
-  /** Admin create or rotate one encrypted secret in the built-in Cloudflare Vault. */
+  /** Admin create or rotate one encrypted secret in the built-in Cloudflare Vault (`(scope, folder, name)`). */
   async putSecret(input: PutVaultSecretInput): Promise<VaultKeyMetadata> {
     const crypto = this.requireCrypto();
     const scope = requireScope(input.scope);
+    const folder = requireFolder(input.folder);
     const name = requireKeyName(input.name);
     if (typeof input.value !== "string" || input.value.length === 0) {
       throw new ExecutionError("invalid_input", "Secret value must be a non-empty string.", "invalid_input");
     }
-    const existing = await this.store.getSecret(scope, name);
-    const folder = input.folder !== undefined ? requireFolder(input.folder) : (existing?.folder ?? "");
+    const existing = await this.store.getSecret(scope, name, folder);
     const description =
       input.description !== undefined ? normalizeOptionalText(input.description, 256) : existing?.description;
     const now = new Date().toISOString();
-    const ciphertext = await crypto.encrypt(input.value, buildSecretAad(scope, name));
+    const ciphertext = await crypto.encrypt(input.value, buildSecretAad(scope, name, folder));
     const hint = computeSecretHint(input.value);
     await this.store.upsertSecret({
       scope,
@@ -149,25 +152,50 @@ export class VaultService {
     };
   }
 
-  /** Admin move a secret to a different folder (and/or edit description) without touching ciphertext or AAD. */
+  /**
+   * Admin move a secret to a different folder (and/or edit description).
+   * Re-binds the AES-256-GCM AAD to the destination folder and rejects collisions with HTTP 409 Conflict.
+   */
   async moveSecret(input: MoveVaultSecretInput): Promise<VaultKeyMetadata> {
+    const crypto = this.requireCrypto();
     const scope = requireScope(input.scope);
     const name = requireKeyName(input.name);
-    const folder = requireFolder(input.folder);
+    const targetFolder = requireFolder(input.folder);
     const description = input.hasDescription ? normalizeOptionalText(input.description, 256) : undefined;
-    const updated = await this.store.updateSecretMetadata(scope, name, {
-      folder,
-      description,
-      hasDescription: input.hasDescription,
-      updatedAt: new Date().toISOString(),
-    });
-    if (!updated) {
+
+    const existing = await this.resolveSingleSecretForAdmin(scope, name, input.fromFolder);
+    if (!existing) {
       throw new ExecutionError(
         "vault_secret_not_found",
         `Secret '${name}' was not found in scope '${scope}'.`,
         "not_found",
       );
     }
+
+    const plaintext = await decryptSecretRecord(crypto, existing);
+    const nextCiphertext = await crypto.encrypt(plaintext, buildSecretAad(scope, name, targetFolder));
+    const result = await this.store.moveSecret(scope, existing.folder, name, {
+      folder: targetFolder,
+      ciphertext: nextCiphertext,
+      description,
+      hasDescription: input.hasDescription,
+      updatedAt: new Date().toISOString(),
+    });
+    if (result.status === "conflict") {
+      throw new ExecutionError(
+        "vault_secret_conflict",
+        `Secret '${name}' already exists in folder '${formatFolderDisplay(targetFolder)}' (scope '${scope}').`,
+        "conflict",
+      );
+    }
+    if (result.status === "not_found") {
+      throw new ExecutionError(
+        "vault_secret_not_found",
+        `Secret '${name}' was not found in scope '${scope}'.`,
+        "not_found",
+      );
+    }
+    const updated = result.record;
     return {
       name: updated.name,
       scope: updated.scope,
@@ -179,11 +207,19 @@ export class VaultService {
     };
   }
 
-  /** Admin delete one built-in secret. */
-  async deleteSecret(scopeInput: string, nameInput: string): Promise<boolean> {
+  /** Admin delete one built-in secret (`(scope, folder, name)`). Rejects ambiguous deletes when folder is omitted. */
+  async deleteSecret(scopeInput: string, nameInput: string, folderInput?: string): Promise<boolean> {
     const scope = requireScope(scopeInput);
     const name = requireKeyName(nameInput);
-    return this.store.deleteSecret(scope, name);
+    if (folderInput !== undefined) {
+      const folder = requireFolder(folderInput);
+      return this.store.deleteSecret(scope, name, folder);
+    }
+    const existing = await this.resolveSingleSecretForAdmin(scope, name, undefined);
+    if (!existing) {
+      return false;
+    }
+    return this.store.deleteSecret(scope, name, existing.folder);
   }
 
   /** Admin listing of configured external upstream adapters (never returns tokens). */
@@ -339,10 +375,10 @@ export class VaultService {
 
     const keys: VaultKeyMetadata[] = [];
     for (const scope of scopesToQuery) {
-      const byName = new Map<string, VaultKeyMetadata>();
+      const byNamespace = new Map<string, VaultKeyMetadata>();
       const localRecords = await this.store.listSecrets(scope);
       for (const record of localRecords) {
-        byName.set(record.name, {
+        byNamespace.set(`${record.folder}\0${record.name}`, {
           name: record.name,
           scope: record.scope,
           folder: record.folder,
@@ -362,13 +398,13 @@ export class VaultService {
           signal,
         });
         for (const item of upstreamKeys) {
-          byName.set(item.name, item);
+          byNamespace.set(`${item.folder}\0${item.name}`, item);
         }
       }
 
-      const scopeItems = [...byName.values()]
+      const scopeItems = [...byNamespace.values()]
         .filter((item) => matchesVaultFolder(item.folder, folderFilter))
-        .sort((a, b) => a.name.localeCompare(b.name));
+        .sort((a, b) => a.folder.localeCompare(b.folder) || a.name.localeCompare(b.name));
       keys.push(...scopeItems);
     }
 
@@ -380,6 +416,7 @@ export class VaultService {
     nameInput: string,
     requestedScope?: string,
     signal?: AbortSignal,
+    folderInput?: string,
   ): Promise<VaultSecretValue> {
     if (allowedScopes.length === 0) {
       throw new ExecutionError(
@@ -412,38 +449,48 @@ export class VaultService {
     }
 
     const crypto = this.requireCrypto();
-    const upstreamRecord = await this.store.getUpstreamConfig(targetScope);
-    if (upstreamRecord) {
-      const upstreamConfig = await this.decryptUpstreamRecord(crypto, upstreamRecord);
-      const upstreamSecret = await getUpstreamSecret(targetScope, name, upstreamConfig, upstreamRecord.updatedAt, {
-        fetcher: this.fetcher,
-        signal,
-      });
-      if (upstreamSecret) {
-        return upstreamSecret;
+    const explicitFolder = folderInput !== undefined ? requireFolder(folderInput) : undefined;
+
+    if (explicitFolder === undefined) {
+      const upstreamRecord = await this.store.getUpstreamConfig(targetScope);
+      if (upstreamRecord) {
+        const upstreamConfig = await this.decryptUpstreamRecord(crypto, upstreamRecord);
+        const upstreamSecret = await getUpstreamSecret(targetScope, name, upstreamConfig, upstreamRecord.updatedAt, {
+          fetcher: this.fetcher,
+          signal,
+        });
+        if (upstreamSecret) {
+          return upstreamSecret;
+        }
       }
     }
 
-    const localRecord = await this.store.getSecret(targetScope, name);
+    let localRecord: StoredVaultSecretRecord | undefined;
+    if (explicitFolder !== undefined) {
+      localRecord = await this.store.getSecret(targetScope, name, explicitFolder);
+    } else {
+      const matches = await this.store.listSecretsByName(targetScope, name);
+      if (matches.length === 1) {
+        localRecord = matches[0];
+      } else if (matches.length > 1) {
+        throw ambiguousSecretError(targetScope, name, matches);
+      } else {
+        const split = splitFolderAndKeyName(name);
+        if (split) {
+          localRecord = await this.store.getSecret(targetScope, split.name, split.folder);
+        }
+      }
+    }
+
     if (!localRecord) {
-      throw new ExecutionError(
-        "vault_secret_not_found",
-        `Secret '${name}' was not found in scope '${targetScope}'.`,
-        "not_found",
-      );
+      const location =
+        explicitFolder !== undefined
+          ? `folder '${formatFolderDisplay(explicitFolder)}' in scope '${targetScope}'`
+          : `scope '${targetScope}'`;
+      throw new ExecutionError("vault_secret_not_found", `Secret '${name}' was not found in ${location}.`, "not_found");
     }
 
-    let plaintext: string;
-    try {
-      plaintext = await crypto.decrypt(localRecord.ciphertext, buildSecretAad(targetScope, name));
-    } catch {
-      throw new ExecutionError(
-        "vault_decryption_failed",
-        `Secret '${name}' could not be decrypted for scope '${targetScope}'.`,
-        "internal",
-      );
-    }
-
+    const plaintext = await decryptSecretRecord(crypto, localRecord);
     return {
       name: localRecord.name,
       scope: localRecord.scope,
@@ -453,6 +500,25 @@ export class VaultService {
       updated_at: localRecord.updatedAt,
       hint: localRecord.hint,
     };
+  }
+
+  private async resolveSingleSecretForAdmin(
+    scope: VaultScope,
+    name: string,
+    folderInput: string | undefined,
+  ): Promise<StoredVaultSecretRecord | undefined> {
+    if (folderInput !== undefined) {
+      const folder = requireFolder(folderInput);
+      return this.store.getSecret(scope, name, folder);
+    }
+    const matches = await this.store.listSecretsByName(scope, name);
+    if (matches.length === 0) {
+      return undefined;
+    }
+    if (matches.length > 1) {
+      throw ambiguousSecretError(scope, name, matches);
+    }
+    return matches[0];
   }
 
   private requireCrypto(): VaultCrypto {
@@ -548,6 +614,56 @@ function requireFolder(value: unknown): string {
     );
   }
   return normalized;
+}
+
+function formatFolderDisplay(folder: string): string {
+  return folder || "/";
+}
+
+function ambiguousSecretError(
+  scope: VaultScope,
+  name: string,
+  matches: readonly StoredVaultSecretRecord[],
+): ExecutionError {
+  const folders = matches.map((item) => formatFolderDisplay(item.folder)).join(", ");
+  return new ExecutionError(
+    "vault_secret_ambiguous",
+    `Secret '${name}' exists in multiple folders in scope '${scope}': ${folders}. Specify 'folder' to select one.`,
+    "conflict",
+  );
+}
+
+function splitFolderAndKeyName(path: string): { folder: string; name: string } | undefined {
+  const slashIndex = path.lastIndexOf("/");
+  if (slashIndex <= 0 || slashIndex === path.length - 1) {
+    return undefined;
+  }
+  const folder = parseVaultFolder(path.slice(0, slashIndex));
+  const name = path.slice(slashIndex + 1);
+  if (!folder || !isValidVaultKeyName(name)) {
+    return undefined;
+  }
+  return { folder, name };
+}
+
+async function decryptSecretRecord(crypto: VaultCrypto, record: StoredVaultSecretRecord): Promise<string> {
+  try {
+    return await crypto.decrypt(record.ciphertext, buildSecretAad(record.scope, record.name, record.folder));
+  } catch {
+    if (record.folder) {
+      try {
+        // Backwards compatibility for pre-namespace rows stored in a folder with legacy `(scope, name)` AAD.
+        return await crypto.decrypt(record.ciphertext, buildSecretAad(record.scope, record.name));
+      } catch {
+        // Fall through to unified decryption error.
+      }
+    }
+    throw new ExecutionError(
+      "vault_decryption_failed",
+      `Secret '${record.name}' could not be decrypted for scope '${record.scope}'.`,
+      "internal",
+    );
+  }
 }
 
 function normalizeOptionalText(value: unknown, maxLength: number): string | undefined {
