@@ -12,7 +12,7 @@ interface SageSalesManagementCredentials {
   privateApiKey: string;
 }
 
-export interface SageSalesManagementActionContext {
+interface SageSalesManagementActionContext {
   fetcher: ProviderFetch;
   sessionKey: string;
   signal?: AbortSignal;

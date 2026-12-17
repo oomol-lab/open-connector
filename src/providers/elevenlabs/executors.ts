@@ -38,7 +38,7 @@ type ElevenlabsRuntimeContext = ApiKeyProviderContext;
 
 type ElevenlabsActionHandler = (input: Record<string, unknown>, context: ElevenlabsRuntimeContext) => Promise<unknown>;
 
-export const elevenlabsActionHandlers: ProviderActionHandlers<"elevenlabs", ElevenlabsActionHandler> = {
+const elevenlabsActionHandlers: ProviderActionHandlers<"elevenlabs", ElevenlabsActionHandler> = {
   get_user_info(_input, context) {
     return getElevenlabsUserInfo(context);
   },
@@ -97,7 +97,7 @@ export const credentialValidators: CredentialValidators = {
   },
 };
 
-export async function validateElevenlabsApiKey(
+async function validateElevenlabsApiKey(
   apiKey: string,
   fetcher: typeof fetch,
   signal?: AbortSignal,

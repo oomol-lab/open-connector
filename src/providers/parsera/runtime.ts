@@ -13,7 +13,7 @@ type ParseraRequestPhase = "validate" | "execute";
 type ParseraActionContext = ApiKeyProviderContext;
 type ParseraActionHandler = (input: Record<string, unknown>, context: ParseraActionContext) => Promise<unknown>;
 
-export const parseraActionHandlers: ProviderActionHandlers<"parsera", ParseraActionHandler> = {
+const parseraActionHandlers: ProviderActionHandlers<"parsera", ParseraActionHandler> = {
   extract: parseraPostAction("/v1/extractor/extract", buildExtractorBody),
   parse: parseraPostAction("/v1/extractor/parse", buildExtractorBody),
   async extract_markdown(input, context) {

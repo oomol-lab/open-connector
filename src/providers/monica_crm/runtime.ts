@@ -8,7 +8,7 @@ import {
   providerResponseError,
 } from "../provider-runtime.ts";
 
-export interface MonicaCrmCredentialCheck {
+interface MonicaCrmCredentialCheck {
   providerAccountId?: string;
   accountLabel: string;
   providerScopes: string[];

@@ -13,7 +13,7 @@ const apiVersion = "v1alpha1";
 
 type Handler = ProviderRuntimeHandler<ApiKeyProviderContext>;
 
-export const tldvActionHandlers: ProviderActionHandlers<"tldv", Handler> = {
+const tldvActionHandlers: ProviderActionHandlers<"tldv", Handler> = {
   list_meetings(input, context) {
     return tldvRequest("/meetings", context, {
       query: compactObject({

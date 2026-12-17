@@ -6,7 +6,7 @@ import { compactObject, optionalString } from "../../core/cast.ts";
 import { providerUserAgent, ProviderRequestError } from "../provider-runtime.ts";
 
 export const baseLinkerApiBaseUrl: string = "https://api.baselinker.com";
-export const baseLinkerConnectorUrl: string = `${baseLinkerApiBaseUrl}/connector.php`;
+const baseLinkerConnectorUrl: string = `${baseLinkerApiBaseUrl}/connector.php`;
 
 type BaseLinkerPhase = "validate" | "execute";
 type BaseLinkerApiMethod =
@@ -17,7 +17,7 @@ type BaseLinkerApiMethod =
   | "getInventoryWarehouses"
   | "getInventoryProductsList";
 
-export interface BaseLinkerActionContext {
+interface BaseLinkerActionContext {
   apiKey: string;
   fetcher: typeof fetch;
   signal?: AbortSignal;

@@ -5,7 +5,7 @@ import { defineProviderAction } from "../../core/provider-definition.ts";
 
 const service = "junglescout";
 
-export const jungleScoutMarketplaces = ["us", "uk", "de", "in", "ca", "fr", "it", "es", "mx", "jp"] as const;
+const jungleScoutMarketplaces = ["us", "uk", "de", "in", "ca", "fr", "it", "es", "mx", "jp"] as const;
 
 const keywordSortValues = [
   "name",

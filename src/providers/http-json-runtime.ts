@@ -7,7 +7,7 @@ import { isAbortLikeError, isAbortSignalError, providerUserAgent, ProviderReques
 
 export type ProviderRequestPhase = "validate" | "execute";
 
-export interface JsonRequestOptions {
+interface JsonRequestOptions {
   providerName: string;
   baseUrl: string;
   path: string;

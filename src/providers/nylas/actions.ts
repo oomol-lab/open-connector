@@ -61,7 +61,7 @@ const event = s.actionOutput(
   "A Nylas event object.",
 );
 
-export type NylasActionName = "list_grants" | "get_grant" | "list_calendars" | "list_events";
+type NylasActionName = "list_grants" | "get_grant" | "list_calendars" | "list_events";
 
 export const nylasActions: ActionDefinition[] = [
   action(

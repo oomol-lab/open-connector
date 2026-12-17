@@ -52,7 +52,7 @@ export interface OktaContext {
   signal?: AbortSignal;
 }
 
-export interface OktaCredentialValidationInput {
+interface OktaCredentialValidationInput {
   orgUrl: unknown;
   authorization: string;
   grantedScopes?: string[];

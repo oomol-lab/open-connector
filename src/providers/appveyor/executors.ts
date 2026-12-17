@@ -19,7 +19,7 @@ interface AppveyorActionContext extends ApiKeyProviderContext {
 
 type AppveyorActionHandler = (input: Record<string, unknown>, context: AppveyorActionContext) => Promise<unknown>;
 
-export const appveyorActionHandlers: ProviderActionHandlers<"appveyor", AppveyorActionHandler> = {
+const appveyorActionHandlers: ProviderActionHandlers<"appveyor", AppveyorActionHandler> = {
   async get_projects(input, context) {
     const projects = await appveyorGetJson({
       context,

@@ -22,7 +22,7 @@ import {
   ProviderRequestError,
 } from "../provider-runtime.ts";
 
-export const apiBaseUrl = "https://api.toriitranslate.com";
+const apiBaseUrl = "https://api.toriitranslate.com";
 const translatePath = "/api/upload";
 const ocrPath = "/api/ocr";
 const inpaintPath = "/api/inpaint";

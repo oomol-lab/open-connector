@@ -31,7 +31,7 @@ const rocketReachApiBaseUrl = "https://api.rocketreach.co/api/v2";
 type RocketReachQueryValue = string | number | boolean | Array<string | number> | undefined;
 type RocketReachActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const rocketReachActionHandlers: ProviderActionHandlers<"rocket_reach", RocketReachActionHandler> = {
+const rocketReachActionHandlers: ProviderActionHandlers<"rocket_reach", RocketReachActionHandler> = {
   get_account(_input, context) {
     return getAccount(context);
   },

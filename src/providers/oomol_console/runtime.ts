@@ -30,7 +30,7 @@ export interface OomolConsoleContext {
   logger?: RuntimeLogger;
 }
 
-export interface OomolConsoleRuntimeDeps {
+interface OomolConsoleRuntimeDeps {
   endpoints: OomolConsoleEndpoints;
   memberDirectory: OomolConsoleMemberDirectory;
   now?: () => number;

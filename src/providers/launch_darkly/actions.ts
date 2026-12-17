@@ -177,7 +177,7 @@ const token = s.looseObject(
   { description: "A LaunchDarkly access token." },
 );
 
-export type LaunchDarklyActionName =
+type LaunchDarklyActionName =
   | "get_caller_identity"
   | "list_projects"
   | "get_project"

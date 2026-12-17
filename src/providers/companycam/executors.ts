@@ -37,7 +37,7 @@ interface CompanycamRequest {
   currentUserEmail?: string;
 }
 
-export const companycamActionHandlers: ProviderActionHandlers<"companycam", CompanycamActionHandler> = {
+const companycamActionHandlers: ProviderActionHandlers<"companycam", CompanycamActionHandler> = {
   async get_company(_input, context) {
     const payload = await requestCompanycamJson({ ...context, method: "GET", path: "/company", phase: "execute" });
     const company = normalizeCompany(optionalRecord(payload) ?? {});

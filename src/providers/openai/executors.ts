@@ -35,7 +35,7 @@ const service = "openai";
 const openaiApiBaseUrl = "https://api.openai.com/v1";
 const openaiAudioSourceMaxBytes = 25 * 1024 * 1024;
 
-export const openaiActionHandlers: ProviderActionHandlers<"openai", OpenAiActionHandler> = {
+const openaiActionHandlers: ProviderActionHandlers<"openai", OpenAiActionHandler> = {
   list_models(_input, context) {
     return openaiListModels(context);
   },

@@ -53,7 +53,7 @@ interface FilesComRequestInput {
   signal?: AbortSignal;
 }
 
-export const filesComActionHandlers: ProviderActionHandlers<"files_com", FilesComActionHandler> = {
+const filesComActionHandlers: ProviderActionHandlers<"files_com", FilesComActionHandler> = {
   list_folder(input, context) {
     const page = optionalInteger(input.page);
     const perPage = optionalInteger(input.perPage);

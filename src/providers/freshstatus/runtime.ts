@@ -14,7 +14,7 @@ interface FreshstatusCredential {
   subdomain: string;
 }
 
-export interface FreshstatusContext extends FreshstatusCredential {
+interface FreshstatusContext extends FreshstatusCredential {
   fetcher: typeof fetch;
   signal?: AbortSignal;
 }

@@ -8,8 +8,8 @@ import { ProviderRequestError, providerUserAgent } from "../provider-runtime.ts"
 
 const service = "whop";
 
-export const whopApiBaseUrl = "https://api.whop.com/api/v1";
-export const whopApiVersion = "2026-07-01";
+const whopApiBaseUrl = "https://api.whop.com/api/v1";
+const whopApiVersion = "2026-07-01";
 
 const whopValidationPath = "/companies";
 
@@ -26,7 +26,7 @@ interface WhopRequestOptions {
   query?: Record<string, WhopQueryValue>;
 }
 
-export const whopActionHandlers: ProviderActionHandlers<"whop", WhopActionHandler> = {
+const whopActionHandlers: ProviderActionHandlers<"whop", WhopActionHandler> = {
   list_companies(input, context) {
     return requestWhopJson({
       apiKey: context.apiKey,

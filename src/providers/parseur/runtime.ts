@@ -18,7 +18,7 @@ export const parseurApiBaseUrl = "https://api.parseur.com";
 
 type QueryValue = string | number | boolean | undefined;
 
-export const parseurActionHandlers: ProviderActionHandlers<
+const parseurActionHandlers: ProviderActionHandlers<
   "parseur",
   (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>
 > = {

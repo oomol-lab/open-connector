@@ -68,7 +68,7 @@ interface HabiticaEnvelope {
   error?: unknown;
 }
 
-export const habiticaActionHandlers: ProviderActionHandlers<"habitica", HabiticaActionHandler> = {
+const habiticaActionHandlers: ProviderActionHandlers<"habitica", HabiticaActionHandler> = {
   get_user_profile(input, context) {
     return getUserProfile(input, context);
   },

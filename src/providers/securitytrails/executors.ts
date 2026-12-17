@@ -24,7 +24,7 @@ interface SecuritytrailsRequestInput {
   query?: Record<string, QueryValue>;
 }
 
-export const securitytrailsActionHandlers: ProviderActionHandlers<"securitytrails", SecuritytrailsActionHandler> = {
+const securitytrailsActionHandlers: ProviderActionHandlers<"securitytrails", SecuritytrailsActionHandler> = {
   async get_domain(input, context): Promise<unknown> {
     const hostname = readRequiredHostname(input);
     const payload = await securitytrailsRequest(

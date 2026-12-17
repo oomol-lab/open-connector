@@ -12,7 +12,7 @@ const dixaApiBaseUrl = "https://dev.dixa.io";
 
 type DixaActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const dixaActionHandlers: ProviderActionHandlers<"dixa", DixaActionHandler> = {
+const dixaActionHandlers: ProviderActionHandlers<"dixa", DixaActionHandler> = {
   list_agents(input, context) {
     return dixaGetWrappedList("/v1/agents", buildUserListQuery(input), context);
   },

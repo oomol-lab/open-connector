@@ -43,7 +43,7 @@ interface OpenGraphIoSiteResult {
   tags?: Record<string, unknown>[];
 }
 
-export const opengraphIoActionHandlers: ProviderActionHandlers<"opengraph_io", OpenGraphIoActionHandler> = {
+const opengraphIoActionHandlers: ProviderActionHandlers<"opengraph_io", OpenGraphIoActionHandler> = {
   extract_site(input, context) {
     return opengraphIoExtractSite(input, context);
   },

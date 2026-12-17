@@ -58,7 +58,7 @@ export interface RuntimeGrant extends TokenPolicy {
   allowConnect?: boolean;
 }
 
-export interface CreateTokenOptions {
+interface CreateTokenOptions {
   /** Fixed for the life of the token; rotate the token to change it. */
   scope?: string;
   /** Lets the token start connections and read them in its own scope without the administrator token. */

@@ -2,7 +2,7 @@ import type { ActionDefinition, JsonSchema } from "../../core/types.ts";
 
 import { s } from "../../core/json-schema.ts";
 
-export type FusionApiHttpMethod = "GET" | "POST";
+type FusionApiHttpMethod = "GET" | "POST";
 
 export type FusionApiInputFieldKind = "string" | "number" | "integer" | "boolean" | "array" | "object" | "unknown";
 

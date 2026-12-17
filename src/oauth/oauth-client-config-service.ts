@@ -70,7 +70,7 @@ export interface OAuthClientConfigSummary {
   configSource: OAuthClientConfigSource | null;
 }
 
-export interface OAuthClientConfigServiceOptions {
+interface OAuthClientConfigServiceOptions {
   catalog: CatalogStore;
   origin: string;
   store: IOAuthClientConfigStore;

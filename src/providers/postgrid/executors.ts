@@ -18,7 +18,7 @@ const postgridApiBaseUrl = "https://api.postgrid.com/print-mail/v1";
 type PostgridPhase = "validate" | "execute";
 type PostgridActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const postgridActionHandlers: ProviderActionHandlers<"postgrid", PostgridActionHandler> = {
+const postgridActionHandlers: ProviderActionHandlers<"postgrid", PostgridActionHandler> = {
   create_contact(input, context) {
     return requestPostgridJson({
       path: "/contacts",

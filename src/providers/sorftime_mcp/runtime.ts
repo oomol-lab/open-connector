@@ -19,7 +19,7 @@ const matches: Record<string, string> = {
   exact: "ExactTitleMatch",
 };
 
-export interface McpCall {
+interface McpCall {
   toolName: string;
   arguments: Record<string, unknown>;
 }
@@ -368,7 +368,7 @@ export function buildSorftimeMcpCall(action: string, input: Record<string, unkno
   return build(input);
 }
 
-export interface SorftimeMcpResult {
+interface SorftimeMcpResult {
   data: unknown;
   fieldDescriptions: unknown;
   metadata: Record<string, unknown>;

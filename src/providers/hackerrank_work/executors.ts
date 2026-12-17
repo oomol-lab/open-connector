@@ -23,7 +23,7 @@ type HackerrankWorkActionHandler = (
   context: HackerrankWorkActionContext,
 ) => Promise<unknown>;
 
-export const hackerrankWorkActionHandlers: ProviderActionHandlers<"hackerrank_work", HackerrankWorkActionHandler> = {
+const hackerrankWorkActionHandlers: ProviderActionHandlers<"hackerrank_work", HackerrankWorkActionHandler> = {
   async list_tests(input, context) {
     const payload = await requestHackerrankWorkJson(
       "/tests",

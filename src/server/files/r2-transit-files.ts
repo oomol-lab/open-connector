@@ -21,7 +21,7 @@ import {
   uploadResult,
 } from "./transit-file-store.ts";
 
-export interface R2TransitFileOptions {
+interface R2TransitFileOptions {
   bucket: R2BucketBinding;
   publicOrigin: string;
   ttlSeconds: number;

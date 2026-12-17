@@ -50,7 +50,7 @@ export interface AliyunSlsActionContext {
   now: () => Date;
 }
 
-export interface AliyunSlsRequestInput {
+interface AliyunSlsRequestInput {
   operation: string;
   endpoint: string;
   method: string;
@@ -61,7 +61,7 @@ export interface AliyunSlsRequestInput {
   bodyBytes?: Uint8Array;
 }
 
-export interface AliyunSlsJsonResponse {
+interface AliyunSlsJsonResponse {
   data: unknown;
   headers: Headers;
 }
@@ -133,7 +133,7 @@ export function validateAliyunSlsCredential(values: Record<string, string>): Cre
 }
 
 /** Send one signed SLS request and return its parsed JSON and response headers. */
-export async function requestAliyunSlsJson(
+async function requestAliyunSlsJson(
   context: AliyunSlsActionContext,
   input: AliyunSlsRequestInput,
 ): Promise<AliyunSlsJsonResponse> {
@@ -201,7 +201,7 @@ export async function requestAliyunSlsJson(
   }
 }
 
-export function buildAliyunSlsRequestUrl(
+function buildAliyunSlsRequestUrl(
   endpoint: string,
   project: string | undefined,
   path: string,

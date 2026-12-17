@@ -199,7 +199,7 @@ export const honeybadgerActions: ActionDefinition[] = [
   ),
 ];
 
-export type HoneybadgerActionName =
+type HoneybadgerActionName =
   | "report_exception"
   | "report_event"
   | "report_deployment"

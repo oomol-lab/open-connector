@@ -31,7 +31,7 @@ interface CircleContext {
 
 type CircleHandler = (input: Record<string, unknown>, context: CircleContext) => Promise<unknown>;
 
-export const circleActionHandlers: ProviderActionHandlers<"circle", CircleHandler> = {
+const circleActionHandlers: ProviderActionHandlers<"circle", CircleHandler> = {
   async get_community(_input, context) {
     return {
       community: normalizeCommunity(await requestCircleJson({ context, path: "/community", phase: "execute" })),

@@ -5,7 +5,7 @@ import type { ApiKeyProviderContext, ProviderRuntimeHandler } from "../provider-
 import { compactObject, optionalRecord, optionalString } from "../../core/cast.ts";
 import { ProviderRequestError, providerUserAgent, runProviderRequest } from "../provider-runtime.ts";
 
-export const systemeIoApiBaseUrl = "https://api.systeme.io";
+const systemeIoApiBaseUrl = "https://api.systeme.io";
 
 type SystemeIoPhase = "validate" | "execute";
 type SystemeIoMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";

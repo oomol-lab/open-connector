@@ -16,7 +16,7 @@ import {
   providerUserAgent,
 } from "../provider-runtime.ts";
 
-export type BoldSignRegion = "us" | "eu" | "ca" | "au";
+type BoldSignRegion = "us" | "eu" | "ca" | "au";
 
 export interface BoldSignActionContext {
   apiBaseUrl: string;

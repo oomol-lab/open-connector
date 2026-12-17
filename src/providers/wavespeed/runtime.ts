@@ -36,7 +36,7 @@ interface WavespeedRequestOptions {
   context: ApiKeyProviderContext;
 }
 
-export const wavespeedActionHandlers: ProviderActionHandlers<"wavespeed", WavespeedActionHandler> = {
+const wavespeedActionHandlers: ProviderActionHandlers<"wavespeed", WavespeedActionHandler> = {
   get_balance(_input, context) {
     return getBalance(context);
   },

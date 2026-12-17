@@ -18,7 +18,7 @@ const clerkApiBaseUrl = "https://api.clerk.com/v1";
 type ClerkRequestPhase = "validate" | "execute";
 type ClerkActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const clerkActionHandlers: ProviderActionHandlers<"clerk", ClerkActionHandler> = {
+const clerkActionHandlers: ProviderActionHandlers<"clerk", ClerkActionHandler> = {
   async list_users(input, context) {
     const payload = await requestClerk({
       path: "/users",

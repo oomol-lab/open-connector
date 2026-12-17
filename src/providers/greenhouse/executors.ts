@@ -32,7 +32,7 @@ const queryParamByInputKey: Record<string, string> = {
   candidateId: "candidate_id",
 };
 
-export const greenhouseActionHandlers: ProviderActionHandlers<"greenhouse", GreenhouseActionHandler> = {
+const greenhouseActionHandlers: ProviderActionHandlers<"greenhouse", GreenhouseActionHandler> = {
   list_jobs(input, context) {
     return listCollection({ context, path: "/jobs", input, outputKey: "jobs" });
   },

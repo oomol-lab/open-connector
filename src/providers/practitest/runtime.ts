@@ -9,7 +9,7 @@ interface ApiKeyProviderActionInput {
   input: Record<string, unknown>;
 }
 
-export const practitestApiBaseUrl = "https://api.practitest.com/api/v2";
+const practitestApiBaseUrl = "https://api.practitest.com/api/v2";
 
 interface PractitestActionInput extends ApiKeyProviderActionInput {
   actionName: string;

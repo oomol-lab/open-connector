@@ -25,7 +25,7 @@ interface MemActionContext {
 
 type MemActionHandler = (input: Record<string, unknown>, context: MemActionContext) => Promise<unknown>;
 
-export const memActionHandlers: ProviderActionHandlers<"mem", MemActionHandler> = {
+const memActionHandlers: ProviderActionHandlers<"mem", MemActionHandler> = {
   create_note(input, context) {
     validateContentBytes(input.content);
     validateCollectionTitles(input.collection_titles);

@@ -24,7 +24,7 @@ const leverApiBaseUrl = "https://api.lever.co/v1";
 type LeverPhase = "validate" | "execute";
 type LeverActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const leverActionHandlers: ProviderActionHandlers<"lever", LeverActionHandler> = {
+const leverActionHandlers: ProviderActionHandlers<"lever", LeverActionHandler> = {
   async list_postings(input, context) {
     const payload = await requestLeverJson({
       context,

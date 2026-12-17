@@ -20,7 +20,7 @@ const validationPath = "/account";
 type RebrandlyQueryValue = string | number | boolean | undefined;
 type RebrandlyActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const rebrandlyActionHandlers: ProviderActionHandlers<"rebrandly", RebrandlyActionHandler> = {
+const rebrandlyActionHandlers: ProviderActionHandlers<"rebrandly", RebrandlyActionHandler> = {
   async get_account(_input, context) {
     return {
       account: optionalRecord(await requestRebrandlyJson({ path: "/account", context, mode: "execute" })) ?? {},
@@ -150,7 +150,7 @@ export const proxy: ProviderProxyExecutor = defineProviderProxy({
   },
 });
 
-export async function validateRebrandlyCredential(
+async function validateRebrandlyCredential(
   input: Record<string, string>,
   fetcher: typeof fetch,
   signal?: AbortSignal,

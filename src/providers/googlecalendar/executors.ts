@@ -87,7 +87,7 @@ const calendarListEntryWritableKeys = [
 ] as const;
 const aclRuleWritableKeys = ["scope", "role"] as const;
 
-export const googlecalendarActionHandlers: ProviderActionHandlers<"googlecalendar", GooglecalendarActionHandler> =
+const googlecalendarActionHandlers: ProviderActionHandlers<"googlecalendar", GooglecalendarActionHandler> =
   combineProviderActionHandlers<"googlecalendar", GooglecalendarActionHandler>(
     "googlecalendar",
     {

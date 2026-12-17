@@ -21,7 +21,7 @@ export const appStoreConnectApiOrigin = "https://api.appstoreconnect.apple.com";
 
 const providerLabel = "App Store Connect";
 
-export type AppStoreConnectPhase = "execute" | "validate";
+type AppStoreConnectPhase = "execute" | "validate";
 
 export interface AppStoreConnectContext {
   authorization: () => Promise<string>;
@@ -37,14 +37,14 @@ export interface AppStoreConnectRequest {
   phase?: AppStoreConnectPhase;
 }
 
-export interface AppStoreConnectResponse {
+interface AppStoreConnectResponse {
   status: number;
   payload: unknown;
 }
 
 export type IncludedResources = Map<string, Record<string, unknown>>;
 
-export interface AppStoreConnectPage {
+interface AppStoreConnectPage {
   resources: Array<Record<string, unknown>>;
   included: IncludedResources;
   nextCursor: string | null;
@@ -57,14 +57,11 @@ export interface ListRequest {
   query?: Record<string, string | undefined>;
 }
 
-export type AppStoreConnectHandler = (
-  input: Record<string, unknown>,
-  context: AppStoreConnectContext,
-) => Promise<unknown>;
+type AppStoreConnectHandler = (input: Record<string, unknown>, context: AppStoreConnectContext) => Promise<unknown>;
 
 export type AppStoreConnectHandlers = Record<string, AppStoreConnectHandler>;
 
-export interface ResourceWriteRequest {
+interface ResourceWriteRequest {
   path: string;
 
   type: string;

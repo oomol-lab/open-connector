@@ -25,7 +25,7 @@ export const proxy: ProviderProxyExecutor = defineProviderProxy({
 type MoceanRequestPhase = "validate" | "execute";
 type MoceanActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const moceanActionHandlers: ProviderActionHandlers<"mocean", MoceanActionHandler> = {
+const moceanActionHandlers: ProviderActionHandlers<"mocean", MoceanActionHandler> = {
   get_balance(_input, context) {
     return requestMocean("GET", "/account/balance", context, {}, "execute").then(normalizeBalance);
   },

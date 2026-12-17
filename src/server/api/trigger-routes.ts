@@ -16,7 +16,7 @@ import {
 } from "./http-utils.ts";
 import { serializeRuntimeTriggerPermissions, writeRuntimeSuccess } from "./runtime-api.ts";
 
-export interface TriggerRoutesOptions {
+interface TriggerRoutesOptions {
   catalog: CatalogStore;
   triggers?: TriggerRunner;
   triggerMaintenance?: TriggerMaintenance;

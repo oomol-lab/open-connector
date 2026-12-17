@@ -34,7 +34,7 @@ export type OAuthSource =
       providerConfigId: string;
     };
 
-export interface SaasProjectServiceOptions {
+interface SaasProjectServiceOptions {
   catalog: CatalogStore;
   store: SaasProjectStore;
   secretCodec: ISecretCodec;

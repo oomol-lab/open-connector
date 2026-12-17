@@ -196,7 +196,7 @@ export function defineProviderExecutors<TContext>(input: ProviderExecutorDefinit
 }
 
 /** Egress-guard options shared by the credential-typed executor helpers. */
-export interface ProviderExecutorEgressOptions {
+interface ProviderExecutorEgressOptions {
   /** Deployment-gated private-network opt-in (see {@link ProviderExecutorDefinition.allowPrivateNetwork}). */
   allowPrivateNetwork?: () => boolean;
   /** Skip the redundant DNS resolved-address check; only for hardcoded-host providers. */

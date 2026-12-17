@@ -21,7 +21,7 @@ const amapInputErrorInfos = new Set(["MISSING_REQUIRED_PARAMS", "INVALID_PARAMS"
 const amapInputErrorInfocodes = new Set(["18001", "18002"]);
 const amapMaxGetUrlLength = 2000;
 
-export interface AmapActionContext {
+interface AmapActionContext {
   apiKey: string;
   fetcher: typeof fetch;
   signal?: AbortSignal;
@@ -87,7 +87,7 @@ export const amapActionHandlers: ProviderActionHandlers<"amap", AmapActionHandle
   },
 };
 
-export async function amapGet<T extends AmapResponsePayload>(
+async function amapGet<T extends AmapResponsePayload>(
   path: string,
   query: Record<string, QueryValue>,
   fetcher: typeof fetch,

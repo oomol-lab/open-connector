@@ -32,7 +32,7 @@ interface ChecklyContext {
 
 type ChecklyHandler = (input: Record<string, unknown>, context: ChecklyContext) => Promise<unknown>;
 
-export const checklyActionHandlers: ProviderActionHandlers<"checkly", ChecklyHandler> = {
+const checklyActionHandlers: ProviderActionHandlers<"checkly", ChecklyHandler> = {
   async get_current_account(_input, context) {
     return { account: await requestChecklyJson({ context, path: "/v1/accounts/me", phase: "execute" }) };
   },

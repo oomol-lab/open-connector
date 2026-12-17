@@ -4,8 +4,8 @@ import type { ProviderActionHandlers } from "../provider-executors.ts";
 import { compactObject, optionalNumber, optionalRecord, optionalString } from "../../core/cast.ts";
 import { ProviderRequestError, providerUserAgent, requiredInputString } from "../provider-runtime.ts";
 
-export const anchorBrowserApiBaseUrl = "https://api.anchorbrowser.io";
-export const anchorBrowserValidationEndpoint = "/v1/billing";
+const anchorBrowserApiBaseUrl = "https://api.anchorbrowser.io";
+const anchorBrowserValidationEndpoint = "/v1/billing";
 
 type AnchorBrowserRequestPhase = "validate" | "execute";
 type AnchorBrowserRequestInput = {

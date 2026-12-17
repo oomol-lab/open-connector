@@ -35,7 +35,7 @@ interface PaymoRequestInput {
 type PaymoActionContext = ApiKeyProviderContext;
 type PaymoActionHandler = (input: Record<string, unknown>, context: PaymoActionContext) => Promise<unknown>;
 
-export const paymoActionHandlers: ProviderActionHandlers<"paymo", PaymoActionHandler> = {
+const paymoActionHandlers: ProviderActionHandlers<"paymo", PaymoActionHandler> = {
   get_current_user(_input, context) {
     return requestSinglePaymoResource({
       apiKey: context.apiKey,

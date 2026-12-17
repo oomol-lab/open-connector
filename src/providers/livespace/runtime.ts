@@ -46,7 +46,7 @@ interface LivespaceApiPayload {
 const authFailureResultCodes = new Set([530, 560, 561, 562, 563, 564]);
 const invalidInputResultCodes = new Set([400, 420, 514, 515, 516, 550]);
 
-export const livespaceApiPathPrefix = "/api/public/json/";
+const livespaceApiPathPrefix = "/api/public/json/";
 
 export const livespaceActionHandlers: ProviderActionHandlers<"livespace", LivespaceActionHandler> = {
   get_current_user(_input, context) {
@@ -255,7 +255,7 @@ export function buildLivespaceApiBaseUrl(subdomain: string): string {
   return `https://${normalizeLivespaceSubdomain(subdomain)}.livespace.io${livespaceApiPathPrefix}`;
 }
 
-export function normalizeLivespaceSubdomain(value: string | undefined): string {
+function normalizeLivespaceSubdomain(value: string | undefined): string {
   const trimmed = value?.trim();
   if (!trimmed) {
     throw new ProviderRequestError(400, "Livespace subdomain is required");

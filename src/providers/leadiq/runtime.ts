@@ -8,7 +8,7 @@ import {
   providerResponseError,
 } from "../provider-runtime.ts";
 
-export interface LeadiqCredentialCheck {
+interface LeadiqCredentialCheck {
   providerAccountId?: string;
   accountLabel: string;
   providerScopes: string[];
@@ -16,7 +16,7 @@ export interface LeadiqCredentialCheck {
 }
 
 export const leadiqApiBaseUrl = "https://api.leadiq.com";
-export const leadiqGraphqlPath = "/graphql";
+const leadiqGraphqlPath = "/graphql";
 
 type LeadiqRequestPhase = "validate" | "execute";
 type LeadiqActionHandler = (input: ApiKeyActionRequest, fetcher: typeof fetch) => Promise<unknown>;
@@ -190,7 +190,7 @@ export async function validateLeadiqCredential(
   };
 }
 
-export function requireLeadiqApiKey(input: { apiKey?: string }): string {
+function requireLeadiqApiKey(input: { apiKey?: string }): string {
   const apiKey = input.apiKey?.trim();
   if (!apiKey) {
     throw new ProviderRequestError(400, "leadiq api_key is required");

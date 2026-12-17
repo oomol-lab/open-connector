@@ -26,102 +26,101 @@ type LaGrowthMachineActionHandler = (
   context: ApiKeyProviderContext,
 ) => Promise<unknown>;
 
-export const laGrowthMachineActionHandlers: ProviderActionHandlers<"la_growth_machine", LaGrowthMachineActionHandler> =
-  {
-    async list_members(_input, context): Promise<unknown> {
-      const payload = await requestLaGrowthMachine({ path: "/members", context });
-      return {
-        members: normalizeMembers(payload),
-        raw: payload,
-      };
-    },
+const laGrowthMachineActionHandlers: ProviderActionHandlers<"la_growth_machine", LaGrowthMachineActionHandler> = {
+  async list_members(_input, context): Promise<unknown> {
+    const payload = await requestLaGrowthMachine({ path: "/members", context });
+    return {
+      members: normalizeMembers(payload),
+      raw: payload,
+    };
+  },
 
-    async list_audiences(_input, context): Promise<unknown> {
-      const payload = await requestLaGrowthMachine({ path: "/audiences", context });
-      const record = asRecord(payload);
-      return {
-        audiences: normalizeArray(record.audiences),
-        raw: record,
-      };
-    },
+  async list_audiences(_input, context): Promise<unknown> {
+    const payload = await requestLaGrowthMachine({ path: "/audiences", context });
+    const record = asRecord(payload);
+    return {
+      audiences: normalizeArray(record.audiences),
+      raw: record,
+    };
+  },
 
-    async create_audience(input, context): Promise<unknown> {
-      const payload = await requestLaGrowthMachine({
-        method: "POST",
-        path: "/audiences/create",
-        body: { name: requiredString(input.name, "name", providerInputError) },
-        context,
-      });
-      const record = asRecord(payload);
-      return {
-        audience: unwrapDataObject(record),
-        raw: record,
-      };
-    },
+  async create_audience(input, context): Promise<unknown> {
+    const payload = await requestLaGrowthMachine({
+      method: "POST",
+      path: "/audiences/create",
+      body: { name: requiredString(input.name, "name", providerInputError) },
+      context,
+    });
+    const record = asRecord(payload);
+    return {
+      audience: unwrapDataObject(record),
+      raw: record,
+    };
+  },
 
-    async get_audience_detail(input, context): Promise<unknown> {
-      const payload = await requestLaGrowthMachine({
-        path: `/audiences/${encodePath(requiredString(input.audienceId, "audienceId", providerInputError))}/detail`,
-        context,
-      });
-      const record = asRecord(payload);
-      return {
-        audience: unwrapDataObject(record),
-        raw: record,
-      };
-    },
+  async get_audience_detail(input, context): Promise<unknown> {
+    const payload = await requestLaGrowthMachine({
+      path: `/audiences/${encodePath(requiredString(input.audienceId, "audienceId", providerInputError))}/detail`,
+      context,
+    });
+    const record = asRecord(payload);
+    return {
+      audience: unwrapDataObject(record),
+      raw: record,
+    };
+  },
 
-    async get_audience_leads(input, context): Promise<unknown> {
-      const payload = await requestLaGrowthMachine({
-        path: `/audiences/${encodePath(requiredString(input.audienceId, "audienceId", providerInputError))}/leads`,
-        search: [
-          ["skip", input.skip],
-          ["limit", input.limit],
-        ],
-        context,
-      });
-      const record = asRecord(payload);
-      return {
-        leads: normalizeArray(record.data),
-        total: typeof record.total === "number" ? record.total : null,
-        raw: record,
-      };
-    },
+  async get_audience_leads(input, context): Promise<unknown> {
+    const payload = await requestLaGrowthMachine({
+      path: `/audiences/${encodePath(requiredString(input.audienceId, "audienceId", providerInputError))}/leads`,
+      search: [
+        ["skip", input.skip],
+        ["limit", input.limit],
+      ],
+      context,
+    });
+    const record = asRecord(payload);
+    return {
+      leads: normalizeArray(record.data),
+      total: typeof record.total === "number" ? record.total : null,
+      raw: record,
+    };
+  },
 
-    async search_leads(input, context): Promise<unknown> {
-      if (!hasAtLeastOneNonEmptyValue(input)) {
-        throw new ProviderRequestError(400, "at least one lead search criterion is required");
-      }
-      const payload = await requestLaGrowthMachine({
-        path: "/leads/search",
-        search: Object.entries(input),
-        context,
-      });
-      const record = asRecord(payload);
-      return {
-        leads: normalizeLeadCollection(payload),
-        tooManyResults: record.tooManyResults === true,
-        raw: payload,
-      };
-    },
+  async search_leads(input, context): Promise<unknown> {
+    if (!hasAtLeastOneNonEmptyValue(input)) {
+      throw new ProviderRequestError(400, "at least one lead search criterion is required");
+    }
+    const payload = await requestLaGrowthMachine({
+      path: "/leads/search",
+      search: Object.entries(input),
+      context,
+    });
+    const record = asRecord(payload);
+    return {
+      leads: normalizeLeadCollection(payload),
+      tooManyResults: record.tooManyResults === true,
+      raw: payload,
+    };
+  },
 
-    async create_or_update_lead(input, context): Promise<unknown> {
-      if (!hasLeadMutationIdentifier(input)) {
-        throw new ProviderRequestError(400, "at least one lead identifier is required");
-      }
-      const payload = await requestLaGrowthMachine({
-        method: "POST",
-        path: "/leads",
-        body: compactObject(input),
-        context,
-      });
-      const record = asRecord(payload);
-      return {
-        lead: unwrapDataObject(record),
-        raw: record,
-      };
-    },
-  };
+  async create_or_update_lead(input, context): Promise<unknown> {
+    if (!hasLeadMutationIdentifier(input)) {
+      throw new ProviderRequestError(400, "at least one lead identifier is required");
+    }
+    const payload = await requestLaGrowthMachine({
+      method: "POST",
+      path: "/leads",
+      body: compactObject(input),
+      context,
+    });
+    const record = asRecord(payload);
+    return {
+      lead: unwrapDataObject(record),
+      raw: record,
+    };
+  },
+};
 
 export const executors: ProviderExecutors = defineApiKeyProviderExecutors(service, laGrowthMachineActionHandlers);
 

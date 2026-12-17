@@ -31,8 +31,8 @@ interface LeonardoAiRequestOptions {
 type LeonardoAiActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
 export const leonardoAiApiRootUrl = "https://cloud.leonardo.ai/api/rest";
-export const leonardoAiV2ApiBaseUrl: string = `${leonardoAiApiRootUrl}/v2`;
-export const leonardoAiValidationPath = "/models";
+const leonardoAiV2ApiBaseUrl: string = `${leonardoAiApiRootUrl}/v2`;
+const leonardoAiValidationPath = "/models";
 
 const leonardoAiV1ApiBaseUrl = `${leonardoAiApiRootUrl}/v1`;
 const leonardoAiRequestTimeoutMs = 60_000;

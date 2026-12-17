@@ -8,7 +8,7 @@ import {
   providerResponseError,
 } from "../provider-runtime.ts";
 export const humaansApiBaseUrl = "https://app.humaans.io/api";
-export const humaansValidationPath = "/token-info";
+const humaansValidationPath = "/token-info";
 
 type HumaansRequestPhase = "validate" | "execute";
 type HumaansQueryValue = string | number | undefined;

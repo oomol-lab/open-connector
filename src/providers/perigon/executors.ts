@@ -167,7 +167,7 @@ const summarizeTrimmedBodyKeys = new Set(["model"]);
 const vectorNewsTrimmedBodyKeys = new Set(["prompt", "pubDateFrom", "pubDateTo"]);
 const vectorWikipediaTrimmedBodyKeys = new Set(["prompt", "wikiRevisionFrom", "wikiRevisionTo"]);
 
-export const perigonActionHandlers: ProviderActionHandlers<"perigon", PerigonActionHandler> = {
+const perigonActionHandlers: ProviderActionHandlers<"perigon", PerigonActionHandler> = {
   async search_articles(input, context) {
     return normalizeListResponse(
       await requestPerigonJson(

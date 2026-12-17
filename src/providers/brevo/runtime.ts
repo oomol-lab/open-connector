@@ -12,7 +12,7 @@ import {
 } from "../../core/cast.ts";
 import { providerUserAgent, ProviderRequestError, requiredInputString } from "../provider-runtime.ts";
 
-export const brevoApiBaseUrl = "https://api.brevo.com";
+const brevoApiBaseUrl = "https://api.brevo.com";
 const brevoValidationPath = "/v3/account";
 
 type BrevoRequestMode = "validate" | "execute";

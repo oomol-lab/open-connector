@@ -34,7 +34,7 @@ interface RecallAiContext {
 
 type RecallAiActionHandler = (input: Record<string, unknown>, context: RecallAiContext) => Promise<unknown>;
 
-export const recallaiActionHandlers: ProviderActionHandlers<"recallai", RecallAiActionHandler> = {
+const recallaiActionHandlers: ProviderActionHandlers<"recallai", RecallAiActionHandler> = {
   async create_bot(input, context) {
     return {
       bot: readRecallAiObject(
@@ -125,7 +125,7 @@ async function recallAiProxyBaseUrl(context: ExecutionContext): Promise<string> 
   return resolveRecallAiApiBaseUrl({ ...credential.values, ...credential.metadata });
 }
 
-export async function validateRecallAiCredential(
+async function validateRecallAiCredential(
   input: Record<string, string>,
   fetcher: typeof fetch,
 ): Promise<CredentialValidationResult> {

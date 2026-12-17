@@ -27,7 +27,7 @@ interface FluxguardRequestInput {
   phase: FluxguardPhase;
 }
 
-export const fluxguardActionHandlers: ProviderActionHandlers<"fluxguard", FluxguardActionHandler> = {
+const fluxguardActionHandlers: ProviderActionHandlers<"fluxguard", FluxguardActionHandler> = {
   async get_account(_input, context) {
     const payload = await requestFluxguardJson(context, {
       method: "GET",

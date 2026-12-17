@@ -8,7 +8,7 @@ import { providerUserAgent, ProviderRequestError, readProviderJsonBody, setSearc
 
 export const fivetranApiBaseUrl = "https://api.fivetran.com";
 
-export interface FivetranCredentials {
+interface FivetranCredentials {
   apiKey: string;
   apiSecret: string;
 }

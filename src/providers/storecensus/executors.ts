@@ -18,7 +18,7 @@ const storecensusValidationPath = "/app-categories";
 type StorecensusPhase = "validate" | "execute";
 type StorecensusActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const storecensusActionHandlers: ProviderActionHandlers<"storecensus", StorecensusActionHandler> = {
+const storecensusActionHandlers: ProviderActionHandlers<"storecensus", StorecensusActionHandler> = {
   async get_website(input, context) {
     const payload = await requestStorecensusJson({
       context,

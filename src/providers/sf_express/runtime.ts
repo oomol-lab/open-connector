@@ -87,7 +87,7 @@ type SfExpressPhase = "validate" | "execute";
  * application is created and cannot change it afterwards, so it belongs to the
  * credential rather than to a request.
  */
-export type SfExpressSignatureAlgorithm = "standard_md5" | "simple_md5" | "sm3";
+type SfExpressSignatureAlgorithm = "standard_md5" | "simple_md5" | "sm3";
 
 export interface SfExpressActionContext {
   partnerId: string;

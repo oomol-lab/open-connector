@@ -222,7 +222,7 @@ function normalizeQwenTranslationResponse(payload: Record<string, unknown>): Rec
   };
 }
 
-export function buildCreateVoiceCloneBody(input: Record<string, unknown>): Record<string, unknown> {
+function buildCreateVoiceCloneBody(input: Record<string, unknown>): Record<string, unknown> {
   return {
     model: "voice-enrollment",
     input: compactObject({
@@ -239,7 +239,7 @@ export function buildCreateVoiceCloneBody(input: Record<string, unknown>): Recor
   };
 }
 
-export function buildCreateDesignedVoiceBody(input: Record<string, unknown>): Record<string, unknown> {
+function buildCreateDesignedVoiceBody(input: Record<string, unknown>): Record<string, unknown> {
   return {
     model: "voice-enrollment",
     input: compactObject({
@@ -257,7 +257,7 @@ export function buildCreateDesignedVoiceBody(input: Record<string, unknown>): Re
   };
 }
 
-export function buildCustomVoiceManagementBody(
+function buildCustomVoiceManagementBody(
   action: "list_voice" | "query_voice" | "delete_voice",
   input: Record<string, unknown>,
 ): Record<string, unknown> {
@@ -273,12 +273,12 @@ export function buildCustomVoiceManagementBody(
   };
 }
 
-export function normalizeCreatedVoice(payload: Record<string, unknown>): Record<string, unknown> {
+function normalizeCreatedVoice(payload: Record<string, unknown>): Record<string, unknown> {
   const output = requiredResponseRecord(payload.output, "voice output");
   return { voiceId: requiredString(output.voice_id, "output.voice_id", providerResponseError) };
 }
 
-export function normalizeDesignedVoice(payload: Record<string, unknown>): Record<string, unknown> {
+function normalizeDesignedVoice(payload: Record<string, unknown>): Record<string, unknown> {
   const output = requiredResponseRecord(payload.output, "voice design output");
   const previewAudio = requiredResponseRecord(output.preview_audio, "output.preview_audio");
   return {
@@ -293,7 +293,7 @@ export function normalizeDesignedVoice(payload: Record<string, unknown>): Record
   };
 }
 
-export function normalizeCustomVoiceList(
+function normalizeCustomVoiceList(
   payload: Record<string, unknown>,
   input: Record<string, unknown>,
 ): Record<string, unknown> {
@@ -312,7 +312,7 @@ export function normalizeCustomVoiceList(
   };
 }
 
-export function normalizeCustomVoice(payload: Record<string, unknown>, voiceId: string): Record<string, unknown> {
+function normalizeCustomVoice(payload: Record<string, unknown>, voiceId: string): Record<string, unknown> {
   return normalizeCustomVoiceFields(requiredResponseRecord(payload.output, "voice query output"), voiceId);
 }
 
@@ -329,7 +329,7 @@ function normalizeCustomVoiceFields(voice: Record<string, unknown>, voiceId: str
   });
 }
 
-export function buildQwenDocumentBody(input: Record<string, unknown>): Record<string, unknown> {
+function buildQwenDocumentBody(input: Record<string, unknown>): Record<string, unknown> {
   const documentUrls = optionalStringArray(input.documentUrls);
   const text = optionalString(input.text);
   if ((documentUrls?.length ? 1 : 0) + (text ? 1 : 0) !== 1)
@@ -359,7 +359,7 @@ export function buildQwenDocumentBody(input: Record<string, unknown>): Record<st
   };
 }
 
-export function normalizeQwenDocumentResponse(payload: Record<string, unknown>): Record<string, unknown> {
+function normalizeQwenDocumentResponse(payload: Record<string, unknown>): Record<string, unknown> {
   const output = requiredResponseRecord(payload.output, "output");
   const choices = objectArray(output.choices, "output.choices", providerResponseError);
   const message = requiredResponseRecord(choices[0]?.message, "output.choices.message");
@@ -372,7 +372,7 @@ export function normalizeQwenDocumentResponse(payload: Record<string, unknown>):
   };
 }
 
-export function buildQwenSpeechRecognitionBody(input: Record<string, unknown>): Record<string, unknown> {
+function buildQwenSpeechRecognitionBody(input: Record<string, unknown>): Record<string, unknown> {
   const vocabulary = optionalInputObjectArray(input.vocabulary, "vocabulary");
   const vocabularyMap = vocabulary
     ? Object.fromEntries(
@@ -410,7 +410,7 @@ export function buildQwenSpeechRecognitionBody(input: Record<string, unknown>): 
   };
 }
 
-export async function normalizeQwenSpeechRecognitionTask(
+async function normalizeQwenSpeechRecognitionTask(
   payload: unknown,
   fallbackTaskId: string,
   fetcher: typeof fetch,
@@ -501,7 +501,7 @@ function normalizeSpeechTranscripts(value: unknown): Record<string, unknown>[] {
   }));
 }
 
-export function buildQwenSpeechBody(input: Record<string, unknown>): Record<string, unknown> {
+function buildQwenSpeechBody(input: Record<string, unknown>): Record<string, unknown> {
   const format = optionalString(input.format) ?? "mp3";
   if (input.bitRate !== undefined && format !== "opus") throw inputError("bitRate requires format opus");
   return {
@@ -524,7 +524,7 @@ export function buildQwenSpeechBody(input: Record<string, unknown>): Record<stri
   };
 }
 
-export function normalizeQwenSpeechResponse(payload: Record<string, unknown>): Record<string, unknown> {
+function normalizeQwenSpeechResponse(payload: Record<string, unknown>): Record<string, unknown> {
   const output = requiredResponseRecord(payload.output, "speech output");
   const audio = requiredResponseRecord(output.audio, "speech output.audio");
   return compactObject({
@@ -533,7 +533,7 @@ export function normalizeQwenSpeechResponse(payload: Record<string, unknown>): R
   });
 }
 
-export function buildQwenImageBody(input: Record<string, unknown>): Record<string, unknown> {
+function buildQwenImageBody(input: Record<string, unknown>): Record<string, unknown> {
   const images = optionalStringArray(input.images) ?? [];
   if (images.length > 0 && optionalString(input.promptExtendMode) === "agent")
     throw inputError("promptExtendMode agent is only supported without reference images");
@@ -560,7 +560,7 @@ export function buildQwenImageBody(input: Record<string, unknown>): Record<strin
   };
 }
 
-export function normalizeQwenImageResponse(payload: Record<string, unknown>): Record<string, unknown> {
+function normalizeQwenImageResponse(payload: Record<string, unknown>): Record<string, unknown> {
   const output = requiredResponseRecord(payload.output, "output");
   const usage = requiredResponseRecord(payload.usage, "usage");
   const images = objectArray(output.choices, "output.choices", providerResponseError).flatMap((choice) => {
@@ -582,7 +582,7 @@ export function normalizeQwenImageResponse(payload: Record<string, unknown>): Re
   });
 }
 
-export function buildImageTranslationBody(input: Record<string, unknown>): Record<string, unknown> {
+function buildImageTranslationBody(input: Record<string, unknown>): Record<string, unknown> {
   const terminologies =
     input.terminologies === undefined
       ? undefined
@@ -610,7 +610,7 @@ export function buildImageTranslationBody(input: Record<string, unknown>): Recor
   };
 }
 
-export function normalizeImageTranslationTask(payload: unknown, fallbackTaskId: string): Record<string, unknown> {
+function normalizeImageTranslationTask(payload: unknown, fallbackTaskId: string): Record<string, unknown> {
   const response = requiredResponseRecord(payload, "translation task response");
   const output = requiredResponseRecord(response.output, "output");
   const taskId = optionalString(output.task_id) ?? fallbackTaskId;

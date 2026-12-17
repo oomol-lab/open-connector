@@ -26,7 +26,7 @@ interface AirfocusRequestInput {
   body?: Record<string, unknown>;
 }
 
-export const airfocusActionHandlers: Record<string, AirfocusHandler> = {
+const airfocusActionHandlers: Record<string, AirfocusHandler> = {
   async get_profile(_input, context) {
     return { profile: await requestAirfocusObject({ path: profilePath, context, phase: "execute" }) };
   },

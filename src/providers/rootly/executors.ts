@@ -17,7 +17,7 @@ const jsonApiContentType = "application/vnd.api+json";
 
 type RootlyActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const rootlyActionHandlers: ProviderActionHandlers<"rootly", RootlyActionHandler> = {
+const rootlyActionHandlers: ProviderActionHandlers<"rootly", RootlyActionHandler> = {
   get_current_user(_input, context) {
     return rootlyGetSingleResource("/users/me", {}, context);
   },

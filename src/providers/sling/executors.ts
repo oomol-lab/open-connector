@@ -19,7 +19,7 @@ type SlingPhase = "validate" | "execute";
 type SlingQueryValue = string | number | boolean | readonly (string | number)[];
 type SlingActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const slingActionHandlers: ProviderActionHandlers<"sling", SlingActionHandler> = {
+const slingActionHandlers: ProviderActionHandlers<"sling", SlingActionHandler> = {
   get_current_session(_input, context) {
     return requestWrapped("session", "/account/session", {}, context);
   },

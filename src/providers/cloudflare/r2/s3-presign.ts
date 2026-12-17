@@ -8,7 +8,7 @@ const r2S3Service = "s3";
 
 export type CloudflareR2PresignedMethod = "GET" | "PUT" | "HEAD" | "DELETE";
 
-export interface CloudflareR2PresignedUrlInput {
+interface CloudflareR2PresignedUrlInput {
   accountId: string;
   accessKeyId: string;
   secretAccessKey: string;
@@ -21,7 +21,7 @@ export interface CloudflareR2PresignedUrlInput {
   now?: Date;
 }
 
-export interface CloudflareR2PresignedUrl {
+interface CloudflareR2PresignedUrl {
   url: string;
   method: CloudflareR2PresignedMethod;
   expiresSeconds: number;
@@ -70,7 +70,7 @@ export function createCloudflareR2PresignedUrl(input: CloudflareR2PresignedUrlIn
   };
 }
 
-export function createCloudflareR2S3ObjectUrl(input: {
+function createCloudflareR2S3ObjectUrl(input: {
   accountId: string;
   bucketName: string;
   objectKey: string;

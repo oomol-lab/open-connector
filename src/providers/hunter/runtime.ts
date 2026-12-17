@@ -4,7 +4,7 @@ import type { ApiKeyProviderContext } from "../provider-executors.ts";
 import { compactObject, optionalRecord, optionalString, positiveInteger } from "../../core/cast.ts";
 import { ProviderRequestError, providerUserAgent, providerInputError } from "../provider-runtime.ts";
 
-export const hunterApiBaseUrl = "https://api.hunter.io/v2";
+const hunterApiBaseUrl = "https://api.hunter.io/v2";
 
 type HunterMethod = "GET" | "POST" | "PUT" | "DELETE";
 type HunterQueryValue = unknown;

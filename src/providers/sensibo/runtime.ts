@@ -20,7 +20,7 @@ const defaultDeviceFields = "id,name,room,measurements,acState,connectionStatus,
 type SensiboPhase = "validate" | "execute";
 type SensiboActionHandler = ProviderRuntimeHandler<ApiKeyProviderContext>;
 
-export const sensiboActionHandlers: ProviderActionHandlers<"sensibo", SensiboActionHandler> = {
+const sensiboActionHandlers: ProviderActionHandlers<"sensibo", SensiboActionHandler> = {
   async list_devices(input, context) {
     const payload = await requestSensiboJson({
       apiKey: context.apiKey,

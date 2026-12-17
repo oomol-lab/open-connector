@@ -23,7 +23,7 @@ import {
   territoryResource,
 } from "./schemas.ts";
 
-export const appInfoStates: readonly string[] = [
+const appInfoStates: readonly string[] = [
   "ACCEPTED",
   "DEVELOPER_REJECTED",
   "IN_REVIEW",
@@ -36,7 +36,7 @@ export const appInfoStates: readonly string[] = [
   "WAITING_FOR_REVIEW",
 ];
 
-export const appInfoAppStoreStates: readonly string[] = [
+const appInfoAppStoreStates: readonly string[] = [
   "ACCEPTED",
   "DEVELOPER_REMOVED_FROM_SALE",
   "DEVELOPER_REJECTED",
@@ -58,7 +58,7 @@ export const appInfoAppStoreStates: readonly string[] = [
   "REPLACED_WITH_NEW_VERSION",
   "NOT_APPLICABLE",
 ];
-export const appStoreAgeRatings: readonly string[] = [
+const appStoreAgeRatings: readonly string[] = [
   "L",
   "ALL",
   "ZERO_ZERO",
@@ -85,17 +85,17 @@ export const appStoreAgeRatings: readonly string[] = [
   "TWENTY_ONE_PLUS",
   "UNRATED",
 ];
-export const brazilAgeRatings: readonly string[] = ["L", "TEN", "TWELVE", "FOURTEEN", "SIXTEEN", "EIGHTEEN"];
-export const kidsAgeBands: readonly string[] = ["FIVE_AND_UNDER", "SIX_TO_EIGHT", "NINE_TO_ELEVEN"];
+const brazilAgeRatings: readonly string[] = ["L", "TEN", "TWELVE", "FOURTEEN", "SIXTEEN", "EIGHTEEN"];
+const kidsAgeBands: readonly string[] = ["FIVE_AND_UNDER", "SIX_TO_EIGHT", "NINE_TO_ELEVEN"];
 
-export const ageRatingFrequencies: readonly string[] = [
+const ageRatingFrequencies: readonly string[] = [
   "NONE",
   "INFREQUENT_OR_MILD",
   "FREQUENT_OR_INTENSE",
   "INFREQUENT",
   "FREQUENT",
 ];
-export const ageRatingOverrides: readonly string[] = [
+const ageRatingOverrides: readonly string[] = [
   "NONE",
   "NINE_PLUS",
   "THIRTEEN_PLUS",
@@ -103,9 +103,9 @@ export const ageRatingOverrides: readonly string[] = [
   "EIGHTEEN_PLUS",
   "UNRATED",
 ];
-export const koreaAgeRatingOverrides: readonly string[] = ["NONE", "FIFTEEN_PLUS", "NINETEEN_PLUS"];
-export const accessibilityDeclarationStates: readonly string[] = ["DRAFT", "PUBLISHED", "REPLACED"];
-export const appEncryptionDeclarationStates: readonly string[] = [
+const koreaAgeRatingOverrides: readonly string[] = ["NONE", "FIFTEEN_PLUS", "NINETEEN_PLUS"];
+const accessibilityDeclarationStates: readonly string[] = ["DRAFT", "PUBLISHED", "REPLACED"];
+const appEncryptionDeclarationStates: readonly string[] = [
   "CREATED",
   "IN_REVIEW",
   "APPROVED",
@@ -134,7 +134,7 @@ const categoryIdOutputs = {
   ),
 };
 
-export const appInfoResource: JsonSchema = resourceObject(
+const appInfoResource: JsonSchema = resourceObject(
   "App-level App Store information shared by every version of the app.",
   "App Store Connect identifier for the app info record.",
   {
@@ -151,7 +151,7 @@ export const appInfoResource: JsonSchema = resourceObject(
   Object.keys(categoryIdOutputs),
 );
 
-export const appInfoLocalizationResource: JsonSchema = resourceObject(
+const appInfoLocalizationResource: JsonSchema = resourceObject(
   "Localized app-level App Store information for one locale.",
   "App Store Connect identifier for the app info localization.",
   {
@@ -164,7 +164,7 @@ export const appInfoLocalizationResource: JsonSchema = resourceObject(
   },
 );
 
-export const appCategoryResource: JsonSchema = resourceObject(
+const appCategoryResource: JsonSchema = resourceObject(
   "An App Store category or subcategory.",
   "Category identifier used in category relationships, such as GAMES or GAMES_ACTION.",
   {
@@ -182,7 +182,7 @@ export const appCategoryResource: JsonSchema = resourceObject(
 
 const frequency = (description: string) => nullableEnum(description, ageRatingFrequencies);
 
-export const ageRatingDeclarationResource: JsonSchema = resourceObject(
+const ageRatingDeclarationResource: JsonSchema = resourceObject(
   "The age rating questionnaire answers for an app info record.",
   "App Store Connect identifier for the age rating declaration.",
   {
@@ -239,7 +239,7 @@ const accessibilityFeatureInputs: Record<string, JsonSchema> = Object.fromEntrie
   Object.entries(accessibilityFeatureDescriptions).map(([key, description]) => [key, s.boolean(description)]),
 );
 
-export const accessibilityDeclarationResource: JsonSchema = resourceObject(
+const accessibilityDeclarationResource: JsonSchema = resourceObject(
   "An accessibility declaration (Accessibility Nutrition Label) for one device family.",
   "App Store Connect identifier for the accessibility declaration.",
   {
@@ -252,7 +252,7 @@ export const accessibilityDeclarationResource: JsonSchema = resourceObject(
   },
 );
 
-export const appEncryptionDeclarationResource: JsonSchema = resourceObject(
+const appEncryptionDeclarationResource: JsonSchema = resourceObject(
   "An export compliance declaration describing the encryption an app uses.",
   "App Store Connect identifier for the app encryption declaration.",
   {
@@ -272,7 +272,7 @@ export const appEncryptionDeclarationResource: JsonSchema = resourceObject(
   },
 );
 
-export const endUserLicenseAgreementResource: JsonSchema = resourceObject(
+const endUserLicenseAgreementResource: JsonSchema = resourceObject(
   "A custom end user license agreement that replaces Apple's standard EULA in some territories.",
   "App Store Connect identifier for the end user license agreement.",
   {
@@ -285,7 +285,7 @@ export const endUserLicenseAgreementResource: JsonSchema = resourceObject(
   ["territoryIds"],
 );
 
-export const appTagResource: JsonSchema = resourceObject(
+const appTagResource: JsonSchema = resourceObject(
   "A tag App Store Connect assigned to the app for App Store discovery.",
   "App Store Connect identifier for the app tag.",
   {
@@ -294,7 +294,7 @@ export const appTagResource: JsonSchema = resourceObject(
   },
 );
 
-export const androidToIosAppMappingDetailResource: JsonSchema = resourceObject(
+const androidToIosAppMappingDetailResource: JsonSchema = resourceObject(
   "A mapping from an Android app to this iOS app, used for Android to iPhone migration.",
   "App Store Connect identifier for the mapping detail.",
   {

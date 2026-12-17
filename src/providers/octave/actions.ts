@@ -205,7 +205,7 @@ const validateApiKeyOutput = s.actionOutput(
   "The response returned when validating an Octave API key.",
 );
 
-export type OctaveActionName =
+type OctaveActionName =
   | "validate_api_key"
   | "list_agents"
   | "get_agent"

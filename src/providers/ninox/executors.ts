@@ -6,7 +6,7 @@ import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
 import { providerUserAgent, ProviderRequestError, runProviderRequest } from "../provider-runtime.ts";
 
-export const ninoxApiBaseUrl = "https://api.ninox.com/v1";
+const ninoxApiBaseUrl = "https://api.ninox.com/v1";
 
 const service = "ninox";
 const ninoxValidationPath = "/teams";
@@ -31,7 +31,7 @@ interface NinoxTablePath {
   tableId: string;
 }
 
-export const ninoxActionHandlers: ProviderActionHandlers<"ninox", NinoxActionHandler> = {
+const ninoxActionHandlers: ProviderActionHandlers<"ninox", NinoxActionHandler> = {
   list_workspaces(_input, context) {
     return listWorkspaces(context);
   },

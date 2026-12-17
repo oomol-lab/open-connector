@@ -2,7 +2,7 @@ import type { ActionDefinition, JsonSchema } from "../../../core/types.ts";
 
 import { s } from "../../../core/json-schema.ts";
 import { defineProviderAction } from "../../../core/provider-definition.ts";
-export const feishuBaseProviderPermissions = {
+const feishuBaseProviderPermissions = {
   appRead: "base:app:read",
   appCreate: "base:app:create",
   appCopy: "base:app:copy",

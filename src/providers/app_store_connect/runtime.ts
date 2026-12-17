@@ -24,8 +24,8 @@ import { appStoreConnectUserHandlers } from "./runtime-users.ts";
 import { appStoreConnectWebhookHandlers } from "./runtime-webhooks.ts";
 import { appStoreConnectXcodeCloudHandlers } from "./runtime-xcode-cloud.ts";
 
-export { appStoreConnectApiOrigin, requestAppStoreConnect } from "./runtime-helpers.ts";
-export type { AppStoreConnectContext, AppStoreConnectHandler } from "./runtime-helpers.ts";
+export { appStoreConnectApiOrigin } from "./runtime-helpers.ts";
+export type { AppStoreConnectContext } from "./runtime-helpers.ts";
 
 const validationEndpoint = "/v1/apps";
 

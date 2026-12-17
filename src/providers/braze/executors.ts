@@ -63,7 +63,7 @@ const brazeValidationCandidates: BrazeValidationCandidate[] = [
 
 type BrazeActionHandler = ProviderRuntimeHandler<BrazeActionContext>;
 
-export const brazeActionHandlers: ProviderActionHandlers<"braze", BrazeActionHandler> = {
+const brazeActionHandlers: ProviderActionHandlers<"braze", BrazeActionHandler> = {
   async list_campaigns(input, context) {
     const payload = await requestBrazeJson({
       context,

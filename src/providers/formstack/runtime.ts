@@ -6,7 +6,7 @@ import { createProviderTimeout, ProviderRequestError, providerUserAgent } from "
 
 export const formstackApiBaseUrl = "https://www.formstack.com/api/v2025";
 
-export type FormstackRequestPhase = "validate" | "execute" | "trigger";
+type FormstackRequestPhase = "validate" | "execute" | "trigger";
 
 export const formstackActionHandlers: Record<
   string,

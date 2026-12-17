@@ -11,7 +11,7 @@ const apipieAiApiBaseUrl = "https://apipie.ai/v1";
 
 type ApipieAiActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const apipieAiActionHandlers: ProviderActionHandlers<"apipie_ai", ApipieAiActionHandler> = {
+const apipieAiActionHandlers: ProviderActionHandlers<"apipie_ai", ApipieAiActionHandler> = {
   list_models(_input, context) {
     return apipieAiRequest(context, { path: "/models" });
   },

@@ -26,7 +26,7 @@ type AyrshareRequestPhase = "validate" | "execute";
 type AyrshareMethod = "DELETE" | "GET" | "PATCH" | "POST" | "PUT";
 type AyrshareActionHandler = (input: Record<string, unknown>, context: AyrshareContext) => Promise<unknown>;
 
-export const ayrshareActionHandlers: ProviderActionHandlers<"ayrshare", AyrshareActionHandler> = {
+const ayrshareActionHandlers: ProviderActionHandlers<"ayrshare", AyrshareActionHandler> = {
   get_user_profile(input, context) {
     return getUserProfile(input, context);
   },

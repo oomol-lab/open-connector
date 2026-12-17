@@ -12,7 +12,7 @@ const stormglassApiBaseUrl = "https://api.stormglass.io";
 type StormglassPhase = "validate" | "execute";
 type StormglassActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const stormglassIoActionHandlers: ProviderActionHandlers<"stormglass_io", StormglassActionHandler> = {
+const stormglassIoActionHandlers: ProviderActionHandlers<"stormglass_io", StormglassActionHandler> = {
   get_weather_point(input, context) {
     return executeWeatherPoint(input, context, "execute");
   },

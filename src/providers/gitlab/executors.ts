@@ -225,7 +225,7 @@ async function validateGitlabCredential(
  * deployment opts in through `OOMOL_CONNECT_ALLOW_PRIVATE_NETWORK`;
  * `allowPrivateNetwork` may be passed explicitly (used by tests).
  */
-export function normalizeGitlabApiBaseUrl(
+function normalizeGitlabApiBaseUrl(
   value: unknown,
   allowPrivateNetwork: boolean = isPrivateNetworkAccessAllowed(),
 ): string {

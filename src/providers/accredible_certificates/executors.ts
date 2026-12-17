@@ -37,7 +37,7 @@ interface AccredibleIssuer {
   email: string | null;
 }
 
-export const accredibleCertificatesActionHandlers: ProviderActionHandlers<
+const accredibleCertificatesActionHandlers: ProviderActionHandlers<
   "accredible_certificates",
   AccredibleCertificatesActionHandler
 > = {

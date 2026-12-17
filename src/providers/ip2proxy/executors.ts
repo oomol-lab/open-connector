@@ -14,7 +14,7 @@ const ip2proxyValidationPackage = "PX1";
 type Ip2proxyRequestPhase = "validate" | "execute";
 type Ip2proxyActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const ip2proxyActionHandlers: ProviderActionHandlers<"ip2proxy", Ip2proxyActionHandler> = {
+const ip2proxyActionHandlers: ProviderActionHandlers<"ip2proxy", Ip2proxyActionHandler> = {
   lookup_ip(input, context) {
     return requestIp2proxyJson(
       {

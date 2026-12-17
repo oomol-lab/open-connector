@@ -213,7 +213,7 @@ export function readTeamsBotCredential(values: Record<string, string>): TeamsBot
  * Validate a caller-supplied service URL against the Bot Connector host
  * allow-list and return it without query, fragment, or trailing slash.
  */
-export function normalizeServiceUrl(value: string): string {
+function normalizeServiceUrl(value: string): string {
   const url = assertPublicHttpUrl(value, { fieldName: "serviceUrl", createError: providerInputError });
   if (url.protocol !== "https:" || url.username || url.password) {
     throw providerInputError("serviceUrl must be an https URL without credentials.");

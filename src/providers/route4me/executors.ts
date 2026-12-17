@@ -28,7 +28,7 @@ type Route4meMethod = "GET" | "POST" | "DELETE";
 type Route4meQueryValue = string | number | boolean | undefined;
 type Route4meActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const route4meActionHandlers: ProviderActionHandlers<"route4me", Route4meActionHandler> = {
+const route4meActionHandlers: ProviderActionHandlers<"route4me", Route4meActionHandler> = {
   create_optimization(input, context) {
     return createOptimization(input, context);
   },

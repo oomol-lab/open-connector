@@ -5,8 +5,8 @@ import { compactObject, optionalBoolean, optionalInteger, optionalRecord, option
 import { createProviderTimeout, ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
 
 export const htmlToImageApiBaseUrl = "https://app.html2img.com";
-export const htmlToImageHtmlPath = "/api/html";
-export const htmlToImageScreenshotPath = "/api/screenshot";
+const htmlToImageHtmlPath = "/api/html";
+const htmlToImageScreenshotPath = "/api/screenshot";
 
 const htmlToImageRequestTimeoutMs = 31_000;
 const htmlToImageValidationBody = {

@@ -34,7 +34,7 @@ interface KnackListPayload extends Record<string, unknown> {
   total_records?: unknown;
 }
 
-export const knackActionHandlers: ProviderActionHandlers<"knack", KnackActionHandler> = {
+const knackActionHandlers: ProviderActionHandlers<"knack", KnackActionHandler> = {
   list_records(input, context) {
     return listKnackRecords(input, context);
   },

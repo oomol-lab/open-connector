@@ -33,7 +33,7 @@ interface CratedbCloudContext {
 }
 type CratedbCloudActionHandler = (input: Record<string, unknown>, context: CratedbCloudContext) => Promise<unknown>;
 
-export const cratedbCloudActionHandlers: ProviderActionHandlers<"cratedb_cloud", CratedbCloudActionHandler> = {
+const cratedbCloudActionHandlers: ProviderActionHandlers<"cratedb_cloud", CratedbCloudActionHandler> = {
   async get_current_user(_input, context) {
     const payload = await requestCratedbCloudJsonForAction({
       context,
@@ -254,7 +254,7 @@ async function requestCratedbCloudJson(input: {
   }
 }
 
-export function buildCratedbCloudAuthorizationHeader(key: string, apiSecret: string) {
+function buildCratedbCloudAuthorizationHeader(key: string, apiSecret: string) {
   return `Basic ${Buffer.from(`${key}:${apiSecret}`, "utf8").toString("base64")}`;
 }
 

@@ -27,7 +27,7 @@ interface PlisioLinksPayload {
 
 export const plisioApiBaseUrl = "https://api.plisio.net";
 
-export const plisioActionHandlers: ProviderActionHandlers<"plisio", PlisioActionHandler> = {
+const plisioActionHandlers: ProviderActionHandlers<"plisio", PlisioActionHandler> = {
   create_invoice(input, context) {
     return createInvoice(input, context);
   },

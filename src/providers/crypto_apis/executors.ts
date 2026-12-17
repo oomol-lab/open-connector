@@ -26,10 +26,7 @@ const cryptoApisApiVersion = "2024-12-12";
 
 type CryptoApisPhase = "validate" | "execute";
 
-export const cryptoApisActionHandlers: ProviderActionHandlers<
-  "crypto_apis",
-  ProviderRuntimeHandler<ApiKeyProviderContext>
-> = {
+const cryptoApisActionHandlers: ProviderActionHandlers<"crypto_apis", ProviderRuntimeHandler<ApiKeyProviderContext>> = {
   list_supported_assets(input, context) {
     return listSupportedAssets(input, context, "execute");
   },

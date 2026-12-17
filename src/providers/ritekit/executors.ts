@@ -19,7 +19,7 @@ const maxResponseBytes = 10 * 1024 * 1024;
 type RiteKitPhase = "validate" | "execute";
 type QueryEntry = [string, unknown];
 
-export const riteKitActionHandlers: ProviderActionHandlers<
+const riteKitActionHandlers: ProviderActionHandlers<
   "ritekit",
   (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>
 > = {

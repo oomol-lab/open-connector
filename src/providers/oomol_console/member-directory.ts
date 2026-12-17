@@ -18,7 +18,7 @@ interface CachedUserSummary {
   value: UserSummary;
 }
 
-export interface OomolTeamMemberIdentity {
+interface OomolTeamMemberIdentity {
   userId: string;
   userType?: "user" | "service_account";
   name?: string;

@@ -27,7 +27,7 @@ type ExcelRuntimeDeps = {
   fetcher: typeof fetch;
 };
 
-export interface ExcelActionInvocation {
+interface ExcelActionInvocation {
   actionName: string;
   input: Record<string, unknown>;
   accessToken: string;
@@ -74,7 +74,7 @@ const excelCreateSessionMaxPollAttempts = 8;
 const excelCreateSessionBaseDelayMs = 500;
 const excelCreateSessionPollDelayMs = 1_000;
 
-export const excelActionHandlers: ProviderActionHandlers<"excel", ExcelActionHandler> = {
+const excelActionHandlers: ProviderActionHandlers<"excel", ExcelActionHandler> = {
   create_workbook(input, deps) {
     return createWorkbook(input, deps);
   },
@@ -244,7 +244,7 @@ function hasContentTypeHeader(headers: Record<string, string>) {
   return Object.keys(headers).some((key) => key.toLowerCase() === "content-type");
 }
 
-export async function assertExcelResponse(response: Response): Promise<void> {
+async function assertExcelResponse(response: Response): Promise<void> {
   if (response.ok) {
     return;
   }

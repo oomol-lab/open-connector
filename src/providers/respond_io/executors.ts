@@ -42,7 +42,7 @@ interface RespondIoRequest {
 
 type RespondIoActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const respondIoActionHandlers: ProviderActionHandlers<"respond_io", RespondIoActionHandler> = {
+const respondIoActionHandlers: ProviderActionHandlers<"respond_io", RespondIoActionHandler> = {
   get_contact(input, context) {
     return requestContact(input, context, "GET");
   },

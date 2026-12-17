@@ -8,7 +8,7 @@ import {
   providerResponseError,
 } from "../provider-runtime.ts";
 
-export interface ReversecontactCredentialCheck {
+interface ReversecontactCredentialCheck {
   providerAccountId?: string;
   accountLabel: string;
   providerScopes: string[];

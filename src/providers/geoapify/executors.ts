@@ -12,7 +12,7 @@ const geoapifyValidationPath = "/v1/geocode/search";
 
 type GeoapifyActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const geoapifyActionHandlers: ProviderActionHandlers<"geoapify", GeoapifyActionHandler> = {
+const geoapifyActionHandlers: ProviderActionHandlers<"geoapify", GeoapifyActionHandler> = {
   forward_geocode(input, context) {
     return requestGeoapify({
       path: "/v1/geocode/search",

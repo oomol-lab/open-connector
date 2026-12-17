@@ -11,7 +11,7 @@ import {
   defaultProviderRequestTimeoutMs,
 } from "../provider-runtime.ts";
 
-export const fireberryApiBaseUrl = "https://api.fireberry.com";
+const fireberryApiBaseUrl = "https://api.fireberry.com";
 
 type FireberryRequestPhase = "validate" | "execute";
 type FireberryObjectName = "account" | "contact";

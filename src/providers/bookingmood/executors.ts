@@ -18,7 +18,7 @@ const bookingmoodApiBaseUrl = "https://api.bookingmood.com/v1";
 type BookingmoodMode = "validate" | "execute";
 type BookingmoodActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const bookingmoodActionHandlers: ProviderActionHandlers<"bookingmood", BookingmoodActionHandler> = {
+const bookingmoodActionHandlers: ProviderActionHandlers<"bookingmood", BookingmoodActionHandler> = {
   list_products(input, context) {
     return listBookingmoodProducts(input, context);
   },

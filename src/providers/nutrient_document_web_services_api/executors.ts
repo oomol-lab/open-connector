@@ -24,7 +24,7 @@ interface NutrientContext {
 
 type NutrientActionHandler = (input: Record<string, unknown>, context: NutrientContext) => Promise<unknown>;
 
-export const nutrientDocumentWebServicesApiActionHandlers: ProviderActionHandlers<
+const nutrientDocumentWebServicesApiActionHandlers: ProviderActionHandlers<
   "nutrient_document_web_services_api",
   NutrientActionHandler
 > = {

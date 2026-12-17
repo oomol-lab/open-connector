@@ -28,7 +28,7 @@ interface NormalizedOrganization extends JsonObject {
   slug: string | null;
 }
 
-export const laravelCloudActionHandlers: ProviderActionHandlers<"laravel_cloud", LaravelCloudActionHandler> = {
+const laravelCloudActionHandlers: ProviderActionHandlers<"laravel_cloud", LaravelCloudActionHandler> = {
   async get_organization(_input, context) {
     const payload = await requestLaravelCloud({ path: "/meta/organization" }, context);
     return {

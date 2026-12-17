@@ -27,7 +27,7 @@ interface ShipdayRequestInput {
 
 type ShipdayActionHandler = (input: Record<string, unknown>, context: ShipdayActionContext) => Promise<unknown>;
 
-export const shipdayActionHandlers: ProviderActionHandlers<"shipday", ShipdayActionHandler> = {
+const shipdayActionHandlers: ProviderActionHandlers<"shipday", ShipdayActionHandler> = {
   list_active_orders(_input, context) {
     return listActiveOrders(context);
   },

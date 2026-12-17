@@ -28,7 +28,7 @@ type PartnerStackPartnerActionHandler = (
   context: PartnerStackPartnerContext,
 ) => Promise<unknown>;
 
-export const partnerStackPartnerActionHandlers: ProviderActionHandlers<
+const partnerStackPartnerActionHandlers: ProviderActionHandlers<
   "partner_stack_partner",
   PartnerStackPartnerActionHandler
 > = {

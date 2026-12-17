@@ -37,19 +37,19 @@ interface ReceiveResult {
   timedOut: boolean;
 }
 
-export interface MqttConnectionDependencies {
+interface MqttConnectionDependencies {
   connect: (url: string, options: IClientOptions) => MqttClient;
   openWebSocket: (url: string, options: GuardedWebSocketOptions) => Promise<WebSocketLike>;
 }
 
-export interface MqttActionContext extends MqttCredential {
+interface MqttActionContext extends MqttCredential {
   aliyunInstanceId?: string;
   aliyunDeviceAccessKeyId?: string;
   aliyunDeviceAccessKeySecret?: string;
   signal?: AbortSignal;
 }
 
-export interface MqttActionDependencies {
+interface MqttActionDependencies {
   openClient: (credential: MqttCredential, signal?: AbortSignal) => Promise<MqttClient>;
 }
 

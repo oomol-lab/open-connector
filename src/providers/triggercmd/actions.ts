@@ -5,7 +5,7 @@ import { defineProviderAction } from "../../core/provider-definition.ts";
 
 const service = "triggercmd";
 
-export type TriggercmdActionName = "list_commands" | "trigger_command";
+type TriggercmdActionName = "list_commands" | "trigger_command";
 
 const computerSchema = s.looseRequiredObject(
   "The computer that owns a TRIGGERcmd command.",

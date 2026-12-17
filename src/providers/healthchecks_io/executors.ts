@@ -31,7 +31,7 @@ type HealthchecksIoActionHandler = (
   context: HealthchecksIoActionContext,
 ) => Promise<unknown>;
 
-export const healthchecksIoActionHandlers: ProviderActionHandlers<"healthchecks_io", HealthchecksIoActionHandler> = {
+const healthchecksIoActionHandlers: ProviderActionHandlers<"healthchecks_io", HealthchecksIoActionHandler> = {
   async list_checks(input, context) {
     const payload = await requestHealthchecksIoJson({
       context,

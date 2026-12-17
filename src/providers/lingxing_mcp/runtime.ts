@@ -27,7 +27,7 @@ interface LingxingCredential {
   mcpKey: string;
 }
 
-export interface LingxingContext extends LingxingCredential {
+interface LingxingContext extends LingxingCredential {
   fetcher: ProviderFetch;
   signal?: AbortSignal;
 }
@@ -37,7 +37,7 @@ interface LingxingMcpRateLimiterOptions {
   sleep?: (milliseconds: number) => Promise<void>;
 }
 
-export interface LingxingMcpRateLimiter {
+interface LingxingMcpRateLimiter {
   run<T>(key: string, task: () => Promise<T>): Promise<T>;
 }
 
@@ -107,11 +107,11 @@ export const lingxingMcpActionHandlers: ProviderActionHandlers<
   },
 };
 
-export function createLingxingMcpRateLimiter(options: LingxingMcpRateLimiterOptions = {}): LingxingMcpRateLimiter {
+function createLingxingMcpRateLimiter(options: LingxingMcpRateLimiterOptions = {}): LingxingMcpRateLimiter {
   return new InMemoryLingxingMcpRateLimiter(options);
 }
 
-export function createLingxingRateLimitedFetch(
+function createLingxingRateLimitedFetch(
   fetcher: ProviderFetch,
   rateLimitKey: string,
   rateLimiter: LingxingMcpRateLimiter = lingxingMcpRateLimiter,
@@ -188,7 +188,7 @@ export async function validateLingxingCredential(
   };
 }
 
-export async function listLingxingTools(context: LingxingContext): Promise<{
+async function listLingxingTools(context: LingxingContext): Promise<{
   tools: Array<{
     name: string;
     description?: string;
@@ -201,7 +201,7 @@ export async function listLingxingTools(context: LingxingContext): Promise<{
   };
 }
 
-export async function callLingxingTool(
+async function callLingxingTool(
   context: LingxingContext,
   input: Record<string, unknown>,
 ): Promise<{ result: unknown }> {

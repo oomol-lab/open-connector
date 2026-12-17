@@ -9,13 +9,13 @@ export interface OomolConsoleEndpoints {
   search: string;
 }
 
-export type OomolConsoleEndpointName = keyof OomolConsoleEndpoints;
+type OomolConsoleEndpointName = keyof OomolConsoleEndpoints;
 
 const defaultRequestTimeoutMs = 15_000;
 
 export const defaultEndpoints: OomolConsoleEndpoints = resolveOomolConsoleEndpoints("production");
 
-export function resolveOomolConsoleEndpoints(deployEnv: string): OomolConsoleEndpoints {
+function resolveOomolConsoleEndpoints(deployEnv: string): OomolConsoleEndpoints {
   const domain = deployEnv === "development" ? "oomol.dev" : "oomol.com";
   return {
     api: `https://api.${domain}`,
@@ -24,17 +24,6 @@ export function resolveOomolConsoleEndpoints(deployEnv: string): OomolConsoleEnd
     relationControl: `https://relation-control.${domain}`,
     registry: `https://registry.${domain}`,
     search: `https://search.${domain}`,
-  };
-}
-
-export function normalizeOomolConsoleEndpoints(endpoints: OomolConsoleEndpoints): OomolConsoleEndpoints {
-  return {
-    api: normalizeEndpoint("api", endpoints.api),
-    connector: normalizeEndpoint("connector", endpoints.connector),
-    insight: normalizeEndpoint("insight", endpoints.insight),
-    relationControl: normalizeEndpoint("relationControl", endpoints.relationControl),
-    registry: normalizeEndpoint("registry", endpoints.registry),
-    search: normalizeEndpoint("search", endpoints.search),
   };
 }
 
@@ -131,19 +120,6 @@ export async function requestOomolConsoleWithResponse(input: {
   } finally {
     timeout.cleanup();
   }
-}
-
-function normalizeEndpoint(name: string, value: string) {
-  let url: URL;
-  try {
-    url = new URL(value);
-  } catch {
-    throw new Error(`OOMOL Console ${name} endpoint must be a valid URL`);
-  }
-  if (!(["http:", "https:"] as string[]).includes(url.protocol) || url.username || url.password) {
-    throw new Error(`OOMOL Console ${name} endpoint must use HTTP without embedded credentials`);
-  }
-  return url.toString().replace(/\/+$/u, "");
 }
 
 async function readPayload(response: Response) {

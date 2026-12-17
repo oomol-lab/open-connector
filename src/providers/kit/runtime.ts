@@ -22,7 +22,7 @@ type KitPhase = "validate" | "execute";
 type KitMethod = "GET" | "POST" | "PUT";
 type KitActionHandler = (input: Record<string, unknown>, context: KitRequestContext) => Promise<unknown>;
 
-export interface KitRequestContext {
+interface KitRequestContext {
   apiKey: string;
   fetcher: typeof fetch;
   signal?: AbortSignal;

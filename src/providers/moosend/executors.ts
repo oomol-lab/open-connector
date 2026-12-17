@@ -23,7 +23,7 @@ interface MoosendRequestOptions {
   body?: Record<string, unknown>;
 }
 
-export const moosendActionHandlers: ProviderActionHandlers<"moosend", MoosendActionHandler> = {
+const moosendActionHandlers: ProviderActionHandlers<"moosend", MoosendActionHandler> = {
   list_mailing_lists(input, context) {
     return requestMoosendJson({
       context,

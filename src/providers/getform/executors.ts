@@ -24,7 +24,7 @@ type GetformErrorPayload = {
   message?: unknown;
 };
 
-export const getformActionHandlers: ProviderActionHandlers<"getform", GetformActionHandler> = {
+const getformActionHandlers: ProviderActionHandlers<"getform", GetformActionHandler> = {
   submit_form(input, context) {
     return submitForm(input, context);
   },

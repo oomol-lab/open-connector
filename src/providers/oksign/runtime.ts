@@ -17,7 +17,7 @@ export interface OksignActionContext {
   signal?: AbortSignal;
 }
 
-export interface OksignCredentialParts {
+interface OksignCredentialParts {
   accountNumber?: string;
   authorizationToken?: string;
   organizationalToken?: string;

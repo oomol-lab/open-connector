@@ -23,7 +23,7 @@ interface RecruiteeContext {
 
 type Handler = ProviderRuntimeHandler<RecruiteeContext>;
 
-export const recruiteeActionHandlers: ProviderActionHandlers<"recruitee", Handler> = {
+const recruiteeActionHandlers: ProviderActionHandlers<"recruitee", Handler> = {
   async list_offers(_input, context) {
     const raw = objectPayload(await recruiteeRequest("/offers", context), "offers");
     return { offers: arrayPayload(raw.offers, "offers"), raw };

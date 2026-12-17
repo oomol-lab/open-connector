@@ -5,7 +5,7 @@ import { defineProviderAction } from "../../core/provider-definition.ts";
 
 const service = "linguapop";
 
-export type LinguapopActionName = "list_available_languages" | "send_invitation";
+type LinguapopActionName = "list_available_languages" | "send_invitation";
 
 const language = s.object("A language supported by Linguapop placement tests.", {
   name: s.string("Human-readable name of the language supported by Linguapop."),

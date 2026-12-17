@@ -48,7 +48,7 @@ interface WaboxappAccountStatus {
 
 type WaboxappActionHandler = (input: Record<string, unknown>, context: WaboxappActionContext) => Promise<unknown>;
 
-export const waboxappActionHandlers: ProviderActionHandlers<"waboxapp", WaboxappActionHandler> = {
+const waboxappActionHandlers: ProviderActionHandlers<"waboxapp", WaboxappActionHandler> = {
   get_account_status(_input, context) {
     return getAccountStatus(context);
   },

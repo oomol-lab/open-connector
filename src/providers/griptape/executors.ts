@@ -12,7 +12,7 @@ const griptapeApiBaseUrl = "https://cloud.griptape.ai/api";
 type GriptapeRequestPhase = "validate" | "execute";
 type GriptapeActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const griptapeActionHandlers: ProviderActionHandlers<"griptape", GriptapeActionHandler> = {
+const griptapeActionHandlers: ProviderActionHandlers<"griptape", GriptapeActionHandler> = {
   async list_organizations(_input, context) {
     const record = asRecord(await requestGriptape({ path: "/organizations", method: "GET", context }));
     return {

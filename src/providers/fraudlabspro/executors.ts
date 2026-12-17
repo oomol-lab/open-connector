@@ -21,7 +21,7 @@ type FraudlabsproRequestMethod = "GET" | "POST";
 type FraudlabsproRequestValue = string | number | undefined;
 type FraudlabsproActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const fraudlabsproActionHandlers: ProviderActionHandlers<"fraudlabspro", FraudlabsproActionHandler> = {
+const fraudlabsproActionHandlers: ProviderActionHandlers<"fraudlabspro", FraudlabsproActionHandler> = {
   async screen_order(input, context) {
     return fraudlabsproRequest(
       context.apiKey,

@@ -55,7 +55,7 @@ import { SaasProjectStore } from "../saas-project-store.ts";
 import { SqlTriggerStore } from "../trigger-store.ts";
 import { assertPostgresSchemaReady } from "./migrations.ts";
 
-export interface PostgresRuntimeDatabaseOptions {
+interface PostgresRuntimeDatabaseOptions {
   logger?: RuntimeLogger;
   runLimit?: number;
   secretCodec?: ISecretCodec;

@@ -34,7 +34,7 @@ interface MotherDuckRequestInput {
   allowEmpty?: boolean;
 }
 
-export const motherDuckActionHandlers: ProviderActionHandlers<"mother_duck", MotherDuckActionHandler> = {
+const motherDuckActionHandlers: ProviderActionHandlers<"mother_duck", MotherDuckActionHandler> = {
   list_active_accounts(_input, context) {
     return listActiveAccounts(context);
   },

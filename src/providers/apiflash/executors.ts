@@ -29,7 +29,7 @@ interface ApiflashActionContext {
 
 type ApiflashActionHandler = (input: Record<string, unknown>, context: ApiflashActionContext) => Promise<unknown>;
 
-export const apiflashActionHandlers: ProviderActionHandlers<"apiflash", ApiflashActionHandler> = {
+const apiflashActionHandlers: ProviderActionHandlers<"apiflash", ApiflashActionHandler> = {
   capture_website_screenshot(input, context) {
     return captureApiflashWebsiteScreenshot(input, context);
   },

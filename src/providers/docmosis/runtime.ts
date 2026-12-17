@@ -15,13 +15,13 @@ import {
 import { compactJson } from "../../core/request.ts";
 import { providerUserAgent, ProviderRequestError } from "../provider-runtime.ts";
 
-export const docmosisEnvironmentSummaryPath = "/environment/summary";
-export const docmosisEnvironmentReadyPath = "/environment/ready";
-export const docmosisListTemplatesPath = "/listTemplates";
-export const docmosisGetTemplateDetailsPath = "/getTemplateDetails";
-export const docmosisGetTemplateStructurePath = "/getTemplateStructure";
-export const docmosisRenderPath = "/render";
-export const docmosisApiBaseUrlPattern: RegExp = /(^|\.)dws4\.docmosis\.com$/i;
+const docmosisEnvironmentSummaryPath = "/environment/summary";
+const docmosisEnvironmentReadyPath = "/environment/ready";
+const docmosisListTemplatesPath = "/listTemplates";
+const docmosisGetTemplateDetailsPath = "/getTemplateDetails";
+const docmosisGetTemplateStructurePath = "/getTemplateStructure";
+const docmosisRenderPath = "/render";
+const docmosisApiBaseUrlPattern: RegExp = /(^|\.)dws4\.docmosis\.com$/i;
 
 type DocmosisRequestPhase = "validate" | "execute";
 

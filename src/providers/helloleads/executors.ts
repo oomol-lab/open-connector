@@ -49,7 +49,7 @@ interface LoadedWebForm {
   fields: NormalizedWebFormField[];
 }
 
-export const helloleadsActionHandlers: ProviderActionHandlers<"helloleads", HelloleadsActionHandler> = {
+const helloleadsActionHandlers: ProviderActionHandlers<"helloleads", HelloleadsActionHandler> = {
   async get_web_form_definition(_input, context) {
     const form = await loadWebForm(context.apiKey, context);
 

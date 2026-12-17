@@ -9,7 +9,7 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { randomHex, TransitFileError } from "./transit-file-store.ts";
 
-export interface NodeTransitFileUploadOptions {
+interface NodeTransitFileUploadOptions {
   transitFiles: IStagedTransitFileService;
   tempDir: string;
 }

@@ -12,7 +12,7 @@ import {
   providerInputError,
 } from "../provider-runtime.ts";
 
-export interface LeadboxerCredentialCheck {
+interface LeadboxerCredentialCheck {
   providerAccountId?: string;
   accountLabel: string;
   providerScopes: string[];
@@ -69,7 +69,7 @@ export async function executeLeadboxerAction(input: ApiKeyActionRequest, fetcher
   return handler(input, fetcher);
 }
 
-export function buildLeadboxerUrl(path: string, query: Record<string, string | undefined> = {}): URL {
+function buildLeadboxerUrl(path: string, query: Record<string, string | undefined> = {}): URL {
   const url = new URL(path, leadboxerApiBaseUrl);
   for (const [key, value] of Object.entries(query)) {
     if (value !== undefined) {
@@ -79,7 +79,7 @@ export function buildLeadboxerUrl(path: string, query: Record<string, string | u
   return url;
 }
 
-export async function requestLeadboxerJson(input: {
+async function requestLeadboxerJson(input: {
   apiKey: string;
   path: string;
   query?: Record<string, string | undefined>;

@@ -32,7 +32,7 @@ const stripeApiBaseUrl = "https://api.stripe.com";
 const stripeApiVersion = "2024-06-20";
 const stripeAccountPath = "/v1/account";
 
-export const stripeActionHandlers: ProviderActionHandlers<"stripe", StripeActionHandler> = {
+const stripeActionHandlers: ProviderActionHandlers<"stripe", StripeActionHandler> = {
   identify_account(_input, context) {
     return executeIdentifyAccount(context);
   },

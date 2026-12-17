@@ -37,7 +37,7 @@ type CronitorPhase = "validate" | "execute";
 type CronitorMethod = "GET" | "POST" | "DELETE";
 type CronitorActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const cronitorActionHandlers: ProviderActionHandlers<"cronitor", CronitorActionHandler> = {
+const cronitorActionHandlers: ProviderActionHandlers<"cronitor", CronitorActionHandler> = {
   async list_monitors(_input, context) {
     const payload = await requestCronitorJson({ context, path: "/monitors", phase: "execute" });
     return { monitors: readMonitorsPayload(payload) };

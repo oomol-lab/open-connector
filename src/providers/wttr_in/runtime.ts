@@ -31,7 +31,7 @@ export const wttrInActionHandlers: ProviderActionHandlers<"wttr_in", ProviderRun
   },
 };
 
-export async function getWttrInWeather(
+async function getWttrInWeather(
   input: Record<string, unknown>,
   context: WttrInActionContext,
 ): Promise<Record<string, unknown>> {

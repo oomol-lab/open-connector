@@ -5,7 +5,7 @@ import { compactObject, optionalBoolean, optionalNumber, optionalRecord, optiona
 import { ProviderRequestError, providerUserAgent, runProviderRequest } from "../provider-runtime.ts";
 
 export const uniswapApiBaseUrl = "https://trade-api.gateway.uniswap.org/v1";
-export const uniswapApiDefaultRequestTimeoutMs = 15_000;
+const uniswapApiDefaultRequestTimeoutMs = 15_000;
 
 const validationPayload = {
   type: "EXACT_INPUT",

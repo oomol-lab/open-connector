@@ -12,7 +12,7 @@ const stormboardApiBaseUrl = "https://api.stormboard.com";
 type StormboardRequestMode = "validate" | "execute";
 type StormboardActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const stormboardActionHandlers: ProviderActionHandlers<"stormboard", StormboardActionHandler> = {
+const stormboardActionHandlers: ProviderActionHandlers<"stormboard", StormboardActionHandler> = {
   async get_profile(_input, context) {
     return { profile: await requestStormboardObject("/users/profile", context, "execute") };
   },

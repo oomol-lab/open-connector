@@ -44,7 +44,7 @@ interface VercelTeam {
 
 type VercelActionHandler = (input: VercelActionInput, context: VercelActionContext) => Promise<unknown>;
 
-export interface VercelTeamScope {
+interface VercelTeamScope {
   teamId?: string;
   slug?: string;
 }
@@ -58,7 +58,7 @@ export interface VercelActionContext extends VercelTeamScope {
 /**
  * Stored credential values passed to the Vercel credential validator.
  */
-export interface VercelCredentialValidationInput {
+interface VercelCredentialValidationInput {
   apiKey: string;
   values: Record<string, string>;
 }

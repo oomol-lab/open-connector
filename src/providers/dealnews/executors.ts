@@ -28,7 +28,7 @@ interface DealNewsContext {
 
 type DealNewsActionHandler = (input: Record<string, unknown>, context: DealNewsContext) => Promise<unknown>;
 
-export const dealNewsActionHandlers: ProviderActionHandlers<"dealnews", DealNewsActionHandler> = {
+const dealNewsActionHandlers: ProviderActionHandlers<"dealnews", DealNewsActionHandler> = {
   list_latest_deals(_input, context) {
     return requestFeed(new URL("/?rss=1&sort=time", dealNewsBaseUrl), context);
   },

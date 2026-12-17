@@ -10,7 +10,7 @@ import {
 } from "../../provider-runtime.ts";
 import { requestFeishuMultipart } from "./client.ts";
 
-export interface UploadFeishuMediaInput {
+interface UploadFeishuMediaInput {
   readonly sourceUrl: string;
   readonly kind: "image" | "file";
   readonly fileType?: "opus" | "mp4" | "pdf" | "doc" | "xls" | "ppt" | "stream";

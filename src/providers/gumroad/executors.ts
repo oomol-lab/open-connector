@@ -22,7 +22,7 @@ type GumroadMethod = "GET" | "PUT" | "POST";
 type GumroadActionContext = ApiKeyProviderContext;
 type GumroadActionHandler = (input: Record<string, unknown>, context: GumroadActionContext) => Promise<unknown>;
 
-export const gumroadActionHandlers: ProviderActionHandlers<"gumroad", GumroadActionHandler> = {
+const gumroadActionHandlers: ProviderActionHandlers<"gumroad", GumroadActionHandler> = {
   get_current_user(_input, context) {
     return requestGumroad({
       method: "GET",

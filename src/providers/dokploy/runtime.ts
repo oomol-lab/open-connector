@@ -91,7 +91,7 @@ export function normalizeDokployApiBaseUrl(
   return url.toString().replace(/\/$/u, "");
 }
 
-export async function executeDokployOperation(
+async function executeDokployOperation(
   operation: DokployOperation,
   input: Record<string, unknown>,
   context: DokployActionContext,
@@ -245,7 +245,7 @@ function redactSensitiveQueryParameters(value: string): string {
   return value.replace(/([?&](?:api[-_]?key|authorization|cookie|password|secret|token)=)[^&#\s]*/giu, "$1[redacted]");
 }
 
-export function redactSensitive(value: unknown): unknown {
+function redactSensitive(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(redactSensitive);
   if (!value || typeof value !== "object") return value;
   const output: Record<string, unknown> = {};

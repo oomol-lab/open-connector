@@ -60,7 +60,7 @@ export const coingeckoRoutes: ProviderActionSources<"coingecko", CoingeckoRoute>
   get_global_market_data: { path: "/global" },
 };
 
-export async function coingeckoRequest(
+async function coingeckoRequest(
   path: string,
   query: Record<string, unknown>,
   apiKey: string,

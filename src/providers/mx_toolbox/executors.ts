@@ -46,7 +46,7 @@ interface MxToolboxLookupInput {
 
 type MxToolboxActionHandler = (input: Record<string, unknown>, context: MxToolboxActionContext) => Promise<unknown>;
 
-export const mxToolboxActionHandlers: ProviderActionHandlers<"mx_toolbox", MxToolboxActionHandler> = {
+const mxToolboxActionHandlers: ProviderActionHandlers<"mx_toolbox", MxToolboxActionHandler> = {
   lookup_dns: mxToolboxLookupHandler("dns", "domain"),
   lookup_mx: mxToolboxLookupHandler("mx", "domain"),
   lookup_dkim: mxToolboxLookupHandler("dkim", "domain"),

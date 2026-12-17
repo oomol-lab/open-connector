@@ -10,7 +10,7 @@ import {
 } from "../provider-runtime.ts";
 
 export const bloomerangApiBaseUrl = "https://api.bloomerang.co/v2";
-export const bloomerangValidationPath = "/user/current";
+const bloomerangValidationPath = "/user/current";
 
 interface BloomerangRequestOptions extends ApiKeyProviderContext {
   path: string;

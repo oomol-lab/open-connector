@@ -43,7 +43,7 @@ const updateDestinationFieldNames = [
   "s3_secret_access_key",
 ];
 
-export const asinDataApiActionHandlers: ProviderActionHandlers<"asin_data_api", AsinDataApiActionHandler> = {
+const asinDataApiActionHandlers: ProviderActionHandlers<"asin_data_api", AsinDataApiActionHandler> = {
   async clear_collection_requests(input, context) {
     const collectionId = requiredString(input.collection_id, "collection_id", providerInputError);
     const requestIds = stringArray(input.request_ids, "request_ids", providerInputError).map((requestId, index) =>

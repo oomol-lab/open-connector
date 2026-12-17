@@ -222,7 +222,7 @@ export async function validateKommoCredential(
   };
 }
 
-export function buildKommoApiBaseUrl(subdomainOrUrl: unknown): string {
+function buildKommoApiBaseUrl(subdomainOrUrl: unknown): string {
   const subdomain = readKommoSubdomain(subdomainOrUrl);
   return `https://${subdomain}${kommoHostSuffix}`;
 }

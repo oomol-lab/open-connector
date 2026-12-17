@@ -15,10 +15,7 @@ type OpenExchangeRatesActionHandler = (
   context: ApiKeyProviderContext,
 ) => Promise<unknown>;
 
-export const openExchangeRatesActionHandlers: ProviderActionHandlers<
-  "open_exchange_rates",
-  OpenExchangeRatesActionHandler
-> = {
+const openExchangeRatesActionHandlers: ProviderActionHandlers<"open_exchange_rates", OpenExchangeRatesActionHandler> = {
   get_currencies(_input, context) {
     return openExchangeRatesRequest({
       path: "/currencies.json",

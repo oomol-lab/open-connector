@@ -92,7 +92,7 @@ const sourceFetchTimeoutMs = 15_000;
 const maxSourceBytes = 20 * 1024 * 1024;
 const service = "aws_s3";
 
-export const awsActionHandlers: ProviderActionHandlers<"aws_s3", AwsActionHandler> = {
+const awsActionHandlers: ProviderActionHandlers<"aws_s3", AwsActionHandler> = {
   list_buckets(input, context) {
     return awsListBuckets(input, context);
   },

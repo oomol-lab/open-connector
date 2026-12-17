@@ -523,7 +523,7 @@ const actions: GoogledocsActionSource[] = [
   ),
 ];
 
-export type GoogledocsActionName =
+type GoogledocsActionName =
   | "copy_document"
   | "create_document"
   | "create_document2"

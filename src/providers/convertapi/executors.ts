@@ -38,7 +38,7 @@ interface NormalizedConvertapiFile {
   transitFile?: ProviderTransitFile | null;
 }
 
-export const convertapiActionHandlers: ProviderActionHandlers<"convertapi", ConvertapiActionHandler> = {
+const convertapiActionHandlers: ProviderActionHandlers<"convertapi", ConvertapiActionHandler> = {
   convert_pdf_to_docx(input, context) {
     return convertPdfToDocx(input, context);
   },

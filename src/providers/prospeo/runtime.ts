@@ -30,7 +30,7 @@ interface ProspeoRequestInput {
   mode: ProspeoMode;
 }
 
-export const prospeoActionHandlers: ProviderActionHandlers<"prospeo", ProspeoActionHandler> = {
+const prospeoActionHandlers: ProviderActionHandlers<"prospeo", ProspeoActionHandler> = {
   async get_account_information(_input, context) {
     const payload = await requestProspeoJson(
       {

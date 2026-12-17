@@ -36,7 +36,7 @@ interface PredisAiRequest {
 
 type PredisAiActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const predisAiActionHandlers: ProviderActionHandlers<"predis_ai", PredisAiActionHandler> = {
+const predisAiActionHandlers: ProviderActionHandlers<"predis_ai", PredisAiActionHandler> = {
   async list_templates(input, context) {
     const query = buildListQuery(input);
     setQuery(query, "post_type", optionalString(input.postType));

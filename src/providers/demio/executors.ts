@@ -31,7 +31,7 @@ interface DemioContext {
 }
 type DemioActionHandler = (input: Record<string, unknown>, context: DemioContext) => Promise<unknown>;
 
-export const demioActionHandlers: ProviderActionHandlers<"demio", DemioActionHandler> = {
+const demioActionHandlers: ProviderActionHandlers<"demio", DemioActionHandler> = {
   list_events(input, context) {
     return requestDemioAction(context, {
       method: "GET",

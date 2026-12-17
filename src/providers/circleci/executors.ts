@@ -18,7 +18,7 @@ const circleciApiBaseUrl = "https://circleci.com/api/v2";
 type CircleciActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 type CircleciRequestPhase = "validate" | "execute";
 
-export const circleciActionHandlers: ProviderActionHandlers<"circleci", CircleciActionHandler> = {
+const circleciActionHandlers: ProviderActionHandlers<"circleci", CircleciActionHandler> = {
   get_current_user(_input, context) {
     return requestCircleciJson({ apiKey: context.apiKey, path: "/me", context, phase: "execute" });
   },

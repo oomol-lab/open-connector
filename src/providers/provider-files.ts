@@ -27,7 +27,7 @@ export interface ProviderTransitFile {
   mimeType: string;
 }
 
-export interface ProviderInputFile {
+interface ProviderInputFile {
   fileId: string;
   file: File;
   name: string;

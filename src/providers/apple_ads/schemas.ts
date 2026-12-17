@@ -1,10 +1,7 @@
 import type { JsonSchema } from "../../core/types.ts";
 
 import { s } from "../../core/json-schema.ts";
-
-export const service = "apple_ads";
 export const nonEmptyString = (description: string): JsonSchema => s.nonWhitespaceString(description);
-export const urlString = (description: string): JsonSchema => s.url(description);
 export const emailString = (description: string): JsonSchema => s.email(description);
 export const appleAdsDateTime = (description: string): JsonSchema =>
   nonEmptyString(
@@ -12,8 +9,6 @@ export const appleAdsDateTime = (description: string): JsonSchema =>
   );
 export const appleAdsDateTimeOutput = (description: string): JsonSchema =>
   s.nullableString(`${description} Format: yyyy-MM-dd'T'HH:mm:ss.SSS in UTC without a timezone offset.`);
-
-export const clearableString = (description: string): JsonSchema => s.nullable(nonEmptyString(description));
 export const nullableEnum = (description: string, values: readonly string[]): JsonSchema =>
   s.nullable(s.stringEnum(description, values));
 
@@ -26,7 +21,7 @@ export const identifierInput = (description: string): JsonSchema =>
 export const adAccountIdInput: JsonSchema = identifierInput(
   "Ad account to scope this request to, sent as the X-AP-Context header. Defaults to the Ad Account ID configured on the connection.",
 );
-export const absentAttributeNote =
+const absentAttributeNote =
   "An attribute Apple Ads has no value for is returned as null, and older records may leave it out entirely.";
 
 export const looseResource = (
@@ -70,7 +65,7 @@ export const moneyValueInput = (description: string, valueDescription: string): 
 export const moneyValueOutput = (description: string, valueDescription: string): JsonSchema =>
   s.nullable(looseResource(description, { value: moneyOutput(valueDescription) }));
 
-export const queryFilterOperators: readonly string[] = [
+const queryFilterOperators: readonly string[] = [
   "EQUALS",
   "NOT_EQUALS",
   "IN",
@@ -115,7 +110,7 @@ export const queryFiltersInput = (fields: readonly string[], fieldDescription: s
     ),
   );
 
-export const querySortingInput = (fields: readonly string[], fieldDescription: string): JsonSchema =>
+const querySortingInput = (fields: readonly string[], fieldDescription: string): JsonSchema =>
   s.array(
     "Sort directives applied in order. The default is to sort by id ascending.",
     s.object(

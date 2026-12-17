@@ -26,7 +26,7 @@ interface FormbricksRequestInput {
   body?: Record<string, unknown>;
 }
 
-export const formbricksActionHandlers: ProviderActionHandlers<"formbricks", FormbricksActionHandler> = {
+const formbricksActionHandlers: ProviderActionHandlers<"formbricks", FormbricksActionHandler> = {
   async get_me(_input, context) {
     return normalizeMePayload(
       await requestFormbricksJson(context, {

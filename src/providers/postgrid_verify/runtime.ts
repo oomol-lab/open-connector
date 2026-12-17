@@ -13,7 +13,7 @@ const postgridVerifyValidationEndpoint = "/zip_codes";
 type PostgridVerifyPhase = "validate" | "execute";
 type PostgridVerifyActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const postgridVerifyActionHandlers: ProviderActionHandlers<"postgrid_verify", PostgridVerifyActionHandler> = {
+const postgridVerifyActionHandlers: ProviderActionHandlers<"postgrid_verify", PostgridVerifyActionHandler> = {
   verify_address(input, context) {
     return requestPostgridVerifyJson({
       path: "/verifications",

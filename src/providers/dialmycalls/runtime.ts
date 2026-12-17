@@ -10,7 +10,7 @@ import {
   providerInputError,
 } from "../provider-runtime.ts";
 
-export interface DialmycallsCredentialCheck {
+interface DialmycallsCredentialCheck {
   providerAccountId?: string;
   accountLabel: string;
   providerScopes: string[];
@@ -27,7 +27,7 @@ type DialMyCallsActionHandler = (
   apiKey: string,
 ) => Promise<unknown>;
 
-export const dialMyCallsActionHandlers: ProviderActionHandlers<"dialmycalls", DialMyCallsActionHandler> = {
+const dialMyCallsActionHandlers: ProviderActionHandlers<"dialmycalls", DialMyCallsActionHandler> = {
   async get_account(_input, fetcher, apiKey) {
     return requestDialMyCallsJson({
       apiKey,

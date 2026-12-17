@@ -1,5 +1,5 @@
-export const notionReadContentCapability = "read_content";
-export const notionInsertContentCapability = "insert_content";
+const notionReadContentCapability = "read_content";
+const notionInsertContentCapability = "insert_content";
 export const notionUpdateContentCapability = "update_content";
 
 export const notionReadScopes: string[] = [notionReadContentCapability];

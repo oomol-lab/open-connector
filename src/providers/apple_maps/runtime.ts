@@ -22,7 +22,7 @@ import {
   readAppleMapsPayload,
 } from "./client.ts";
 
-export interface AppleMapsRunContext {
+interface AppleMapsRunContext {
   credential: AppleMapsCredential;
   fetcher: typeof fetch;
 }

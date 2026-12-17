@@ -32,7 +32,7 @@ interface QuickbaseContext {
 
 type Handler = ProviderRuntimeHandler<QuickbaseContext>;
 
-export const quickbaseActionHandlers: ProviderActionHandlers<"quickbase", Handler> = {
+const quickbaseActionHandlers: ProviderActionHandlers<"quickbase", Handler> = {
   async get_app(input, context) {
     return {
       app: objectPayload(

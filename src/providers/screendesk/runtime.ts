@@ -9,7 +9,7 @@ import {
 
 export const screendeskApiBaseUrl = "https://app.screendesk.io/api/v2";
 
-export interface ScreendeskContext {
+interface ScreendeskContext {
   apiKey: string;
   fetcher: typeof fetch;
   signal?: AbortSignal;

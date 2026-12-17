@@ -13,7 +13,7 @@ type ZipcodebaseRequestPhase = "validate" | "execute";
 type ZipcodebaseQueryValue = string | number | undefined;
 type ZipcodebaseActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const zipcodebaseActionHandlers: ProviderActionHandlers<"zipcodebase", ZipcodebaseActionHandler> = {
+const zipcodebaseActionHandlers: ProviderActionHandlers<"zipcodebase", ZipcodebaseActionHandler> = {
   get_status(_input, context) {
     return requestZipcodebaseJson("/status", {}, context, "execute");
   },

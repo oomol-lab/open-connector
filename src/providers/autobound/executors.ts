@@ -23,7 +23,7 @@ interface AutoboundRequestInput {
   phase: AutoboundRequestPhase;
 }
 
-export const autoboundActionHandlers: ProviderActionHandlers<"autobound", AutoboundActionHandler> = {
+const autoboundActionHandlers: ProviderActionHandlers<"autobound", AutoboundActionHandler> = {
   async get_account(_input, context) {
     const payload = await requestAutoboundJson({
       context,

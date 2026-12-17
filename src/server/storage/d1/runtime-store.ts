@@ -52,7 +52,7 @@ import { SqlTriggerStore } from "../trigger-store.ts";
 
 type SecretJsonTable = "oauth_client_configs";
 
-export interface D1RuntimeDatabaseOptions {
+interface D1RuntimeDatabaseOptions {
   runLimit?: number;
   secretCodec?: ISecretCodec;
 }

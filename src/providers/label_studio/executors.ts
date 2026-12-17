@@ -43,7 +43,7 @@ interface LabelStudioContext {
 
 type LabelStudioActionHandler = (input: Record<string, unknown>, context: LabelStudioContext) => Promise<unknown>;
 
-export const labelStudioActionHandlers: ProviderActionHandlers<"label_studio", LabelStudioActionHandler> = {
+const labelStudioActionHandlers: ProviderActionHandlers<"label_studio", LabelStudioActionHandler> = {
   async get_current_user(_input, context) {
     const user = requiredRecord(
       await requestLabelStudioJson({
@@ -232,7 +232,7 @@ async function labelStudioProxyBaseUrl(context: ExecutionContext): Promise<strin
   return requireStoredBaseUrl(credential.values, credential.metadata);
 }
 
-export function normalizeLabelStudioBaseUrl(value: unknown): string {
+function normalizeLabelStudioBaseUrl(value: unknown): string {
   const input = requiredString(value, "baseUrl", providerInputError);
   const url = assertPublicHttpUrl(input, {
     fieldName: "baseUrl",

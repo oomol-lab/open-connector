@@ -13,7 +13,7 @@ import {
   territoryResource,
 } from "./schemas.ts";
 
-export const territoryAvailabilityContentStatuses: readonly string[] = [
+const territoryAvailabilityContentStatuses: readonly string[] = [
   "AVAILABLE",
   "AVAILABLE_FOR_PREORDER_ON_DATE",
   "PROCESSING_TO_NOT_AVAILABLE",
@@ -79,7 +79,7 @@ const appPricePointIdInput = nonEmptyString(
   "App Store Connect identifier of the price point, from list_app_price_points.",
 );
 
-export const appPriceScheduleResource: JsonSchema = resourceObject(
+const appPriceScheduleResource: JsonSchema = resourceObject(
   "The price schedule of an app: the base territory plus the manual and automatic prices App Store Connect derives from it.",
   "App Store Connect identifier for the price schedule.",
   {
@@ -90,7 +90,7 @@ export const appPriceScheduleResource: JsonSchema = resourceObject(
   ["baseTerritoryId"],
 );
 
-export const appPriceResource: JsonSchema = resourceObject(
+const appPriceResource: JsonSchema = resourceObject(
   "One price of an app price schedule: a price point applied to one territory for a date range.",
   "App Store Connect identifier for the app price.",
   {
@@ -115,7 +115,7 @@ export const appPriceResource: JsonSchema = resourceObject(
   ["appPricePointId", "territoryId", "customerPrice", "proceeds"],
 );
 
-export const appPricePointResource: JsonSchema = resourceObject(
+const appPricePointResource: JsonSchema = resourceObject(
   "A price point an app can be sold at in one territory.",
   "App Store Connect identifier for the price point. It encodes the app, the territory and the price tier, so it is what create_app_price_schedule takes.",
   {
@@ -126,7 +126,7 @@ export const appPricePointResource: JsonSchema = resourceObject(
   ["territoryId"],
 );
 
-export const appAvailabilityResource: JsonSchema = resourceObject(
+const appAvailabilityResource: JsonSchema = resourceObject(
   "The territory availability configuration of an app.",
   "App Store Connect identifier for the app availability.",
   {
@@ -136,7 +136,7 @@ export const appAvailabilityResource: JsonSchema = resourceObject(
   },
 );
 
-export const territoryAvailabilityResource: JsonSchema = resourceObject(
+const territoryAvailabilityResource: JsonSchema = resourceObject(
   "The availability of an app in one App Store territory.",
   "App Store Connect identifier for the territory availability.",
   {

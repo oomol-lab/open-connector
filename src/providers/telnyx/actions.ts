@@ -151,8 +151,4 @@ export const telnyxActions: ActionDefinition[] = [
   ),
 ];
 
-export type TelnyxActionName =
-  | "send_message"
-  | "retrieve_message"
-  | "list_messaging_profiles"
-  | "retrieve_messaging_profile";
+type TelnyxActionName = "send_message" | "retrieve_message" | "list_messaging_profiles" | "retrieve_messaging_profile";

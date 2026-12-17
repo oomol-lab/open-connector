@@ -37,7 +37,7 @@ interface ConfigcatContext {
 
 type ConfigcatActionHandler = (input: Record<string, unknown>, context: ConfigcatContext) => Promise<unknown>;
 
-export const configcatActionHandlers: ProviderActionHandlers<"configcat", ConfigcatActionHandler> = {
+const configcatActionHandlers: ProviderActionHandlers<"configcat", ConfigcatActionHandler> = {
   get_me(_input, context) {
     return executeGetMe(context);
   },

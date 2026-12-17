@@ -21,7 +21,7 @@ export const proxy: ProviderProxyExecutor = defineProviderProxy({
 
 type WorkosActionHandler = ProviderRuntimeHandler<ApiKeyProviderContext>;
 
-export const workosActionHandlers: ProviderActionHandlers<"workos", WorkosActionHandler> = {
+const workosActionHandlers: ProviderActionHandlers<"workos", WorkosActionHandler> = {
   list_users(input, context) {
     return executeListAction(
       "/user_management/users",

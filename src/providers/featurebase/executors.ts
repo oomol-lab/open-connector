@@ -22,7 +22,7 @@ interface FeaturebaseActionContext {
 
 type FeaturebaseActionHandler = (input: Record<string, unknown>, context: FeaturebaseActionContext) => Promise<unknown>;
 
-export const featurebaseActionHandlers: ProviderActionHandlers<"featurebase", FeaturebaseActionHandler> = {
+const featurebaseActionHandlers: ProviderActionHandlers<"featurebase", FeaturebaseActionHandler> = {
   list_boards(_input, context) {
     return listFeaturebaseObjects("/v2/boards", {}, context);
   },

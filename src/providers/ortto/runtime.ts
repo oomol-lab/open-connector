@@ -16,7 +16,7 @@ export interface OrttoContext extends ApiKeyProviderContext {
   region?: string;
 }
 
-export const orttoRegionBaseUrls: Record<OrttoRegion, string> = {
+const orttoRegionBaseUrls: Record<OrttoRegion, string> = {
   default: "https://api.ap3api.com",
   au: "https://api.au.ap3api.com",
   eu: "https://api.eu.ap3api.com",

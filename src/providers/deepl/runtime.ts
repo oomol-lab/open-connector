@@ -9,11 +9,11 @@ import {
   providerResponseError,
 } from "../provider-runtime.ts";
 
-export const deeplApiBaseUrl = "https://api.deepl.com";
-export const deeplApiFreeBaseUrl = "https://api-free.deepl.com";
-export const deeplTranslatePath = "/v2/translate";
-export const deeplLanguagesPath = "/v2/languages";
-export const deeplUsagePath = "/v2/usage";
+const deeplApiBaseUrl = "https://api.deepl.com";
+const deeplApiFreeBaseUrl = "https://api-free.deepl.com";
+const deeplTranslatePath = "/v2/translate";
+const deeplLanguagesPath = "/v2/languages";
+const deeplUsagePath = "/v2/usage";
 
 type DeeplRequestMode = "validate" | "execute";
 type DeeplLanguageType = "source" | "target";

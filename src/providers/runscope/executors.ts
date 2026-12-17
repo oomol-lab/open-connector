@@ -13,7 +13,7 @@ const validationPath = "/account";
 
 type Handler = ProviderRuntimeHandler<ApiKeyProviderContext>;
 
-export const runscopeActionHandlers: ProviderActionHandlers<"runscope", Handler> = {
+const runscopeActionHandlers: ProviderActionHandlers<"runscope", Handler> = {
   async get_account(_input, context) {
     return singleOutput("account", await runscopeRequest(validationPath, context, { include_owner: true }));
   },

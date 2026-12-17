@@ -41,7 +41,7 @@ interface ForemRequestInput {
   body?: Record<string, unknown>;
 }
 
-export const foremActionHandlers: ProviderActionHandlers<"forem", ForemActionHandler> = {
+const foremActionHandlers: ProviderActionHandlers<"forem", ForemActionHandler> = {
   async get_current_user(_input, context) {
     const raw = await requestForemJson<Record<string, unknown>>(context, {
       path: "/users/me",

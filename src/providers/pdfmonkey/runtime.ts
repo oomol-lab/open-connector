@@ -102,7 +102,7 @@ type PdfmonkeyDocumentTemplate = PdfmonkeyDocumentTemplateCard & {
   checksum: string | null;
 };
 
-export const pdfmonkeyActionHandlers: ProviderActionHandlers<"pdfmonkey", PdfmonkeyActionHandler> = {
+const pdfmonkeyActionHandlers: ProviderActionHandlers<"pdfmonkey", PdfmonkeyActionHandler> = {
   async get_current_user(_input, context) {
     const payload = await requestPdfmonkey({
       path: currentUserPath,

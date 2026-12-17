@@ -69,7 +69,7 @@ function readOptionalStringArray(body: Record<string, unknown>, fieldName: strin
   );
 }
 
-export interface ConsoleOAuthRoutesOptions {
+interface ConsoleOAuthRoutesOptions {
   connections: ConnectionService;
   oauthFlow: OAuthFlowService;
   oauthClientConfigs: OAuthClientConfigService;

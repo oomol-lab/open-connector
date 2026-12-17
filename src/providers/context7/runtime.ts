@@ -15,7 +15,7 @@ import {
 } from "../provider-runtime.ts";
 
 export const context7ApiBaseUrl = "https://context7.com/api";
-export const context7ValidationEndpoint = "/v2/libs/search";
+const context7ValidationEndpoint = "/v2/libs/search";
 
 type Context7RequestPhase = "validate" | "execute";
 

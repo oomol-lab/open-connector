@@ -15,17 +15,14 @@ interface DockerHubCredential {
   secret: string;
 }
 
-export type DockerHubActionContext = {
+type DockerHubActionContext = {
   bearerToken: string;
   credential: DockerHubCredential;
   fetcher: typeof fetch;
   signal?: AbortSignal;
 };
 
-export type DockerHubActionHandler = (
-  input: Record<string, unknown>,
-  context: DockerHubActionContext,
-) => Promise<unknown>;
+type DockerHubActionHandler = (input: Record<string, unknown>, context: DockerHubActionContext) => Promise<unknown>;
 
 export const dockerHubActionHandlers: ProviderActionHandlers<"docker_hub", DockerHubActionHandler> = {
   list_repositories: listDockerHubRepositories,

@@ -6,7 +6,7 @@ import { compactObject, optionalInteger, optionalRecord, optionalString, positiv
 import { assertPublicHttpUrl } from "../../core/request.ts";
 import { providerUserAgent, ProviderRequestError } from "../provider-runtime.ts";
 
-export const breezeApiPathPrefix = "/api";
+const breezeApiPathPrefix = "/api";
 
 type BreezeRequestPhase = "validate" | "execute";
 type BreezeQueryValue = string | number | undefined;

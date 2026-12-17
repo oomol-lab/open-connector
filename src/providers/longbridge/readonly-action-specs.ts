@@ -5,10 +5,10 @@ import { defineProviderAction } from "../../core/provider-definition.ts";
 
 const service = "longbridge";
 
-export type LongbridgeReadonlyHttpMethod = "GET" | "POST";
-export type LongbridgeReadonlyOutputMode = "object" | "list";
-export type LongbridgeReadonlyParamKind = "boolean" | "integer" | "objectArray" | "string" | "stringArray";
-export type LongbridgeReadonlyParamTransform =
+type LongbridgeReadonlyHttpMethod = "GET" | "POST";
+type LongbridgeReadonlyOutputMode = "object" | "list";
+type LongbridgeReadonlyParamKind = "boolean" | "integer" | "objectArray" | "string" | "stringArray";
+type LongbridgeReadonlyParamTransform =
   | "ahPremiumPeriod"
   | "booleanString"
   | "dateToUnixEnd"
@@ -28,35 +28,35 @@ export interface LongbridgeReadonlyParamSpec {
   readonly transform?: LongbridgeReadonlyParamTransform;
 }
 
-export type LongbridgeReadonlyBodyPostProcessor = "screenerSearch";
+type LongbridgeReadonlyBodyPostProcessor = "screenerSearch";
 
-export interface LongbridgeReadonlyPathParamSpec {
+interface LongbridgeReadonlyPathParamSpec {
   readonly inputName: string;
   readonly token: string;
   readonly schema: JsonSchema;
   readonly kind: "integer" | "string";
 }
 
-export interface LongbridgeReadonlyMarketPathSpec {
+interface LongbridgeReadonlyMarketPathSpec {
   readonly inputName: string;
   readonly paths: Readonly<Record<"HK" | "US", string>>;
 }
 
-export interface LongbridgeReadonlySymbolMarketPathSpec {
+interface LongbridgeReadonlySymbolMarketPathSpec {
   readonly inputName: string;
   readonly paths: Readonly<Record<"HK" | "US", string>>;
 }
 
-export type LongbridgeReadonlyDynamicQueryDefaultValue = "unixNowSeconds";
+type LongbridgeReadonlyDynamicQueryDefaultValue = "unixNowSeconds";
 
-export interface LongbridgeReadonlyDynamicQueryDefaultSpec {
+interface LongbridgeReadonlyDynamicQueryDefaultSpec {
   readonly apiName: string;
   readonly value: LongbridgeReadonlyDynamicQueryDefaultValue;
 }
 
-export type LongbridgeReadonlyDerivedQueryDefaultValue = "rankMarket";
+type LongbridgeReadonlyDerivedQueryDefaultValue = "rankMarket";
 
-export interface LongbridgeReadonlyDerivedQueryDefaultSpec {
+interface LongbridgeReadonlyDerivedQueryDefaultSpec {
   readonly apiName: string;
   readonly inputName: string;
   readonly value: LongbridgeReadonlyDerivedQueryDefaultValue;

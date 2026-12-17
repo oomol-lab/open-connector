@@ -31,7 +31,7 @@ interface BeeboleGraphqlRequestOptions {
   phase: BeeboleRequestPhase;
 }
 
-export const beeboleActionHandlers: ProviderActionHandlers<"beebole", ProviderRuntimeHandler<ApiKeyProviderContext>> = {
+const beeboleActionHandlers: ProviderActionHandlers<"beebole", ProviderRuntimeHandler<ApiKeyProviderContext>> = {
   execute_graphql(input, context) {
     return requestBeeboleGraphql({
       apiKey: context.apiKey,

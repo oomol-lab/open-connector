@@ -44,7 +44,7 @@ interface SemanticScholarActionContext {
   signal?: AbortSignal;
 }
 
-export const semanticScholarActionHandlers: ProviderActionHandlers<"semantic_scholar", SemanticScholarActionHandler> = {
+const semanticScholarActionHandlers: ProviderActionHandlers<"semantic_scholar", SemanticScholarActionHandler> = {
   async get_paper(input, fetcher, apiKey) {
     const paper = await requestSemanticScholarJson({
       family: "graph",

@@ -47,7 +47,7 @@ interface RepairshoprActionContext {
   signal?: AbortSignal;
 }
 
-export const repairshoprActionHandlers: ProviderActionHandlers<"repairshopr", RepairshoprActionHandler> = {
+const repairshoprActionHandlers: ProviderActionHandlers<"repairshopr", RepairshoprActionHandler> = {
   get_current_user(_input, context) {
     return getCurrentUser(context, "execute");
   },

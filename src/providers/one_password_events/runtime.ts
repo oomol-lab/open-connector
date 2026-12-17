@@ -24,7 +24,7 @@ import {
   runProviderRequest,
 } from "../provider-runtime.ts";
 
-export const onePasswordEventsValidationPath = "/api/v2/auth/introspect";
+const onePasswordEventsValidationPath = "/api/v2/auth/introspect";
 
 type OnePasswordEventsPhase = "validate" | "execute";
 type OnePasswordEventsActionHandler = ProviderRuntimeHandler<OnePasswordEventsContext>;

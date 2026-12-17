@@ -39,7 +39,7 @@ interface NocodbContext {
 
 type NocodbActionHandler = (input: Record<string, unknown>, context: NocodbContext) => Promise<unknown>;
 
-export const nocodbActionHandlers: ProviderActionHandlers<"nocodb", NocodbActionHandler> = {
+const nocodbActionHandlers: ProviderActionHandlers<"nocodb", NocodbActionHandler> = {
   async get_current_user(_input, context) {
     return {
       user: requiredOutputObject(

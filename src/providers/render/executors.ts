@@ -13,7 +13,7 @@ type RenderRequestPhase = "validate" | "execute";
 type RenderQueryValue = string | number | boolean | string[] | undefined;
 type RenderActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const renderActionHandlers: ProviderActionHandlers<"render", RenderActionHandler> = {
+const renderActionHandlers: ProviderActionHandlers<"render", RenderActionHandler> = {
   get_current_user(_input, context) {
     return getCurrentUser(context);
   },

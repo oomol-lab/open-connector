@@ -40,7 +40,7 @@ interface GptzeroJsonRequestOptions {
   phase: GptzeroRequestPhase;
 }
 
-export const gptzeroActionHandlers: ProviderActionHandlers<"gptzero", ProviderRuntimeHandler<ApiKeyProviderContext>> = {
+const gptzeroActionHandlers: ProviderActionHandlers<"gptzero", ProviderRuntimeHandler<ApiKeyProviderContext>> = {
   async detect_text(input, context) {
     const payload = await requestGptzeroJson({
       apiKey: context.apiKey,

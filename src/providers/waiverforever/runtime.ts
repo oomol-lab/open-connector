@@ -10,7 +10,7 @@ export const waiverforeverUserInfoPath = "/openapi/v1/auth/userInfo";
 type WaiverForeverRequestPhase = "validate" | "execute";
 type WaiverForeverActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export interface WaiverForeverUserInfo {
+interface WaiverForeverUserInfo {
   username: string | null;
   raw: Record<string, unknown>;
 }

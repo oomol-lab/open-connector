@@ -20,7 +20,7 @@ interface ReplicateRequestOptions {
   mode?: "validate" | "execute";
 }
 
-export const replicateActionHandlers: ProviderActionHandlers<"replicate", ReplicateActionHandler> = {
+const replicateActionHandlers: ProviderActionHandlers<"replicate", ReplicateActionHandler> = {
   get_account(_input, context) {
     return getAccount(context);
   },

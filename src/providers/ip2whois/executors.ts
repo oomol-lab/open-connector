@@ -23,7 +23,7 @@ interface Ip2whoisRequestInput {
   phase: Ip2whoisRequestPhase;
 }
 
-export const ip2whoisActionHandlers: ProviderActionHandlers<"ip2whois", Ip2whoisActionHandler> = {
+const ip2whoisActionHandlers: ProviderActionHandlers<"ip2whois", Ip2whoisActionHandler> = {
   lookup_domain(input, context) {
     return requestIp2whoisJson(
       {

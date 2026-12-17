@@ -42,7 +42,7 @@ interface PartnerstackListPayload {
 
 type PartnerstackActionHandler = (input: Record<string, unknown>, context: PartnerstackContext) => Promise<unknown>;
 
-export const partnerstackActionHandlers: ProviderActionHandlers<"partnerstack", PartnerstackActionHandler> = {
+const partnerstackActionHandlers: ProviderActionHandlers<"partnerstack", PartnerstackActionHandler> = {
   list_customers(input, context) {
     return listCustomers(input, context);
   },

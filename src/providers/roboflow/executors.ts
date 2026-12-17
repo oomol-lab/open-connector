@@ -30,7 +30,7 @@ const validationPath = "/";
 
 type RoboflowActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const roboflowActionHandlers: ProviderActionHandlers<"roboflow", RoboflowActionHandler> = {
+const roboflowActionHandlers: ProviderActionHandlers<"roboflow", RoboflowActionHandler> = {
   list_projects(_input, context) {
     return executeListProjects(context);
   },

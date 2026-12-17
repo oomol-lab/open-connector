@@ -281,8 +281,11 @@ function normalizeBilibiliArchive(value: unknown): Record<string, unknown> {
   });
 }
 
-export const bilibiliActionHandlers: ProviderActionHandlers<"bilibili", BilibiliActionHandler> =
-  combineProviderActionHandlers(service, bilibiliAccountActionHandlers, bilibiliArticleActionHandlers);
+const bilibiliActionHandlers: ProviderActionHandlers<"bilibili", BilibiliActionHandler> = combineProviderActionHandlers(
+  service,
+  bilibiliAccountActionHandlers,
+  bilibiliArticleActionHandlers,
+);
 
 export const executors: ProviderExecutors = defineProviderExecutors<BilibiliActionContext>({
   service,

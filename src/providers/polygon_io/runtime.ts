@@ -122,8 +122,10 @@ const baseActionHandlers: Partial<ProviderActionHandlers<"polygon_io", PolygonIo
   },
 };
 
-export const polygonIoActionHandlers: ProviderActionHandlers<"polygon_io", PolygonIoActionHandler> =
-  mapProviderActionHandlers(service, polygonIoActions, (_action, name) => {
+const polygonIoActionHandlers: ProviderActionHandlers<"polygon_io", PolygonIoActionHandler> = mapProviderActionHandlers(
+  service,
+  polygonIoActions,
+  (_action, name) => {
     const baseHandler = getProviderActionHandler(baseActionHandlers, name);
     if (baseHandler) return baseHandler;
     if (!expandedPolygonIoActionNames.has(name)) {
@@ -139,7 +141,8 @@ export const polygonIoActionHandlers: ProviderActionHandlers<"polygon_io", Polyg
         fetcher: context.fetcher,
         requestJson: ({ path, query, phase }) => requestPolygonIoJson(context, path, query, phase),
       });
-  });
+  },
+);
 
 export const executors: ProviderExecutors = defineApiKeyProviderExecutors(service, polygonIoActionHandlers);
 

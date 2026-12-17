@@ -2,7 +2,7 @@ import type { ActionDefinition, JsonSchema } from "../../../core/types.ts";
 
 import { s } from "../../../core/json-schema.ts";
 import { defineProviderAction } from "../../../core/provider-definition.ts";
-export const feishuSheetsProviderPermissions = {
+const feishuSheetsProviderPermissions = {
   read: "sheets:spreadsheet:read",
   write: "sheets:spreadsheet:write_only",
   create: "sheets:spreadsheet:create",

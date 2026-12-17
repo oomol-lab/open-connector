@@ -51,7 +51,7 @@ interface SeedanceToolInput {
   type: "web_search";
 }
 
-export interface SeedanceSubmitInput {
+interface SeedanceSubmitInput {
   model: string;
   prompt?: string;
   omniReferenceTaskType?: "auto" | "reference" | "edit" | "extend";
@@ -154,7 +154,7 @@ export async function validateSeedanceCredential(
   };
 }
 
-export function readSeedanceSubmitInput(input: Record<string, unknown>): SeedanceSubmitInput {
+function readSeedanceSubmitInput(input: Record<string, unknown>): SeedanceSubmitInput {
   const images = readImages(input.images);
   const videos = readVideos(input.videos);
   const audios = readAudios(input.audios);
@@ -211,7 +211,7 @@ export function readSeedanceSubmitInput(input: Record<string, unknown>): Seedanc
   };
 }
 
-export function buildSeedanceSubmitBody(input: SeedanceSubmitInput): Record<string, unknown> {
+function buildSeedanceSubmitBody(input: SeedanceSubmitInput): Record<string, unknown> {
   const content: Array<Record<string, unknown>> = [];
   if (input.prompt) content.push({ type: "text", text: input.prompt });
   for (const image of input.images) {
@@ -241,7 +241,7 @@ export function buildSeedanceSubmitBody(input: SeedanceSubmitInput): Record<stri
   });
 }
 
-export function normalizeSeedanceTask(payload: unknown, fallbackTaskId: string): Record<string, unknown> {
+function normalizeSeedanceTask(payload: unknown, fallbackTaskId: string): Record<string, unknown> {
   const record = requiredResponseRecord(payload, "task response");
   const taskId = optionalString(record.id) ?? fallbackTaskId;
   const status = requiredString(record.status, "status", providerResponseError);

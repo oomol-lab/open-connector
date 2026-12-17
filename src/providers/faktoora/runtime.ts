@@ -9,7 +9,7 @@ import {
   providerResponseError,
 } from "../provider-runtime.ts";
 
-export interface FaktooraCredentialCheck {
+interface FaktooraCredentialCheck {
   providerAccountId?: string;
   accountLabel: string;
   providerScopes: string[];
@@ -36,7 +36,7 @@ interface FaktooraActionHandler {
   (input: Record<string, unknown>, context: FaktooraContext): Promise<unknown>;
 }
 
-export const faktooraActionHandlers: ProviderActionHandlers<"faktoora", FaktooraActionHandler> = {
+const faktooraActionHandlers: ProviderActionHandlers<"faktoora", FaktooraActionHandler> = {
   async list_projects(input, context) {
     return requestFaktooraJson({
       ...context,

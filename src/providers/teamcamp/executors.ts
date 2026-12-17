@@ -24,7 +24,7 @@ type TeamcampQueryValue = boolean | number | string | null | undefined;
 type TeamcampRequestPhase = "validate" | "execute";
 type TeamcampActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const teamcampActionHandlers: ProviderActionHandlers<"teamcamp", TeamcampActionHandler> = {
+const teamcampActionHandlers: ProviderActionHandlers<"teamcamp", TeamcampActionHandler> = {
   async list_projects(_input, context): Promise<unknown> {
     const projects = await requestTeamcampJson<Record<string, unknown>[]>({
       apiKey: context.apiKey,

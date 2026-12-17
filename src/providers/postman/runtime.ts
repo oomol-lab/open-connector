@@ -23,7 +23,7 @@ interface PostmanActionContext {
   fetcher: typeof fetch;
 }
 
-export interface PostmanCredentialValidationResult {
+interface PostmanCredentialValidationResult {
   profile: {
     accountId: string;
     displayName: string;

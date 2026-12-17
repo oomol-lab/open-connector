@@ -58,7 +58,7 @@ interface ArxivActionContext {
 
 type ArxivActionHandler = (input: Record<string, unknown>, context: ArxivActionContext) => Promise<unknown>;
 
-export const arxivActionHandlers: ProviderActionHandlers<"arxiv", ArxivActionHandler> = {
+const arxivActionHandlers: ProviderActionHandlers<"arxiv", ArxivActionHandler> = {
   search_papers(input, context) {
     return searchPapers(input, context);
   },

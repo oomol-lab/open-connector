@@ -40,7 +40,7 @@ interface OneSignalRequestInput {
   body?: Record<string, unknown>;
 }
 
-export const onesignalRestApiActionHandlers: ProviderActionHandlers<"onesignal_rest_api", OneSignalActionHandler> = {
+const onesignalRestApiActionHandlers: ProviderActionHandlers<"onesignal_rest_api", OneSignalActionHandler> = {
   create_push_notification(input, context) {
     ensureAppIdIsNotOverridden(input);
     ensureCreatePushNotificationBody(input);

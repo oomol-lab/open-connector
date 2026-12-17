@@ -53,7 +53,7 @@ interface AtlasActionContext {
 
 type AtlasActionHandler = (input: Record<string, unknown>, context: AtlasActionContext) => Promise<unknown>;
 
-export const mongoDbAtlasAdministrationActionHandlers: ProviderActionHandlers<
+const mongoDbAtlasAdministrationActionHandlers: ProviderActionHandlers<
   "mongo_db_atlas_administration",
   AtlasActionHandler
 > = {

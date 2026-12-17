@@ -12,7 +12,7 @@ import {
   runProviderRequest,
 } from "../provider-runtime.ts";
 
-export const walletapApiBaseUrl = "https://api.walletap.io";
+const walletapApiBaseUrl = "https://api.walletap.io";
 
 interface WalletapRequestInput {
   apiKey: string;

@@ -20,13 +20,13 @@ import { defineProviderProxy } from "../provider-proxy.ts";
 import { providerUserAgent, ProviderRequestError, requiredInputString } from "../provider-runtime.ts";
 
 const service = "ninjapear";
-export const ninjapearApiBaseUrl = "https://nubela.co";
+const ninjapearApiBaseUrl = "https://nubela.co";
 
 type NinjapearRequestPhase = "validate" | "execute";
 type NinjapearQueryValue = string | number | boolean | undefined;
 type NinjapearActionHandler = ProviderRuntimeHandler<ApiKeyProviderContext>;
 
-export const ninjapearActionHandlers: ProviderActionHandlers<"ninjapear", NinjapearActionHandler> = {
+const ninjapearActionHandlers: ProviderActionHandlers<"ninjapear", NinjapearActionHandler> = {
   get_credit_balance(_, context) {
     return requestNinjapear("/api/v1/meta/credit-balance", {}, context, "execute");
   },

@@ -32,7 +32,7 @@ export interface QuickbooksContext {
   signal?: AbortSignal;
 }
 
-export interface QuickbooksRequest {
+interface QuickbooksRequest {
   /** Path below `/v3/company/{realmId}/`. */
   path: string;
   method?: "GET" | "POST";
@@ -47,7 +47,7 @@ export interface QuickbooksRequest {
 }
 
 /** One page of a query: the rows plus `totalCount` when the statement was a count. */
-export interface QuickbooksQueryPage {
+interface QuickbooksQueryPage {
   rows: unknown[];
   totalCount: number | null;
 }
@@ -151,7 +151,7 @@ export async function getCompanyInfo(context: QuickbooksContext): Promise<Record
 }
 
 /** Run a query statement and return its rows. */
-export async function runQuery(context: QuickbooksContext, statement: string): Promise<QuickbooksQueryPage> {
+async function runQuery(context: QuickbooksContext, statement: string): Promise<QuickbooksQueryPage> {
   const payload = await quickbooksRequest(context, { path: "query", query: { query: statement } });
   const response = optionalRecord(payload.QueryResponse) ?? {};
   const totalCount = optionalInteger(response.totalCount);
@@ -161,7 +161,7 @@ export async function runQuery(context: QuickbooksContext, statement: string): P
 }
 
 /** The paging envelope shared by every list-shaped output. */
-export function pageResult(rows: unknown[], paging: QuickbooksPaging): Record<string, unknown> {
+function pageResult(rows: unknown[], paging: QuickbooksPaging): Record<string, unknown> {
   const hasMore = rows.length >= paging.maxResults;
   return {
     items: rows,
@@ -312,14 +312,13 @@ export function resolveQuickbooksEnvironment(
 
 const columnPattern = /^[A-Za-z][A-Za-z0-9.]*$/;
 const selectPattern = /^\s*select\s/i;
-const pagingClausePattern = /\b(?:startposition|maxresults)\b/i;
 
-export interface QuickbooksPaging {
+interface QuickbooksPaging {
   startPosition: number;
   maxResults: number;
 }
 
-export interface QuickbooksSelect extends QuickbooksPaging {
+interface QuickbooksSelect extends QuickbooksPaging {
   entity: string;
   conditions: string[];
   orderBy?: string;
@@ -331,7 +330,7 @@ export interface QuickbooksSelect extends QuickbooksPaging {
  * single quote with a backslash, so a backslash has to be escaped as well or a
  * trailing one would swallow the closing quote.
  */
-export function quoteQuickbooksString(value: string): string {
+function quoteQuickbooksString(value: string): string {
   return `'${value.replaceAll("\\", "\\\\").replaceAll("'", "\\'")}'`;
 }
 
@@ -376,7 +375,7 @@ export function readPaging(input: Record<string, unknown>): QuickbooksPaging {
 }
 
 /** Build a `select *` statement with filters, ordering and paging. */
-export function buildSelectStatement(select: QuickbooksSelect): string {
+function buildSelectStatement(select: QuickbooksSelect): string {
   const parts = [`select * from ${select.entity}`];
   if (select.conditions.length > 0) {
     parts.push(`where ${select.conditions.join(" and ")}`);
@@ -405,15 +404,5 @@ export function txnDateConditions(input: Record<string, unknown>): string[] {
 export function assertReadOnlySelect(statement: string): void {
   if (!selectPattern.test(statement)) {
     throw providerInputError("statement must be a read-only query that begins with select");
-  }
-}
-
-/** Reject anything but a `select` statement without its own paging clauses. */
-export function assertSelectStatement(statement: string): void {
-  assertReadOnlySelect(statement);
-  if (pagingClausePattern.test(statement)) {
-    throw providerInputError(
-      "statement must not contain STARTPOSITION or MAXRESULTS; use start_position and max_results",
-    );
   }
 }

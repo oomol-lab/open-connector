@@ -11,7 +11,7 @@ const togetherAiApiBaseUrl = "https://api.together.ai/v1";
 
 type TogetherAiActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const togetherAiActionHandlers: ProviderActionHandlers<"together_ai", TogetherAiActionHandler> = {
+const togetherAiActionHandlers: ProviderActionHandlers<"together_ai", TogetherAiActionHandler> = {
   list_models(_input, context) {
     return togetherAiRequest(context, { path: "/models" });
   },

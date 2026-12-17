@@ -15,7 +15,7 @@ export const metatextaiApiBaseUrl = "https://guard-api.metatext.ai";
 type MetatextaiPhase = "validate" | "execute";
 type MetatextaiActionHandler = (input: Record<string, unknown>, context: MetatextaiActionContext) => Promise<unknown>;
 
-export interface MetatextaiActionContext {
+interface MetatextaiActionContext {
   apiKey: string;
   applicationId: string;
   fetcher: ProviderFetch;

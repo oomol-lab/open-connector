@@ -18,7 +18,7 @@ const streakApiBaseUrl = "https://api.streak.com/api/v1";
 type StreakRequestPhase = "validate" | "execute";
 type StreakActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const streakActionHandlers: ProviderActionHandlers<"streak", StreakActionHandler> = {
+const streakActionHandlers: ProviderActionHandlers<"streak", StreakActionHandler> = {
   async get_current_user(_input, context) {
     const payload = await requestStreakJson("/users/me", context, "execute");
     return {

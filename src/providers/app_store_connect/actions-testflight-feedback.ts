@@ -15,7 +15,7 @@ import {
   resourceObject,
 } from "./schemas.ts";
 
-export const deviceFamilies: readonly string[] = ["IPHONE", "IPAD", "APPLE_TV", "APPLE_WATCH", "MAC", "VISION"];
+const deviceFamilies: readonly string[] = ["IPHONE", "IPAD", "APPLE_TV", "APPLE_WATCH", "MAC", "VISION"];
 const feedbackConnectionTypes: readonly string[] = ["WIFI", "MOBILE_DATA", "WIRE", "UNKNOWN", "NONE"];
 const feedbackSortValues: readonly string[] = ["createdDate", "-createdDate"];
 const buildBundleTypes: readonly string[] = ["APP", "APP_CLIP", "WATCH_APP"];

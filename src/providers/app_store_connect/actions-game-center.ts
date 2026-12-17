@@ -19,7 +19,7 @@ import {
   resourceObject,
 } from "./schemas.ts";
 
-export const gameCenterLeaderboardFormatters: readonly string[] = [
+const gameCenterLeaderboardFormatters: readonly string[] = [
   "INTEGER",
   "DECIMAL_POINT_1_PLACE",
   "DECIMAL_POINT_2_PLACE",
@@ -39,9 +39,9 @@ export const gameCenterLeaderboardFormatters: readonly string[] = [
   "MONEY_KRONER",
   "MONEY_YEN",
 ];
-export const gameCenterLeaderboardSubmissionTypes: readonly string[] = ["BEST_SCORE", "MOST_RECENT_SCORE"];
-export const gameCenterLeaderboardScoreSortTypes: readonly string[] = ["ASC", "DESC"];
-export const gameCenterLeaderboardVisibilities: readonly string[] = ["SHOW_FOR_ALL", "HIDE_FOR_ALL"];
+const gameCenterLeaderboardSubmissionTypes: readonly string[] = ["BEST_SCORE", "MOST_RECENT_SCORE"];
+const gameCenterLeaderboardScoreSortTypes: readonly string[] = ["ASC", "DESC"];
+const gameCenterLeaderboardVisibilities: readonly string[] = ["SHOW_FOR_ALL", "HIDE_FOR_ALL"];
 
 const identifierListInput = (description: string) =>
   s.stringArray(description, { minItems: 1, itemDescription: "An App Store Connect identifier." });
@@ -51,7 +51,7 @@ const identifierListOutput = (description: string) =>
 const freeFormProperties = (description: string) => s.looseObject(description, {});
 const clearableFreeFormProperties = (description: string) => s.nullable(s.looseObject(description, {}));
 
-export const gameCenterDetailResource: JsonSchema = resourceObject(
+const gameCenterDetailResource: JsonSchema = resourceObject(
   "The Game Center configuration of one app. It owns the app's achievements, leaderboards, leaderboard sets, activities and challenges, and links the app to a Game Center group when it shares them with other apps.",
   "App Store Connect identifier for the Game Center detail.",
   {
@@ -69,7 +69,7 @@ export const gameCenterDetailResource: JsonSchema = resourceObject(
   ["gameCenterGroupId", "defaultLeaderboardId", "defaultGroupLeaderboardId"],
 );
 
-export const gameCenterGroupResource: JsonSchema = resourceObject(
+const gameCenterGroupResource: JsonSchema = resourceObject(
   "A Game Center group. Apps in a group share achievements, leaderboards and leaderboard sets.",
   "App Store Connect identifier for the Game Center group.",
   {
@@ -77,7 +77,7 @@ export const gameCenterGroupResource: JsonSchema = resourceObject(
   },
 );
 
-export const gameCenterAppVersionResource: JsonSchema = resourceObject(
+const gameCenterAppVersionResource: JsonSchema = resourceObject(
   "The Game Center enablement of one App Store version, plus the earlier versions it stays multiplayer compatible with.",
   "App Store Connect identifier for the Game Center app version.",
   {
@@ -85,7 +85,7 @@ export const gameCenterAppVersionResource: JsonSchema = resourceObject(
   },
 );
 
-export const gameCenterAchievementResource: JsonSchema = resourceObject(
+const gameCenterAchievementResource: JsonSchema = resourceObject(
   "A Game Center achievement.",
   "App Store Connect identifier for the achievement.",
   {
@@ -103,13 +103,13 @@ export const gameCenterAchievementResource: JsonSchema = resourceObject(
   },
 );
 
-export const gameCenterAchievementVersionResource: JsonSchema = resourceObject(
+const gameCenterAchievementVersionResource: JsonSchema = resourceObject(
   "One version of a Game Center achievement. A new version carries the localizations through App Review.",
   "App Store Connect identifier for the achievement version.",
   { ...gameCenterVersionFields },
 );
 
-export const gameCenterAchievementLocalizationResource: JsonSchema = resourceObject(
+const gameCenterAchievementLocalizationResource: JsonSchema = resourceObject(
   "The achievement text in one locale.",
   "App Store Connect identifier for the achievement localization.",
   {
@@ -120,7 +120,7 @@ export const gameCenterAchievementLocalizationResource: JsonSchema = resourceObj
   },
 );
 
-export const gameCenterLeaderboardResource: JsonSchema = resourceObject(
+const gameCenterLeaderboardResource: JsonSchema = resourceObject(
   "A Game Center leaderboard.",
   "App Store Connect identifier for the leaderboard.",
   {
@@ -149,13 +149,13 @@ export const gameCenterLeaderboardResource: JsonSchema = resourceObject(
   },
 );
 
-export const gameCenterLeaderboardVersionResource: JsonSchema = resourceObject(
+const gameCenterLeaderboardVersionResource: JsonSchema = resourceObject(
   "One version of a Game Center leaderboard.",
   "App Store Connect identifier for the leaderboard version.",
   { ...gameCenterVersionFields },
 );
 
-export const gameCenterLeaderboardLocalizationResource: JsonSchema = resourceObject(
+const gameCenterLeaderboardLocalizationResource: JsonSchema = resourceObject(
   "The leaderboard text and score formatting in one locale.",
   "App Store Connect identifier for the leaderboard localization.",
   {
@@ -171,7 +171,7 @@ export const gameCenterLeaderboardLocalizationResource: JsonSchema = resourceObj
   },
 );
 
-export const gameCenterLeaderboardSetResource: JsonSchema = resourceObject(
+const gameCenterLeaderboardSetResource: JsonSchema = resourceObject(
   "A Game Center leaderboard set that groups related leaderboards under one entry in the Game Center dashboard.",
   "App Store Connect identifier for the leaderboard set.",
   {
@@ -180,13 +180,13 @@ export const gameCenterLeaderboardSetResource: JsonSchema = resourceObject(
   },
 );
 
-export const gameCenterLeaderboardSetVersionResource: JsonSchema = resourceObject(
+const gameCenterLeaderboardSetVersionResource: JsonSchema = resourceObject(
   "One version of a Game Center leaderboard set.",
   "App Store Connect identifier for the leaderboard set version.",
   { ...gameCenterVersionFields },
 );
 
-export const gameCenterLeaderboardSetLocalizationResource: JsonSchema = resourceObject(
+const gameCenterLeaderboardSetLocalizationResource: JsonSchema = resourceObject(
   "The leaderboard set name in one locale.",
   "App Store Connect identifier for the leaderboard set localization.",
   {
@@ -195,7 +195,7 @@ export const gameCenterLeaderboardSetLocalizationResource: JsonSchema = resource
   },
 );
 
-export const gameCenterLeaderboardSetMemberLocalizationResource: JsonSchema = resourceObject(
+const gameCenterLeaderboardSetMemberLocalizationResource: JsonSchema = resourceObject(
   "The name one leaderboard is shown under inside one leaderboard set, in one locale.",
   "App Store Connect identifier for the leaderboard set member localization.",
   {
@@ -204,22 +204,22 @@ export const gameCenterLeaderboardSetMemberLocalizationResource: JsonSchema = re
   },
 );
 
-export const gameCenterAchievementImageResource: JsonSchema = gameCenterImageResource(
+const gameCenterAchievementImageResource: JsonSchema = gameCenterImageResource(
   "The image shown with a Game Center achievement localization.",
   "App Store Connect identifier for the achievement image.",
 );
 
-export const gameCenterLeaderboardImageResource: JsonSchema = gameCenterImageResource(
+const gameCenterLeaderboardImageResource: JsonSchema = gameCenterImageResource(
   "The image shown with a Game Center leaderboard localization.",
   "App Store Connect identifier for the leaderboard image.",
 );
 
-export const gameCenterLeaderboardSetImageResource: JsonSchema = gameCenterImageResource(
+const gameCenterLeaderboardSetImageResource: JsonSchema = gameCenterImageResource(
   "The image shown with a Game Center leaderboard set localization.",
   "App Store Connect identifier for the leaderboard set image.",
 );
 
-export const gameCenterLeaderboardEntrySubmissionResource: JsonSchema = resourceObject(
+const gameCenterLeaderboardEntrySubmissionResource: JsonSchema = resourceObject(
   "A score submitted to a Game Center leaderboard on behalf of a player.",
   "App Store Connect identifier for the leaderboard entry submission.",
   {
@@ -240,7 +240,7 @@ export const gameCenterLeaderboardEntrySubmissionResource: JsonSchema = resource
   },
 );
 
-export const gameCenterPlayerAchievementSubmissionResource: JsonSchema = resourceObject(
+const gameCenterPlayerAchievementSubmissionResource: JsonSchema = resourceObject(
   "Achievement progress submitted for a player.",
   "App Store Connect identifier for the player achievement submission.",
   {

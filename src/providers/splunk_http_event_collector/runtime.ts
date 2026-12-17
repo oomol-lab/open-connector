@@ -12,7 +12,7 @@ import {
   defaultProviderRequestTimeoutMs,
 } from "../provider-runtime.ts";
 
-export interface SplunkHttpEventCollectorCredentialCheck {
+interface SplunkHttpEventCollectorCredentialCheck {
   providerAccountId?: string;
   accountLabel: string;
   providerScopes: string[];
@@ -48,7 +48,7 @@ interface SplunkHecRequestInput {
 
 type SplunkHecActionHandler = (input: SplunkHecActionInput, fetcher: typeof fetch) => Promise<unknown>;
 
-export const splunkHttpEventCollectorActionHandlers: ProviderActionHandlers<
+const splunkHttpEventCollectorActionHandlers: ProviderActionHandlers<
   "splunk_http_event_collector",
   SplunkHecActionHandler
 > = {

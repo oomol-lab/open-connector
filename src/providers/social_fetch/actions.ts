@@ -5,7 +5,7 @@ import { defineProviderAction } from "../../core/provider-definition.ts";
 
 const service = "social_fetch";
 
-export const socialFetchProfilePlatforms = [
+const socialFetchProfilePlatforms = [
   "tiktok",
   "instagram",
   "twitter",

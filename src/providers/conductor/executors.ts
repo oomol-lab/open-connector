@@ -13,7 +13,7 @@ const conductorWebsitesPath = "/v2/entities/websites";
 type ConductorRequestPhase = "validate" | "execute";
 type ConductorActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const conductorActionHandlers: ProviderActionHandlers<"conductor", ConductorActionHandler> = {
+const conductorActionHandlers: ProviderActionHandlers<"conductor", ConductorActionHandler> = {
   list_websites(_input, context) {
     return requestWrappedConductorJson({
       path: conductorWebsitesPath,

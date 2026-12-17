@@ -16,7 +16,7 @@ import {
   providerResponseError,
 } from "../provider-runtime.ts";
 
-export interface SorftimeCredentialCheck {
+interface SorftimeCredentialCheck {
   providerAccountId?: string;
   accountLabel: string;
   providerScopes: string[];

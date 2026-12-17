@@ -16,7 +16,7 @@ import {
   ProviderRequestError,
 } from "../provider-runtime.ts";
 
-export const e2bApiBaseUrl = "https://api.e2b.app";
+const e2bApiBaseUrl = "https://api.e2b.app";
 
 const e2bValidationPath = "/v2/sandboxes";
 

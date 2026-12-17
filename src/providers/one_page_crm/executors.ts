@@ -52,7 +52,7 @@ interface OnePageCrmRequestOptions {
 
 type OnePageCrmActionHandler = (input: Record<string, unknown>, context: OnePageCrmActionContext) => Promise<unknown>;
 
-export const onePageCrmActionHandlers: ProviderActionHandlers<"one_page_crm", OnePageCrmActionHandler> = {
+const onePageCrmActionHandlers: ProviderActionHandlers<"one_page_crm", OnePageCrmActionHandler> = {
   list_contacts(input, context) {
     return listRecords({
       context,

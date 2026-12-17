@@ -21,7 +21,7 @@ interface SliteRequestOptions {
   body?: Record<string, unknown>;
 }
 
-export const sliteActionHandlers: ProviderActionHandlers<"slite", SliteActionHandler> = {
+const sliteActionHandlers: ProviderActionHandlers<"slite", SliteActionHandler> = {
   list_notes: listNotes,
   get_note: getNote,
   create_note: createNote,

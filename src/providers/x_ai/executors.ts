@@ -11,7 +11,7 @@ const xAiApiBaseUrl = "https://api.x.ai/v1";
 
 type XAiActionHandler = ProviderRuntimeHandler<ApiKeyProviderContext>;
 
-export const xAiActionHandlers: ProviderActionHandlers<"x_ai", XAiActionHandler> = {
+const xAiActionHandlers: ProviderActionHandlers<"x_ai", XAiActionHandler> = {
   list_models(_input, context) {
     return xAiRequest(context, { path: "/models", mode: "execute" });
   },

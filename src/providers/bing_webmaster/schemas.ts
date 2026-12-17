@@ -311,7 +311,7 @@ export const keywordStatsOutput: JsonSchema = s.object(
   { optional: ["BroadImpressions", "Impressions", "Date", "Query"], additionalProperties: true },
 );
 
-export const linkCountOutput: JsonSchema = s.object(
+const linkCountOutput: JsonSchema = s.object(
   "An inbound link count for a page.",
   {
     Count: s.integer("The number of inbound links."),
@@ -320,7 +320,7 @@ export const linkCountOutput: JsonSchema = s.object(
   { optional: ["Count", "Url"], additionalProperties: true },
 );
 
-export const linkDetailOutput: JsonSchema = s.object(
+const linkDetailOutput: JsonSchema = s.object(
   "An inbound link and its anchor text.",
   {
     AnchorText: s.string("The anchor text of the inbound link."),

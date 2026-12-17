@@ -13,7 +13,7 @@ const validationPath = "/api/external/user/list";
 
 type Handler = ProviderRuntimeHandler<ApiKeyProviderContext>;
 
-export const recruiterflowActionHandlers: ProviderActionHandlers<"recruiterflow", Handler> = {
+const recruiterflowActionHandlers: ProviderActionHandlers<"recruiterflow", Handler> = {
   async list_jobs(input, context) {
     const raw = objectPayload(
       await recruiterflowRequest("/api/external/job/list", context, {

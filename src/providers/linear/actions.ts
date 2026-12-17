@@ -436,7 +436,7 @@ const actions: LinearActionSource[] = [
   ),
 ];
 
-export type LinearActionName =
+type LinearActionName =
   | "create_attachment"
   | "create_comment_reaction"
   | "create_linear_comment"

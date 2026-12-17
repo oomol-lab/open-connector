@@ -32,7 +32,7 @@ interface RocketlaneListEnvelope {
   pagination: Record<string, unknown>;
 }
 
-export const rocketlaneActionHandlers: ProviderActionHandlers<"rocketlane", RocketlaneActionHandler> = {
+const rocketlaneActionHandlers: ProviderActionHandlers<"rocketlane", RocketlaneActionHandler> = {
   list_projects(input, context) {
     return listProjects(input, context);
   },

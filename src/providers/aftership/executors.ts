@@ -34,7 +34,7 @@ interface AftershipRequest {
   body?: Record<string, unknown>;
 }
 
-export const aftershipActionHandlers: ProviderActionHandlers<"aftership", AftershipActionHandler> = {
+const aftershipActionHandlers: ProviderActionHandlers<"aftership", AftershipActionHandler> = {
   async create_tracking(input, context) {
     const payload = await requestAftership(
       { method: "POST", path: "/trackings", body: compactObject(input) },

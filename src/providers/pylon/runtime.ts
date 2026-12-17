@@ -13,7 +13,7 @@ type PylonPhase = "validate" | "execute";
 type PylonQueryValue = string | number | boolean | undefined;
 type PylonActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const pylonActionHandlers: ProviderActionHandlers<"pylon", PylonActionHandler> = {
+const pylonActionHandlers: ProviderActionHandlers<"pylon", PylonActionHandler> = {
   async get_me(_input, context) {
     const payload = await requestPylonJson({
       path: "/me",

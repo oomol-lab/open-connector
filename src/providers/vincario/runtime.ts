@@ -14,8 +14,8 @@ import {
   runProviderRequest,
 } from "../provider-runtime.ts";
 
-export const vincarioApiBaseUrl = "https://api.vincario.com/3.2";
-export interface VincarioContext {
+const vincarioApiBaseUrl = "https://api.vincario.com/3.2";
+interface VincarioContext {
   apiKey: string;
   secretKey: string;
   fetcher: ProviderFetch;

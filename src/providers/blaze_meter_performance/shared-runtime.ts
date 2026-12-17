@@ -19,15 +19,15 @@ import {
   providerUserAgent,
 } from "../provider-runtime.ts";
 
-export const blazeMeterApiBaseUrl = "https://a.blazemeter.com/api/v4";
+const blazeMeterApiBaseUrl = "https://a.blazemeter.com/api/v4";
 export const blazeMeterValidationPath = "/user";
 
 const blazeMeterRequestBaseUrl = "https://a.blazemeter.com/api/v4/";
 const blazeMeterFetch = createProviderFetch({ skipDnsValidation: true });
 
-export type BlazeMeterPhase = "validate" | "execute";
-export type BlazeMeterMethod = "GET" | "PUT";
-export type BlazeMeterQuery = Record<string, boolean | number | string | string[] | undefined>;
+type BlazeMeterPhase = "validate" | "execute";
+type BlazeMeterMethod = "GET" | "PUT";
+type BlazeMeterQuery = Record<string, boolean | number | string | string[] | undefined>;
 export type BlazeMeterActionHandler = ProviderRuntimeHandler<BlazeMeterContext>;
 
 export interface BlazeMeterContext {

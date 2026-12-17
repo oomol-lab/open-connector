@@ -82,7 +82,7 @@ type BatchUpdateResponse = {
   writeControl?: Record<string, unknown>;
 };
 
-export const googledocsActionHandlers: ProviderActionHandlers<"googledocs", ActionHandler> = {
+const googledocsActionHandlers: ProviderActionHandlers<"googledocs", ActionHandler> = {
   copy_document(input, { accessToken, fetcher }) {
     return copyDocument(input, accessToken, fetcher);
   },

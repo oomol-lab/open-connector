@@ -5,7 +5,7 @@ import { defineProviderAction } from "../../core/provider-definition.ts";
 
 const service = "swaggerhub";
 
-export type SwaggerHubActionName =
+type SwaggerHubActionName =
   | "search_registry_specs"
   | "search_apis"
   | "list_owner_apis"

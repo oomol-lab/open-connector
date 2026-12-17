@@ -73,7 +73,7 @@ export const credentialValidators: CredentialValidators = {
   },
 };
 
-export async function executeFormalooAction(
+async function executeFormalooAction(
   input: FormalooActionInput & {
     actionName: string;
     input: Record<string, unknown>;

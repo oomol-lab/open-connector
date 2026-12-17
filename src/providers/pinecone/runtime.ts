@@ -13,7 +13,7 @@ export const pineconeApiVersion = "2026-04";
 type PineconeActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 type PineconeHttpMethod = "GET" | "POST" | "PATCH" | "DELETE";
 
-export const pineconeActionHandlers: ProviderActionHandlers<"pinecone", PineconeActionHandler> = {
+const pineconeActionHandlers: ProviderActionHandlers<"pinecone", PineconeActionHandler> = {
   async list_indexes(_input, context) {
     const payload = await requestControlJson(context, "/indexes", "GET");
     const record = requireObjectPayload(payload, "Pinecone indexes response");

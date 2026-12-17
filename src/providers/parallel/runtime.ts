@@ -11,13 +11,13 @@ import {
   providerResponseError,
 } from "../provider-runtime.ts";
 
-export const parallelApiBaseUrl = "https://api.parallel.ai";
+const parallelApiBaseUrl = "https://api.parallel.ai";
 
 type ParallelActionContext = ApiKeyProviderContext;
 
 type ParallelActionHandler = (input: Record<string, unknown>, context: ParallelActionContext) => Promise<unknown>;
 
-export const parallelActionHandlers: ProviderActionHandlers<"parallel", ParallelActionHandler> = {
+const parallelActionHandlers: ProviderActionHandlers<"parallel", ParallelActionHandler> = {
   async search(input, context) {
     const payload = await requestParallel({
       path: "/v1/search",

@@ -40,7 +40,7 @@ interface AblyJsonResponse {
 
 type AblyActionHandler = (input: Record<string, unknown>, context: AblyActionContext) => Promise<unknown>;
 
-export const ablyActionHandlers: ProviderActionHandlers<"ably", AblyActionHandler> = {
+const ablyActionHandlers: ProviderActionHandlers<"ably", AblyActionHandler> = {
   async batch_presence(input, context): Promise<unknown> {
     const separator = optionalString(input.separator) ?? defaultChannelSeparator;
     const channels = normalizeChannels(input.channels, separator);

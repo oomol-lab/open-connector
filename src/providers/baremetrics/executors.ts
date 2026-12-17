@@ -20,7 +20,7 @@ const baremetricsApiBaseUrl = "https://api.baremetrics.com";
 type BaremetricsActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 type BaremetricsPhase = "validate" | "execute";
 
-export const baremetricsActionHandlers: ProviderActionHandlers<"baremetrics", BaremetricsActionHandler> = {
+const baremetricsActionHandlers: ProviderActionHandlers<"baremetrics", BaremetricsActionHandler> = {
   list_sources(_input, context) {
     return listSources(context);
   },

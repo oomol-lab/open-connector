@@ -4,7 +4,7 @@ import { compactObject, optionalString, requiredString } from "../../core/cast.t
 import { assertPublicHttpUrl, isPrivateNetworkAccessAllowed } from "../../core/request.ts";
 import { providerUserAgent, ProviderRequestError } from "../provider-runtime.ts";
 
-export const planeCloudApiBaseUrl = "https://api.plane.so";
+const planeCloudApiBaseUrl = "https://api.plane.so";
 
 interface PlaneContext {
   apiKey: string;

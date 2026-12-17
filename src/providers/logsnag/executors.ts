@@ -12,7 +12,7 @@ const logsnagApiBaseUrl = "https://api.logsnag.com/v1";
 
 type LogsnagActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const logsnagActionHandlers: ProviderActionHandlers<"logsnag", LogsnagActionHandler> = {
+const logsnagActionHandlers: ProviderActionHandlers<"logsnag", LogsnagActionHandler> = {
   publish_event(input, context) {
     return requestLogsnag("log", "POST", input, context);
   },

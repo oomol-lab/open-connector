@@ -12,7 +12,7 @@ const geokeoValidationQuery = "ZZQXV NO MATCH PLACE 19700101";
 
 type GeokeoActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const geokeoActionHandlers: ProviderActionHandlers<"geokeo", GeokeoActionHandler> = {
+const geokeoActionHandlers: ProviderActionHandlers<"geokeo", GeokeoActionHandler> = {
   geocode_forward(input, context) {
     return geokeoRequest(
       "/geocode/v1/search.php",

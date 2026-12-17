@@ -2,13 +2,13 @@ import { optionalRecord, optionalString, requiredString } from "../../core/cast.
 import { assertPublicHttpUrl } from "../../core/request.ts";
 import { providerInputError, ProviderRequestError } from "../provider-runtime.ts";
 
-export interface AliyunSlsResourceScopeEntry {
+interface AliyunSlsResourceScopeEntry {
   endpoint: string;
   project: string;
   logstores?: string[];
 }
 
-export type AliyunSlsResourceScope = AliyunSlsResourceScopeEntry[];
+type AliyunSlsResourceScope = AliyunSlsResourceScopeEntry[];
 
 export interface AliyunSlsCredential {
   accessKeyId: string;
@@ -18,13 +18,13 @@ export interface AliyunSlsCredential {
   resourceScope?: AliyunSlsResourceScope;
 }
 
-export interface AliyunSlsProjectTarget {
+interface AliyunSlsProjectTarget {
   endpoint: string;
   project: string;
   scopeEntry?: AliyunSlsResourceScopeEntry;
 }
 
-export interface AliyunSlsLogstoreTarget extends AliyunSlsProjectTarget {
+interface AliyunSlsLogstoreTarget extends AliyunSlsProjectTarget {
   logstore: string;
 }
 
@@ -73,10 +73,7 @@ export function normalizeAliyunSlsEndpoint(value: string, fieldName = "endpoint"
 }
 
 /** Parse the optional connector-local SLS resource allowlist. */
-export function parseAliyunSlsResourceScope(
-  value: unknown,
-  defaultEndpoint: string,
-): AliyunSlsResourceScope | undefined {
+function parseAliyunSlsResourceScope(value: unknown, defaultEndpoint: string): AliyunSlsResourceScope | undefined {
   if (value == null || (typeof value === "string" && value.trim() === "")) {
     return undefined;
   }

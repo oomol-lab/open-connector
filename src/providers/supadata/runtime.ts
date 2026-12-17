@@ -5,7 +5,7 @@ import type { ProviderFetch } from "../provider-runtime.ts";
 import { compactObject, optionalNumber, optionalRecord, optionalString } from "../../core/cast.ts";
 import { providerUserAgent, ProviderRequestError } from "../provider-runtime.ts";
 
-export const supadataApiBaseUrl = "https://api.supadata.ai/v1";
+const supadataApiBaseUrl = "https://api.supadata.ai/v1";
 
 type SupadataRequestPhase = "validate" | "execute";
 type SupadataActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;

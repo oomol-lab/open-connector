@@ -23,14 +23,13 @@ import {
 export {
   compactObject,
   optionalBoolean,
-  optionalIntegerLike as asOptionalInteger,
   optionalRecord as asOptionalObject,
   pickOptionalBoolean,
   pickOptionalInteger,
   pickOptionalString,
 };
 
-export type GoogleQueryValue = string | readonly string[] | undefined;
+type GoogleQueryValue = string | readonly string[] | undefined;
 
 const service = "googlesheets";
 
@@ -52,7 +51,7 @@ export async function googleJsonRequest<T>(
   return (await response.json()) as T;
 }
 
-export async function googleRequest(
+async function googleRequest(
   url: string,
   input: {
     accessToken: string;
@@ -166,7 +165,7 @@ export function normalizeSpreadsheet(payload: Record<string, unknown>): Record<s
   };
 }
 
-export function normalizeSheet(payload: Record<string, unknown>): Partial<Record<string, unknown>> {
+function normalizeSheet(payload: Record<string, unknown>): Partial<Record<string, unknown>> {
   return compactUnknownObject({
     properties: normalizeSheetProperties(optionalRecord(payload.properties) ?? {}),
     data: Array.isArray(payload.data) ? payload.data.map((item) => asObject(item)) : undefined,

@@ -9,7 +9,7 @@ export const instatusApiBaseUrl = "https://api.instatus.com";
 
 type InstatusRequestPhase = "validate" | "execute";
 
-export interface InstatusActionContext extends ApiKeyProviderContext {
+interface InstatusActionContext extends ApiKeyProviderContext {
   apiKey: string;
   fetcher: typeof fetch;
 }

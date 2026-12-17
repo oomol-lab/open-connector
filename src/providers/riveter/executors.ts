@@ -33,7 +33,7 @@ export const proxy: ProviderProxyExecutor = defineProviderProxy({
 
 type RiveterActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const riveterActionHandlers: ProviderActionHandlers<"riveter", RiveterActionHandler> = {
+const riveterActionHandlers: ProviderActionHandlers<"riveter", RiveterActionHandler> = {
   get_account(_input, context) {
     return requestRiveterObject({
       method: "GET",

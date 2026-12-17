@@ -11,7 +11,7 @@ import { HttpRequestError } from "../server/api/http-utils.ts";
 import { customMcpNameKey, DEFAULT_MCP_OAUTH_CLIENT_NAME, suggestMcpService } from "./definition.ts";
 import { prepareMcpRegistration } from "./registration.ts";
 
-export interface CustomMcpServiceOptions {
+interface CustomMcpServiceOptions {
   catalog: CustomMcpCatalog;
   store: CustomMcpStore;
   oauthClientConfigs: OAuthClientConfigService;

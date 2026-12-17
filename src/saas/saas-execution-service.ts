@@ -13,7 +13,7 @@ const discoveryRejections = new Set([
   "proxy_not_supported",
 ]);
 
-export interface SaasExecutionServiceOptions {
+interface SaasExecutionServiceOptions {
   projects: SaasProjectService;
   client: SaasClient;
 }

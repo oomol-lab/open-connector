@@ -250,7 +250,7 @@ export function resolveHomeAssistantBaseUrl(input: {
 }
 
 /** One Home Assistant REST call, before the base URL and credential are applied. */
-export interface HomeAssistantRequest {
+interface HomeAssistantRequest {
   context: HomeAssistantActionContext;
   /** Path below the instance base URL, always starting with `/api`. */
   path: string;
@@ -266,7 +266,7 @@ export async function requestHomeAssistantJson(input: HomeAssistantRequest): Pro
 }
 
 /** Issue a Home Assistant REST call and return the raw text body, for endpoints that are not JSON. */
-export async function requestHomeAssistantText(input: HomeAssistantRequest): Promise<string> {
+async function requestHomeAssistantText(input: HomeAssistantRequest): Promise<string> {
   const response = await requestHomeAssistant(input);
   return response.text();
 }

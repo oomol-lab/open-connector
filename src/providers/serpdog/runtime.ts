@@ -24,7 +24,7 @@ interface SerpdogAccountInfo {
   billing_history?: Array<Record<string, unknown>>;
 }
 
-export const serpdogActionHandlers: ProviderActionHandlers<"serpdog", SerpdogActionHandler> = {
+const serpdogActionHandlers: ProviderActionHandlers<"serpdog", SerpdogActionHandler> = {
   async get_account_info(_input, context) {
     return requestSerpdogAccountInfo(context, "execute");
   },

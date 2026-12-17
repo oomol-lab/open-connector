@@ -74,7 +74,7 @@ type JimengRequestInput = {
   signal?: AbortSignal;
 };
 
-export const jimengAiActionHandlers: ProviderActionHandlers<"jimeng_ai", JimengActionHandler> = {
+const jimengAiActionHandlers: ProviderActionHandlers<"jimeng_ai", JimengActionHandler> = {
   submit_image_generation_4_0(input, context) {
     return submitImageTask(input, context, reqKeys.imageGeneration40);
   },

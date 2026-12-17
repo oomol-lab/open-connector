@@ -14,10 +14,10 @@ import {
 } from "../provider-runtime.ts";
 
 export const vonageApiBaseUrl = "https://rest.nexmo.com";
-export const vonageReportsApiBaseUrl = "https://api.nexmo.com";
+const vonageReportsApiBaseUrl = "https://api.nexmo.com";
 const invalidInputSmsStatuses = new Set(["2", "3", "6", "7", "12", "15", "17", "22", "23", "29", "33"]);
 
-export interface VonageContext {
+interface VonageContext {
   apiKey: string;
   apiSecret: string;
   fetcher: ProviderFetch;

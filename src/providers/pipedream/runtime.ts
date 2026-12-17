@@ -17,7 +17,7 @@ export const pipedreamApiBaseUrl: string = "https://api.pipedream.com/v1";
 type PipedreamActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 type PipedreamQueryValue = string | number | undefined;
 
-export const pipedreamActionHandlers: ProviderActionHandlers<"pipedream", PipedreamActionHandler> = {
+const pipedreamActionHandlers: ProviderActionHandlers<"pipedream", PipedreamActionHandler> = {
   async get_current_user(_input, context) {
     return { user: normalizeUser(await pipedreamGet("/users/me", {}, context, "execute")) };
   },

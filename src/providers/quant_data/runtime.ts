@@ -13,7 +13,7 @@ import {
 } from "../provider-runtime.ts";
 
 type QuantDataPhase = "validate" | "execute";
-export const quantDataApiBaseUrl = "https://api.quantdata.us";
+const quantDataApiBaseUrl = "https://api.quantdata.us";
 
 const endpointByAction: Record<string, string> = {
   get_gainers_losers: "/v1/options/tool/gainers-losers",

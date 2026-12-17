@@ -27,7 +27,7 @@ interface Api2pdfActionContext {
 
 type Api2pdfActionHandler = (input: Record<string, unknown>, context: Api2pdfActionContext) => Promise<unknown>;
 
-export const api2pdfActionHandlers: ProviderActionHandlers<"api2pdf", Api2pdfActionHandler> = {
+const api2pdfActionHandlers: ProviderActionHandlers<"api2pdf", Api2pdfActionHandler> = {
   markdown_to_pdf(input, context) {
     return executeMarkdownToPdf(input, context);
   },

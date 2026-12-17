@@ -10,18 +10,18 @@ interface XmlElement {
 
 type XmlNode = Record<string, unknown>;
 
-export interface PubmedAbstractSection {
+interface PubmedAbstractSection {
   label: string | null;
   text: string;
 }
 
-export interface PubmedAuthor {
+interface PubmedAuthor {
   name: string;
   orcid: string | null;
   affiliations: string[];
 }
 
-export interface PubmedJournal {
+interface PubmedJournal {
   title: string | null;
   abbreviation: string | null;
   issn: string | null;

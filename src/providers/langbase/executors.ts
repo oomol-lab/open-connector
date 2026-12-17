@@ -19,7 +19,7 @@ const langbaseRetrievePath = "/v1/memory/retrieve";
 type LangbaseRequestPhase = "validate" | "execute";
 type LangbaseActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const langbaseActionHandlers: ProviderActionHandlers<"langbase", LangbaseActionHandler> = {
+const langbaseActionHandlers: ProviderActionHandlers<"langbase", LangbaseActionHandler> = {
   list_memories(_input, context) {
     return listLangbaseMemories(context);
   },

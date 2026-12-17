@@ -63,7 +63,7 @@ interface MyMindRequest {
 
 type ActionHandler = (input: Record<string, unknown>, context: MyMindContext) => Promise<unknown>;
 
-export const myMindActionHandlers: ProviderActionHandlers<"mymind", ActionHandler> = {
+const myMindActionHandlers: ProviderActionHandlers<"mymind", ActionHandler> = {
   async search_objects(input, context) {
     const limit = optionalInteger(input.limit) ?? defaultSearchLimit;
     const payload = await requestJson(

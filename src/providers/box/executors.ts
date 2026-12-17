@@ -44,7 +44,7 @@ const boxItemFields = [
 
 type ActionHandler = (input: Record<string, unknown>, context: OAuthProviderContext) => Promise<unknown>;
 
-export const boxActionHandlers: ProviderActionHandlers<"box", ActionHandler> = {
+const boxActionHandlers: ProviderActionHandlers<"box", ActionHandler> = {
   get_current_user(_input, context) {
     return getCurrentUser(context);
   },

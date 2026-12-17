@@ -19,7 +19,7 @@ interface PretixCredential {
   baseUrl: string;
 }
 
-export interface PretixActionContext extends PretixCredential {
+interface PretixActionContext extends PretixCredential {
   fetcher: ProviderFetch;
   signal?: AbortSignal;
 }

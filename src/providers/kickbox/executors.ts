@@ -16,7 +16,7 @@ const kickboxValidationEmail = "hello@example.com";
 type KickboxRequestPhase = "validate" | "execute";
 type KickboxActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const kickboxActionHandlers: ProviderActionHandlers<"kickbox", KickboxActionHandler> = {
+const kickboxActionHandlers: ProviderActionHandlers<"kickbox", KickboxActionHandler> = {
   verify_email(input, context) {
     return requestKickboxVerify({
       apiKey: context.apiKey,

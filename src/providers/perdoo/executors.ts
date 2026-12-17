@@ -138,7 +138,7 @@ const upsertCommitMutation = `
   }
 `;
 
-export const perdooActionHandlers: ProviderActionHandlers<"perdoo", PerdooActionHandler> = {
+const perdooActionHandlers: ProviderActionHandlers<"perdoo", PerdooActionHandler> = {
   async list_goals(input, context) {
     const data = await requestPerdooData(
       {

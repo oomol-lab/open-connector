@@ -19,7 +19,7 @@ const maxTools = 10_000;
 const maxToolArgumentsBytes = 1_000_000;
 const maxErrorMessageLength = 2_000;
 
-export const serverTypes: readonly AifinMarketServerType[] = [
+const serverTypes: readonly AifinMarketServerType[] = [
   "stock_data",
   "fund_data",
   "index_data",
@@ -72,7 +72,7 @@ const backendKlinePeriod: Record<string, string> = {
   "6mo": "15",
 };
 
-export interface DiscoveredTools {
+interface DiscoveredTools {
   serverType: AifinMarketServerType;
   tools: unknown[];
 }

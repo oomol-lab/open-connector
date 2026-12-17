@@ -156,7 +156,7 @@ export async function validateNextcloudCredential(
   };
 }
 
-export function normalizeNextcloudBaseUrl(
+function normalizeNextcloudBaseUrl(
   value: unknown,
   allowPrivateNetwork: boolean = isPrivateNetworkAccessAllowed(),
 ): string {

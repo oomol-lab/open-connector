@@ -122,7 +122,7 @@ const listOutput = (key: string, itemSchema: JsonSchema, description: string) =>
     `A paged SmugMug ${key} response.`,
   );
 
-export type SmugmugActionName =
+type SmugmugActionName =
   | "get_user"
   | "get_user_profile"
   | "get_user_features"

@@ -13,7 +13,7 @@ const nextDnsValidationPath = "/profiles";
 type NextDnsRequestPhase = "validate" | "execute";
 type NextDnsActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const nextDnsActionHandlers: ProviderActionHandlers<"next_dns", NextDnsActionHandler> = {
+const nextDnsActionHandlers: ProviderActionHandlers<"next_dns", NextDnsActionHandler> = {
   async list_profiles(_input, context) {
     return normalizeNextDnsListPayload(
       await requestNextDnsJson({

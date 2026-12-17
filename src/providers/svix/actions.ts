@@ -5,7 +5,7 @@ import { defineProviderAction } from "../../core/provider-definition.ts";
 
 const service = "svix";
 
-export type SvixActionName =
+type SvixActionName =
   | "list_event_types"
   | "get_event_type"
   | "create_event_type"

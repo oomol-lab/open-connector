@@ -45,7 +45,7 @@ interface QuriiriResponseBody {
 
 type QuriiriActionHandler = (input: Record<string, unknown>, context: QuriiriContext) => Promise<unknown>;
 
-export const quriiriActionHandlers: ProviderActionHandlers<"quriiri", QuriiriActionHandler> = {
+const quriiriActionHandlers: ProviderActionHandlers<"quriiri", QuriiriActionHandler> = {
   send_sms(input, context) {
     return quriiriRequest(context, {
       method: "POST",
@@ -148,7 +148,7 @@ export const credentialValidators: CredentialValidators = {
   },
 };
 
-export function normalizeQuriiriApiBaseUrl(value: unknown): string {
+function normalizeQuriiriApiBaseUrl(value: unknown): string {
   const raw = requiredString(value, "apiBaseUrl", providerInputError);
   const url = assertPublicHttpUrl(raw, {
     fieldName: "apiBaseUrl",

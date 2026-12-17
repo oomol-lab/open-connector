@@ -8,7 +8,7 @@ import {
 
 export const nimbleApiBaseUrl = "https://app.nimble.com/api/v1";
 
-export interface NimbleContext {
+interface NimbleContext {
   apiKey: string;
   fetcher: typeof fetch;
   signal?: AbortSignal;

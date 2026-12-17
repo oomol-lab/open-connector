@@ -37,7 +37,7 @@ interface RocketChatContext {
 
 type RocketChatActionHandler = (input: Record<string, unknown>, context: RocketChatContext) => Promise<unknown>;
 
-export const rocketChatActionHandlers: ProviderActionHandlers<"rocket_chat", RocketChatActionHandler> = {
+const rocketChatActionHandlers: ProviderActionHandlers<"rocket_chat", RocketChatActionHandler> = {
   async get_me(_input, context) {
     const profile = await requestRocketChatObject({
       credential: context.credential,

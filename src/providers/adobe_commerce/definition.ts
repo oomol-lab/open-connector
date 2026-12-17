@@ -4,7 +4,7 @@ import { adobeCommerceActions } from "./actions.ts";
 
 const service = "adobe_commerce";
 
-export const adobeCommerceCredentialHelpUrl = "https://developer.adobe.com/commerce/webapi/get-started/authentication/";
+const adobeCommerceCredentialHelpUrl = "https://developer.adobe.com/commerce/webapi/get-started/authentication/";
 
 export const provider: ProviderDefinition = {
   service,

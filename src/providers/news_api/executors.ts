@@ -11,7 +11,7 @@ const newsApiBaseUrl = "https://newsapi.org";
 
 type NewsApiActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const newsApiActionHandlers: ProviderActionHandlers<"news_api", NewsApiActionHandler> = {
+const newsApiActionHandlers: ProviderActionHandlers<"news_api", NewsApiActionHandler> = {
   get_everything(input, context) {
     return executeNewsApiGet("/v2/everything", input, context, {
       q: optionalString(input.q),

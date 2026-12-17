@@ -33,7 +33,7 @@ interface SalesmateRequestInput {
   phase: SalesmatePhase;
 }
 
-export const salesmateActionHandlers: ProviderActionHandlers<"salesmate", SalesmateActionHandler> = {
+const salesmateActionHandlers: ProviderActionHandlers<"salesmate", SalesmateActionHandler> = {
   async create_company(input, context) {
     const payload = await requestSalesmateJson(
       { method: "POST", path: "/apis/company/v4", body: buildBodyWithCustomFields(input), phase: "execute" },

@@ -92,7 +92,7 @@ export type CatalogStore = {
   executableActionIds: Set<string>;
 };
 
-export interface CreateCatalogStoreOptions {
+interface CreateCatalogStoreOptions {
   executableActionIds?: Iterable<string>;
 }
 
@@ -102,7 +102,7 @@ export interface ExecutableActionOptions extends CreateCatalogStoreOptions {
   executableServices?: Iterable<string>;
 }
 
-export interface LoadCatalogOptions extends ExecutableActionOptions {
+interface LoadCatalogOptions extends ExecutableActionOptions {
   /** Keep action schemas on disk and read them back on demand (see `OOMOL_CONNECT_CATALOG_LAZY_SCHEMAS`). */
   lazySchemas?: boolean;
   /**

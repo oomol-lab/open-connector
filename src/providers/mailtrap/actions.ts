@@ -3,7 +3,7 @@ import type { ActionDefinition, JsonSchema } from "../../core/types.ts";
 import { s } from "../../core/json-schema.ts";
 import { defineProviderAction } from "../../core/provider-definition.ts";
 
-export type MailtrapActionName =
+type MailtrapActionName =
   | "list_accounts"
   | "list_projects"
   | "get_project"

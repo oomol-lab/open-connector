@@ -49,7 +49,7 @@ interface RevenueCatList {
   url: string;
 }
 
-export const revenueCatActionHandlers: ProviderActionHandlers<"revenuecat", RevenueCatActionHandler> = {
+const revenueCatActionHandlers: ProviderActionHandlers<"revenuecat", RevenueCatActionHandler> = {
   list_projects(input, context) {
     return listRevenueCatResource("/v2/projects", input, context, "projects");
   },

@@ -7,7 +7,7 @@ import { defaultMigrationSource } from "../migration-source.ts";
 const migrationLockNamespace = 1_326_382_671;
 const migrationLockId = 1;
 
-export interface PostgresMigrationOptions {
+interface PostgresMigrationOptions {
   pool: Pool;
   logger?: RuntimeLogger;
   migrations?: MigrationSource;

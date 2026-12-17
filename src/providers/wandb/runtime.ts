@@ -13,7 +13,7 @@ import { withMcpClient } from "../mcp-client.ts";
 import { mapProviderActionSources } from "../provider-executors.ts";
 import { providerUserAgent, ProviderRequestError } from "../provider-runtime.ts";
 
-export interface WandbMcpContext {
+interface WandbMcpContext {
   endpoint: URL;
   apiKey: string;
   availableActions?: ReadonlySet<string>;
@@ -26,7 +26,7 @@ type WandbMcpToolResult = Awaited<ReturnType<Client["callTool"]>>;
 const defaultEndpoint = "https://mcp.withwandb.com/mcp";
 const requestTimeoutMs = 60_000;
 
-export const wandbMcpTools: ProviderActionSources<"wandb", string> = {
+const wandbMcpTools: ProviderActionSources<"wandb", string> = {
   query_weave_traces: "query_weave_traces_tool",
   count_weave_traces: "count_weave_traces_tool",
   resolve_trace_roots: "resolve_trace_roots_tool",
@@ -135,7 +135,7 @@ export function normalizeWandbMcpEndpoint(
   return url;
 }
 
-export async function callWandbMcpTool(
+async function callWandbMcpTool(
   context: WandbMcpContext,
   toolName: string,
   args: Record<string, unknown>,

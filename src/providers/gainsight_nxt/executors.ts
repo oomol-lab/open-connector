@@ -37,7 +37,7 @@ type GainsightNxtActionHandler = (
   context: GainsightNxtActionContext,
 ) => Promise<unknown>;
 
-export const gainsightNxtActionHandlers: ProviderActionHandlers<"gainsight_nxt", GainsightNxtActionHandler> = {
+const gainsightNxtActionHandlers: ProviderActionHandlers<"gainsight_nxt", GainsightNxtActionHandler> = {
   async insert_companies(input, context) {
     const payload = await requestGainsightJson({
       ...context,

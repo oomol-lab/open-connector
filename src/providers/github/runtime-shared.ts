@@ -46,7 +46,7 @@ interface GitHubTextTailRequest {
   signal?: AbortSignal;
 }
 
-export interface GitHubTextTail {
+interface GitHubTextTail {
   text: string;
   sizeBytes: number;
   returnedBytes: number;

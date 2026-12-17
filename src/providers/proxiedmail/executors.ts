@@ -38,7 +38,7 @@ interface ProxiedmailActionContext {
 
 type ProxiedmailActionHandler = (input: Record<string, unknown>, context: ProxiedmailActionContext) => Promise<unknown>;
 
-export const proxiedmailActionHandlers: ProviderActionHandlers<"proxiedmail", ProxiedmailActionHandler> = {
+const proxiedmailActionHandlers: ProviderActionHandlers<"proxiedmail", ProxiedmailActionHandler> = {
   async list_proxy_bindings(_input, context) {
     const payload = await requestProxiedmailJson({
       apiKey: context.apiKey,

@@ -20,7 +20,7 @@ type PexelsQueryValue = string | number | undefined;
 type PexelsPhase = "validate" | "execute";
 type PexelsActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const pexelsActionHandlers: ProviderActionHandlers<"pexels", PexelsActionHandler> = {
+const pexelsActionHandlers: ProviderActionHandlers<"pexels", PexelsActionHandler> = {
   search_photos(input, context) {
     return getPhotoList("/v1/search", input, context, {
       query: requiredInputString(input.query, "query"),

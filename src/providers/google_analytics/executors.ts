@@ -28,9 +28,9 @@ import { googleAnalyticsOAuthScopes } from "./scopes.ts";
 
 const service = "google_analytics";
 
-export const googleAnalyticsDataApiBaseUrl = "https://analyticsdata.googleapis.com/v1beta";
-export const googleAnalyticsDataApiAlphaBaseUrl = "https://analyticsdata.googleapis.com/v1alpha";
-export const googleAnalyticsAdminApiBaseUrl = "https://analyticsadmin.googleapis.com/v1beta";
+const googleAnalyticsDataApiBaseUrl = "https://analyticsdata.googleapis.com/v1beta";
+const googleAnalyticsDataApiAlphaBaseUrl = "https://analyticsdata.googleapis.com/v1alpha";
+const googleAnalyticsAdminApiBaseUrl = "https://analyticsadmin.googleapis.com/v1beta";
 
 type GoogleAnalyticsRuntimeDeps = OAuthProviderContext;
 
@@ -39,7 +39,7 @@ type GoogleAnalyticsActionHandler = (
   context: GoogleAnalyticsRuntimeDeps,
 ) => Promise<unknown>;
 
-export const googleAnalyticsActionHandlers: ProviderActionHandlers<"google_analytics", GoogleAnalyticsActionHandler> = {
+const googleAnalyticsActionHandlers: ProviderActionHandlers<"google_analytics", GoogleAnalyticsActionHandler> = {
   list_account_summaries: listAccountSummaries,
   list_properties: listProperties,
   get_metadata: getMetadata,

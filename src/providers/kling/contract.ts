@@ -2,7 +2,7 @@ import type { KlingAudioMode, KlingModel, KlingMultimodalLimits, KlingResolution
 
 import { klingModelDefinitions } from "./models.ts";
 
-export const klingPromptMaxLength = 2500;
+const klingPromptMaxLength = 2500;
 
 export type KlingMediaRole =
   | "first_frame"

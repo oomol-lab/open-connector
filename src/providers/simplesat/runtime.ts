@@ -5,8 +5,8 @@ import type { ApiKeyProviderContext } from "../provider-executors.ts";
 import { optionalRawString, optionalRecord, optionalString, requiredString } from "../../core/cast.ts";
 import { providerUserAgent, ProviderRequestError, runProviderRequest } from "../provider-runtime.ts";
 
-export const simplesatApiBaseUrl = "https://api.simplesat.io";
-export const simplesatValidationPath = "/api/v1/surveys";
+const simplesatApiBaseUrl = "https://api.simplesat.io";
+const simplesatValidationPath = "/api/v1/surveys";
 
 const simplesatCredentialHelpUrl = "https://app.simplesat.io/settings/api-keys/";
 

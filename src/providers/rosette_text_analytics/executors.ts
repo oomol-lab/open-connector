@@ -29,7 +29,7 @@ type RosetteTextAnalyticsActionHandler = (
   context: ApiKeyProviderContext,
 ) => Promise<unknown>;
 
-export const rosetteTextAnalyticsActionHandlers: ProviderActionHandlers<
+const rosetteTextAnalyticsActionHandlers: ProviderActionHandlers<
   "rosette_text_analytics",
   RosetteTextAnalyticsActionHandler
 > = {

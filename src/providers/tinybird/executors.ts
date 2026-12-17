@@ -21,7 +21,7 @@ import { defineProviderProxy } from "../provider-proxy.ts";
 import { providerInputError, ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
 import { tinybirdDefaultApiBaseUrl } from "./constants.ts";
 
-export const tinybirdAllowedApiBaseUrls: readonly string[] = [
+const tinybirdAllowedApiBaseUrls: readonly string[] = [
   "https://api.europe-west2.gcp.tinybird.co",
   tinybirdDefaultApiBaseUrl,
   "https://api.us-east.tinybird.co",
@@ -62,7 +62,7 @@ interface TinybirdRequestInput {
   notFoundAsInvalidInput?: boolean;
 }
 
-export const tinybirdActionHandlers: ProviderActionHandlers<"tinybird", TinybirdActionHandler> = {
+const tinybirdActionHandlers: ProviderActionHandlers<"tinybird", TinybirdActionHandler> = {
   run_sql_query(input, context) {
     return runSqlQuery(input, context);
   },
@@ -134,7 +134,7 @@ export const credentialValidators: CredentialValidators = {
   },
 };
 
-export function resolveTinybirdApiBaseUrl(value: unknown): string {
+function resolveTinybirdApiBaseUrl(value: unknown): string {
   const rawApiBaseUrl = optionalString(value);
   if (!rawApiBaseUrl) {
     return tinybirdDefaultApiBaseUrl;

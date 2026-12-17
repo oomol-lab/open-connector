@@ -23,7 +23,7 @@ interface IncidentIoRequestInput {
   phase: RequestPhase;
 }
 
-export const incidentIoActionHandlers: ProviderActionHandlers<"incident_io", IncidentIoActionHandler> = {
+const incidentIoActionHandlers: ProviderActionHandlers<"incident_io", IncidentIoActionHandler> = {
   list_incidents(input, context) {
     return listIncidents(input, context);
   },

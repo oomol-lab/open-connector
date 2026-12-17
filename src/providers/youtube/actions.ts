@@ -360,7 +360,7 @@ const deletionOutput = s.object("A YouTube deletion acknowledgement wrapper.", {
   }),
 });
 
-export type YoutubeActionName =
+type YoutubeActionName =
   | "search"
   | "list_videos"
   | "list_channels"

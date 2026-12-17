@@ -28,7 +28,7 @@ type OpenfootballWorldcupActionHandler = (
   context: OpenfootballWorldcupContext,
 ) => Promise<unknown>;
 
-export const openfootballWorldcupActionHandlers: ProviderActionHandlers<
+const openfootballWorldcupActionHandlers: ProviderActionHandlers<
   "openfootball_worldcup",
   OpenfootballWorldcupActionHandler
 > = {

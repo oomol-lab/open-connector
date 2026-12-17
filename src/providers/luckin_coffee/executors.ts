@@ -19,7 +19,7 @@ const luckinRequestTimeoutMs = 60_000;
 type LuckinActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 type LuckinMcpToolResult = Awaited<ReturnType<Client["callTool"]>>;
 
-export const luckinActionHandlers: ProviderActionHandlers<"luckin_coffee", LuckinActionHandler> = {
+const luckinActionHandlers: ProviderActionHandlers<"luckin_coffee", LuckinActionHandler> = {
   queryShopList(input, context) {
     return callLuckinMcpTool(context, "queryShopList", input);
   },

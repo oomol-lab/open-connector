@@ -12,7 +12,7 @@ import {
 } from "../provider-runtime.ts";
 
 export const baiduMapsApiBaseUrl = "https://api.map.baidu.com";
-export const baiduMapsValidationPath = "/reverse_geocoding/v3/";
+const baiduMapsValidationPath = "/reverse_geocoding/v3/";
 
 export interface BaiduMapsActionContext {
   apiKey: string;

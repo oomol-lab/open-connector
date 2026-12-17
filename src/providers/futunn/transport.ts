@@ -15,7 +15,7 @@ export interface FutunnActionInput {
 
 export const futunnApiBaseUrl = "https://webapi.futunn.com";
 
-export async function readFutunnResponse(response: Response, allowNoData = false): Promise<Record<string, unknown>> {
+async function readFutunnResponse(response: Response, allowNoData = false): Promise<Record<string, unknown>> {
   let payload: unknown;
   try {
     payload = JSON.parse(await response.text(), (key: string, value: unknown, context?: { source?: string }) => {

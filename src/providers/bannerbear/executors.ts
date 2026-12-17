@@ -22,7 +22,7 @@ const bannerbearSyncApiBaseUrl = "https://sync.api.bannerbear.com";
 
 type BannerbearActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const bannerbearActionHandlers: ProviderActionHandlers<"bannerbear", BannerbearActionHandler> = {
+const bannerbearActionHandlers: ProviderActionHandlers<"bannerbear", BannerbearActionHandler> = {
   get_auth(input, context) {
     return getBannerbearAuth(input, context);
   },

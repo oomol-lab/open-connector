@@ -26,7 +26,7 @@ const concordApiBaseUrl = "https://api.concordnow.com/api/rest/1";
 type ConcordPhase = "validate" | "execute";
 type ConcordActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const concordActionHandlers: ProviderActionHandlers<"concord", ConcordActionHandler> = {
+const concordActionHandlers: ProviderActionHandlers<"concord", ConcordActionHandler> = {
   async get_current_user(_input, context) {
     return { user: await requestConcordObject("/user/me", context, "execute", "current user") };
   },

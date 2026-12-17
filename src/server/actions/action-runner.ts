@@ -25,7 +25,7 @@ import { SaasError, saasExecutionFailureKind } from "../../saas/saas-client.ts";
 import { bindTransitFilesToScope } from "../files/transit-file-store.ts";
 import { createRunLogRedaction, safeRunLogError, summarizeForRunLog } from "./run-log-summary.ts";
 
-export interface ActionRunnerOptions extends RuntimeExecutionOptions {
+interface ActionRunnerOptions extends RuntimeExecutionOptions {
   catalog: CatalogStore;
   providerLoader: IProviderLoader;
   connections: ConnectionService;

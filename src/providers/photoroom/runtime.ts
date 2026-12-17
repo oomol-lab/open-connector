@@ -128,7 +128,7 @@ async function editPhotoroomProductImage(
   };
 }
 
-export function buildPhotoroomEditUrl(input: Record<string, unknown>): URL {
+function buildPhotoroomEditUrl(input: Record<string, unknown>): URL {
   const url = new URL(photoroomEditUrl);
   url.searchParams.set("imageUrl", requireTrimmedInputString(input.imageUrl, "imageUrl"));
 

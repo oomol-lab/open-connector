@@ -9,7 +9,7 @@ const netlifyValidationPath = "/user";
 const maxSourceBytes = 100 * 1024 * 1024;
 
 type NetlifyRequestPhase = "validate" | "execute";
-export interface NetlifyActionContext {
+interface NetlifyActionContext {
   accessToken: string;
   fetcher: typeof fetch;
 }

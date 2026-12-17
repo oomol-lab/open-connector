@@ -43,7 +43,7 @@ interface HeadoutActionContext {
 }
 type HeadoutActionHandler = (input: Record<string, unknown>, context: HeadoutActionContext) => Promise<unknown>;
 
-export const headoutActionHandlers: ProviderActionHandlers<"headout", HeadoutActionHandler> = {
+const headoutActionHandlers: ProviderActionHandlers<"headout", HeadoutActionHandler> = {
   async list_cities(input, context) {
     const payload = await requestHeadoutJson({
       context,

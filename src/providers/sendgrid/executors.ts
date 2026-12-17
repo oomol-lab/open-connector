@@ -66,7 +66,7 @@ function buildValidationProviderMetadata(
   });
 }
 
-export const sendgridActionHandlers: ProviderActionHandlers<"sendgrid", SendgridActionHandler> = {
+const sendgridActionHandlers: ProviderActionHandlers<"sendgrid", SendgridActionHandler> = {
   get_account_info(_input, context) {
     return getAccountInfo(context);
   },

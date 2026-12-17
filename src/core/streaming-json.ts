@@ -1,4 +1,4 @@
-export interface StreamingJsonOptions {
+interface StreamingJsonOptions {
   maxBytes: number;
   maxMetadataChars: number;
   signal?: AbortSignal;

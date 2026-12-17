@@ -35,7 +35,7 @@ type ScrapflyPhase = "validate" | "execute";
 type ScrapflyQueryValue = string | number | boolean | undefined;
 type ScrapflyActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const scrapflyActionHandlers: ProviderActionHandlers<"scrapfly", ScrapflyActionHandler> = {
+const scrapflyActionHandlers: ProviderActionHandlers<"scrapfly", ScrapflyActionHandler> = {
   async scrape(input, context) {
     const response = await requestScrapflyJson(
       scrapflyScrapeApiUrl,

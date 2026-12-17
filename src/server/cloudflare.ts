@@ -36,7 +36,7 @@ export interface CloudflareExecutionContext {
 
 const secretCodecCache = new PromiseCache<ISecretCodec>();
 
-export interface CloudflareWorkerOptions {
+interface CloudflareWorkerOptions {
   /**
    * Providers registered next to the bundled ones, as with `createConnectorRuntime({ customProviders })`. A bundled or
    * duplicate service id throws when the worker is created.

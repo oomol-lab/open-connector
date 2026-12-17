@@ -83,7 +83,7 @@ export interface ConnectWithoutAuthInput {
   connectionName?: string;
 }
 
-export interface ConnectionServiceOptions {
+interface ConnectionServiceOptions {
   providerHttpDispatch?: ProviderHttpDispatchOptions;
   catalog: CatalogStore;
   oauthCredentials?: IOAuthCredentialRefresher;
@@ -95,7 +95,7 @@ export interface ConnectionServiceOptions {
   onConnected?: (summary: ConnectionSummary, credential: ResolvedCredential) => Promise<void>;
 }
 
-export interface DisconnectOptions {
+interface DisconnectOptions {
   /**
    * `true` also requests OAuth token revocation at the provider once the credential is
    * deleted here, and the answer's `revoked` says how that went. Omitted or

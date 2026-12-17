@@ -9,7 +9,7 @@ interface ApiKeyProviderActionInput {
   input: Record<string, unknown>;
 }
 
-export const unthreadApiBaseUrl = "https://api.unthread.io/api";
+const unthreadApiBaseUrl = "https://api.unthread.io/api";
 
 interface UnthreadActionInput extends ApiKeyProviderActionInput {
   actionName: string;

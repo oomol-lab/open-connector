@@ -15,7 +15,7 @@ import { callBtMcpTool, createBtMcpContext, listBtMcpTools, validateBtMcpCredent
 
 const service = "bt_mcp";
 
-export const btMcpActionHandlers: ProviderActionHandlers<"bt_mcp", ProviderRuntimeHandler<BtMcpContext>> = {
+const btMcpActionHandlers: ProviderActionHandlers<"bt_mcp", ProviderRuntimeHandler<BtMcpContext>> = {
   async list_tools(_input, context) {
     return { tools: await listBtMcpTools(context) };
   },

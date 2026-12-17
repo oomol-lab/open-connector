@@ -78,7 +78,7 @@ export interface OAuthAuthorizationState {
   clientConfig?: OAuthClientSnapshot;
 }
 
-export interface OAuthFlowServiceOptions {
+interface OAuthFlowServiceOptions {
   clientConfigs: OAuthClientConfigService;
   connections: ConnectionService;
   providerLoader: IProviderLoader;

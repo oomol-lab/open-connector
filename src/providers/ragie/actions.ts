@@ -474,7 +474,7 @@ export const ragieActions: ProviderActionDefinition[] = [
   }),
 ];
 
-export type RagieActionName =
+type RagieActionName =
   | "retrieve"
   | "list_documents"
   | "get_document"

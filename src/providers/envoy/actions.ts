@@ -275,7 +275,7 @@ export const envoyActions: ProviderActionDefinition<EnvoyActionName>[] = [
   }),
 ];
 
-export type EnvoyActionName =
+type EnvoyActionName =
   | "list_locations"
   | "get_location"
   | "list_employees"

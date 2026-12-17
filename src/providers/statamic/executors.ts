@@ -17,7 +17,7 @@ const statamicApiBaseUrl = "https://statamic.com/api/v1";
 type StatamicPhase = "validate" | "execute";
 type StatamicActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const statamicActionHandlers: ProviderActionHandlers<"statamic", StatamicActionHandler> = {
+const statamicActionHandlers: ProviderActionHandlers<"statamic", StatamicActionHandler> = {
   async list_sites(_input, context) {
     const payload = await requestStatamicJson({
       path: "/sites",

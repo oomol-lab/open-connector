@@ -27,7 +27,7 @@ export function loadDocsHandler(openapiUrl = "/openapi.json"): Promise<Middlewar
   });
 }
 
-export interface DocsRoutesOptions {
+interface DocsRoutesOptions {
   catalog: CatalogStore;
   publicOrigin: string;
   serveDocumentation?: boolean;

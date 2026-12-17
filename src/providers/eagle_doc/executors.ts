@@ -31,7 +31,7 @@ type EagleDocRequestPhase = "validate" | "execute";
 type EagleDocActionContext = ApiKeyProviderContext;
 type EagleDocActionHandler = (input: Record<string, unknown>, context: EagleDocActionContext) => Promise<unknown>;
 
-export const eagleDocActionHandlers: ProviderActionHandlers<"eagle_doc", EagleDocActionHandler> = {
+const eagleDocActionHandlers: ProviderActionHandlers<"eagle_doc", EagleDocActionHandler> = {
   process_finance_document(input, context) {
     return processFinanceDocument(input, context);
   },

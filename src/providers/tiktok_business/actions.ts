@@ -696,7 +696,7 @@ export const tiktokBusinessActions: ProviderActionDefinition[] = actionDefinitio
   defineProviderAction(service, definition),
 );
 
-export type TikTokBusinessActionName =
+type TikTokBusinessActionName =
   | "list_advertisers"
   | "list_campaigns"
   | "list_gmv_max_stores"

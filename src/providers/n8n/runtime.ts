@@ -493,7 +493,7 @@ export async function validateN8nCredential(
  * With it on, a self-hosted instance may be a plain-HTTP LAN/overlay target.
  * The shared guard decides which hosts are safe in both modes.
  */
-export function normalizeN8nInstanceUrl(
+function normalizeN8nInstanceUrl(
   input?: string,
   allowPrivateNetwork: boolean = isPrivateNetworkAccessAllowed(),
 ): string {
@@ -539,7 +539,7 @@ export function normalizeN8nInstanceUrl(
   return `${parsed.origin}${normalizedPath}`;
 }
 
-export function buildN8nApiBaseUrl(instanceUrl: string): string {
+function buildN8nApiBaseUrl(instanceUrl: string): string {
   return `${trimTrailingSlash(instanceUrl)}/api/v1`;
 }
 

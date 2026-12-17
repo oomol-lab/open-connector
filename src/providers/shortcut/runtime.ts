@@ -10,7 +10,7 @@ import {
   providerInputError,
 } from "../provider-runtime.ts";
 
-export const shortcutApiBaseUrl = "https://api.app.shortcut.com/api/v3/";
+const shortcutApiBaseUrl = "https://api.app.shortcut.com/api/v3/";
 const shortcutValidatePath = "member";
 
 type ShortcutRequestPhase = "validate" | "execute";

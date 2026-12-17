@@ -27,7 +27,7 @@ interface HarmonicAiStatusPayload {
   status: number;
 }
 
-export const harmonicAiActionHandlers: ProviderActionHandlers<"harmonic_ai", HarmonicAiActionHandler> = {
+const harmonicAiActionHandlers: ProviderActionHandlers<"harmonic_ai", HarmonicAiActionHandler> = {
   enrich_company(input, context) {
     return harmonicAiEnrich(input, context, "/companies");
   },

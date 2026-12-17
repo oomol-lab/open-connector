@@ -22,7 +22,7 @@ type IpqualityscoreRequestPhase = "validate" | "execute";
 type IpqualityscoreFamily = "email" | "ip" | "phone" | "url";
 type IpqualityscoreActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const ipqualityscoreActionHandlers: ProviderActionHandlers<"ipqualityscore", IpqualityscoreActionHandler> = {
+const ipqualityscoreActionHandlers: ProviderActionHandlers<"ipqualityscore", IpqualityscoreActionHandler> = {
   check_ip_reputation(input, context) {
     const ipAddress = readRequiredString(input.ipAddress, "ipAddress");
     if (isIP(ipAddress) === 0) {

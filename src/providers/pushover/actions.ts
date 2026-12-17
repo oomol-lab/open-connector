@@ -118,7 +118,7 @@ export const pushoverActions: ProviderActionDefinition[] = [
   action("listen_client_websocket", "write", "Listen briefly to the Pushover Open Client WebSocket server.", raw),
 ];
 
-export type PushoverActionName =
+type PushoverActionName =
   | "send_message"
   | "validate_user_or_group"
   | "get_app_limits"

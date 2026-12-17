@@ -11,7 +11,7 @@ import {
   providerUserAgent,
 } from "../provider-runtime.ts";
 
-export const svixApiBaseUrl = "https://api.svix.com";
+const svixApiBaseUrl = "https://api.svix.com";
 const svixApiPrefix = "/api/v1";
 const svixValidationPath = `${svixApiPrefix}/app`;
 const svixDefaultRequestTimeoutMs = 15_000;
@@ -26,7 +26,7 @@ const svixRegionalApiBaseUrlById: Record<string, string> = {
 type SvixJsonObject = Record<string, unknown>;
 type SvixQueryValue = string | number | boolean | null | undefined | Array<string | number | boolean>;
 
-export interface SvixActionContext {
+interface SvixActionContext {
   apiKey: string;
   baseUrl: string;
   fetcher: typeof fetch;

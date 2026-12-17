@@ -29,7 +29,7 @@ interface CincopaContext {
   signal?: AbortSignal;
 }
 
-export const cincopaActionHandlers: ProviderActionHandlers<
+const cincopaActionHandlers: ProviderActionHandlers<
   "cincopa",
   (input: Record<string, unknown>, context: CincopaContext) => Promise<unknown>
 > = {

@@ -40,7 +40,7 @@ interface OnePasswordRequestInput {
   query?: Record<string, string | number | boolean | undefined>;
 }
 
-export const onePasswordActionHandlers: ProviderActionHandlers<"one_password", OnePasswordActionHandler> = {
+const onePasswordActionHandlers: ProviderActionHandlers<"one_password", OnePasswordActionHandler> = {
   async get_health(_input, context) {
     const health = await requestOnePasswordJson({
       context,

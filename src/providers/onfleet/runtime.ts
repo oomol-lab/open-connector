@@ -12,7 +12,7 @@ import {
   providerResponseError,
 } from "../provider-runtime.ts";
 
-export const onfleetApiBaseUrl = "https://onfleet.com/api/v2";
+const onfleetApiBaseUrl = "https://onfleet.com/api/v2";
 
 type OnfleetRequestPhase = "validate" | "execute";
 export interface OnfleetActionContext {
@@ -102,7 +102,7 @@ export async function validateOnfleetCredential(
   };
 }
 
-export async function requestOnfleetJson(
+async function requestOnfleetJson(
   context: OnfleetActionContext,
   request: OnfleetRequestInput,
   phase: OnfleetRequestPhase = "execute",

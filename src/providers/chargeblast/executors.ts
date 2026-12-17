@@ -20,7 +20,7 @@ const chargeblastMaxResponseBytes = 10 * 1024 * 1024;
 type ChargeblastPhase = "validate" | "execute";
 type ChargeblastActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const chargeblastActionHandlers: ProviderActionHandlers<"chargeblast", ChargeblastActionHandler> = {
+const chargeblastActionHandlers: ProviderActionHandlers<"chargeblast", ChargeblastActionHandler> = {
   async list_alerts(input, context) {
     const payload = await requestChargeblastJson(
       buildPath("/api/v2/alerts", {

@@ -15,7 +15,7 @@ interface ApiKeyProviderActionInput {
   input: Record<string, unknown>;
 }
 
-export const smartsuiteApiBaseUrl = "https://app.smartsuite.com/api/v1";
+const smartsuiteApiBaseUrl = "https://app.smartsuite.com/api/v1";
 
 interface SmartsuiteActionInput extends ApiKeyProviderActionInput {
   actionName: string;

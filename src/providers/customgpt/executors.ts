@@ -26,7 +26,7 @@ const customgptApiBaseUrl = "https://app.customgpt.ai";
 type CustomgptRequestPhase = "validate" | "execute";
 type CustomgptActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const customgptActionHandlers: ProviderActionHandlers<"customgpt", CustomgptActionHandler> = {
+const customgptActionHandlers: ProviderActionHandlers<"customgpt", CustomgptActionHandler> = {
   list_agents(input, context) {
     return executeListAgents(input, context);
   },

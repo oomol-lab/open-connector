@@ -12,7 +12,7 @@ import {
 } from "../../core/cast.ts";
 import { providerUserAgent, ProviderRequestError } from "../provider-runtime.ts";
 
-export const subvisoryApiBaseUrl = "https://www.subvisory.com";
+const subvisoryApiBaseUrl = "https://www.subvisory.com";
 const validationPath = "/api/v1/subscriptions";
 
 type SubvisoryRequestMode = "validate" | "execute";

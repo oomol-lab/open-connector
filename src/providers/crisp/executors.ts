@@ -46,7 +46,7 @@ interface CrispEnvelope {
   data: unknown;
 }
 
-export const crispActionHandlers: ProviderActionHandlers<"crisp", CrispActionHandler> = {
+const crispActionHandlers: ProviderActionHandlers<"crisp", CrispActionHandler> = {
   async get_website(_input, context) {
     return {
       website: normalizeCrispWebsite(await crispGetData(buildWebsitePath(context.websiteId), context), context),

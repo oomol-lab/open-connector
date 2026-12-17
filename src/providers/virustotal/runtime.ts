@@ -14,8 +14,8 @@ import {
 } from "../../core/cast.ts";
 import { providerInputError, ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
 
-export const virustotalApiBaseUrl = "https://www.virustotal.com/api/v3";
-export const virustotalLargeFileThresholdBytes: number = 32 * 1024 * 1024;
+const virustotalApiBaseUrl = "https://www.virustotal.com/api/v3";
+const virustotalLargeFileThresholdBytes: number = 32 * 1024 * 1024;
 
 type VirustotalRequestPhase = "validate" | "execute";
 type VirustotalActionHandler = ProviderRuntimeHandler<ApiKeyProviderContext>;

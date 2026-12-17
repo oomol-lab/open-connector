@@ -30,7 +30,7 @@ interface ScrapeGraphAiRequestInput {
   phase: ScrapeGraphAiRequestPhase;
 }
 
-export const scrapeGraphAiActionHandlers: ProviderActionHandlers<"scrape_graph_ai", ScrapeGraphAiActionHandler> = {
+const scrapeGraphAiActionHandlers: ProviderActionHandlers<"scrape_graph_ai", ScrapeGraphAiActionHandler> = {
   scrape(input, context) {
     return requestScrapeGraphAiJson({
       apiKey: context.apiKey,

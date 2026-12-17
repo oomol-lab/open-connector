@@ -6,7 +6,7 @@ import type { SaasCleanup, SaasProjectStore } from "../server/storage/saas-proje
 import { withRuntimeExecution } from "../core/runtime-execution.ts";
 import { SaasClient, SaasError } from "./saas-client.ts";
 
-export interface SaasCleanupServiceOptions extends RuntimeExecutionOptions {
+interface SaasCleanupServiceOptions extends RuntimeExecutionOptions {
   store: SaasProjectStore;
   requests: ConnectionRequestStore;
   client?: SaasClient;

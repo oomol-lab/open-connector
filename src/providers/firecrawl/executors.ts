@@ -71,7 +71,7 @@ interface FirecrawlActionContext {
 
 type FirecrawlActionHandler = (input: Record<string, unknown>, context: FirecrawlActionContext) => Promise<unknown>;
 
-export const firecrawlActionHandlers: ProviderActionHandlers<"firecrawl", FirecrawlActionHandler> = {
+const firecrawlActionHandlers: ProviderActionHandlers<"firecrawl", FirecrawlActionHandler> = {
   scrape: firecrawlPostAction("/v2/scrape", buildDirectBody),
   batch_scrape: firecrawlPostAction("/v2/batch/scrape", buildDirectBody),
   batch_scrape_get: firecrawlGetAction((input) => `/v2/batch/scrape/${String(input.id)}`),

@@ -19,7 +19,7 @@ const providerSide422Codes = new Set([405, 412, 413]);
 
 type PostmarkActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const postmarkActionHandlers: ProviderActionHandlers<"postmark", PostmarkActionHandler> = {
+const postmarkActionHandlers: ProviderActionHandlers<"postmark", PostmarkActionHandler> = {
   get_server: (_input: Record<string, unknown>, context: ApiKeyProviderContext) =>
     requestPostmarkJson({ path: validationPath, context, mode: "execute" }),
   send_email: (input: Record<string, unknown>, context: ApiKeyProviderContext) =>

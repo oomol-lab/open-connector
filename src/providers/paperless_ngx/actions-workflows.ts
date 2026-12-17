@@ -118,7 +118,7 @@ const workflowTriggerNestedInputSchema = s.object(
   { optional: ["id", ...workflowTriggerOptionalInputFields] },
 );
 
-export const workflowTriggerSchema: JsonSchema = s.looseObject("A Paperless-ngx workflow trigger.", {
+const workflowTriggerSchema: JsonSchema = s.looseObject("A Paperless-ngx workflow trigger.", {
   id: s.integer("The trigger id."),
   type: s.integer(workflowTriggerTypeDescription),
   sources: s.array("Document sources the trigger reacts to.", s.integer(workflowTriggerSourceDescription)),
@@ -299,7 +299,7 @@ const workflowActionWebhookSchema = s.looseObject("Webhook settings of a webhook
   include_document: s.boolean("Whether the document file is attached."),
 });
 
-export const workflowActionSchema: JsonSchema = s.looseObject("A Paperless-ngx workflow action.", {
+const workflowActionSchema: JsonSchema = s.looseObject("A Paperless-ngx workflow action.", {
   id: s.integer("The action id."),
   type: s.integer(workflowActionTypeDescription),
   assign_title: s.nullableString("Title template, or null."),
@@ -348,7 +348,7 @@ export const workflowActionSchema: JsonSchema = s.looseObject("A Paperless-ngx w
   ai_overwrite_existing: s.boolean("Whether existing field values are overwritten."),
 });
 
-export const workflowDetailSchema: JsonSchema = extendObject(
+const workflowDetailSchema: JsonSchema = extendObject(
   "A Paperless-ngx workflow with its triggers and actions.",
   workflowSchema,
   {

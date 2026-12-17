@@ -28,7 +28,7 @@ const bouncerApiBaseUrl = "https://api.usebouncer.com";
 type BouncerRequestPhase = "validate" | "execute";
 type BouncerActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const bouncerActionHandlers: ProviderActionHandlers<"bouncer", BouncerActionHandler> = {
+const bouncerActionHandlers: ProviderActionHandlers<"bouncer", BouncerActionHandler> = {
   get_credits(_input, context) {
     return requestBouncerCredits({
       apiKey: context.apiKey,

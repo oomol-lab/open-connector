@@ -19,7 +19,7 @@ import {
   urlString,
 } from "./schemas.ts";
 
-export const appEventStates: readonly string[] = [
+const appEventStates: readonly string[] = [
   "DRAFT",
   "READY_FOR_REVIEW",
   "WAITING_FOR_REVIEW",
@@ -31,7 +31,7 @@ export const appEventStates: readonly string[] = [
   "PAST",
   "ARCHIVED",
 ];
-export const appEventBadges: readonly string[] = [
+const appEventBadges: readonly string[] = [
   "LIVE_EVENT",
   "PREMIERE",
   "CHALLENGE",
@@ -40,21 +40,17 @@ export const appEventBadges: readonly string[] = [
   "MAJOR_UPDATE",
   "SPECIAL_EVENT",
 ];
-export const appEventPriorities: readonly string[] = ["HIGH", "NORMAL"];
-export const appEventPurposes: readonly string[] = [
+const appEventPriorities: readonly string[] = ["HIGH", "NORMAL"];
+const appEventPurposes: readonly string[] = [
   "APPROPRIATE_FOR_ALL_USERS",
   "ATTRACT_NEW_USERS",
   "KEEP_ACTIVE_USERS_INFORMED",
   "BRING_BACK_LAPSED_USERS",
 ];
-export const appClipActions: readonly string[] = ["OPEN", "VIEW", "PLAY"];
-export const appClipAdvancedExperienceStatuses: readonly string[] = [
-  "RECEIVED",
-  "DEACTIVATED",
-  "APP_TRANSFER_IN_PROGRESS",
-];
-export const appClipPlaceStatuses: readonly string[] = ["PENDING", "MATCHED", "NO_MATCH"];
-export const appClipBusinessCategories: readonly string[] = [
+const appClipActions: readonly string[] = ["OPEN", "VIEW", "PLAY"];
+const appClipAdvancedExperienceStatuses: readonly string[] = ["RECEIVED", "DEACTIVATED", "APP_TRANSFER_IN_PROGRESS"];
+const appClipPlaceStatuses: readonly string[] = ["PENDING", "MATCHED", "NO_MATCH"];
+const appClipBusinessCategories: readonly string[] = [
   "AUTOMOTIVE",
   "BEAUTY",
   "BIKES",
@@ -83,7 +79,7 @@ export const appClipBusinessCategories: readonly string[] = [
   "TICKETING",
   "TRANSIT",
 ];
-export const appClipAdvancedExperienceLanguages: readonly string[] = [
+const appClipAdvancedExperienceLanguages: readonly string[] = [
   "AR",
   "CA",
   "CS",
@@ -117,7 +113,7 @@ export const appClipAdvancedExperienceLanguages: readonly string[] = [
   "VI",
   "ZH",
 ];
-export const appClipPlaceMapActions: readonly string[] = [
+const appClipPlaceMapActions: readonly string[] = [
   "BUY_TICKETS",
   "VIEW_AVAILABILITY",
   "VIEW_PRICING",
@@ -160,11 +156,11 @@ export const appClipPlaceMapActions: readonly string[] = [
   "SUPPORT",
   "PAY_TO_PARK",
 ];
-export const appClipPlaceRelationships: readonly string[] = ["OWNER", "AUTHORIZED", "OTHER"];
-export const appClipPhoneNumberTypes: readonly string[] = ["FAX", "LANDLINE", "MOBILE", "TOLLFREE"];
-export const appClipDisplayPointSources: readonly string[] = ["CALCULATED", "MANUALLY_PLACED"];
-export const nominationTypes: readonly string[] = ["APP_LAUNCH", "APP_ENHANCEMENTS", "NEW_CONTENT"];
-export const nominationStates: readonly string[] = ["DRAFT", "SUBMITTED", "ARCHIVED"];
+const appClipPlaceRelationships: readonly string[] = ["OWNER", "AUTHORIZED", "OTHER"];
+const appClipPhoneNumberTypes: readonly string[] = ["FAX", "LANDLINE", "MOBILE", "TOLLFREE"];
+const appClipDisplayPointSources: readonly string[] = ["CALCULATED", "MANUALLY_PLACED"];
+const nominationTypes: readonly string[] = ["APP_LAUNCH", "APP_ENHANCEMENTS", "NEW_CONTENT"];
+const nominationStates: readonly string[] = ["DRAFT", "SUBMITTED", "ARCHIVED"];
 const urlArray = (description: string, itemDescription: string) => s.array(description, urlString(itemDescription));
 
 const appIdInput = nonEmptyString("App Store Connect identifier of the app.");
@@ -218,7 +214,7 @@ const territorySchedulesOutput = (description: string) =>
     ),
   );
 
-export const appEventResource: JsonSchema = resourceObject(
+const appEventResource: JsonSchema = resourceObject(
   "An in-app event shown on the App Store product page.",
   "App Store Connect identifier for the in-app event.",
   {
@@ -239,7 +235,7 @@ export const appEventResource: JsonSchema = resourceObject(
   },
 );
 
-export const appEventLocalizationResource: JsonSchema = resourceObject(
+const appEventLocalizationResource: JsonSchema = resourceObject(
   "Localized name and descriptions of an in-app event for one locale.",
   "App Store Connect identifier for the in-app event localization.",
   {
@@ -250,13 +246,13 @@ export const appEventLocalizationResource: JsonSchema = resourceObject(
   },
 );
 
-export const appClipResource: JsonSchema = resourceObject(
+const appClipResource: JsonSchema = resourceObject(
   "An App Clip that belongs to an app.",
   "App Store Connect identifier for the App Clip.",
   { bundleId: s.nullableString("Bundle identifier of the App Clip.") },
 );
 
-export const appClipDefaultExperienceResource: JsonSchema = resourceObject(
+const appClipDefaultExperienceResource: JsonSchema = resourceObject(
   "The default App Clip experience that ships with an App Store version.",
   "App Store Connect identifier for the default App Clip experience.",
   {
@@ -268,7 +264,7 @@ export const appClipDefaultExperienceResource: JsonSchema = resourceObject(
   ["releaseWithAppStoreVersionId"],
 );
 
-export const appClipDefaultExperienceLocalizationResource: JsonSchema = resourceObject(
+const appClipDefaultExperienceLocalizationResource: JsonSchema = resourceObject(
   "Localized subtitle of a default App Clip experience for one locale.",
   "App Store Connect identifier for the default App Clip experience localization.",
   {
@@ -277,7 +273,7 @@ export const appClipDefaultExperienceLocalizationResource: JsonSchema = resource
   },
 );
 
-export const appClipAppStoreReviewDetailResource: JsonSchema = resourceObject(
+const appClipAppStoreReviewDetailResource: JsonSchema = resourceObject(
   "Invocation URLs App Review uses to test a default App Clip experience.",
   "App Store Connect identifier for the App Clip App Store review detail.",
   {
@@ -364,7 +360,7 @@ const advancedExperienceLocalizationOutput = s.object(
   { additionalProperties: true, required: ["id"] },
 );
 
-export const appClipAdvancedExperienceResource: JsonSchema = resourceObject(
+const appClipAdvancedExperienceResource: JsonSchema = resourceObject(
   "An advanced App Clip experience launched from a URL, QR code, NFC tag, or a place in Apple Maps.",
   "App Store Connect identifier for the advanced App Clip experience.",
   {
@@ -390,7 +386,7 @@ export const appClipAdvancedExperienceResource: JsonSchema = resourceObject(
   ["localizations"],
 );
 
-export const nominationResource: JsonSchema = resourceObject(
+const nominationResource: JsonSchema = resourceObject(
   "A featuring nomination that tells Apple's editorial team about an upcoming launch, enhancement, or content drop.",
   "App Store Connect identifier for the nomination.",
   {

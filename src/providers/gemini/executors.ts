@@ -25,7 +25,7 @@ const service = "gemini";
 
 type GeminiActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const geminiActionHandlers: ProviderActionHandlers<"gemini", GeminiActionHandler> = {
+const geminiActionHandlers: ProviderActionHandlers<"gemini", GeminiActionHandler> = {
   list_models(input, context) {
     return listGeminiModels(input, createGeminiRuntimeContext(context));
   },

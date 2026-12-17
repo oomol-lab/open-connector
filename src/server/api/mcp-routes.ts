@@ -34,7 +34,7 @@ function rejectMcpMethod(context: Context): Response {
   );
 }
 
-export interface McpRoutesOptions {
+interface McpRoutesOptions {
   catalog: CatalogStore;
   customMcp?: CustomMcpService;
   connections: ConnectionService;

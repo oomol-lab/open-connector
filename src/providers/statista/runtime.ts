@@ -9,7 +9,7 @@ import {
   providerUserAgent,
 } from "../provider-runtime.ts";
 
-export const statistaApiBaseUrl = "https://api.statista.ai";
+const statistaApiBaseUrl = "https://api.statista.ai";
 
 const statistaValidationPath = "/v1/search/statistics";
 

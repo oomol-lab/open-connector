@@ -57,7 +57,7 @@ export interface IndexedProvider {
   provider: CatalogIndexProvider;
 }
 
-export interface ReadCatalogIndexOptions {
+interface ReadCatalogIndexOptions {
   indexFile: string;
   /** Directory of provider files the index must describe. */
   catalogDir: string;

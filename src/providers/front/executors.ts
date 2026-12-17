@@ -49,7 +49,7 @@ interface FrontTeammate {
   customFields: Record<string, unknown>;
 }
 
-export const frontActionHandlers: ProviderActionHandlers<"front", FrontActionHandler> = {
+const frontActionHandlers: ProviderActionHandlers<"front", FrontActionHandler> = {
   list_contacts(input, context) {
     return listContacts(input, context);
   },

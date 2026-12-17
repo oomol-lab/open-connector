@@ -15,7 +15,7 @@ const validationEmail = "support@getprospect.com";
 type GetProspectActionContext = ApiKeyProviderContext;
 type GetProspectActionHandler = (input: Record<string, unknown>, context: GetProspectActionContext) => Promise<unknown>;
 
-export const getprospectActionHandlers: ProviderActionHandlers<"getprospect", GetProspectActionHandler> = {
+const getprospectActionHandlers: ProviderActionHandlers<"getprospect", GetProspectActionHandler> = {
   find_email(input, context) {
     return findEmail(input, context);
   },

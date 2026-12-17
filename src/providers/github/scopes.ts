@@ -1,6 +1,6 @@
 export const githubReadUserScope = "read:user";
-export const githubUserEmailScope = "user:email";
-export const githubRepoScope = "repo";
+const githubUserEmailScope = "user:email";
+const githubRepoScope = "repo";
 export const githubWorkflowScope = "workflow";
 export const githubDeleteRepoScope = "delete_repo";
 

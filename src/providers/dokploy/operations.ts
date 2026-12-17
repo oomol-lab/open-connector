@@ -50,8 +50,8 @@ import { userOperations } from "./operations/user.ts";
 import { volumeBackupsOperations } from "./operations/volume-backups.ts";
 import { whitelabelingOperations } from "./operations/whitelabeling.ts";
 
-export type DokployActionMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
-export type DokployOperationSupportStatus = "supported" | "unsupported";
+type DokployActionMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+type DokployOperationSupportStatus = "supported" | "unsupported";
 
 export interface DokployOperationDefinition {
   name: string;

@@ -15,8 +15,8 @@ import { defineProviderProxy } from "../provider-proxy.ts";
 import { providerInputError, ProviderRequestError } from "../provider-runtime.ts";
 import { googleSlidesOAuthScopes } from "./scopes.ts";
 
-export const slidesApiBaseUrl = "https://slides.googleapis.com/v1";
-export const googleDriveApiBaseUrl = "https://www.googleapis.com/drive/v3";
+const slidesApiBaseUrl = "https://slides.googleapis.com/v1";
+const googleDriveApiBaseUrl = "https://www.googleapis.com/drive/v3";
 
 const service = "googleslides";
 const googleUserInfoUrl = "https://www.googleapis.com/oauth2/v3/userinfo";
@@ -56,7 +56,7 @@ interface BatchUpdatePayload {
   writeControl?: Record<string, unknown>;
 }
 
-export const googleSlidesActionHandlers: ProviderActionHandlers<"googleslides", GoogleSlidesActionHandler> = {
+const googleSlidesActionHandlers: ProviderActionHandlers<"googleslides", GoogleSlidesActionHandler> = {
   create_presentation: createPresentation,
   presentations_get: getPresentation,
   presentations_batch_update: batchUpdatePresentation,

@@ -17,7 +17,7 @@ export interface AgentMailOperationDefinition {
   notFoundAsInvalidInput?: boolean;
 }
 
-export interface AgentMailOperation {
+interface AgentMailOperation {
   name: string;
   operation: AgentMailOperationDefinition;
 }

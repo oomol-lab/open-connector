@@ -16,7 +16,7 @@ import { executeOomolConsoleAction } from "./runtime.ts";
 
 const service = "oomol_console";
 const memberDirectory = createOomolConsoleMemberDirectory(defaultEndpoints);
-export const oomolConsoleActionHandlers: ProviderActionHandlers<
+const oomolConsoleActionHandlers: ProviderActionHandlers<
   "oomol_console",
   ProviderRuntimeHandler<OomolConsoleContext>
 > = {

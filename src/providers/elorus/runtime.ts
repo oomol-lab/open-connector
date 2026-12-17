@@ -24,7 +24,7 @@ interface ElorusActionContext {
 type ElorusRequestPhase = "validate" | "execute";
 type ElorusActionHandler = ProviderRuntimeHandler<ElorusActionContext>;
 
-export const elorusActionHandlers: ProviderActionHandlers<"elorus", ElorusActionHandler> = {
+const elorusActionHandlers: ProviderActionHandlers<"elorus", ElorusActionHandler> = {
   list_contacts(input, context) {
     return requestElorusList({
       context,

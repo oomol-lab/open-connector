@@ -22,7 +22,7 @@ import { defineProviderProxy } from "../provider-proxy.ts";
 import { ProviderRequestError } from "../provider-runtime.ts";
 import { googleTasksOAuthScopes } from "./scopes.ts";
 
-export const googleTasksApiBaseUrl = "https://tasks.googleapis.com/tasks/v1";
+const googleTasksApiBaseUrl = "https://tasks.googleapis.com/tasks/v1";
 
 const service = "googletasks";
 const googleUserInfoUrl = "https://www.googleapis.com/oauth2/v3/userinfo";
@@ -111,7 +111,7 @@ interface NormalizedTaskList {
   selfLink: string | null;
 }
 
-export const googleTasksActionHandlers: ProviderActionHandlers<"googletasks", GoogleTasksActionHandler> = {
+const googleTasksActionHandlers: ProviderActionHandlers<"googletasks", GoogleTasksActionHandler> = {
   list_task_lists: listTaskLists,
   get_task_list: getTaskList,
   create_task_list: createTaskList,

@@ -1,6 +1,6 @@
 import type { PiHoleActionContext } from "./runtime.ts";
 
-export interface CapturedRequest {
+interface CapturedRequest {
   url: URL;
   method: string;
   headers: Headers;

@@ -47,10 +47,7 @@ interface DemosmithRequest {
   phase?: DemosmithRequestPhase;
 }
 
-export const demosmithActionHandlers: ProviderActionHandlers<
-  "demosmith",
-  ProviderRuntimeHandler<ApiKeyProviderContext>
-> = {
+const demosmithActionHandlers: ProviderActionHandlers<"demosmith", ProviderRuntimeHandler<ApiKeyProviderContext>> = {
   get_account(_input, context) {
     return requestRecord(context, { method: "GET", path: "/me" }, "Demosmith account");
   },

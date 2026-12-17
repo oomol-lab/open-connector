@@ -21,7 +21,7 @@ type CollegeFootballDataActionHandler = (
   context: ApiKeyProviderContext,
 ) => Promise<unknown>;
 
-export const collegeFootballDataActionHandlers: ProviderActionHandlers<
+const collegeFootballDataActionHandlers: ProviderActionHandlers<
   "college_football_data",
   CollegeFootballDataActionHandler
 > = {

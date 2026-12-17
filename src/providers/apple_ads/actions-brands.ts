@@ -19,7 +19,7 @@ import {
   resourceObject,
 } from "./schemas.ts";
 
-export const eligibilityStatuses: readonly string[] = ["ELIGIBLE", "INELIGIBLE", "LIMITED", "PENDING", "UNDEFINED"];
+const eligibilityStatuses: readonly string[] = ["ELIGIBLE", "INELIGIBLE", "LIMITED", "PENDING", "UNDEFINED"];
 
 const brandFilterFields = ["id", "eligibility.status"];
 const businessCategoryFilterFields = ["name"];

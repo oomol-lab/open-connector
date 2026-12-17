@@ -47,7 +47,7 @@ interface DiscourseActionContext {
 
 type DiscourseActionHandler = (input: Record<string, unknown>, context: DiscourseActionContext) => Promise<unknown>;
 
-export const discourseActionHandlers: ProviderActionHandlers<"discourse", DiscourseActionHandler> = {
+const discourseActionHandlers: ProviderActionHandlers<"discourse", DiscourseActionHandler> = {
   async list_latest_topics(input: Record<string, unknown>, context: DiscourseActionContext): Promise<unknown> {
     const payload = await requestDiscourseJson({
       credential: context.credential,
@@ -300,7 +300,7 @@ async function validateDiscourseCredential(
  * guard applies. Plain HTTP is accepted only with the private-network opt-in.
  * `allowPrivateNetwork` may be passed explicitly (used by tests).
  */
-export function normalizeDiscourseBaseUrl(
+function normalizeDiscourseBaseUrl(
   value: unknown,
   allowPrivateNetwork: boolean = isPrivateNetworkAccessAllowed(),
 ): string {

@@ -37,7 +37,7 @@ interface ChaserContext {
 
 type Handler = (input: Record<string, unknown>, context: ChaserContext) => Promise<unknown>;
 
-export const chaserhqActionHandlers: ProviderActionHandlers<"chaserhq", Handler> = {
+const chaserhqActionHandlers: ProviderActionHandlers<"chaserhq", Handler> = {
   async get_status(_input, context) {
     return { ok: true, raw: await requestChaserJson(context, "/status/") };
   },

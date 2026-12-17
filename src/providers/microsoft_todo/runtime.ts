@@ -8,10 +8,7 @@ import { ProviderRequestError } from "../provider-runtime.ts";
 export const microsoftTodoGraphBaseUrl = "https://graph.microsoft.com/v1.0";
 const graphHost = "graph.microsoft.com";
 
-export type MicrosoftTodoActionHandler = (
-  input: Record<string, unknown>,
-  context: OAuthProviderContext,
-) => Promise<unknown>;
+type MicrosoftTodoActionHandler = (input: Record<string, unknown>, context: OAuthProviderContext) => Promise<unknown>;
 
 interface MicrosoftTodoRequestInput {
   accessToken: string;

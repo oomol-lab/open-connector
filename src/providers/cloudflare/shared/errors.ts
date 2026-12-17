@@ -1,7 +1,7 @@
 import { optionalRecord, optionalString } from "../../../core/cast.ts";
 import { ProviderRequestError, providerInputError, withRetryAfterSeconds } from "../../provider-runtime.ts";
 
-export function readCloudflareErrorMessage(payload: unknown, status: number): string {
+function readCloudflareErrorMessage(payload: unknown, status: number): string {
   const record = optionalRecord(payload);
   const details: string[] = [];
   function append(value: unknown): void {

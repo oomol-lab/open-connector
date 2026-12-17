@@ -23,7 +23,7 @@ interface Ip2locationRequestInput {
   phase: Ip2locationRequestPhase;
 }
 
-export const ip2locationActionHandlers: ProviderActionHandlers<"ip2location", Ip2locationActionHandler> = {
+const ip2locationActionHandlers: ProviderActionHandlers<"ip2location", Ip2locationActionHandler> = {
   get_ip_geolocation(input, context) {
     return requestIp2locationJson(
       {

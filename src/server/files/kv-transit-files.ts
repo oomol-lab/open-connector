@@ -26,7 +26,7 @@ const KV_MIN_TTL_SECONDS = 60;
 // Workers KV rejects any single value larger than 25 MiB.
 const KV_MAX_VALUE_BYTES = 25 * 1024 * 1024;
 
-export interface KVTransitFileOptions {
+interface KVTransitFileOptions {
   namespace: KVNamespaceBinding;
   publicOrigin: string;
   // Requested TTL in seconds. Values below KV's 60s minimum are clamped up to 60.

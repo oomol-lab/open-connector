@@ -1,6 +1,6 @@
 import type { ActionDefinition, JsonSchema } from "../../core/types.ts";
 
-export interface GorgiasGeneratedActionSchema {
+interface GorgiasGeneratedActionSchema {
   name: string;
   readonly operationType: ActionDefinition["operationType"];
   description: string;

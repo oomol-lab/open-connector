@@ -27,12 +27,12 @@ import {
   toProviderExecutionError,
 } from "./provider-runtime.ts";
 
-export type ProviderProxyCredentialHeaderSource =
+type ProviderProxyCredentialHeaderSource =
   | { type: "api_key" }
   | { type: "credential_value"; name: string }
   | { type: "credential_metadata"; name: string };
 
-export interface ProviderProxyCredentialHeader {
+interface ProviderProxyCredentialHeader {
   name: string;
   source: ProviderProxyCredentialHeaderSource;
   prefix?: string;
@@ -40,7 +40,7 @@ export interface ProviderProxyCredentialHeader {
   optional?: boolean;
 }
 
-export interface ProviderProxyBearerResolverInput {
+interface ProviderProxyBearerResolverInput {
   context: ExecutionContext;
   service: string;
   /** Guarded fetch used for provider-owned auxiliary requests such as token minting. */
@@ -49,7 +49,7 @@ export interface ProviderProxyBearerResolverInput {
   signal?: AbortSignal;
 }
 
-export interface ProviderProxyBearerResolution {
+interface ProviderProxyBearerResolution {
   accessToken: string;
   tokenType?: string;
 }
@@ -76,9 +76,9 @@ export type ProviderProxyAuth =
       resolve(input: ProviderProxyBearerResolverInput): Promise<ProviderProxyBearerResolution>;
     };
 
-export type ProviderProxyBaseUrlResolver = (context: ExecutionContext, service: string) => Promise<string> | string;
+type ProviderProxyBaseUrlResolver = (context: ExecutionContext, service: string) => Promise<string> | string;
 
-export type ProviderProxyBaseUrl = string | ProviderProxyBaseUrlResolver;
+type ProviderProxyBaseUrl = string | ProviderProxyBaseUrlResolver;
 
 export interface ProviderProxyRequestCustomizationInput {
   context: ExecutionContext;
@@ -214,12 +214,12 @@ export function normalizeProviderProxyHeaders(headersInput: unknown): Headers {
   return headers;
 }
 
-export interface ReadProviderProxyResponseOptions {
+interface ReadProviderProxyResponseOptions {
   maxBytes?: number;
 }
 
 /** The provider's response headers as a proxy result carries them, on success and on error alike. */
-export function readProviderProxyResponseHeaders(response: Response): Record<string, string> {
+function readProviderProxyResponseHeaders(response: Response): Record<string, string> {
   return Object.fromEntries(response.headers.entries());
 }
 

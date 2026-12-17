@@ -303,7 +303,7 @@ export const flomoActions: ActionDefinition[] = [
   ),
 ];
 
-export type FlomoActionName =
+type FlomoActionName =
   | "create_memo"
   | "memo_update"
   | "memo_search"

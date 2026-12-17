@@ -13,7 +13,7 @@ const organizationProfilePath = "/rest/public/organization/profileAndPolicy";
 type OnedeskRequestPhase = "validate" | "execute";
 type OnedeskActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const onedeskActionHandlers: ProviderActionHandlers<"onedesk", OnedeskActionHandler> = {
+const onedeskActionHandlers: ProviderActionHandlers<"onedesk", OnedeskActionHandler> = {
   get_organization_profile(_input, context) {
     return getOrganizationProfile(context);
   },

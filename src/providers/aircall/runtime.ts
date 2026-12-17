@@ -279,7 +279,7 @@ function extractAircallErrorMessage(payload: unknown): string | undefined {
   return optionalString(record.message) ?? optionalString(record.error) ?? optionalString(record.troubleshoot);
 }
 
-export function requiredAircallApiId(value: unknown): string {
+function requiredAircallApiId(value: unknown): string {
   const apiId = optionalString(value);
   if (!apiId) {
     throw new ProviderRequestError(400, "apiId is required");

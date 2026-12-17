@@ -13,7 +13,7 @@ const capsuleCrmApiBaseUrl = "https://api.capsulecrm.com/api/v2";
 
 type CapsuleCrmActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const capsuleCrmActionHandlers: ProviderActionHandlers<"capsule_crm", CapsuleCrmActionHandler> = {
+const capsuleCrmActionHandlers: ProviderActionHandlers<"capsule_crm", CapsuleCrmActionHandler> = {
   list_parties(input, context) {
     return requestList(context, "/parties", "parties", buildListQuery(input));
   },

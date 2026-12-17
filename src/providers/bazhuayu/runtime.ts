@@ -15,7 +15,7 @@ export const maximumBazhuayuResponseBytes: number = 10 * 1024 * 1024;
 const tokenRefreshLeewayMs = 60_000;
 const maximumTokenCacheEntries = 1_024;
 
-export interface BazhuayuCredential {
+interface BazhuayuCredential {
   username: string;
   password: string;
 }

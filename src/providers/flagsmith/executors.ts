@@ -19,14 +19,14 @@ import {
   requiredInputString,
 } from "../provider-runtime.ts";
 
-export const flagsmithApiBaseUrl = "https://edge.api.flagsmith.com/api/v1";
+const flagsmithApiBaseUrl = "https://edge.api.flagsmith.com/api/v1";
 const service = "flagsmith";
 const flagsmithValidationPath = "/flags/";
 
 type FlagsmithRequestPhase = "validate" | "execute";
 type FlagsmithActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const flagsmithActionHandlers: ProviderActionHandlers<"flagsmith", FlagsmithActionHandler> = {
+const flagsmithActionHandlers: ProviderActionHandlers<"flagsmith", FlagsmithActionHandler> = {
   async list_flags(input, context) {
     const payload = await requestFlagsmithJson({
       path: "/flags/",

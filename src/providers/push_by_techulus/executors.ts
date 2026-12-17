@@ -34,7 +34,7 @@ type PushByTechulusActionHandler = (
   context: PushByTechulusActionContext,
 ) => Promise<unknown>;
 
-export const pushByTechulusActionHandlers: ProviderActionHandlers<"push_by_techulus", PushByTechulusActionHandler> = {
+const pushByTechulusActionHandlers: ProviderActionHandlers<"push_by_techulus", PushByTechulusActionHandler> = {
   send_notification(input, context) {
     return sendPushByTechulusNotification("notify", input, context);
   },

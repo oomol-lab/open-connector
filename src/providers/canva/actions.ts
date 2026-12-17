@@ -3,7 +3,7 @@ import type { ActionDefinition, JsonSchema } from "../../core/types.ts";
 import { s } from "../../core/json-schema.ts";
 import { defineProviderAction } from "../../core/provider-definition.ts";
 
-export const canvaProviderScopes = {
+const canvaProviderScopes = {
   designMetaRead: "design:meta:read",
   designContentRead: "design:content:read",
   designContentWrite: "design:content:write",

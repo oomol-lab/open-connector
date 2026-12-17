@@ -17,7 +17,7 @@ import {
   providerInputError,
 } from "../provider-runtime.ts";
 
-export interface DopplerMarketingAutomationCredentialCheck {
+interface DopplerMarketingAutomationCredentialCheck {
   providerAccountId?: string;
   accountLabel: string;
   providerScopes: string[];
@@ -41,7 +41,7 @@ interface DopplerMarketingRequest {
 
 type DopplerMarketingActionHandler = (input: ApiKeyActionRequest, fetcher: typeof fetch) => Promise<unknown>;
 
-export const dopplerMarketingAutomationActionHandlers: ProviderActionHandlers<
+const dopplerMarketingAutomationActionHandlers: ProviderActionHandlers<
   "doppler_marketing_automation",
   DopplerMarketingActionHandler
 > = {

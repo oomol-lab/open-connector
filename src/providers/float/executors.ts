@@ -43,7 +43,7 @@ interface FloatAccount {
   raw: Record<string, unknown>;
 }
 
-export const floatActionHandlers: ProviderActionHandlers<"float", FloatActionHandler> = {
+const floatActionHandlers: ProviderActionHandlers<"float", FloatActionHandler> = {
   async list_accounts(input, context) {
     const response = await requestFloatJson(context, {
       path: "/accounts",

@@ -13,14 +13,14 @@ import {
 
 export const geminiApiBaseUrl = "https://generativelanguage.googleapis.com/v1beta";
 // gemini-2.5-flash was retired on 2026-12-01 and is rerouted to a Flash-Lite model.
-export const geminiDefaultTextModel = "gemini-3.6-flash";
-export const geminiDefaultEmbeddingModel = "gemini-embedding-001";
-export const geminiDefaultTokenCountModel = "gemini-3.6-flash";
-export const geminiDefaultImageModel = "gemini-3-pro-image-preview";
-export const geminiDefaultVideoModel = "veo-3.0-generate-001";
+const geminiDefaultTextModel = "gemini-3.6-flash";
+const geminiDefaultEmbeddingModel = "gemini-embedding-001";
+const geminiDefaultTokenCountModel = "gemini-3.6-flash";
+const geminiDefaultImageModel = "gemini-3-pro-image-preview";
+const geminiDefaultVideoModel = "veo-3.0-generate-001";
 export const geminiDefaultVideoPollIntervalMs = 10_000;
 export const geminiDefaultVideoMaxWaitMs: number = 12 * 60_000;
-export const geminiDefaultRequestTimeoutMs = 10_000;
+const geminiDefaultRequestTimeoutMs = 10_000;
 
 type GeminiErrorMode = "validate" | "execute";
 
@@ -67,7 +67,7 @@ export interface GeminiRuntimeContext extends ApiKeyProviderContext {
   maxWaitMs: number;
 }
 
-export function geminiHeaders(apiKey: string): Record<string, string> {
+function geminiHeaders(apiKey: string): Record<string, string> {
   return {
     "content-type": "application/json",
     "user-agent": providerUserAgent,
@@ -75,17 +75,17 @@ export function geminiHeaders(apiKey: string): Record<string, string> {
   };
 }
 
-export function resolveGeminiModel(value: unknown, fallback: string): string {
+function resolveGeminiModel(value: unknown, fallback: string): string {
   const model = optionalString(value);
   return model || fallback;
 }
 
-export function buildModelResource(model: string): string {
+function buildModelResource(model: string): string {
   const trimmed = model.trim();
   return trimmed.startsWith("models/") ? trimmed : `models/${trimmed}`;
 }
 
-export function buildOperationResource(operationName: string, defaultModel: string = geminiDefaultVideoModel): string {
+function buildOperationResource(operationName: string, defaultModel: string = geminiDefaultVideoModel): string {
   const trimmed = operationName.trim();
   if (!trimmed) {
     throw new ProviderRequestError(400, "operation_name is required");

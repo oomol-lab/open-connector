@@ -33,7 +33,7 @@ export interface OAuthClientSummary {
   rotatedAt?: string;
 }
 
-export interface OAuthClientRoutesOptions {
+interface OAuthClientRoutesOptions {
   clients: IOAuthClientStore;
   tokens: IOAuthTokenStore;
   runtimeTokens: RuntimeTokenService;

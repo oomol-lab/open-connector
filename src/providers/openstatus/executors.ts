@@ -27,14 +27,14 @@ import {
 } from "../provider-runtime.ts";
 
 const service = "openstatus";
-export const openstatusApiBaseUrl = "https://api.openstatus.dev";
+const openstatusApiBaseUrl = "https://api.openstatus.dev";
 
 const monitorService = "openstatus.monitor.v1.MonitorService";
 
 type OpenstatusRequestPhase = "validate" | "execute";
 type OpenstatusActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const openstatusActionHandlers: ProviderActionHandlers<"openstatus", OpenstatusActionHandler> = {
+const openstatusActionHandlers: ProviderActionHandlers<"openstatus", OpenstatusActionHandler> = {
   list_monitors(input, context) {
     return listMonitors(input, context);
   },
@@ -82,7 +82,7 @@ export const credentialValidators: CredentialValidators = {
   },
 };
 
-export async function validateOpenstatusCredential(
+async function validateOpenstatusCredential(
   input: Record<string, string>,
   fetcher: typeof fetch,
   signal?: AbortSignal,

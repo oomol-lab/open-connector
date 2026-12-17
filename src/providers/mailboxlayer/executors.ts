@@ -18,7 +18,7 @@ const mailboxlayerValidationEmail = "hello@apilayer.com";
 
 type MailboxlayerActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const mailboxlayerActionHandlers: ProviderActionHandlers<"mailboxlayer", MailboxlayerActionHandler> = {
+const mailboxlayerActionHandlers: ProviderActionHandlers<"mailboxlayer", MailboxlayerActionHandler> = {
   check_email(input, context) {
     return requestMailboxlayer({
       path: "/check",

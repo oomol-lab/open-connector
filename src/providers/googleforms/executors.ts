@@ -28,7 +28,7 @@ import {
 } from "../provider-runtime.ts";
 import { googleFormsOAuthScopes } from "./scopes.ts";
 
-export const googleFormsApiBaseUrl = "https://forms.googleapis.com/v1/forms";
+const googleFormsApiBaseUrl = "https://forms.googleapis.com/v1/forms";
 
 const service = "googleforms";
 const googleUserInfoUrl = "https://www.googleapis.com/oauth2/v3/userinfo";
@@ -88,7 +88,7 @@ interface ListResponsesPayload {
   nextPageToken?: string | null;
 }
 
-export const googleFormsActionHandlers: ProviderActionHandlers<"googleforms", GoogleFormsActionHandler> = {
+const googleFormsActionHandlers: ProviderActionHandlers<"googleforms", GoogleFormsActionHandler> = {
   create_form: createForm,
   get_form: getForm,
   batch_update_form: batchUpdateForm,

@@ -57,7 +57,7 @@ interface FalAiSseEvent {
 type FalAiRequestMode = "validate" | "execute";
 type FalAiActionHandler = (input: Record<string, unknown>, context: FalAiActionContext) => Promise<unknown>;
 
-export const falAiActionHandlers: ProviderActionHandlers<"fal_ai", FalAiActionHandler> = {
+const falAiActionHandlers: ProviderActionHandlers<"fal_ai", FalAiActionHandler> = {
   submit_queue_request(input, context) {
     return falAiSubmitQueueRequest(input, context);
   },

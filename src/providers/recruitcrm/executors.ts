@@ -35,7 +35,7 @@ const gets = {
   job: { ...lists.jobs, inputKey: "job" },
 };
 
-export const recruitcrmActionHandlers: ProviderActionHandlers<"recruitcrm", Handler> = {
+const recruitcrmActionHandlers: ProviderActionHandlers<"recruitcrm", Handler> = {
   list_candidates(input, context) {
     return listRecruitcrm(lists.candidates, input, context);
   },

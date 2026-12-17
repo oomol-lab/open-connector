@@ -38,7 +38,7 @@ interface LatticeRequestOptions {
 
 type LatticeActionHandler = (input: Record<string, unknown>, context: LatticeActionContext) => Promise<unknown>;
 
-export const latticeActionHandlers: ProviderActionHandlers<"lattice", LatticeActionHandler> = {
+const latticeActionHandlers: ProviderActionHandlers<"lattice", LatticeActionHandler> = {
   get_current_user(_input, context) {
     return getSingleLatticeResource("user", latticeValidationPath, context);
   },

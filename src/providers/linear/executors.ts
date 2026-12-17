@@ -301,7 +301,7 @@ interface LinearConnection<T> {
 
 type LinearActionHandler = (input: Record<string, unknown>, context: LinearActionContext) => Promise<unknown>;
 
-export const linearActionHandlers: ProviderActionHandlers<"linear", LinearActionHandler> = {
+const linearActionHandlers: ProviderActionHandlers<"linear", LinearActionHandler> = {
   async create_attachment(input, context) {
     const payload = await linearGraphqlOperation<{
       attachmentCreate?: { success?: boolean; attachment?: { id?: string } };
@@ -1413,10 +1413,7 @@ export const credentialValidators: CredentialValidators = {
   },
 };
 
-export async function fetchLinearViewer(
-  authorization: string,
-  fetcher: typeof fetch,
-): Promise<Record<string, unknown>> {
+async function fetchLinearViewer(authorization: string, fetcher: typeof fetch): Promise<Record<string, unknown>> {
   const response = await linearGraphqlOperation<{ viewer?: any }>(
     { authorization, fetcher },
     `

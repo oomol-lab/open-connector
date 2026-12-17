@@ -17,7 +17,7 @@ const fairingApiBaseUrl = "https://app.fairing.co/api";
 type FairingPhase = "validate" | "execute";
 type FairingActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const fairingActionHandlers: ProviderActionHandlers<"fairing", FairingActionHandler> = {
+const fairingActionHandlers: ProviderActionHandlers<"fairing", FairingActionHandler> = {
   list_responses(input, context) {
     return listResponses(input, context);
   },

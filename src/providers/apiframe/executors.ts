@@ -30,7 +30,7 @@ const actionPathByName: Record<string, string> = {
 
 type ApiframeActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const apiframeActionHandlers: ProviderActionHandlers<"apiframe", ApiframeActionHandler> = mapProviderActionNames(
+const apiframeActionHandlers: ProviderActionHandlers<"apiframe", ApiframeActionHandler> = mapProviderActionNames(
   service,
   Object.keys(actionPathByName),
   (name) => (input, context) => executeApiframeAction(name, input, context),

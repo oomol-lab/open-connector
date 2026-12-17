@@ -30,7 +30,7 @@ interface FeedierRequestInput {
   bodyEncoding?: BodyEncoding;
 }
 
-export const feedierActionHandlers: Record<string, FeedierHandler> = {
+const feedierActionHandlers: Record<string, FeedierHandler> = {
   async list_reports(input, context) {
     const payload = await requestFeedierJson({
       ...context,

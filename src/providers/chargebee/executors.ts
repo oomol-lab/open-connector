@@ -28,7 +28,7 @@ interface ChargebeeContext {
 
 type Handler = (input: Record<string, unknown>, context: ChargebeeContext) => Promise<unknown>;
 
-export const chargebeeActionHandlers: ProviderActionHandlers<"chargebee", Handler> = {
+const chargebeeActionHandlers: ProviderActionHandlers<"chargebee", Handler> = {
   list_customers(input, context) {
     return listWrapped("customers", "customer", input, context);
   },

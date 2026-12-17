@@ -56,7 +56,7 @@ interface TeltelSmsReportPayload {
   error_msg?: unknown;
 }
 
-export const teltelActionHandlers: ProviderActionHandlers<"teltel", TeltelActionHandler> = {
+const teltelActionHandlers: ProviderActionHandlers<"teltel", TeltelActionHandler> = {
   async get_account_balance(_input, context): Promise<unknown> {
     return getTeltelAccountBalance(context);
   },

@@ -45,7 +45,7 @@ function action(
   });
 }
 
-export type TwitterActionName =
+type TwitterActionName =
   | "user_lookup_me"
   | "user_lookup_by_username"
   | "get_user_by_id"

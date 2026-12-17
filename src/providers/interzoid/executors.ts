@@ -23,7 +23,7 @@ interface InterzoidRequestInput {
   phase: InterzoidPhase;
 }
 
-export const interzoidActionHandlers: ProviderActionHandlers<"interzoid", InterzoidActionHandler> = {
+const interzoidActionHandlers: ProviderActionHandlers<"interzoid", InterzoidActionHandler> = {
   async get_company_match_key(input, context) {
     const payload = await requestInterzoidJson(
       {

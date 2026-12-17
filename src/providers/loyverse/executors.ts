@@ -24,7 +24,7 @@ const loyverseApiBaseUrl = "https://api.loyverse.com/v1.0";
 
 type LoyverseActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const loyverseActionHandlers: ProviderActionHandlers<"loyverse", LoyverseActionHandler> = {
+const loyverseActionHandlers: ProviderActionHandlers<"loyverse", LoyverseActionHandler> = {
   get_merchant(_input, context) {
     return requestLoyverseItem(context, "/merchant/", "merchant");
   },

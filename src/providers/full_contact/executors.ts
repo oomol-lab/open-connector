@@ -41,7 +41,7 @@ interface FullContactRequestContext {
   signal?: AbortSignal;
 }
 
-export const fullContactActionHandlers: ProviderActionHandlers<"full_contact", FullContactActionHandler> = {
+const fullContactActionHandlers: ProviderActionHandlers<"full_contact", FullContactActionHandler> = {
   async enrich_person(input, context) {
     const payload = await requestFullContactJson(
       {

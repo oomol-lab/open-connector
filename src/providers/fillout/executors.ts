@@ -14,7 +14,7 @@ type FilloutRequestPhase = "validate" | "execute";
 type FilloutActionContext = ApiKeyProviderContext;
 type FilloutActionHandler = (input: Record<string, unknown>, context: FilloutActionContext) => Promise<unknown>;
 
-export const filloutActionHandlers: ProviderActionHandlers<"fillout", FilloutActionHandler> = {
+const filloutActionHandlers: ProviderActionHandlers<"fillout", FilloutActionHandler> = {
   list_forms(_input, context) {
     return listForms(context);
   },

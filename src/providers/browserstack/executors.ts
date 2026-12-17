@@ -34,7 +34,7 @@ interface BrowserstackContext {
 type BrowserstackQueryValue = string | number | undefined;
 type BrowserstackActionHandler = (input: Record<string, unknown>, context: BrowserstackContext) => Promise<unknown>;
 
-export const browserstackActionHandlers: ProviderActionHandlers<"browserstack", BrowserstackActionHandler> = {
+const browserstackActionHandlers: ProviderActionHandlers<"browserstack", BrowserstackActionHandler> = {
   list_builds(input, context) {
     return listBuilds(input, context);
   },

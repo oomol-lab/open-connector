@@ -40,7 +40,7 @@ interface RunpodRequestOptions {
   signal?: AbortSignal;
 }
 
-export const runpodActionHandlers: ProviderActionHandlers<"runpod", RunpodActionHandler> = {
+const runpodActionHandlers: ProviderActionHandlers<"runpod", RunpodActionHandler> = {
   list_pods(input, context) {
     return listPods(input, context);
   },

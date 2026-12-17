@@ -5,7 +5,7 @@ import type { ApiKeyProviderContext, ProviderRuntimeHandler } from "../provider-
 import { compactObject, nullableInteger, optionalRecord, optionalString } from "../../core/cast.ts";
 import { ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
 
-export const superviselyApiBaseUrl = "https://app.supervisely.com/public/api/v3";
+const superviselyApiBaseUrl = "https://app.supervisely.com/public/api/v3";
 
 type SuperviselyMode = "validate" | "execute";
 type SuperviselyActionHandler = ProviderRuntimeHandler<ApiKeyProviderContext>;

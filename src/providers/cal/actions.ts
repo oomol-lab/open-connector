@@ -527,7 +527,7 @@ const updateScheduleInputSchema = s.object(
   { required: ["scheduleId"], optional: ["name", "timeZone", "isDefault", "availability", "overrides"] },
 );
 
-export type CalActionName =
+type CalActionName =
   | "get_my_profile"
   | "retrieve_my_information"
   | "update_my_profile"

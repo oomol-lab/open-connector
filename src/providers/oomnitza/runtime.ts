@@ -13,7 +13,7 @@ import {
   defaultProviderRequestTimeoutMs,
 } from "../provider-runtime.ts";
 
-export const oomnitzaValidationPath = "/api/v3/assets";
+const oomnitzaValidationPath = "/api/v3/assets";
 
 type OomnitzaRequestMode = "validate" | "execute";
 

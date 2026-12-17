@@ -123,7 +123,7 @@ const listContactsInputSchema = s.object(
   },
 );
 
-export type MissiveMailboxFilterName =
+type MissiveMailboxFilterName =
   | "inbox"
   | "all"
   | "assigned"

@@ -62,7 +62,7 @@ interface CachedPubmedRequestGate {
 }
 
 /** Serializes E-utility calls and reserves the next provider request slot. */
-export class PubmedRequestGate {
+class PubmedRequestGate {
   private readonly now: () => number;
   private readonly sleep: (delayMs: number, signal?: AbortSignal) => Promise<void>;
   private nextRequestAt = 0;
@@ -134,7 +134,7 @@ export class PubmedRequestGate {
 }
 
 /** Keep per-key NCBI quota gates without retaining raw credentials or growing without bound. */
-export class PubmedRequestGatePool {
+class PubmedRequestGatePool {
   private readonly maximumEntries: number;
   private readonly requestGates = new Map<string, CachedPubmedRequestGate>();
   private readonly overflowEntry: CachedPubmedRequestGate = {

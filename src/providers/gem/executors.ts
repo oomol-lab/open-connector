@@ -17,7 +17,7 @@ type GemResponse = {
 };
 type GemActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const gemActionHandlers: ProviderActionHandlers<"gem", GemActionHandler> = {
+const gemActionHandlers: ProviderActionHandlers<"gem", GemActionHandler> = {
   list_users(input, context) {
     return gemList(buildListUsersPath(input), "users", context);
   },

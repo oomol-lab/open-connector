@@ -264,7 +264,7 @@ export function normalizeKoboToolboxBaseUrl(
   return url.toString().replace(/\/$/, "");
 }
 
-export async function requestKoboToolboxJson(input: {
+async function requestKoboToolboxJson(input: {
   baseUrl: string;
   apiKey: string;
   path: string;

@@ -40,7 +40,7 @@ interface LiveagentContext {
 
 type LiveagentActionHandler = (input: Record<string, unknown>, context: LiveagentContext) => Promise<unknown>;
 
-export const liveagentActionHandlers: ProviderActionHandlers<"liveagent", LiveagentActionHandler> = {
+const liveagentActionHandlers: ProviderActionHandlers<"liveagent", LiveagentActionHandler> = {
   async list_tickets(input, context) {
     const payload = await requestLiveagentJson({
       ...context,

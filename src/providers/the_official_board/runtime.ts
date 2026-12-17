@@ -8,7 +8,7 @@ import {
   providerResponseError,
 } from "../provider-runtime.ts";
 
-export interface TheOfficialBoardCredentialCheck {
+interface TheOfficialBoardCredentialCheck {
   providerAccountId?: string;
   accountLabel: string;
   providerScopes: string[];

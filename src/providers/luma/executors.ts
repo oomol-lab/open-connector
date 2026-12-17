@@ -16,7 +16,7 @@ const lumaApiBaseUrl = "https://public-api.luma.com";
 
 type LumaActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const lumaActionHandlers: ProviderActionHandlers<"luma", LumaActionHandler> = {
+const lumaActionHandlers: ProviderActionHandlers<"luma", LumaActionHandler> = {
   async get_self(_input, context) {
     return {
       user: asRecord(await requestLuma(context, lumaUrl("/v1/users/get-self"), "execute"), "Luma user response"),

@@ -21,7 +21,7 @@ import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
 import { providerUserAgent, ProviderRequestError, requiredInputString } from "../provider-runtime.ts";
 
-export const chartmogulApiBaseUrl = "https://api.chartmogul.com";
+const chartmogulApiBaseUrl = "https://api.chartmogul.com";
 const service = "chartmogul";
 const chartmogulValidationPath = "/v1/account";
 const chartmogulApiKeyHelpUrl = "https://help.chartmogul.com/article/95-creating-and-managing-api-keys";
@@ -38,7 +38,7 @@ interface ChartmogulAccount {
   raw: Record<string, unknown>;
 }
 
-export const chartmogulActionHandlers: ProviderActionHandlers<"chartmogul", ChartmogulActionHandler> = {
+const chartmogulActionHandlers: ProviderActionHandlers<"chartmogul", ChartmogulActionHandler> = {
   get_account(input, context) {
     return getAccount(input, context);
   },

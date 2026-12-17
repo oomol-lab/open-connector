@@ -467,7 +467,7 @@ const actions: BigQueryActionSource[] = [
   ),
 ];
 
-export type GoogleBigQueryActionName =
+type GoogleBigQueryActionName =
   | "list_projects"
   | "list_datasets"
   | "get_dataset"

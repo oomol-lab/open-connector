@@ -791,7 +791,7 @@ function buildJiraApiBaseUrl(cloudId: string) {
  * and fragment stripped. A trailing `/rest/api/{2,3,latest}` is normalized to the `/rest/api/2`
  * suffix this provider speaks, so a pasted API URL is not double-appended.
  */
-export function normalizeJiraServerApiBaseUrl(
+function normalizeJiraServerApiBaseUrl(
   value: unknown,
   allowPrivateNetwork: boolean = isPrivateNetworkAccessAllowed(),
 ): string {

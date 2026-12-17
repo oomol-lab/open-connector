@@ -18,9 +18,9 @@ import { tiktokOperations } from "./operations/tiktok.ts";
 import { xOperations } from "./operations/x.ts";
 import { youtubeOperations } from "./operations/youtube.ts";
 
-export type UnifapiActionMethod = "GET" | "POST";
+type UnifapiActionMethod = "GET" | "POST";
 
-export interface UnifapiOperation {
+interface UnifapiOperation {
   name: string;
   operationType: ActionDefinition["operationType"];
   operationId: string;

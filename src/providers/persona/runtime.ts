@@ -31,7 +31,7 @@ const personaAttributeParams: Record<string, string> = {
 
 type PersonaActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const personaActionHandlers: ProviderActionHandlers<"persona", PersonaActionHandler> = {
+const personaActionHandlers: ProviderActionHandlers<"persona", PersonaActionHandler> = {
   list_inquiries(input, context) {
     return listInquiries(input, context);
   },

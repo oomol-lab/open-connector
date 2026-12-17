@@ -29,7 +29,7 @@ interface NozbeRequestInput {
   allowEmpty?: boolean;
 }
 
-export const nozbeTeamsActionHandlers: ProviderActionHandlers<"nozbe_teams", NozbeActionHandler> = {
+const nozbeTeamsActionHandlers: ProviderActionHandlers<"nozbe_teams", NozbeActionHandler> = {
   list_teams(input, context) {
     return requestNozbeArray({ method: "GET", path: "/teams", query: input }, context, "execute");
   },

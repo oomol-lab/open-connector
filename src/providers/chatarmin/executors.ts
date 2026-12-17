@@ -19,7 +19,7 @@ type ChatarminRequestPhase = "validate" | "execute";
 type ChatarminMethod = "GET" | "POST" | "PUT" | "DELETE";
 type ChatarminActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const chatarminActionHandlers: ProviderActionHandlers<"chatarmin", ChatarminActionHandler> = {
+const chatarminActionHandlers: ProviderActionHandlers<"chatarmin", ChatarminActionHandler> = {
   list_contacts(input, context) {
     return listChatarminRecords("/contacts", input, context);
   },

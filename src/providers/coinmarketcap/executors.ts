@@ -19,7 +19,7 @@ interface CoinmarketcapStatusPayload {
   error_message?: unknown;
 }
 
-export const coinmarketcapActionHandlers: ProviderActionHandlers<"coinmarketcap", CoinmarketcapActionHandler> = {
+const coinmarketcapActionHandlers: ProviderActionHandlers<"coinmarketcap", CoinmarketcapActionHandler> = {
   get_key_info(_input, context) {
     return coinmarketcapGet("/v1/key/info", {}, context, "execute");
   },

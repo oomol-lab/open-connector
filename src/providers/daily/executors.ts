@@ -26,7 +26,7 @@ type DailyRequestPhase = "validate" | "execute";
 
 type DailyActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const dailyActionHandlers: ProviderActionHandlers<"daily", DailyActionHandler> = {
+const dailyActionHandlers: ProviderActionHandlers<"daily", DailyActionHandler> = {
   async get_domain_config(_input, context) {
     return {
       domain: await dailyRequestObject({ method: "GET", path: "/" }, context, "execute"),

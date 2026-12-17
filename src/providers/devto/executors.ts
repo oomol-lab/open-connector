@@ -14,7 +14,7 @@ const devtoApiBaseUrl = "https://dev.to/api";
 type QueryValue = string | number | boolean | undefined;
 type DevtoActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const devtoActionHandlers: ProviderActionHandlers<"devto", DevtoActionHandler> = {
+const devtoActionHandlers: ProviderActionHandlers<"devto", DevtoActionHandler> = {
   list_articles(input, context) {
     return devtoGet("/articles", mapListArticlesQuery(input), context);
   },

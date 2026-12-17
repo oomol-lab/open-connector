@@ -15,7 +15,7 @@ const carboneStatusPath = "/status";
 type CarboneRequestPhase = "validate" | "execute";
 type CarboneActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const carboneActionHandlers: ProviderActionHandlers<"carbone", CarboneActionHandler> = {
+const carboneActionHandlers: ProviderActionHandlers<"carbone", CarboneActionHandler> = {
   list_templates(input, context) {
     return listTemplates(input, context);
   },

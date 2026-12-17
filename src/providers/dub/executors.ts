@@ -20,7 +20,7 @@ import {
 } from "../provider-runtime.ts";
 
 const service = "dub";
-export const dubApiBaseUrl = "https://api.dub.co";
+const dubApiBaseUrl = "https://api.dub.co";
 const dubLinksPath = "/links";
 const dubLinksInfoPath = "/links/info";
 const dubLinksCountPath = "/links/count";
@@ -31,7 +31,7 @@ const dubAnalyticsPath = "/analytics";
 type DubRequestPhase = "validate" | "execute";
 type DubActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const dubActionHandlers: ProviderActionHandlers<"dub", DubActionHandler> = {
+const dubActionHandlers: ProviderActionHandlers<"dub", DubActionHandler> = {
   create_link(input, context) {
     return executeCreateLink(input, context);
   },

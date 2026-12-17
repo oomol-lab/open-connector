@@ -50,7 +50,7 @@ interface BarkResponsePayload {
 type BarkRequestPhase = "validate" | "execute";
 type BarkActionHandler = (input: Record<string, unknown>, context: BarkContext) => Promise<unknown>;
 
-export const barkActionHandlers: ProviderActionHandlers<"bark", BarkActionHandler> = {
+const barkActionHandlers: ProviderActionHandlers<"bark", BarkActionHandler> = {
   send_notification(input, context) {
     return sendBarkNotification(input, context);
   },

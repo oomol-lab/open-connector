@@ -1,7 +1,7 @@
 import { optionalString } from "../../core/cast.ts";
 
 export const coinbaseAccountReadScope = "wallet:accounts:read";
-export const coinbaseOfflineAccessScope = "offline_access";
+const coinbaseOfflineAccessScope = "offline_access";
 
 /** OAuth scopes needed by the currently exposed Coinbase account actions. */
 export const coinbaseOAuthScopes: string[] = [coinbaseAccountReadScope, coinbaseOfflineAccessScope];

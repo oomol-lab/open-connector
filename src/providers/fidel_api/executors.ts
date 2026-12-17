@@ -30,7 +30,7 @@ type FidelApiRequestPhase = "validate" | "execute";
 type FidelApiActionContext = ApiKeyProviderContext;
 type FidelApiActionHandler = (input: Record<string, unknown>, context: FidelApiActionContext) => Promise<unknown>;
 
-export const fidelApiActionHandlers: ProviderActionHandlers<"fidel_api", FidelApiActionHandler> = {
+const fidelApiActionHandlers: ProviderActionHandlers<"fidel_api", FidelApiActionHandler> = {
   async list_brands(input, context): Promise<unknown> {
     return normalizeBrandListResponse(
       await requestFidelJson({

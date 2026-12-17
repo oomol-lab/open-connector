@@ -56,7 +56,7 @@ interface QuentnCredentialInput {
   metadata?: Record<string, unknown>;
 }
 
-export const quentnActionHandlers: ProviderActionHandlers<"quentn", QuentnActionHandler> = {
+const quentnActionHandlers: ProviderActionHandlers<"quentn", QuentnActionHandler> = {
   list_users(input, context) {
     return requestQuentnObjectAction({
       context,

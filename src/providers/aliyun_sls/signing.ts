@@ -1,12 +1,12 @@
 import { createHash, createHmac } from "node:crypto";
 
-export interface AliyunSlsSigningCredential {
+interface AliyunSlsSigningCredential {
   accessKeyId: string;
   accessKeySecret: string;
   securityToken?: string;
 }
 
-export interface SignAliyunSlsRequestInput {
+interface SignAliyunSlsRequestInput {
   method: string;
   path: string;
   credential: AliyunSlsSigningCredential;
@@ -16,7 +16,7 @@ export interface SignAliyunSlsRequestInput {
   bodyBytes?: Uint8Array;
 }
 
-export interface SignedAliyunSlsRequest {
+interface SignedAliyunSlsRequest {
   headers: Headers;
   bodyBytes: Uint8Array;
   canonicalString: string;
@@ -24,8 +24,8 @@ export interface SignedAliyunSlsRequest {
   contentMd5?: string;
 }
 
-export const aliyunSlsApiVersion = "0.6.0";
-export const aliyunSlsSignatureMethod = "hmac-sha1";
+const aliyunSlsApiVersion = "0.6.0";
+const aliyunSlsSignatureMethod = "hmac-sha1";
 
 /** Sign the exact bytes and request fields that will be sent to Simple Log Service. */
 export function signAliyunSlsRequest(input: SignAliyunSlsRequestInput): SignedAliyunSlsRequest {
@@ -75,7 +75,7 @@ export function signAliyunSlsRequest(input: SignAliyunSlsRequestInput): SignedAl
   return result;
 }
 
-export interface BuildAliyunSlsCanonicalStringInput {
+interface BuildAliyunSlsCanonicalStringInput {
   method: string;
   path: string;
   query?: Record<string, string>;
@@ -83,7 +83,7 @@ export interface BuildAliyunSlsCanonicalStringInput {
 }
 
 /** Build the SLS v1 canonical message without URL-encoding query values. */
-export function buildAliyunSlsCanonicalString(input: BuildAliyunSlsCanonicalStringInput): string {
+function buildAliyunSlsCanonicalString(input: BuildAliyunSlsCanonicalStringInput): string {
   const method = input.method.toUpperCase();
   const contentMd5 = input.headers.get("content-md5") ?? "";
   const contentType = input.headers.get("content-type") ?? "";
@@ -97,7 +97,7 @@ export function buildAliyunSlsCanonicalString(input: BuildAliyunSlsCanonicalStri
   return `${method}\n${contentMd5}\n${contentType}\n${date}\n${canonicalHeaders}${canonicalResource}`;
 }
 
-export function buildAliyunSlsCanonicalResource(path: string, query?: Record<string, string>): string {
+function buildAliyunSlsCanonicalResource(path: string, query?: Record<string, string>): string {
   const entries = Object.entries(query ?? {}).sort(([left], [right]) => compareAscii(left, right));
   if (entries.length === 0) {
     return path;

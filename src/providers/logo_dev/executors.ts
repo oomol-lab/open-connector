@@ -30,7 +30,7 @@ interface LogoDevImageRequest {
 
 type LogoDevActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const logoDevActionHandlers: ProviderActionHandlers<"logo_dev", LogoDevActionHandler> = {
+const logoDevActionHandlers: ProviderActionHandlers<"logo_dev", LogoDevActionHandler> = {
   get_logo_by_domain(input) {
     return Promise.resolve(buildLogoImageLookup("get_logo_by_domain", input));
   },

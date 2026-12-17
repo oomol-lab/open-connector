@@ -16,7 +16,7 @@ import { queryParams } from "../../core/request.ts";
 import { providerInputError, providerUserAgent, ProviderRequestError } from "../provider-runtime.ts";
 
 export const softrApiBaseUrl = "https://tables-api.softr.io/api/v1";
-export const softrValidationPath = "/databases";
+const softrValidationPath = "/databases";
 
 type SoftrRequestMode = "validate" | "execute";
 

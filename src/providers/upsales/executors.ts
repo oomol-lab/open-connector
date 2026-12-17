@@ -16,7 +16,7 @@ const reservedQueryKeys = new Set(["token", "limit", "offset", "isExternal"]);
 
 type Handler = ProviderRuntimeHandler<ApiKeyProviderContext>;
 
-export const upsalesActionHandlers: ProviderActionHandlers<"upsales", Handler> = {
+const upsalesActionHandlers: ProviderActionHandlers<"upsales", Handler> = {
   async get_current_user(_input, context) {
     return entityOutput("user", await upsalesRequest("/self", context));
   },

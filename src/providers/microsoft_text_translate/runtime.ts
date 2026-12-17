@@ -11,7 +11,7 @@ export const microsoftTextTranslateApiVersion = "3.0";
 
 type RequestPhase = "validate" | "execute";
 
-export interface MicrosoftTextTranslateContext {
+interface MicrosoftTextTranslateContext {
   apiKey: string;
   region?: string;
   fetcher: typeof fetch;

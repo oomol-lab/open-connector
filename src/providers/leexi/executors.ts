@@ -53,7 +53,7 @@ interface LeexiActionContext {
   signal?: AbortSignal;
 }
 
-export const leexiActionHandlers: ProviderActionHandlers<"leexi", LeexiActionHandler> = {
+const leexiActionHandlers: ProviderActionHandlers<"leexi", LeexiActionHandler> = {
   list_users(input, context) {
     return executeListUsers(input, context);
   },

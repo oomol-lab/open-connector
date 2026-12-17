@@ -20,9 +20,9 @@ import {
   resourceObject,
 } from "./schemas.ts";
 
-export const adStatuses: readonly string[] = ["ENABLED", "PAUSED"];
-export const adSystemStatuses: readonly string[] = ["RUNNING", "NOT_RUNNING"];
-export const adDisplayStatuses: readonly string[] = [
+const adStatuses: readonly string[] = ["ENABLED", "PAUSED"];
+const adSystemStatuses: readonly string[] = ["RUNNING", "NOT_RUNNING"];
+const adDisplayStatuses: readonly string[] = [
   "RUNNING",
   "PAUSED",
   "ON_HOLD",
@@ -32,15 +32,11 @@ export const adDisplayStatuses: readonly string[] = [
   "PROCESSING",
   "DELETED",
 ];
-export const creativeTypes: readonly string[] = [
-  "DEFAULT_PRODUCT_PAGE",
-  "CUSTOM_PRODUCT_PAGE",
-  "LOCAL_ADS_SEARCH_CREATIVE",
-];
-export const creativeSystemStatuses: readonly string[] = ["VALID", "INVALID", "PENDING"];
-export const creativeSubtypes: readonly string[] = ["BUSINESS_LOGO", "BUSINESS_ASSET"];
-export const destinationTypes: readonly string[] = ["APP_STORE_PRODUCT_PAGE", "LOCAL_ADS_PLACECARD"];
-export const creativeEligibilityStatuses: readonly string[] = ["ELIGIBLE", "INELIGIBLE"];
+const creativeTypes: readonly string[] = ["DEFAULT_PRODUCT_PAGE", "CUSTOM_PRODUCT_PAGE", "LOCAL_ADS_SEARCH_CREATIVE"];
+const creativeSystemStatuses: readonly string[] = ["VALID", "INVALID", "PENDING"];
+const creativeSubtypes: readonly string[] = ["BUSINESS_LOGO", "BUSINESS_ASSET"];
+const destinationTypes: readonly string[] = ["APP_STORE_PRODUCT_PAGE", "LOCAL_ADS_PLACECARD"];
+const creativeEligibilityStatuses: readonly string[] = ["ELIGIBLE", "INELIGIBLE"];
 
 const adFilterFields = ["id", "campaignId", "adGroupId", "creativeId", "status", "deleted"];
 const adSortFields = adFilterFields;

@@ -28,7 +28,7 @@ export interface AsanaContext extends BearerProviderContext {}
 export type AsanaActionHandler = (input: Record<string, unknown>, context: AsanaContext) => Promise<unknown>;
 
 /** Options for one request to the Asana REST API. */
-export interface AsanaRequestOptions {
+interface AsanaRequestOptions {
   context: AsanaContext;
   path: string;
   phase?: AsanaRequestPhase;
@@ -40,7 +40,7 @@ export interface AsanaRequestOptions {
 }
 
 /** Options for an Asana resource creation or update request. */
-export interface AsanaWriteResourceOptions {
+interface AsanaWriteResourceOptions {
   method: "POST" | "PUT";
   query?: Record<string, string | undefined>;
   notFoundAsInvalidInput?: boolean;
@@ -57,7 +57,7 @@ export function compactAsanaQuery(input: Record<string, string | undefined>): Re
 }
 
 /** Read optional action include fields as non-empty strings. */
-export function readAsanaStringArray(value: unknown): string[] {
+function readAsanaStringArray(value: unknown): string[] {
   if (!Array.isArray(value)) {
     return [];
   }
@@ -65,7 +65,7 @@ export function readAsanaStringArray(value: unknown): string[] {
 }
 
 /** Merge provider defaults with caller-requested Asana opt_fields without duplicates. */
-export function mergeAsanaFields(defaultFields: string[], includeFields: string[]): string[] {
+function mergeAsanaFields(defaultFields: string[], includeFields: string[]): string[] {
   return [...new Set([...defaultFields, ...includeFields])];
 }
 

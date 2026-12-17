@@ -30,7 +30,7 @@ interface SerplyActionContext {
 
 type SerplyActionHandler = (input: Record<string, unknown>, context: SerplyActionContext) => Promise<unknown>;
 
-export const serplyActionHandlers: ProviderActionHandlers<"serply", SerplyActionHandler> = {
+const serplyActionHandlers: ProviderActionHandlers<"serply", SerplyActionHandler> = {
   async google_search(input, context): Promise<unknown> {
     const payload = await requestSerplyJson(
       "/v1/search",

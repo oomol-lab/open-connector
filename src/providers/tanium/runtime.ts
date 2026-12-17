@@ -14,7 +14,7 @@ import {
   requiredResponseRecord,
 } from "../provider-runtime.ts";
 
-export const taniumGatewayPath = "/plugin/products/gateway/graphql";
+const taniumGatewayPath = "/plugin/products/gateway/graphql";
 
 const taniumValidationOperationName = "OomolConnectValidation";
 const taniumValidationQuery = "query OomolConnectValidation { __typename }";

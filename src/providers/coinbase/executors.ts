@@ -52,7 +52,7 @@ interface CoinbaseActionContext {
 }
 type CoinbaseActionHandler = (input: Record<string, unknown>, context: CoinbaseActionContext) => Promise<unknown>;
 
-export const coinbaseActionHandlers: ProviderActionHandlers<"coinbase", CoinbaseActionHandler> = {
+const coinbaseActionHandlers: ProviderActionHandlers<"coinbase", CoinbaseActionHandler> = {
   list_accounts(input, context) {
     return coinbaseGetJson(
       accountsPath,

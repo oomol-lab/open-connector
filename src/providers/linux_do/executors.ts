@@ -17,7 +17,7 @@ interface LinuxDoActionContext {
 
 type LinuxDoActionHandler = (input: Record<string, unknown>, context: LinuxDoActionContext) => Promise<unknown>;
 
-export const linuxDoActionHandlers: ProviderActionHandlers<"linux_do", LinuxDoActionHandler> = {
+const linuxDoActionHandlers: ProviderActionHandlers<"linux_do", LinuxDoActionHandler> = {
   list_latest_topics(input, context) {
     return topicFeed("/latest.rss", {}, input, context);
   },

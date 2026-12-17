@@ -20,7 +20,7 @@ import { defineProviderProxy } from "../provider-proxy.ts";
 import { ProviderRequestError, requiredInputString } from "../provider-runtime.ts";
 import { googleAdsScope } from "./scopes.ts";
 
-export const googleAdsApiBaseUrl = "https://googleads.googleapis.com/v25";
+const googleAdsApiBaseUrl = "https://googleads.googleapis.com/v25";
 
 const service = "googleads";
 const customerMatchUserListType = "CUSTOMER_MATCH_USER_LIST";

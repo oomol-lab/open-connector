@@ -52,7 +52,7 @@ function orderingField(fields: readonly string[]): JsonSchema {
   );
 }
 
-export const shareLinkDetailSchema: JsonSchema = extendObject(
+const shareLinkDetailSchema: JsonSchema = extendObject(
   "A Paperless-ngx share link.",
   shareLinkSchema,
   { share_url: shareUrlField },
@@ -74,7 +74,7 @@ const bundleStatusValues = ["pending", "processing", "ready", "failed"];
 const bundleStatusDescription =
   "Build status of the zip archive: pending (queued), processing (being built), ready (downloadable) or failed (see last_error).";
 
-export const shareLinkBundleSchema: JsonSchema = s.looseObject(
+const shareLinkBundleSchema: JsonSchema = s.looseObject(
   "A Paperless-ngx share link bundle: one public link that serves a zip archive of several documents.",
   {
     id: s.integer("The bundle id."),

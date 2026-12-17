@@ -25,7 +25,7 @@ interface KernelRequestInput {
 
 type KernelActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const kernelActionHandlers: ProviderActionHandlers<"kernel", KernelActionHandler> = {
+const kernelActionHandlers: ProviderActionHandlers<"kernel", KernelActionHandler> = {
   async list_browser_sessions(input, context): Promise<unknown> {
     const result = await requestKernelJson({
       method: "GET",

@@ -26,7 +26,7 @@ const satismeterValidationPath = `/projects/${satismeterValidationProbeProjectId
 type SatismeterMode = "validate" | "execute";
 type SatismeterActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const satismeterActionHandlers: ProviderActionHandlers<"satismeter", SatismeterActionHandler> = {
+const satismeterActionHandlers: ProviderActionHandlers<"satismeter", SatismeterActionHandler> = {
   get_project(input, context) {
     return getProject(input, context);
   },

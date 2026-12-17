@@ -21,7 +21,7 @@ const ngrokValidationPath = "/endpoints";
 type NgrokRequestPhase = "validate" | "execute";
 type NgrokActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const ngrokActionHandlers: ProviderActionHandlers<"ngrok", NgrokActionHandler> = {
+const ngrokActionHandlers: ProviderActionHandlers<"ngrok", NgrokActionHandler> = {
   list_endpoints(input, context) {
     return requestNgrokJson({
       context,

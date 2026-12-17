@@ -15,8 +15,8 @@ import {
   territoryResource,
 } from "./schemas.ts";
 
-export const inAppPurchaseTypes: readonly string[] = ["CONSUMABLE", "NON_CONSUMABLE", "NON_RENEWING_SUBSCRIPTION"];
-export const inAppPurchaseStates: readonly string[] = [
+const inAppPurchaseTypes: readonly string[] = ["CONSUMABLE", "NON_CONSUMABLE", "NON_RENEWING_SUBSCRIPTION"];
+const inAppPurchaseStates: readonly string[] = [
   "MISSING_METADATA",
   "WAITING_FOR_UPLOAD",
   "PROCESSING_CONTENT",
@@ -30,13 +30,13 @@ export const inAppPurchaseStates: readonly string[] = [
   "REMOVED_FROM_SALE",
   "REJECTED",
 ];
-export const inAppPurchaseLocalizationStates: readonly string[] = [
+const inAppPurchaseLocalizationStates: readonly string[] = [
   "PREPARE_FOR_SUBMISSION",
   "WAITING_FOR_REVIEW",
   "APPROVED",
   "REJECTED",
 ];
-export const inAppPurchaseVersionStates: readonly string[] = [
+const inAppPurchaseVersionStates: readonly string[] = [
   "PREPARE_FOR_SUBMISSION",
   "READY_FOR_REVIEW",
   "WAITING_FOR_REVIEW",
@@ -47,14 +47,9 @@ export const inAppPurchaseVersionStates: readonly string[] = [
   "REJECTED",
   "DEVELOPER_REJECTED",
 ];
-export const offerCodeCustomerEligibilities: readonly string[] = ["NON_SPENDER", "ACTIVE_SPENDER", "CHURNED_SPENDER"];
-export const offerCodeEnvironments: readonly string[] = ["PRODUCTION", "SANDBOX"];
-export const promotedPurchaseStates: readonly string[] = [
-  "APPROVED",
-  "IN_REVIEW",
-  "PREPARE_FOR_SUBMISSION",
-  "REJECTED",
-];
+const offerCodeCustomerEligibilities: readonly string[] = ["NON_SPENDER", "ACTIVE_SPENDER", "CHURNED_SPENDER"];
+const offerCodeEnvironments: readonly string[] = ["PRODUCTION", "SANDBOX"];
+const promotedPurchaseStates: readonly string[] = ["APPROVED", "IN_REVIEW", "PREPARE_FOR_SUBMISSION", "REJECTED"];
 
 const inAppPurchaseIdInput = nonEmptyString("App Store Connect identifier of the in-app purchase.");
 const territoryDescription = "ISO 3166-1 alpha-3 territory code, such as USA.";
@@ -66,7 +61,7 @@ const proceedsOutput = s.nullableString(
 );
 const territoryOutput = s.nullableString(`Territory the price applies to, as an ${territoryDescription}`);
 
-export const inAppPurchaseResource: JsonSchema = resourceObject(
+const inAppPurchaseResource: JsonSchema = resourceObject(
   "An in-app purchase of an app: a consumable, non-consumable, or non-renewing subscription.",
   "App Store Connect identifier for the in-app purchase.",
   {
@@ -83,7 +78,7 @@ export const inAppPurchaseResource: JsonSchema = resourceObject(
   },
 );
 
-export const inAppPurchaseLocalizationResource: JsonSchema = resourceObject(
+const inAppPurchaseLocalizationResource: JsonSchema = resourceObject(
   "A localized display name and description of an in-app purchase.",
   "App Store Connect identifier for the localization.",
   {
@@ -94,7 +89,7 @@ export const inAppPurchaseLocalizationResource: JsonSchema = resourceObject(
   },
 );
 
-export const inAppPurchaseVersionLocalizationResource: JsonSchema = resourceObject(
+const inAppPurchaseVersionLocalizationResource: JsonSchema = resourceObject(
   "A localized display name and description attached to one in-app purchase version.",
   "App Store Connect identifier for the localization.",
   {
@@ -104,7 +99,7 @@ export const inAppPurchaseVersionLocalizationResource: JsonSchema = resourceObje
   },
 );
 
-export const inAppPurchaseVersionResource: JsonSchema = resourceObject(
+const inAppPurchaseVersionResource: JsonSchema = resourceObject(
   "A metadata version of an in-app purchase that App Review evaluates as a unit.",
   "App Store Connect identifier for the in-app purchase version.",
   {
@@ -113,7 +108,7 @@ export const inAppPurchaseVersionResource: JsonSchema = resourceObject(
   },
 );
 
-export const inAppPurchasePricePointResource: JsonSchema = resourceObject(
+const inAppPurchasePricePointResource: JsonSchema = resourceObject(
   "A price point an in-app purchase can be sold at in one territory.",
   "App Store Connect identifier for the price point.",
   {
@@ -125,7 +120,7 @@ export const inAppPurchasePricePointResource: JsonSchema = resourceObject(
   ["territory", "currency"],
 );
 
-export const inAppPurchasePriceResource: JsonSchema = resourceObject(
+const inAppPurchasePriceResource: JsonSchema = resourceObject(
   "One price in the price schedule of an in-app purchase.",
   "App Store Connect identifier for the scheduled price.",
   {
@@ -151,7 +146,7 @@ const priceScheduleFields = {
   ),
 };
 
-export const inAppPurchasePriceScheduleOutput: JsonSchema = s.object(
+const inAppPurchasePriceScheduleOutput: JsonSchema = s.object(
   "The price schedule of an in-app purchase.",
   priceScheduleFields,
   { additionalProperties: true, required: ["id", "baseTerritory"] },
@@ -163,7 +158,7 @@ const inAppPurchaseAvailabilityFields = {
   ),
 };
 
-export const inAppPurchaseAvailabilityResource: JsonSchema = resourceObject(
+const inAppPurchaseAvailabilityResource: JsonSchema = resourceObject(
   "Territory availability of an in-app purchase.",
   "App Store Connect identifier for the availability record.",
   inAppPurchaseAvailabilityFields,
@@ -176,7 +171,7 @@ const inAppPurchaseContentFields = {
   lastModifiedDate: s.nullableString("When the content was last uploaded, as an ISO 8601 timestamp."),
 };
 
-export const inAppPurchaseOfferCodeResource: JsonSchema = resourceObject(
+const inAppPurchaseOfferCodeResource: JsonSchema = resourceObject(
   "An offer code configuration that lets customers redeem an in-app purchase at a discounted price.",
   "App Store Connect identifier for the offer code.",
   {
@@ -193,7 +188,7 @@ export const inAppPurchaseOfferCodeResource: JsonSchema = resourceObject(
   },
 );
 
-export const inAppPurchaseOfferPriceResource: JsonSchema = resourceObject(
+const inAppPurchaseOfferPriceResource: JsonSchema = resourceObject(
   "The discounted price of an offer code in one territory.",
   "App Store Connect identifier for the offer price.",
   {
@@ -205,7 +200,7 @@ export const inAppPurchaseOfferPriceResource: JsonSchema = resourceObject(
   ["territory", "inAppPurchasePricePointId", "customerPrice", "proceeds"],
 );
 
-export const inAppPurchaseOfferCodeCustomCodeResource: JsonSchema = resourceObject(
+const inAppPurchaseOfferCodeCustomCodeResource: JsonSchema = resourceObject(
   "A custom offer code that many customers can redeem by typing the same text.",
   "App Store Connect identifier for the custom code.",
   {
@@ -217,7 +212,7 @@ export const inAppPurchaseOfferCodeCustomCodeResource: JsonSchema = resourceObje
   },
 );
 
-export const inAppPurchaseOfferCodeOneTimeUseCodeResource: JsonSchema = resourceObject(
+const inAppPurchaseOfferCodeOneTimeUseCodeResource: JsonSchema = resourceObject(
   "A batch of one-time-use offer codes; the code values themselves are downloaded from App Store Connect as a CSV file.",
   "App Store Connect identifier for the batch.",
   {
@@ -229,7 +224,7 @@ export const inAppPurchaseOfferCodeOneTimeUseCodeResource: JsonSchema = resource
   },
 );
 
-export const promotedPurchaseResource: JsonSchema = resourceObject(
+const promotedPurchaseResource: JsonSchema = resourceObject(
   "An in-app purchase or subscription promoted on the App Store product page of an app.",
   "App Store Connect identifier for the promoted purchase.",
   {

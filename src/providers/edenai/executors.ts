@@ -18,7 +18,7 @@ interface EdenAiRequest {
   mode: "validate" | "execute";
 }
 
-export const edenaiActionHandlers: ProviderActionHandlers<"edenai", EdenAiActionHandler> = {
+const edenaiActionHandlers: ProviderActionHandlers<"edenai", EdenAiActionHandler> = {
   list_models(_input, context) {
     return edenaiRequest(context, { path: "/models", mode: "execute" });
   },

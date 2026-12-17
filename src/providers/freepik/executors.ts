@@ -18,7 +18,7 @@ const freepikResourcesPath = "/v1/resources";
 type FreepikPhase = "validate" | "execute";
 type FreepikActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const freepikActionHandlers: ProviderActionHandlers<"freepik", FreepikActionHandler> = {
+const freepikActionHandlers: ProviderActionHandlers<"freepik", FreepikActionHandler> = {
   async search_resources(input, context) {
     const payload = await requestFreepikJson({
       context,

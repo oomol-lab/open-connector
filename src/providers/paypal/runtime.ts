@@ -17,7 +17,7 @@ import {
   providerUserAgent,
 } from "../provider-runtime.ts";
 
-export type PayPalEnvironment = "sandbox" | "live";
+type PayPalEnvironment = "sandbox" | "live";
 
 const paypalApiBaseUrls = {
   sandbox: "https://api-m.sandbox.paypal.com",
@@ -311,7 +311,7 @@ export function resolvePayPalApiBaseUrl(value: unknown): string {
   return paypalApiBaseUrls[resolvePayPalEnvironment(value)];
 }
 
-export function createPayPalAccessTokenRequest(input: {
+function createPayPalAccessTokenRequest(input: {
   clientId: string;
   clientSecret: string;
   environment: PayPalEnvironment;

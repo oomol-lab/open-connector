@@ -30,7 +30,7 @@ const validatePath = "/company/identify";
 type CrustdataPhase = "validate" | "execute";
 type CrustdataActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const crustdataActionHandlers: ProviderActionHandlers<"crustdata", CrustdataActionHandler> = {
+const crustdataActionHandlers: ProviderActionHandlers<"crustdata", CrustdataActionHandler> = {
   identify_companies(input, context) {
     return executeIdentifyLikeAction("/company/identify", input, context);
   },

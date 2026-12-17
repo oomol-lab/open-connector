@@ -24,7 +24,7 @@ export const cloudflareDocsActionHandlers: ProviderActionHandlers<
   },
 };
 
-export async function searchCloudflareDocumentation(
+async function searchCloudflareDocumentation(
   input: Record<string, unknown>,
   context: CloudflareDocsActionContext,
 ): Promise<Record<string, unknown>> {
@@ -36,7 +36,7 @@ export async function searchCloudflareDocumentation(
   return callCloudflareDocsTool("search_cloudflare_documentation", { query }, context);
 }
 
-export async function getPagesToWorkersMigrationGuide(
+async function getPagesToWorkersMigrationGuide(
   input: Record<string, unknown>,
   context: CloudflareDocsActionContext,
 ): Promise<Record<string, unknown>> {

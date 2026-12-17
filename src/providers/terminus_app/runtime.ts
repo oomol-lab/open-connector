@@ -20,7 +20,7 @@ import {
   runProviderRequest,
 } from "../provider-runtime.ts";
 
-export const terminusAppApiBaseUrl = "https://api.terminusapp.com";
+const terminusAppApiBaseUrl = "https://api.terminusapp.com";
 interface RequestInput {
   apiKey: string;
   fetcher: ProviderFetch;

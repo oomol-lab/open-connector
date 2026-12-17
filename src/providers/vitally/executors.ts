@@ -41,7 +41,7 @@ interface VitallyRequestOptions extends VitallyActionContext {
   searchParams?: URLSearchParams;
 }
 
-export const vitallyActionHandlers: ProviderActionHandlers<"vitally", VitallyActionHandler> = {
+const vitallyActionHandlers: ProviderActionHandlers<"vitally", VitallyActionHandler> = {
   list_accounts(input, context) {
     return listAccounts(input, context);
   },

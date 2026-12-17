@@ -8,7 +8,7 @@ import { join, relative, sep } from "node:path";
 import { isConsoleShellRequest } from "./console-paths.ts";
 import { notFound } from "./http-utils.ts";
 
-export interface StaticRoutesOptions {
+interface StaticRoutesOptions {
   /** Built console directory; undefined when the console is not built. */
   root?: string;
   /** Serve from an embedded (non-streamable, epoch-mtime) tree: files are loaded into memory once at registration. */

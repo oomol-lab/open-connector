@@ -33,7 +33,7 @@ const piHoleGravityOutputTailChars = 2_000;
 const piHoleTeleporterMaxBytes = 50 * 1024 * 1024;
 const piHoleNoAuthCacheTtlMs = 5 * 60_000;
 
-export const piHoleCredentialHelpUrl = "https://docs.pi-hole.net/api/";
+const piHoleCredentialHelpUrl = "https://docs.pi-hole.net/api/";
 
 export interface PiHoleActionContext {
   appPassword: string;
@@ -46,7 +46,7 @@ export interface PiHoleActionContext {
 
 export type PiHoleActionHandler = (input: Record<string, unknown>, context: PiHoleActionContext) => Promise<unknown>;
 
-export type PiHoleQueryValue = string | number | boolean | undefined;
+type PiHoleQueryValue = string | number | boolean | undefined;
 
 export interface PiHoleRequestOptions {
   context: PiHoleActionContext;

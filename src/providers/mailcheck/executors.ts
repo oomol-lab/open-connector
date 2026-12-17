@@ -24,7 +24,7 @@ const mailcheckApiBaseUrl = "https://api.usercheck.com";
 type MailcheckRequestPhase = "validate" | "execute";
 type MailcheckActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const mailcheckActionHandlers: ProviderActionHandlers<"mailcheck", MailcheckActionHandler> = {
+const mailcheckActionHandlers: ProviderActionHandlers<"mailcheck", MailcheckActionHandler> = {
   async get_status(_input, context) {
     return {
       status: await requestMailcheckStatus({

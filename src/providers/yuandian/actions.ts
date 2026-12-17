@@ -138,7 +138,7 @@ const hallucinationOutputSchema = s.object("A normalized Yuan Dian legal halluci
   raw: rawPayloadSchema,
 });
 
-export type YuandianActionName =
+type YuandianActionName =
   | "search_regulations"
   | "search_clauses"
   | "get_regulation_detail"

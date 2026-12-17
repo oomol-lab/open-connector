@@ -9,7 +9,7 @@ interface NoteHandler {
   (input: Record<string, unknown>): Promise<unknown>;
 }
 
-export interface FeishuNoteRuntimeDeps {
+interface FeishuNoteRuntimeDeps {
   readonly request: FeishuJsonRequest;
   readonly transitFiles?: TransitFileWriter;
   readonly signal?: AbortSignal;

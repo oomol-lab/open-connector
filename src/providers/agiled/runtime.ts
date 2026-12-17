@@ -126,7 +126,7 @@ export function readAgiledBrand(extraFields: Record<string, unknown> | undefined
   }
 }
 
-export function readAgiledApiKey(apiKey: string | undefined): string {
+function readAgiledApiKey(apiKey: string | undefined): string {
   if (!apiKey) {
     throw new ProviderRequestError(400, "missing agiled API token");
   }

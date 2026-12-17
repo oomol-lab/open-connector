@@ -16,7 +16,7 @@ type IntelliprintActionHandler = (input: Record<string, unknown>, context: ApiKe
 
 type IntelliprintOutputKey = "print" | "background" | "mailingList" | "recipient";
 
-export const intelliprintActionHandlers: ProviderActionHandlers<"intelliprint", IntelliprintActionHandler> = {
+const intelliprintActionHandlers: ProviderActionHandlers<"intelliprint", IntelliprintActionHandler> = {
   list_prints(input, context) {
     return listIntelliprintObjects(printsPath, buildPrintListQuery(input), context);
   },

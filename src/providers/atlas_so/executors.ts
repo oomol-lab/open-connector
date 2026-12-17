@@ -26,7 +26,7 @@ type AtlasSoListResponse<TKey extends string> = Record<TKey, Array<Record<string
   raw: Record<string, unknown>;
 };
 
-export const atlasSoActionHandlers: ProviderActionHandlers<"atlas_so", AtlasSoActionHandler> = {
+const atlasSoActionHandlers: ProviderActionHandlers<"atlas_so", AtlasSoActionHandler> = {
   async list_accounts(input, context) {
     return normalizeAtlasSoListResponse({
       payload: await requestAtlasSoJson({

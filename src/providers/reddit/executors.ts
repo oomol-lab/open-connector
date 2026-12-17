@@ -28,7 +28,7 @@ interface RedditRequestOptions {
   form?: Record<string, string | number | boolean | undefined>;
 }
 
-export const redditActionHandlers: ProviderActionHandlers<"reddit", RedditActionHandler> = {
+const redditActionHandlers: ProviderActionHandlers<"reddit", RedditActionHandler> = {
   async get_me(_input, context) {
     return { account: requireRedditObject(await redditRequest(context, { path: "/api/v1/me" }), "account") };
   },

@@ -3,7 +3,7 @@ import type { SaasProjectService } from "../../saas/saas-project-service.ts";
 import { Hono } from "hono";
 import { readJsonBody } from "./http-utils.ts";
 
-export interface SaasProjectRoutesOptions {
+interface SaasProjectRoutesOptions {
   saasProject: SaasProjectService;
 }
 

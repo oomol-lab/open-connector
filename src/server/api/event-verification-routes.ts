@@ -17,7 +17,7 @@ import { readEventRequestBody } from "../event-verification/request-body.ts";
 import { readConnectionName } from "./http-utils.ts";
 import { mapConnectionErrorStatus, writeRuntimeFailure, writeRuntimeSuccess } from "./runtime-api.ts";
 
-export interface EventVerificationRoutesOptions {
+interface EventVerificationRoutesOptions {
   connections: ConnectionService;
   oauthClientConfigs: OAuthClientConfigService;
   /** Dedicated OOMOL_CONNECT_EVENT_VERIFY_TOKEN, when configured. */

@@ -21,19 +21,19 @@ import {
   defaultProviderRequestTimeoutMs,
 } from "../provider-runtime.ts";
 
-export const confluenceValidationPath = "/spaces";
+const confluenceValidationPath = "/spaces";
 const defaultLimit = 25;
 const atlassianApiOrigin = "https://api.atlassian.com";
 
-export type ConfluencePhase = "validate" | "execute";
+type ConfluencePhase = "validate" | "execute";
 
-export interface ConfluenceBasicAuth {
+interface ConfluenceBasicAuth {
   type: "basic";
   email?: unknown;
   apiToken: string;
 }
 
-export interface ConfluenceOAuthAuth {
+interface ConfluenceOAuthAuth {
   type: "oauth2";
   accessToken: string;
   tokenType: string;
@@ -49,12 +49,12 @@ export interface ConfluenceContext {
   signal?: AbortSignal;
 }
 
-export interface ConfluenceApiBaseUrls {
+interface ConfluenceApiBaseUrls {
   baseUrl: string;
   restApiBaseUrl: string;
 }
 
-export interface ConfluenceRequestInput extends ConfluenceContext {
+interface ConfluenceRequestInput extends ConfluenceContext {
   method: "GET" | "POST" | "PUT";
   path: string;
   phase: ConfluencePhase;

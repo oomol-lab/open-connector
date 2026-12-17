@@ -20,7 +20,7 @@ type IpgeolocationIoActionHandler = (
   context: ApiKeyProviderContext,
 ) => Promise<unknown>;
 
-export const ipgeolocationIoActionHandlers: ProviderActionHandlers<"ipgeolocation_io", IpgeolocationIoActionHandler> = {
+const ipgeolocationIoActionHandlers: ProviderActionHandlers<"ipgeolocation_io", IpgeolocationIoActionHandler> = {
   async lookup_ip(input, context) {
     const payload = await requestIpgeolocationIoJson(
       {

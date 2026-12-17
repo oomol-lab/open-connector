@@ -1,7 +1,7 @@
 import { googleIdentityScopes } from "../googleads/scopes.ts";
 
-export const googleAnalyticsReadonlyScope = "https://www.googleapis.com/auth/analytics.readonly";
-export const googleAnalyticsEditScope = "https://www.googleapis.com/auth/analytics.edit";
+const googleAnalyticsReadonlyScope = "https://www.googleapis.com/auth/analytics.readonly";
+const googleAnalyticsEditScope = "https://www.googleapis.com/auth/analytics.edit";
 
 export const googleAnalyticsReadScopes: string[] = [googleAnalyticsReadonlyScope];
 export const googleAnalyticsWriteScopes: string[] = [googleAnalyticsEditScope];

@@ -13,7 +13,7 @@ interface TrendshiftRequest {
   query?: Record<string, QueryValue>;
 }
 
-export interface TrendshiftContext {
+interface TrendshiftContext {
   apiKey: string;
   fetcher: typeof fetch;
   signal?: AbortSignal;

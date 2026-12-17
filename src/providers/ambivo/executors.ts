@@ -32,7 +32,7 @@ interface AmbivoRequestOptions {
 
 type AmbivoActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const ambivoActionHandlers: ProviderActionHandlers<"ambivo", AmbivoActionHandler> = {
+const ambivoActionHandlers: ProviderActionHandlers<"ambivo", AmbivoActionHandler> = {
   list_leads(input, context) {
     return listPaginatedRecords(input, context, {
       path: "/crm/leads",

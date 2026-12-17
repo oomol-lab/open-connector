@@ -12,7 +12,7 @@ const ipstackApiBaseUrl = "https://api.ipstack.com";
 type IpstackRequestPhase = "validate" | "execute";
 type IpstackActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const ipstackActionHandlers: ProviderActionHandlers<"ipstack", IpstackActionHandler> = {
+const ipstackActionHandlers: ProviderActionHandlers<"ipstack", IpstackActionHandler> = {
   lookup_current_ip(input, context) {
     return requestIpstackLookup(
       {

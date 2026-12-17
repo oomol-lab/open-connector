@@ -944,7 +944,7 @@ const actions: GooglesheetsActionSource[] = [
   },
 ];
 
-export type GooglesheetsActionName =
+type GooglesheetsActionName =
   | "add_sheet"
   | "aggregate_column_data"
   | "append_dimension"

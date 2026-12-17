@@ -179,7 +179,7 @@ const listNaicsCodesAction = defineProviderAction(service, {
   outputSchema: paginatedOutputSchema,
 });
 
-export type HighergovActionName = "list_opportunities" | "list_contracts" | "list_agencies" | "list_naics_codes";
+type HighergovActionName = "list_opportunities" | "list_contracts" | "list_agencies" | "list_naics_codes";
 
 export const highergovActions: ProviderActionDefinition<HighergovActionName>[] = [
   listOpportunitiesAction,

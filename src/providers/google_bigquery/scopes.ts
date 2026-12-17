@@ -1,10 +1,10 @@
 import { googleIdentityScopes } from "../googleads/scopes.ts";
 
-export const bigQueryScope = "https://www.googleapis.com/auth/bigquery";
-export const bigQueryReadOnlyScope = "https://www.googleapis.com/auth/bigquery.readonly";
-export const bigQueryInsertDataScope = "https://www.googleapis.com/auth/bigquery.insertdata";
-export const devStorageReadOnlyScope = "https://www.googleapis.com/auth/devstorage.read_only";
-export const devStorageReadWriteScope = "https://www.googleapis.com/auth/devstorage.read_write";
+const bigQueryScope = "https://www.googleapis.com/auth/bigquery";
+const bigQueryReadOnlyScope = "https://www.googleapis.com/auth/bigquery.readonly";
+const bigQueryInsertDataScope = "https://www.googleapis.com/auth/bigquery.insertdata";
+const devStorageReadOnlyScope = "https://www.googleapis.com/auth/devstorage.read_only";
+const devStorageReadWriteScope = "https://www.googleapis.com/auth/devstorage.read_write";
 
 export const googleBigQueryReadScopes: string[] = [bigQueryReadOnlyScope];
 export const googleBigQueryInsertDataScopes: string[] = [bigQueryInsertDataScope];

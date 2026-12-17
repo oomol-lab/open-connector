@@ -307,7 +307,7 @@ const epicDateInputSchema = s.requiredObject("Input parameters for retrieving EP
 
 const emptyInputSchema = s.object({}, { description: "This action does not require input parameters." });
 
-export type NasaActionName =
+type NasaActionName =
   | "get_apod"
   | "browse_neo"
   | "get_neo_lookup"

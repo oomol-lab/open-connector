@@ -18,7 +18,7 @@ import { providerInputError, ProviderRequestError, providerUserAgent } from "../
 export const quintaDbApiBaseUrl = "https://quintadb.com";
 const quintaDbValidationPath = "/apps.json";
 
-export interface QuintaDbContext {
+interface QuintaDbContext {
   apiKey: string;
   fetcher: typeof fetch;
   signal?: AbortSignal;

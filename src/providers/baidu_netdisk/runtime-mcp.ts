@@ -52,7 +52,7 @@ const semanticSourceByCode = new Map<number, (typeof baiduNetdiskSemanticMatchSo
   [13, "card"],
 ]);
 
-export type BaiduNetdiskMcpContext = {
+type BaiduNetdiskMcpContext = {
   accessToken: string;
   fetcher: ProviderFetch;
 };
@@ -221,7 +221,7 @@ function validateBaiduNetdiskMcpInput(actionName: string, input: Record<string, 
   }
 }
 
-export async function withBaiduNetdiskMcpClient<T>(
+async function withBaiduNetdiskMcpClient<T>(
   accessToken: string,
   fetcher: ProviderFetch,
   run: (client: Client) => Promise<T>,

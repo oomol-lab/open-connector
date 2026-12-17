@@ -5,7 +5,7 @@ import { defineProviderAction } from "../../core/provider-definition.ts";
 
 const service = "supervisely";
 
-export type SuperviselyActionName =
+type SuperviselyActionName =
   | "get_current_user"
   | "list_teams"
   | "list_workspaces"

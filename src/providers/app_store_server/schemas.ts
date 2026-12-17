@@ -20,18 +20,18 @@ const payloadObject = (description: string, fields: Record<string, JsonSchema>):
   });
 
 export const environments: readonly string[] = ["Sandbox", "Production", "Xcode", "LocalTesting"];
-export const transactionTypes: readonly string[] = [
+const transactionTypes: readonly string[] = [
   "Auto-Renewable Subscription",
   "Non-Consumable",
   "Consumable",
   "Non-Renewing Subscription",
 ];
 export const inAppOwnershipTypes: readonly string[] = ["FAMILY_SHARED", "PURCHASED"];
-export const transactionReasons: readonly string[] = ["PURCHASE", "RENEWAL"];
-export const offerDiscountTypes: readonly string[] = ["FREE_TRIAL", "PAY_AS_YOU_GO", "PAY_UP_FRONT", "ONE_TIME"];
-export const revocationTypes: readonly string[] = ["REFUND_FULL", "REFUND_PRORATED", "FAMILY_REVOKE"];
-export const billingPlanTypes: readonly string[] = ["BILLED_UPFRONT", "MONTHLY"];
-export const purchasePlatforms: readonly string[] = ["iOS", "macOS", "tvOS", "visionOS"];
+const transactionReasons: readonly string[] = ["PURCHASE", "RENEWAL"];
+const offerDiscountTypes: readonly string[] = ["FREE_TRIAL", "PAY_AS_YOU_GO", "PAY_UP_FRONT", "ONE_TIME"];
+const revocationTypes: readonly string[] = ["REFUND_FULL", "REFUND_PRORATED", "FAMILY_REVOKE"];
+const billingPlanTypes: readonly string[] = ["BILLED_UPFRONT", "MONTHLY"];
+const purchasePlatforms: readonly string[] = ["iOS", "macOS", "tvOS", "visionOS"];
 
 export const productTypeFilters: readonly string[] = [
   "AUTO_RENEWABLE",
@@ -40,7 +40,7 @@ export const productTypeFilters: readonly string[] = [
   "NON_CONSUMABLE",
 ];
 export const historySortOrders: readonly string[] = ["ASCENDING", "DESCENDING"];
-export const consumptionRequestReasons: readonly string[] = [
+const consumptionRequestReasons: readonly string[] = [
   "UNINTENDED_PURCHASE",
   "FULFILLMENT_ISSUE",
   "UNSATISFIED_WITH_PURCHASE",
@@ -55,7 +55,7 @@ export const deliveryStatuses: readonly string[] = [
   "UNDELIVERED_OTHER",
 ];
 export const refundPreferences: readonly string[] = ["DECLINE", "GRANT_FULL", "GRANT_PRORATED"];
-export const sendAttemptResults: readonly string[] = [
+const sendAttemptResults: readonly string[] = [
   "SUCCESS",
   "TIMED_OUT",
   "TLS_ISSUE",
@@ -114,7 +114,7 @@ export const notificationSubtypes: readonly string[] = [
   "ACTIVE_TOKEN_REMINDER",
   "CREATED",
 ];
-export const externalPurchaseTokenTypes: readonly string[] = ["SERVICES", "ACQUISITION"];
+const externalPurchaseTokenTypes: readonly string[] = ["SERVICES", "ACQUISITION"];
 
 export const subscriptionStatusDescription =
   "Subscription status: 1 active, 2 expired, 3 in a billing retry period, 4 in a billing grace period, 5 revoked.";

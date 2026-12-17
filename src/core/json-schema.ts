@@ -5,7 +5,7 @@ const optionalSchemas = new WeakSet<object>();
 /**
  * Options shared by primitive JSON Schema helper functions.
  */
-export type JsonSchemaOptions = {
+type JsonSchemaOptions = {
   description?: string;
   default?: unknown;
   format?: string;

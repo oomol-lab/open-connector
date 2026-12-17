@@ -10,7 +10,7 @@ import {
   ProviderRequestError,
 } from "../provider-runtime.ts";
 
-export type TheHiveVersion = 4 | 5;
+type TheHiveVersion = 4 | 5;
 
 export interface TheHiveRuntimeConfig {
   displayName: string;
@@ -18,7 +18,7 @@ export interface TheHiveRuntimeConfig {
   version: TheHiveVersion;
 }
 
-export interface TheHiveContext {
+interface TheHiveContext {
   apiKey: string;
   baseUrl: string;
   fetcher: typeof fetch;

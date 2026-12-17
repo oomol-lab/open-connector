@@ -15,7 +15,7 @@ type PdfCoRequestPhase = "validate" | "execute";
 type PdfCoActionContext = ApiKeyProviderContext;
 type PdfCoActionHandler = (input: Record<string, unknown>, context: PdfCoActionContext) => Promise<unknown>;
 
-export const pdfCoActionHandlers: ProviderActionHandlers<"pdf_co", PdfCoActionHandler> = {
+const pdfCoActionHandlers: ProviderActionHandlers<"pdf_co", PdfCoActionHandler> = {
   async get_account_balance(_input, context) {
     const payload = await pdfCoGetJson(pdfCoBalancePath, context.apiKey, context.fetcher, "execute");
     return normalizeBalancePayload(payload);

@@ -20,7 +20,7 @@ import {
   readProviderJsonBody,
 } from "../provider-runtime.ts";
 
-export const amiliaApiOrigin = "https://app.amilia.com";
+const amiliaApiOrigin = "https://app.amilia.com";
 
 const amiliaJwtHelpUrl = "https://app.amilia.com/apidocs/Index.html#authentication";
 

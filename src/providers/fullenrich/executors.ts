@@ -25,7 +25,7 @@ interface FullenrichRequestOptions {
   phase: FullenrichPhase;
 }
 
-export const fullenrichActionHandlers: ProviderActionHandlers<"fullenrich", FullenrichActionHandler> = {
+const fullenrichActionHandlers: ProviderActionHandlers<"fullenrich", FullenrichActionHandler> = {
   async get_credit_balance(_input, context) {
     const payload = await requestFullenrichJson({
       context,

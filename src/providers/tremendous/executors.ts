@@ -12,14 +12,14 @@ import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
 import { providerUserAgent, ProviderRequestError, runProviderRequest } from "../provider-runtime.ts";
 
-export const tremendousApiBaseUrl = "https://api.tremendous.com/api/v2";
-export const tremendousValidationPath = "/organizations";
+const tremendousApiBaseUrl = "https://api.tremendous.com/api/v2";
+const tremendousValidationPath = "/organizations";
 const service = "tremendous";
 
 type TremendousPhase = "validate" | "execute";
 type TremendousActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const tremendousActionHandlers: ProviderActionHandlers<"tremendous", TremendousActionHandler> = {
+const tremendousActionHandlers: ProviderActionHandlers<"tremendous", TremendousActionHandler> = {
   async list_products(input, context) {
     const payload = await requestTremendousJson({
       context,

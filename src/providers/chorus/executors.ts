@@ -14,7 +14,7 @@ type ChorusPhase = "validate" | "execute";
 type ChorusAcceptHeader = "application/json" | "application/vnd.api+json";
 type ChorusActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const chorusActionHandlers: ProviderActionHandlers<"chorus", ChorusActionHandler> = {
+const chorusActionHandlers: ProviderActionHandlers<"chorus", ChorusActionHandler> = {
   async get_current_user(_input, context) {
     const payload = await requestChorusJson({
       apiKey: context.apiKey,

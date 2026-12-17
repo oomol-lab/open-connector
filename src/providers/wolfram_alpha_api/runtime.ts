@@ -13,7 +13,7 @@ import {
 } from "../provider-runtime.ts";
 
 export const wolframAlphaApiBaseUrl = "https://api.wolframalpha.com";
-export const wolframAlphaQueryRecognizerUrl = "https://www.wolframalpha.com/queryrecognizer/query.jsp";
+const wolframAlphaQueryRecognizerUrl = "https://www.wolframalpha.com/queryrecognizer/query.jsp";
 
 const wolframAlphaValidationQuery = "integrate x^2";
 

@@ -22,7 +22,7 @@ interface KlangioUploadSource {
   mimeType: string;
 }
 
-export const klangioApiBaseUrl = "https://api.klang.io";
+const klangioApiBaseUrl = "https://api.klang.io";
 const klangioValidationJobId = "00000000-0000-0000-0000-000000000000";
 const maxKlangioUploadSourceBytes = 100 * 1024 * 1024;
 

@@ -172,7 +172,7 @@ const monitorStatusResponseSchema = s.looseObject(
 
 type LookupInputKey = "domain" | "domain_or_ip";
 
-export interface MxToolboxLookupActionDefinition {
+interface MxToolboxLookupActionDefinition {
   name:
     | "lookup_dns"
     | "lookup_mx"
@@ -193,7 +193,7 @@ export interface MxToolboxLookupActionDefinition {
   inputObjectDescription: string;
 }
 
-export const mxToolboxLookupActionDefinitions: readonly MxToolboxLookupActionDefinition[] = [
+const mxToolboxLookupActionDefinitions: readonly MxToolboxLookupActionDefinition[] = [
   {
     name: "lookup_dns",
     operationType: "read",

@@ -23,9 +23,9 @@ import {
 } from "../provider-runtime.ts";
 
 export const krispcallApiBaseUrl = "https://api.krispcall.com";
-export const krispcallTokenUrl = "https://app-login.krispcall.com/api/login/oauth/access_token";
+const krispcallTokenUrl = "https://app-login.krispcall.com/api/login/oauth/access_token";
 
-export interface KrispCallCredential {
+interface KrispCallCredential {
   readonly clientId: string;
   readonly clientSecret: string;
 }

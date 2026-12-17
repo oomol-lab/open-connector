@@ -27,7 +27,7 @@ type RealPhoneValidationActionHandler = (
   context: ApiKeyProviderContext,
 ) => Promise<unknown>;
 
-export const realPhoneValidationActionHandlers: ProviderActionHandlers<
+const realPhoneValidationActionHandlers: ProviderActionHandlers<
   "realphonevalidation",
   RealPhoneValidationActionHandler
 > = {
@@ -63,7 +63,7 @@ export const proxy: ProviderProxyExecutor = defineProviderProxy({
   },
 });
 
-export async function validateRealPhoneValidationCredential(
+async function validateRealPhoneValidationCredential(
   input: Record<string, string>,
   fetcher: typeof fetch,
   signal?: AbortSignal,

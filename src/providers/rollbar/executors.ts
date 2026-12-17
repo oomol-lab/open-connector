@@ -21,7 +21,7 @@ type RollbarRequestPhase = "validate" | "execute";
 type RollbarRecord = Record<string, unknown>;
 type RollbarActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const rollbarActionHandlers: ProviderActionHandlers<"rollbar", RollbarActionHandler> = {
+const rollbarActionHandlers: ProviderActionHandlers<"rollbar", RollbarActionHandler> = {
   async get_project(input, context) {
     const projectId = requirePositiveInteger(input.projectId, "projectId", 400);
     const payload = await requestRollbarJson({ path: `/project/${projectId}`, context, phase: "execute" });

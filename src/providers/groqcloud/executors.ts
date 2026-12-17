@@ -16,7 +16,7 @@ const groqcloudAudioAttachmentMaxBytes = 25 * 1024 * 1024;
 type GroqcloudRequestPhase = "validate" | "execute";
 type GroqcloudActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const groqcloudActionHandlers: ProviderActionHandlers<"groqcloud", GroqcloudActionHandler> = {
+const groqcloudActionHandlers: ProviderActionHandlers<"groqcloud", GroqcloudActionHandler> = {
   list_models(_input, context) {
     return groqcloudRequest({
       context,

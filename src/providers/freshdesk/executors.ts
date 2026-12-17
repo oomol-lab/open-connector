@@ -38,7 +38,7 @@ interface FreshdeskRequestInput {
 
 type FreshdeskActionHandler = (input: Record<string, unknown>, context: FreshdeskActionContext) => Promise<unknown>;
 
-export const freshdeskActionHandlers: ProviderActionHandlers<"freshdesk", FreshdeskActionHandler> = {
+const freshdeskActionHandlers: ProviderActionHandlers<"freshdesk", FreshdeskActionHandler> = {
   async get_account(_input, context) {
     return {
       account: await requestFreshdeskJson({

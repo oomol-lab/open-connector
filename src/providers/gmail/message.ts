@@ -1,7 +1,7 @@
 import { providerInputError } from "../provider-runtime.ts";
 import { decodeMimeSubject, parseMimeHeader } from "./mime.ts";
 
-export interface GmailMessageHeader {
+interface GmailMessageHeader {
   name: string;
   value: string;
 }
@@ -43,7 +43,7 @@ export interface GmailThreadResource {
   messages?: GmailMessageResource[];
 }
 
-export interface GmailAttachmentSummary {
+interface GmailAttachmentSummary {
   attachmentId: string | null;
   filename: string;
   mimeType: string;
@@ -53,7 +53,7 @@ export interface GmailAttachmentSummary {
   disposition: "inline" | "attachment" | null;
 }
 
-export interface NormalizedGmailMessage extends GmailMessageSummary {
+interface NormalizedGmailMessage extends GmailMessageSummary {
   preview: {
     subject: string;
     body: string;
@@ -64,7 +64,7 @@ export interface NormalizedGmailMessage extends GmailMessageSummary {
   raw?: string;
 }
 
-export interface GmailMessageSummary {
+interface GmailMessageSummary {
   messageId: string;
   threadId: string;
   labelIds: string[];

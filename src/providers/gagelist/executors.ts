@@ -62,7 +62,7 @@ interface GagelistRequestInput {
   readonly signal?: AbortSignal;
 }
 
-export const gagelistActionHandlers: ProviderActionHandlers<"gagelist", GagelistActionHandler> = {
+const gagelistActionHandlers: ProviderActionHandlers<"gagelist", GagelistActionHandler> = {
   async get_account_status(_input, context) {
     const accessToken = await exchangeGagelistAccessToken(
       context.credential,

@@ -23,7 +23,7 @@ import {
   readProviderTextBody,
 } from "../provider-runtime.ts";
 
-export const chatApiForWhatsappApiOrigin = "https://api.chat-api.com";
+const chatApiForWhatsappApiOrigin = "https://api.chat-api.com";
 
 type ChatApiForWhatsappPhase = "validate" | "execute";
 

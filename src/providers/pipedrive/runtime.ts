@@ -87,10 +87,11 @@ const operations: ProviderActionSources<"pipedrive", Operation> = {
   get_stage: { method: "GET", path: "/api/v2/stages/{id}", idField: "stageId", itemKey: "stage" },
 };
 
-export const pipedriveActionHandlers: ProviderActionHandlers<"pipedrive", PipedriveActionHandler> =
-  mapProviderActionSources(service, operations, (_name, operation): PipedriveActionHandler =>
-    executeOperation(operation),
-  );
+const pipedriveActionHandlers: ProviderActionHandlers<"pipedrive", PipedriveActionHandler> = mapProviderActionSources(
+  service,
+  operations,
+  (_name, operation): PipedriveActionHandler => executeOperation(operation),
+);
 
 export const executors: ProviderExecutors = defineProviderExecutors<PipedriveContext>({
   service,

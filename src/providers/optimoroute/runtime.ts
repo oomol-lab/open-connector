@@ -10,7 +10,7 @@ import {
 } from "../provider-runtime.ts";
 
 export const optimorouteApiBaseUrl = "https://api.optimoroute.com/v1";
-export const optimorouteValidationPath = "/get_orders";
+const optimorouteValidationPath = "/get_orders";
 
 type OptimoroutePhase = "validate" | "execute";
 type OptimorouteActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;

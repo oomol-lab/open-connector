@@ -40,7 +40,7 @@ interface BotStarRequestInput {
   phase?: BotStarPhase;
 }
 
-export const botStarActionHandlers: ProviderActionHandlers<"bot_star", BotStarActionHandler> = {
+const botStarActionHandlers: ProviderActionHandlers<"bot_star", BotStarActionHandler> = {
   async list_bots(_input, context) {
     return { bots: await botStarRequest({ ...context, path: "/bots/" }) };
   },

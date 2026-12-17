@@ -43,7 +43,7 @@ type AddressfinderActionHandler = (
   context: AddressfinderActionContext,
 ) => Promise<unknown>;
 
-export const addressfinderActionHandlers: ProviderActionHandlers<"addressfinder", AddressfinderActionHandler> = {
+const addressfinderActionHandlers: ProviderActionHandlers<"addressfinder", AddressfinderActionHandler> = {
   find_au_addresses(input, context) {
     return executeAutocomplete("au", "/au/address/autocomplete", input, context);
   },

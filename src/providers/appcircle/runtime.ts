@@ -9,7 +9,7 @@ import {
   providerResponseError,
 } from "../provider-runtime.ts";
 
-export interface AppcircleCredentialCheck {
+interface AppcircleCredentialCheck {
   providerAccountId?: string;
   accountLabel: string;
   providerScopes: string[];
@@ -31,7 +31,7 @@ type AppcircleActionHandler = (
   fetcher: typeof fetch,
 ) => Promise<unknown>;
 
-export const appcircleActionHandlers: ProviderActionHandlers<"appcircle", AppcircleActionHandler> = {
+const appcircleActionHandlers: ProviderActionHandlers<"appcircle", AppcircleActionHandler> = {
   async list_organizations(input, credential, fetcher) {
     const payload = await requestAppcircleJson({
       path: "/identity/v1/organizations",

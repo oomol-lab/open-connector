@@ -688,7 +688,7 @@ const actions: GooglecalendarActionSource[] = [
   ),
 ];
 
-export type GooglecalendarActionName =
+type GooglecalendarActionName =
   | "list_calendars"
   | "get_calendar_list_entry"
   | "add_calendar_to_list"

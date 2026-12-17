@@ -191,8 +191,7 @@ const implementedActionHandlers: ProviderActionHandlers<"googlesheets", ActionHa
   },
 };
 
-export const googlesheetsActionHandlers: ProviderActionHandlers<"googlesheets", ActionHandler> =
-  implementedActionHandlers;
+const googlesheetsActionHandlers: ProviderActionHandlers<"googlesheets", ActionHandler> = implementedActionHandlers;
 
 export const executors: ProviderExecutors = defineGoogleProviderExecutors(service, googlesheetsActionHandlers, {
   scopes: googlesheetsOAuthScopes,

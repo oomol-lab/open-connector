@@ -35,7 +35,7 @@ interface BolnaRequestOptions {
   notFoundAsInvalidInput?: boolean;
 }
 
-export const bolnaActionHandlers: ProviderActionHandlers<"bolna", BolnaActionHandler> = {
+const bolnaActionHandlers: ProviderActionHandlers<"bolna", BolnaActionHandler> = {
   get_user_info(_input, context) {
     return getBolnaUserInfo(context, "execute");
   },

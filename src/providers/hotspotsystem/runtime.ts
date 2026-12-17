@@ -4,7 +4,7 @@ import { compactObject, optionalInteger, optionalNumber, optionalRecord, optiona
 import { createProviderTimeout, ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
 
 export const hotspotsystemApiBaseUrl = "https://api.hotspotsystem.com/v2.0";
-export const hotspotsystemValidationPath = "/me";
+const hotspotsystemValidationPath = "/me";
 
 const hotspotsystemRequestTimeoutMs = 15_000;
 

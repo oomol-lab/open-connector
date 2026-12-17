@@ -5,7 +5,7 @@ import { defineProviderAction } from "../../core/provider-definition.ts";
 
 const service = "superchat";
 
-export type SuperchatActionName =
+type SuperchatActionName =
   | "get_me"
   | "list_channels"
   | "get_channel"

@@ -25,8 +25,8 @@ import { defineProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
 import { providerInputError, ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
 
-export const googlePhotosApiBaseUrl = "https://photoslibrary.googleapis.com/v1";
-export const googlePhotosPickerApiBaseUrl = "https://photospicker.googleapis.com/v1";
+const googlePhotosApiBaseUrl = "https://photoslibrary.googleapis.com/v1";
+const googlePhotosPickerApiBaseUrl = "https://photospicker.googleapis.com/v1";
 
 const service = "googlephotos";
 const googleUserInfoUrl = "https://www.googleapis.com/oauth2/v3/userinfo";
@@ -55,7 +55,7 @@ type GooglePhotosActionHandler = (
   context: GooglePhotosRuntimeContext,
 ) => Promise<unknown>;
 
-export const googlePhotosActionHandlers: ProviderActionHandlers<"googlephotos", GooglePhotosActionHandler> = {
+const googlePhotosActionHandlers: ProviderActionHandlers<"googlephotos", GooglePhotosActionHandler> = {
   list_albums: listAlbums,
   get_album: getAlbum,
   create_album: createAlbum,

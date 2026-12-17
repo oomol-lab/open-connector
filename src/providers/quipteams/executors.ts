@@ -18,7 +18,7 @@ const quipteamsApiBaseUrl = "https://api.quipteams.com";
 type QuipteamsRequestPhase = "validate" | "execute";
 type QuipteamsActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const quipteamsActionHandlers: ProviderActionHandlers<"quipteams", QuipteamsActionHandler> = {
+const quipteamsActionHandlers: ProviderActionHandlers<"quipteams", QuipteamsActionHandler> = {
   list_quotes(input, context) {
     return requestQuipteamsList("quotes", "/api/v1/quotes", input, context);
   },

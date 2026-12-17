@@ -28,7 +28,7 @@ interface FfhubRequestSignal {
   cleanup: () => void;
 }
 
-export const ffhubActionHandlers: ProviderActionHandlers<"ffhub", FfhubActionHandler> = {
+const ffhubActionHandlers: ProviderActionHandlers<"ffhub", FfhubActionHandler> = {
   async create_ffmpeg_task(input, context): Promise<unknown> {
     const payload = await requestFfhub({
       apiKey: context.apiKey,

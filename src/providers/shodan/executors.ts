@@ -24,7 +24,7 @@ interface ShodanRequestInput {
   query?: Record<string, ShodanQueryValue>;
 }
 
-export const shodanActionHandlers: ProviderActionHandlers<"shodan", ShodanActionHandler> = {
+const shodanActionHandlers: ProviderActionHandlers<"shodan", ShodanActionHandler> = {
   async get_api_info(_input, context) {
     return normalizeApiInfoPayload(await requestShodanJson({ path: validationEndpoint }, context, "execute"));
   },

@@ -40,7 +40,7 @@ interface ShortIoRequestOptions {
   notFoundAsInvalidInput?: boolean;
 }
 
-export const shortIoActionHandlers: ProviderActionHandlers<"short_io", ShortIoActionHandler> = {
+const shortIoActionHandlers: ProviderActionHandlers<"short_io", ShortIoActionHandler> = {
   list_domains(_input, context) {
     return listDomains(context);
   },

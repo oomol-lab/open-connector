@@ -19,7 +19,7 @@ type AxiomPhase = "validate" | "execute";
 type AxiomMethod = "GET" | "POST" | "DELETE";
 type AxiomActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const axiomActionHandlers: ProviderActionHandlers<"axiom", AxiomActionHandler> = {
+const axiomActionHandlers: ProviderActionHandlers<"axiom", AxiomActionHandler> = {
   async list_datasets(_input, context) {
     return {
       datasets: await requestAxiomJson({

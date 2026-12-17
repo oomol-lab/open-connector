@@ -7,7 +7,7 @@ import { ProviderRequestError, requiredInputString } from "../provider-runtime.t
 const heygenApiBaseUrl = "https://api.heygen.com";
 const heygenUploadBaseUrl = "https://upload.heygen.com";
 
-export interface HeygenAuth {
+interface HeygenAuth {
   apiBaseUrl: string;
   headerName: "Authorization" | "X-Api-Key";
   headerValue: string;

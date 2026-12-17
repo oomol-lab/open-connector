@@ -29,7 +29,7 @@ interface FormspreeContext {
 
 type FormspreeActionHandler = (input: Record<string, unknown>, context: FormspreeContext) => Promise<unknown>;
 
-export const formspreeActionHandlers: ProviderActionHandlers<"formspree", FormspreeActionHandler> = {
+const formspreeActionHandlers: ProviderActionHandlers<"formspree", FormspreeActionHandler> = {
   list_submissions(input, context) {
     return listSubmissions(input, context);
   },

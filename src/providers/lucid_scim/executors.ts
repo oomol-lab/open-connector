@@ -13,7 +13,7 @@ const lucidScimConfigPath = "/ServiceProviderConfig";
 type RequestPhase = "validate" | "execute";
 type LucidScimActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const lucidScimActionHandlers: ProviderActionHandlers<"lucid_scim", LucidScimActionHandler> = {
+const lucidScimActionHandlers: ProviderActionHandlers<"lucid_scim", LucidScimActionHandler> = {
   async get_service_provider_config(_input, context) {
     const payload = await requestLucidScimJson({
       path: lucidScimConfigPath,

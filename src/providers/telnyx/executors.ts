@@ -13,7 +13,7 @@ const validationPath = "/messaging_profiles";
 type TelnyxRequestPhase = "validate" | "execute";
 type TelnyxActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const telnyxActionHandlers: ProviderActionHandlers<"telnyx", TelnyxActionHandler> = {
+const telnyxActionHandlers: ProviderActionHandlers<"telnyx", TelnyxActionHandler> = {
   send_message(input, context) {
     return sendMessage(input, context);
   },

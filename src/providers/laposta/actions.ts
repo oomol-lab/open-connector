@@ -54,7 +54,7 @@ const memberWriteFields: Record<string, JsonSchema> = {
   custom_fields: s.looseObject("Custom field values keyed by Laposta custom_name."),
 };
 
-export type LapostaActionName =
+type LapostaActionName =
   | "list_lists"
   | "get_list"
   | "create_list"

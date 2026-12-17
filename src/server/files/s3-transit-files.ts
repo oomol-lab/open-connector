@@ -29,7 +29,7 @@ import {
   uploadResult,
 } from "./transit-file-store.ts";
 
-export interface S3TransitFileOptions {
+interface S3TransitFileOptions {
   client: S3Client;
   bucket: string;
   publicOrigin: string;

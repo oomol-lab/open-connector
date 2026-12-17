@@ -45,7 +45,7 @@ interface Digistore24RequestInput {
 const digistore24ApiBaseUrl = "https://www.digistore24.com/api/call";
 const digistore24MaxResponseBytes = 10 * 1024 * 1024;
 
-export const digistore24ActionHandlers: ProviderActionHandlers<"digistore24", Digistore24ActionHandler> = {
+const digistore24ActionHandlers: ProviderActionHandlers<"digistore24", Digistore24ActionHandler> = {
   get_user_info(_input, context) {
     return executeGetUserInfo(context);
   },

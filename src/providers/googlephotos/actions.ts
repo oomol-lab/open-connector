@@ -478,7 +478,7 @@ export const googlePhotosActions: ActionDefinition[] = actions.map((source) =>
   }),
 );
 
-export type GooglePhotosActionName =
+type GooglePhotosActionName =
   | "list_albums"
   | "get_album"
   | "create_album"

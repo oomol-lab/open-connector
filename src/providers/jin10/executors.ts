@@ -25,7 +25,7 @@ interface Jin10McpToolSummary {
   description?: string;
 }
 
-export const jin10ActionHandlers: ProviderActionHandlers<"jin10", Jin10ActionHandler> = {
+const jin10ActionHandlers: ProviderActionHandlers<"jin10", Jin10ActionHandler> = {
   list_quote_codes(_input, context) {
     return readJin10QuoteCodes(context);
   },

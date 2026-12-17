@@ -66,7 +66,7 @@ type V0ExecutorHandler = (input: Record<string, unknown>, context: ApiKeyProvide
 
 const service = "v0";
 
-export const v0ActionHandlers: ProviderActionHandlers<"v0", V0ActionHandler> = {
+const v0ActionHandlers: ProviderActionHandlers<"v0", V0ActionHandler> = {
   get_user(input, fetcher) {
     return v0GetUser(input, fetcher);
   },

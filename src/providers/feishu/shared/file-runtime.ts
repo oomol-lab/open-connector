@@ -16,7 +16,7 @@ interface FeishuFileActionHandler {
   (input: Record<string, unknown>): Promise<unknown>;
 }
 
-export interface FeishuFileRuntimeDeps {
+interface FeishuFileRuntimeDeps {
   readonly request: FeishuJsonRequest;
   readonly openBaseUrl: string;
   readonly accessToken: string;

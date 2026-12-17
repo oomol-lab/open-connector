@@ -38,7 +38,7 @@ type SafetycultureRequestPhase = "validate" | "execute";
 type SafetycultureQueryValue = string | number | boolean | readonly string[] | undefined;
 type SafetycultureActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const safetycultureActionHandlers: ProviderActionHandlers<"safetyculture", SafetycultureActionHandler> = {
+const safetycultureActionHandlers: ProviderActionHandlers<"safetyculture", SafetycultureActionHandler> = {
   search_inspections(input, context) {
     return searchInspections(input, context);
   },

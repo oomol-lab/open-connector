@@ -314,7 +314,7 @@ export const googleTasksActions: ActionDefinition[] = actions.map((source) =>
   }),
 );
 
-export type GoogleTasksActionName =
+type GoogleTasksActionName =
   | "list_task_lists"
   | "get_task_list"
   | "create_task_list"

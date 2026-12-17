@@ -11,7 +11,7 @@ import { withMcpClient } from "../mcp-client.ts";
 import { providerInputError, providerUserAgent, ProviderRequestError } from "../provider-runtime.ts";
 
 export const sifMcpOrigin: string = "https://mcp.sif.com";
-export const sifMcpEndpoint: string = `${sifMcpOrigin}/mcp`;
+const sifMcpEndpoint: string = `${sifMcpOrigin}/mcp`;
 const requestTimeoutMs = 60_000;
 const controlTools = new Set(["ping", "sif_catalog"]);
 type ToolResult = Awaited<ReturnType<Client["callTool"]>>;
