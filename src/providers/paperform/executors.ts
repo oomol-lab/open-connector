@@ -28,7 +28,7 @@ interface PaperformCollectionPage<T> {
   };
 }
 
-export const paperformActionHandlers: ProviderActionHandlers<"paperform", PaperformActionHandler> = {
+const paperformActionHandlers: ProviderActionHandlers<"paperform", PaperformActionHandler> = {
   list_forms: listForms,
   get_form: getForm,
   list_form_fields: listFormFields,

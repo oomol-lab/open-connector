@@ -16,14 +16,14 @@ export interface AdyntelContext extends ApiKeyProviderContext {
 }
 
 export const adyntelApiBaseUrl = "https://api.adyntel.com";
-export const adyntelMcpSseUrl = "https://mcp.adyntel.com/sse";
+const adyntelMcpSseUrl = "https://mcp.adyntel.com/sse";
 
 const adyntelDefaultRequestTimeoutMs = 65_000;
 const adyntelCredentialValidationTimeoutMs = 10_000;
 
 type AdyntelActionHandler = (input: Record<string, unknown>, context: AdyntelContext) => Promise<unknown>;
 
-export interface AdyntelCredentialValidationInput {
+interface AdyntelCredentialValidationInput {
   apiKey: string;
   values: Record<string, string>;
 }

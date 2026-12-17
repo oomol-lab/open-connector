@@ -47,7 +47,7 @@ type ApiVoidActionHandler = (
   context: ApiKeyProviderContext,
 ) => Promise<ApiVoidActionOutput>;
 
-export const apiVoidActionHandlers: ProviderActionHandlers<"api_void", ApiVoidActionHandler> = {
+const apiVoidActionHandlers: ProviderActionHandlers<"api_void", ApiVoidActionHandler> = {
   get_account_info(_input, context) {
     return requestApiVoidForAction(context, "/v2/account-info");
   },

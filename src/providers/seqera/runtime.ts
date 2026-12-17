@@ -50,7 +50,7 @@ interface SeqeraUserInfoResponse {
   user?: unknown;
 }
 
-export const seqeraActionHandlers: ProviderActionHandlers<"seqera", SeqeraActionHandler> = {
+const seqeraActionHandlers: ProviderActionHandlers<"seqera", SeqeraActionHandler> = {
   get_current_user(_input, context) {
     return getCurrentUser(context);
   },
@@ -77,7 +77,7 @@ export const seqeraActionHandlers: ProviderActionHandlers<"seqera", SeqeraAction
   },
 };
 
-export const seqeraExecutorDefinition: ProviderExecutorDefinition<SeqeraActionContext> = {
+const seqeraExecutorDefinition: ProviderExecutorDefinition<SeqeraActionContext> = {
   service: "seqera",
   handlers: seqeraActionHandlers,
   allowPrivateNetwork: isPrivateNetworkAccessAllowed,

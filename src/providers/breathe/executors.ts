@@ -17,7 +17,7 @@ const breatheApiBaseUrl = "https://api.breathehr.com/v1";
 type BreathePhase = "validate" | "execute";
 type BreatheActionHandler = ProviderRuntimeHandler<ApiKeyProviderContext>;
 
-export const breatheActionHandlers: ProviderActionHandlers<"breathe", BreatheActionHandler> = {
+const breatheActionHandlers: ProviderActionHandlers<"breathe", BreatheActionHandler> = {
   async list_employees(input, context) {
     const payload = await requestBreatheJson({
       path: "/employees",

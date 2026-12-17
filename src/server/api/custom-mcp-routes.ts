@@ -4,7 +4,7 @@ import type { CustomMcpService } from "../../custom-mcp/service.ts";
 import { Hono } from "hono";
 import { HttpRequestError, readJsonBody } from "./http-utils.ts";
 
-export interface CustomMcpRoutesOptions {
+interface CustomMcpRoutesOptions {
   mcp: CustomMcpService;
   connections: ConnectionService;
   publicOrigin: string;

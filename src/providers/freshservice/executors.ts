@@ -44,7 +44,7 @@ type FreshserviceActionHandler = (
   context: FreshserviceActionContext,
 ) => Promise<unknown>;
 
-export const freshserviceActionHandlers: ProviderActionHandlers<"freshservice", FreshserviceActionHandler> = {
+const freshserviceActionHandlers: ProviderActionHandlers<"freshservice", FreshserviceActionHandler> = {
   async list_tickets(input, context) {
     validateListTicketsInput(input);
     const perPage = optionalInteger(input.perPage) ?? freshserviceDefaultPageSize;

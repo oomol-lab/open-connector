@@ -9,7 +9,7 @@ import {
   providerResponseError,
 } from "../provider-runtime.ts";
 
-export interface InfolobbyCredentialCheck {
+interface InfolobbyCredentialCheck {
   providerAccountId?: string;
   accountLabel: string;
   providerScopes: string[];

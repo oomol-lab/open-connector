@@ -387,7 +387,7 @@ const actions: StripeActionSource[] = [
   ),
 ];
 
-export type StripeActionName =
+type StripeActionName =
   | "identify_account"
   | "create_customer"
   | "update_customer"

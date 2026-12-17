@@ -6,7 +6,7 @@ const appStoreServerAudience = "appstoreconnect-v1";
 const tokenLifetimeSeconds = 600;
 const pkcs8Marker = "-----BEGIN PRIVATE KEY-----";
 
-export interface AppStoreServerCredential {
+interface AppStoreServerCredential {
   issuerId: string;
   keyId: string;
 

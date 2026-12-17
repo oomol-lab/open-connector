@@ -709,7 +709,7 @@ export async function spotifyJsonRequest<T = unknown>(path: string, input: Spoti
   return (await readSpotifyJsonResponse(response)) as T;
 }
 
-export async function assertSpotifyResponse(response: Response): Promise<void> {
+async function assertSpotifyResponse(response: Response): Promise<void> {
   if (response.ok) return;
   const { message } = await readSpotifyError(response);
   if (response.status === 400) throw new ProviderRequestError(400, message);

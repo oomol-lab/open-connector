@@ -18,7 +18,7 @@ import {
   urlString,
 } from "./schemas.ts";
 
-export const appCustomProductPageVersionStates: readonly string[] = [
+const appCustomProductPageVersionStates: readonly string[] = [
   "PREPARE_FOR_SUBMISSION",
   "READY_FOR_REVIEW",
   "WAITING_FOR_REVIEW",
@@ -28,7 +28,7 @@ export const appCustomProductPageVersionStates: readonly string[] = [
   "REPLACED_WITH_NEW_VERSION",
   "REJECTED",
 ];
-export const appStoreVersionExperimentStates: readonly string[] = [
+const appStoreVersionExperimentStates: readonly string[] = [
   "PREPARE_FOR_SUBMISSION",
   "READY_FOR_REVIEW",
   "WAITING_FOR_REVIEW",
@@ -53,7 +53,7 @@ const localesFilter = s.stringArray("Return only localizations for these locales
   itemDescription: "An App Store locale, such as en-US.",
 });
 
-export const appCustomProductPageResource: JsonSchema = resourceObject(
+const appCustomProductPageResource: JsonSchema = resourceObject(
   "A custom product page of an app. Each page has its own versions that go through App Review and can be reached through a dedicated App Store URL.",
   "App Store Connect identifier for the custom product page.",
   {
@@ -65,7 +65,7 @@ export const appCustomProductPageResource: JsonSchema = resourceObject(
   },
 );
 
-export const appCustomProductPageVersionResource: JsonSchema = resourceObject(
+const appCustomProductPageVersionResource: JsonSchema = resourceObject(
   "One version of a custom product page. A new version is created for each round of edits and App Review.",
   "App Store Connect identifier for the custom product page version.",
   {
@@ -75,7 +75,7 @@ export const appCustomProductPageVersionResource: JsonSchema = resourceObject(
   },
 );
 
-export const appCustomProductPageLocalizationResource: JsonSchema = resourceObject(
+const appCustomProductPageLocalizationResource: JsonSchema = resourceObject(
   "The metadata of a custom product page version in one locale.",
   "App Store Connect identifier for the custom product page localization.",
   {
@@ -84,7 +84,7 @@ export const appCustomProductPageLocalizationResource: JsonSchema = resourceObje
   },
 );
 
-export const appStoreVersionExperimentResource: JsonSchema = resourceObject(
+const appStoreVersionExperimentResource: JsonSchema = resourceObject(
   "A product page optimization test (App Store version experiment v2) that splits App Store traffic between the default product page and its treatments.",
   "App Store Connect identifier for the experiment.",
   {
@@ -104,7 +104,7 @@ export const appStoreVersionExperimentResource: JsonSchema = resourceObject(
   ["latestControlVersionId"],
 );
 
-export const appStoreVersionExperimentTreatmentResource: JsonSchema = resourceObject(
+const appStoreVersionExperimentTreatmentResource: JsonSchema = resourceObject(
   "One treatment of a product page optimization test: an alternative product page shown to part of the traffic.",
   "App Store Connect identifier for the treatment.",
   {
@@ -125,7 +125,7 @@ export const appStoreVersionExperimentTreatmentResource: JsonSchema = resourceOb
   },
 );
 
-export const appStoreVersionExperimentTreatmentLocalizationResource: JsonSchema = resourceObject(
+const appStoreVersionExperimentTreatmentLocalizationResource: JsonSchema = resourceObject(
   "A locale of a treatment. Screenshots and app previews for the treatment are attached to this localization.",
   "App Store Connect identifier for the treatment localization.",
   {
@@ -133,7 +133,7 @@ export const appStoreVersionExperimentTreatmentLocalizationResource: JsonSchema 
   },
 );
 
-export const appStoreVersionPromotionResource: JsonSchema = resourceObject(
+const appStoreVersionPromotionResource: JsonSchema = resourceObject(
   "The promotion record App Store Connect created when a treatment became the default product page.",
   "App Store Connect identifier for the promotion.",
   {},

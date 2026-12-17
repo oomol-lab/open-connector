@@ -403,7 +403,7 @@ export const textitActions: ActionDefinition[] = [
   ),
 ];
 
-export type TextitActionName =
+type TextitActionName =
   | "get_workspace"
   | "list_contacts"
   | "create_contact"

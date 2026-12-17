@@ -20,7 +20,7 @@ const lumosDefaultPageSize = 50;
 type LumosRequestPhase = "validate" | "execute";
 type LumosActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const lumosActionHandlers: ProviderActionHandlers<"lumos", LumosActionHandler> = {
+const lumosActionHandlers: ProviderActionHandlers<"lumos", LumosActionHandler> = {
   async list_appstore_apps(input, context) {
     const payload = await requestLumosJson({
       apiKey: context.apiKey,

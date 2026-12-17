@@ -23,7 +23,7 @@ interface PdlRequestInput {
   phase: PdlPhase;
 }
 
-export const peopledatalabsActionHandlers: ProviderActionHandlers<"peopledatalabs", PdlActionHandler> = {
+const peopledatalabsActionHandlers: ProviderActionHandlers<"peopledatalabs", PdlActionHandler> = {
   enrich_person(input, context) {
     validatePersonEnrichInput(input);
     return enrichPdlRecord("/v5/person/enrich", input, context);

@@ -19,7 +19,7 @@ function requiredApiKey(input: { apiKey?: string }): string {
   throw new ProviderRequestError(400, "apiKey is required");
 }
 
-export const spyfuApiBaseUrl: string = "https://api.spyfu.com";
+const spyfuApiBaseUrl: string = "https://api.spyfu.com";
 export const spyfuProxyBaseUrl: string = `${spyfuApiBaseUrl}/apis`;
 
 type SpyfuRequestPhase = "validate" | "execute";

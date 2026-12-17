@@ -543,7 +543,7 @@ export const qianfanActions: ProviderActionDefinition[] = [
   }),
 ];
 
-export type QianfanActionName =
+type QianfanActionName =
   | "list_models"
   | "create_completion"
   | "create_chat_completion"

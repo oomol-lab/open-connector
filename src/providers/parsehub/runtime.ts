@@ -14,7 +14,7 @@ type ParsehubRequestPhase = "validate" | "execute";
 type ParsehubActionContext = ApiKeyProviderContext;
 type ParsehubActionHandler = (input: Record<string, unknown>, context: ParsehubActionContext) => Promise<unknown>;
 
-export const parsehubActionHandlers: ProviderActionHandlers<"parsehub", ParsehubActionHandler> = {
+const parsehubActionHandlers: ProviderActionHandlers<"parsehub", ParsehubActionHandler> = {
   list_projects(input, context) {
     return listParsehubProjects(input, context);
   },

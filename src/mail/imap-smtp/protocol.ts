@@ -147,7 +147,7 @@ export interface MailFolderStatus {
   uidValidity: string | null;
 }
 
-export interface MailFetchOptions {
+interface MailFetchOptions {
   maxBytes: number;
   /** UIDVALIDITY observed when the caller obtained the UID, if known. */
   expectedUidValidity?: string;

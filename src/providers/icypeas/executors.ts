@@ -26,7 +26,7 @@ const icypeasValidationPath = "/bulk-single-searchs/read";
 type IcypeasRequestMode = "validate" | "execute";
 type IcypeasActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const icypeasActionHandlers: ProviderActionHandlers<"icypeas", IcypeasActionHandler> = {
+const icypeasActionHandlers: ProviderActionHandlers<"icypeas", IcypeasActionHandler> = {
   async get_subscription_information(input, context) {
     const payload = await requestIcypeasJson(
       {

@@ -9,7 +9,7 @@ import { providerInputError, providerUserAgent, ProviderRequestError } from "../
 const service = "anymail_finder";
 const apiBaseUrl = "https://api.anymailfinder.com";
 
-export const anymailFinderActionHandlers: ProviderActionHandlers<
+const anymailFinderActionHandlers: ProviderActionHandlers<
   "anymail_finder",
   ProviderRuntimeHandler<ApiKeyProviderContext>
 > = {

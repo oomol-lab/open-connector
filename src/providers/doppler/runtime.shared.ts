@@ -75,7 +75,7 @@ export async function dopplerRequestWithResponse(
   return { response, payload };
 }
 
-export async function readDopplerPayload(response: Response): Promise<unknown> {
+async function readDopplerPayload(response: Response): Promise<unknown> {
   if (response.status === 204) {
     return null;
   }
@@ -92,11 +92,7 @@ export async function readDopplerPayload(response: Response): Promise<unknown> {
   }
 }
 
-export function createDopplerError(
-  response: Response,
-  payload: unknown,
-  phase: DopplerRequestPhase,
-): ProviderRequestError {
+function createDopplerError(response: Response, payload: unknown, phase: DopplerRequestPhase): ProviderRequestError {
   const message = extractDopplerErrorMessage(payload) ?? response.statusText ?? "Doppler request failed";
 
   if (response.status === 429) {
@@ -122,7 +118,7 @@ export function createDopplerError(
   return new ProviderRequestError(response.status >= 500 ? 502 : response.status || 500, message);
 }
 
-export function extractDopplerErrorMessage(payload: unknown): string | undefined {
+function extractDopplerErrorMessage(payload: unknown): string | undefined {
   if (typeof payload === "string" && payload.trim() !== "") {
     return payload;
   }

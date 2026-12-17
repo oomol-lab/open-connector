@@ -26,7 +26,7 @@ interface ApiBibleActionContext {
 
 type ApiBibleActionHandler = (input: Record<string, unknown>, context: ApiBibleActionContext) => Promise<unknown>;
 
-export const apiBibleActionHandlers: ProviderActionHandlers<"api_bible", ApiBibleActionHandler> = {
+const apiBibleActionHandlers: ProviderActionHandlers<"api_bible", ApiBibleActionHandler> = {
   list_bibles(input, context) {
     return listBibles(input, context);
   },

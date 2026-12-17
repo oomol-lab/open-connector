@@ -19,7 +19,7 @@ const storeLeadsValidationPath = "/app";
 type StoreLeadsPhase = "validate" | "execute";
 type StoreLeadsActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const storeLeadsActionHandlers: ProviderActionHandlers<"store_leads", StoreLeadsActionHandler> = {
+const storeLeadsActionHandlers: ProviderActionHandlers<"store_leads", StoreLeadsActionHandler> = {
   async get_domain(input, context) {
     const body = await requestStoreLeadsObject({
       context,

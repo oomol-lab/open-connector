@@ -77,7 +77,7 @@ interface StsXmlNode {
 
 type AwsStsActionHandler = (input: Record<string, unknown>, context: AwsStsContext) => Promise<unknown>;
 
-export const awsStsActionHandlers: ProviderActionHandlers<"aws_sts", AwsStsActionHandler> = {
+const awsStsActionHandlers: ProviderActionHandlers<"aws_sts", AwsStsActionHandler> = {
   assume_role(input, context) {
     return executeAssumeRole(input, context);
   },

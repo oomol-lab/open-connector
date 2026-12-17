@@ -16,7 +16,7 @@ const collegiateValidationTerm = "test";
 
 type CollegiateActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const collegiateActionHandlers: ProviderActionHandlers<"collegiate", CollegiateActionHandler> = {
+const collegiateActionHandlers: ProviderActionHandlers<"collegiate", CollegiateActionHandler> = {
   async lookup_word(input, context) {
     const term = requiredString(input.term, "term", (message) => new ProviderRequestError(400, message));
     const payload = await collegiateLookup(term, context, "execute");

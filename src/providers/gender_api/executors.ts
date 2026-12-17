@@ -14,7 +14,7 @@ const genderApiStatisticsPath = "/statistic";
 type GenderApiPhase = "validate" | "execute";
 type GenderApiActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const genderApiActionHandlers: ProviderActionHandlers<"gender_api", GenderApiActionHandler> = {
+const genderApiActionHandlers: ProviderActionHandlers<"gender_api", GenderApiActionHandler> = {
   query_gender_by_first_name(input, context) {
     return requestGenderApi({
       path: "/gender/by-first-name",

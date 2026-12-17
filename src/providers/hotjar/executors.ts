@@ -63,7 +63,7 @@ interface HotjarPage {
   nextCursor: string | null;
 }
 
-export const hotjarActionHandlers: ProviderActionHandlers<"hotjar", HotjarActionHandler> = {
+const hotjarActionHandlers: ProviderActionHandlers<"hotjar", HotjarActionHandler> = {
   async list_surveys(input, context) {
     const accessToken = await exchangeHotjarAccessToken(context.credential, context.fetcher, "execute", context.signal);
     const siteId = requiredString(input.siteId, "siteId");

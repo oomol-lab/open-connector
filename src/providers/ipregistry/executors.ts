@@ -13,7 +13,7 @@ const validationIp = "8.8.8.8";
 type IpregistryRequestPhase = "validate" | "execute";
 type IpregistryActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const ipregistryActionHandlers: ProviderActionHandlers<"ipregistry", IpregistryActionHandler> = {
+const ipregistryActionHandlers: ProviderActionHandlers<"ipregistry", IpregistryActionHandler> = {
   async lookup_ip(input, context) {
     const payload = await requestIpregistryJson(
       {

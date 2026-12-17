@@ -10,7 +10,7 @@ import { withMcpClient } from "../mcp-client.ts";
 import { providerUserAgent, ProviderRequestError, requiredInputString } from "../provider-runtime.ts";
 
 const service = "kuaidi100";
-export const kuaidi100McpEndpoint = "https://api.kuaidi100.com/mcp/streamable";
+const kuaidi100McpEndpoint = "https://api.kuaidi100.com/mcp/streamable";
 const requestTimeoutMs = 60_000;
 
 type Kuaidi100Phase = "validate" | "execute";

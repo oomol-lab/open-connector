@@ -20,7 +20,7 @@ interface PlunkRequestInput {
 
 export const plunkApiBaseUrl = "https://next-api.useplunk.com";
 
-export const plunkActionHandlers: ProviderActionHandlers<"plunk", PlunkActionHandler> = {
+const plunkActionHandlers: ProviderActionHandlers<"plunk", PlunkActionHandler> = {
   send_email(input, context) {
     return sendEmail(input, context);
   },

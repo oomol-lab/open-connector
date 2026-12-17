@@ -22,7 +22,7 @@ export interface AppleAdsContext {
   defaultAdAccountId?: string;
 }
 
-export interface AppleAdsRequest {
+interface AppleAdsRequest {
   path: string;
   method?: string;
   query?: Record<string, string | undefined>;
@@ -31,12 +31,12 @@ export interface AppleAdsRequest {
   phase?: AppleAdsPhase;
 }
 
-export interface AppleAdsResponse {
+interface AppleAdsResponse {
   status: number;
   payload: unknown;
 }
 
-export interface AppleAdsPagination {
+interface AppleAdsPagination {
   offset: number | null;
   pageSize: number | null;
   totalCount: number | null;
@@ -46,18 +46,18 @@ type AppleAdsHandler = (input: Record<string, unknown>, context: AppleAdsContext
 
 export type AppleAdsHandlers = Record<string, AppleAdsHandler>;
 
-export interface AppleAdsResourceRequest {
+interface AppleAdsResourceRequest {
   path: string;
   label: string;
   adAccountId?: string;
   query?: Record<string, string | undefined>;
 }
 
-export interface AppleAdsWriteRequest extends AppleAdsResourceRequest {
+interface AppleAdsWriteRequest extends AppleAdsResourceRequest {
   body: Record<string, unknown>;
 }
 
-export interface AppleAdsQueryRequest {
+interface AppleAdsQueryRequest {
   path: string;
   label: string;
   adAccountId?: string;
@@ -108,18 +108,6 @@ export async function getAppleAdsResource(
     adAccountId: request.adAccountId,
   });
   return readResult(payload, request.label);
-}
-
-export async function getOptionalAppleAdsResource(
-  context: AppleAdsContext,
-  request: AppleAdsResourceRequest,
-): Promise<Record<string, unknown> | null> {
-  const { payload } = await requestAppleAds(context, {
-    path: request.path,
-    query: request.query,
-    adAccountId: request.adAccountId,
-  });
-  return readOptionalResult(payload, request.label);
 }
 
 export async function listAppleAdsResources(
@@ -188,7 +176,7 @@ export async function queryAppleAds(
   };
 }
 
-export function buildQueryBody(input: Record<string, unknown>): Record<string, unknown> {
+function buildQueryBody(input: Record<string, unknown>): Record<string, unknown> {
   const body: Record<string, unknown> = {};
   const filters = looseArray(input.filters);
   if (filters.length > 0) {

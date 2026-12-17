@@ -105,7 +105,7 @@ const docIdInput = s.actionInput(
   "Input parameters for an OKSign document identifier lookup.",
 );
 
-export type OksignActionName =
+type OksignActionName =
   | "get_credits"
   | "list_active_documents"
   | "get_document_metadata"

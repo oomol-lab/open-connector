@@ -57,7 +57,7 @@ type LinklyMethod = "GET" | "POST" | "DELETE";
 type LinklyQuery = Record<string, string | number | boolean | null | undefined>;
 type LinklyActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const linklyActionHandlers: ProviderActionHandlers<"linkly", LinklyActionHandler> = {
+const linklyActionHandlers: ProviderActionHandlers<"linkly", LinklyActionHandler> = {
   async list_workspaces(_input, context) {
     return {
       workspaces: await fetchWorkspaces(context, "execute"),

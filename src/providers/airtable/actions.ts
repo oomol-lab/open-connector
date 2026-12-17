@@ -514,7 +514,7 @@ const actions: AirtableActionSource[] = [
   }),
 ];
 
-export type AirtableActionName =
+type AirtableActionName =
   | "list_bases"
   | "get_base_collaborators"
   | "get_base_schema"

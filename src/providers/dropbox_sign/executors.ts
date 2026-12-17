@@ -16,7 +16,7 @@ import { defineProviderProxy } from "../provider-proxy.ts";
 import { providerUserAgent, ProviderRequestError } from "../provider-runtime.ts";
 
 const service = "dropbox_sign";
-export const dropboxSignApiBaseUrl = "https://api.hellosign.com/v3";
+const dropboxSignApiBaseUrl = "https://api.hellosign.com/v3";
 
 type DropboxSignRequestPhase = "validate" | "execute";
 
@@ -249,7 +249,7 @@ function dropboxSignHeaders(authorization: string) {
   };
 }
 
-export function buildDropboxSignApiKeyAuthorization(apiKey: string): string {
+function buildDropboxSignApiKeyAuthorization(apiKey: string): string {
   return `Basic ${Buffer.from(`${apiKey}:`).toString("base64")}`;
 }
 

@@ -60,7 +60,7 @@ interface NotionActionContext {
 
 type NotionActionHandler = (input: Record<string, unknown>, context: NotionActionContext) => Promise<unknown>;
 
-export const notionActionHandlers: ProviderActionHandlers<"notion", NotionActionHandler> = {
+const notionActionHandlers: ProviderActionHandlers<"notion", NotionActionHandler> = {
   get_current_user(_input, context): Promise<unknown> {
     return Promise.resolve(notionGetCurrentUser(context.metadata));
   },

@@ -20,7 +20,7 @@ export const proxy: ProviderProxyExecutor = defineProviderProxy({
 type ModjoRequestMode = "validate" | "execute";
 type ModjoActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const modjoAiActionHandlers: ProviderActionHandlers<"modjo_ai", ModjoActionHandler> = {
+const modjoAiActionHandlers: ProviderActionHandlers<"modjo_ai", ModjoActionHandler> = {
   list_users(input, context) {
     return requestModjo("/users", context, { query: pickQuery(input, ["page", "size", "email"]) });
   },

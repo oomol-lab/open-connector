@@ -33,7 +33,7 @@ const latchshotJsonMaxBytes = 64 * 1024;
 type LatchshotActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 type LatchshotRequestPhase = "validate" | "execute";
 
-export const latchshotActionHandlers: ProviderActionHandlers<"latchshot", LatchshotActionHandler> = {
+const latchshotActionHandlers: ProviderActionHandlers<"latchshot", LatchshotActionHandler> = {
   capture_page(input, context) {
     return captureLatchshotPage(input, context);
   },

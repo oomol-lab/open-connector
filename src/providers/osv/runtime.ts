@@ -12,7 +12,7 @@ import {
   runProviderRequest,
 } from "../provider-runtime.ts";
 
-export const osvApiBaseUrl = "https://api.osv.dev";
+const osvApiBaseUrl = "https://api.osv.dev";
 
 export interface OsvRuntimeContext {
   fetcher: ProviderFetch;

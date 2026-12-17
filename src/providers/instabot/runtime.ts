@@ -10,7 +10,7 @@ import {
   providerResponseError,
 } from "../provider-runtime.ts";
 
-export interface InstabotCredentialCheck {
+interface InstabotCredentialCheck {
   providerAccountId?: string;
   accountLabel: string;
   providerScopes: string[];
@@ -39,7 +39,7 @@ type InstabotActionHandler = (
   fetcher: typeof fetch,
 ) => Promise<unknown>;
 
-export const instabotActionHandlers: ProviderActionHandlers<"instabot", InstabotActionHandler> = {
+const instabotActionHandlers: ProviderActionHandlers<"instabot", InstabotActionHandler> = {
   async create_user(input, credential, fetcher) {
     const payload = await requestInstabotJson({
       path: "/users",

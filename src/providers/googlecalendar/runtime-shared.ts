@@ -10,9 +10,9 @@ import {
 
 export const googlecalendarApiBaseUrl = "https://www.googleapis.com/calendar/v3";
 
-export type GooglecalendarQueryValue = string | readonly string[] | undefined;
+type GooglecalendarQueryValue = string | readonly string[] | undefined;
 
-export interface GooglecalendarRequestInput {
+interface GooglecalendarRequestInput {
   accessToken: string;
   fetcher: ProviderFetch;
   signal?: AbortSignal;

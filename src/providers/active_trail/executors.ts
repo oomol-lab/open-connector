@@ -19,7 +19,7 @@ type ActiveTrailMethod = "GET" | "POST" | "PUT" | "DELETE";
 type QueryValue = string | number | undefined;
 type ActiveTrailActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const activeTrailActionHandlers: ProviderActionHandlers<"active_trail", ActiveTrailActionHandler> = {
+const activeTrailActionHandlers: ProviderActionHandlers<"active_trail", ActiveTrailActionHandler> = {
   async get_account_balance(_input, context) {
     const payload = await requestActiveTrailJson({
       method: "GET",

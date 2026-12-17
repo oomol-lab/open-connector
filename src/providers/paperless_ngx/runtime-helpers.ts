@@ -12,9 +12,9 @@ import {
   runProviderRequest,
 } from "../provider-runtime.ts";
 
-export const paperlessNgxService: string = "paperless_ngx";
+const paperlessNgxService: string = "paperless_ngx";
 
-export const paperlessApiVersion: string = "10";
+const paperlessApiVersion: string = "10";
 export const paperlessAcceptHeader: string = `application/json; version=${paperlessApiVersion}`;
 
 export const paperlessFileTransferTimeoutMs: number = 120_000;
@@ -29,7 +29,7 @@ export const paperlessMaxDownloadBytes: number = 200 * 1024 * 1024;
 
 export const paperlessMaxBulkDownloadBytes: number = 500 * 1024 * 1024;
 
-export type PaperlessRequestPhase = "validate" | "execute";
+type PaperlessRequestPhase = "validate" | "execute";
 
 export type PaperlessQueryValue =
   | string
@@ -39,9 +39,9 @@ export type PaperlessQueryValue =
   | undefined
   | ReadonlyArray<string | number | boolean>;
 
-export type PaperlessHttpMethod = "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
+type PaperlessHttpMethod = "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
 
-export interface PaperlessRequestOptions {
+interface PaperlessRequestOptions {
   method?: PaperlessHttpMethod;
 
   path: string;
@@ -53,7 +53,7 @@ export interface PaperlessRequestOptions {
   expectJson?: boolean;
 }
 
-export interface PaperlessMultipartRequestOptions {
+interface PaperlessMultipartRequestOptions {
   method?: "POST" | "PUT" | "PATCH";
   path: string;
   query?: Record<string, PaperlessQueryValue>;
@@ -62,7 +62,7 @@ export interface PaperlessMultipartRequestOptions {
   expectJson?: boolean;
 }
 
-export interface PaperlessTransitInput {
+interface PaperlessTransitInput {
   response: Response;
   name: string;
   fallbackMimeType?: string;
@@ -70,7 +70,7 @@ export interface PaperlessTransitInput {
   maximumBytes?: number;
 }
 
-export interface PaperlessTransitResult {
+interface PaperlessTransitResult {
   name: string;
   mimeType: string;
   sizeBytes: number;
@@ -78,7 +78,7 @@ export interface PaperlessTransitResult {
   downloadUrl: string;
 }
 
-export interface PaperlessConnection {
+interface PaperlessConnection {
   baseUrl: string;
   apiKey: string;
   fetcher: typeof fetch;
@@ -154,7 +154,7 @@ export function createPaperlessExecutionContext(input: {
   return context;
 }
 
-export async function paperlessRequest<T = unknown>(
+async function paperlessRequest<T = unknown>(
   connection: PaperlessConnection,
   options: PaperlessRequestOptions,
 ): Promise<T> {
@@ -165,7 +165,7 @@ export async function paperlessRequest<T = unknown>(
   );
 }
 
-export async function paperlessRequestRaw<T>(
+async function paperlessRequestRaw<T>(
   connection: PaperlessConnection,
   options: PaperlessRequestOptions,
   consume: (response: Response) => Promise<T>,
@@ -185,7 +185,7 @@ export async function paperlessRequestRaw<T>(
   );
 }
 
-export async function paperlessRequestMultipart<T = unknown>(
+async function paperlessRequestMultipart<T = unknown>(
   connection: PaperlessConnection,
   options: PaperlessMultipartRequestOptions,
 ): Promise<T> {
@@ -252,7 +252,7 @@ function buildPaperlessUrl(baseUrl: string, path: string, query?: Record<string,
   return url;
 }
 
-export function buildQuery(params: Record<string, PaperlessQueryValue>): Record<string, string> {
+function buildQuery(params: Record<string, PaperlessQueryValue>): Record<string, string> {
   const query: Record<string, string> = {};
   for (const [key, value] of Object.entries(params)) {
     if (value === undefined || value === null) continue;
@@ -280,11 +280,7 @@ async function readPaperlessBody(response: Response, expectJson: boolean): Promi
 
 const credentialInvalidDetails = new Set(["Invalid token.", "User inactive or deleted."]);
 
-export function mapPaperlessError(
-  status: number,
-  bodyText: string,
-  phase: PaperlessRequestPhase,
-): ProviderRequestError {
+function mapPaperlessError(status: number, bodyText: string, phase: PaperlessRequestPhase): ProviderRequestError {
   const message = resolvePaperlessErrorMessage(bodyText) ?? `Paperless-ngx request failed with status ${status}`;
   if (status === 406) {
     return new ProviderRequestError(
@@ -319,7 +315,7 @@ export function mapPaperlessError(
   return new ProviderRequestError(status, message, undefined, "provider_error");
 }
 
-export function resolvePaperlessErrorMessage(bodyText: string): string | undefined {
+function resolvePaperlessErrorMessage(bodyText: string): string | undefined {
   const text = bodyText.trim();
   if (!text) return undefined;
   const parsed = parseJsonOrUndefined(text);
@@ -436,15 +432,6 @@ function trimTrailingSlashes(value: string): string {
   return value.slice(0, end);
 }
 
-export function resolvePaperlessBaseUrl(input: {
-  providerMetadata?: Record<string, unknown>;
-  values?: Record<string, string>;
-}): string {
-  const stored = optionalString(input.providerMetadata?.baseUrl)?.trim();
-  if (stored) return normalizePaperlessBaseUrl(stored);
-  return normalizePaperlessBaseUrl(input.values?.baseUrl);
-}
-
 export async function validatePaperlessCredential(
   values: Record<string, string>,
   apiKey: string,
@@ -494,7 +481,7 @@ export function requirePaperlessFileTransit(context: PaperlessExecutionContext):
   }
 }
 
-export async function transitPaperlessResponse(
+async function transitPaperlessResponse(
   connection: PaperlessExecutionContext,
   input: PaperlessTransitInput,
 ): Promise<PaperlessTransitResult> {
@@ -549,40 +536,6 @@ export async function streamPaperlessResponseToTransit(
   };
 }
 
-export function limitPaperlessResponseStream(
-  source: ReadableStream<Uint8Array>,
-  maxBytes: number = paperlessMaxDownloadBytes,
-): { stream: ReadableStream<Uint8Array>; length: () => number } {
-  let total = 0;
-  const stream = source.pipeThrough(
-    new TransformStream<Uint8Array, Uint8Array>({
-      transform(chunk, controller) {
-        total += chunk.byteLength;
-        if (total > maxBytes) {
-          throw new ProviderRequestError(
-            413,
-            `Paperless-ngx download exceeds the ${maxBytes} byte connector limit`,
-            undefined,
-            "invalid_input",
-          );
-        }
-        controller.enqueue(chunk);
-      },
-      flush() {
-        if (total === 0) {
-          throw new ProviderRequestError(
-            502,
-            "Paperless-ngx returned an empty file response",
-            undefined,
-            "provider_error",
-          );
-        }
-      },
-    }),
-  );
-  return { stream, length: () => total };
-}
-
 const paperlessFileExtensions: Record<string, string> = {
   "application/pdf": ".pdf",
   "application/zip": ".zip",
@@ -597,7 +550,7 @@ const paperlessFileExtensions: Record<string, string> = {
   "application/json": ".json",
 };
 
-export function normalizePaperlessMimeType(value: string | null | undefined): string {
+function normalizePaperlessMimeType(value: string | null | undefined): string {
   const raw = value?.trim();
   if (!raw) return "";
   const [mimeType] = raw.split(";");
@@ -632,7 +585,7 @@ export function readPaperlessResponseFileName(response: Response): string | unde
   return undefined;
 }
 
-export function decodeUrlComponent(value: string): string | undefined {
+function decodeUrlComponent(value: string): string | undefined {
   const trimmed = value.trim();
   if (!trimmed) return undefined;
   try {

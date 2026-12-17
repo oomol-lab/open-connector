@@ -4,7 +4,7 @@ import type { SupermemoryActionName } from "./actions.ts";
 import { compactObject, requiredString } from "../../core/cast.ts";
 import { ProviderRequestError, providerUserAgent, providerInputError } from "../provider-runtime.ts";
 
-export interface SupermemoryCredentialCheck {
+interface SupermemoryCredentialCheck {
   providerAccountId?: string;
   accountLabel: string;
   providerScopes: string[];
@@ -23,9 +23,9 @@ type SupermemoryRequestInput = {
 };
 
 export const supermemoryApiBaseUrl = "https://api.supermemory.ai";
-export const supermemoryUserAgent: string = providerUserAgent;
+const supermemoryUserAgent: string = providerUserAgent;
 
-export const supermemoryActionHandlers: ProviderActionHandlers<"supermemory", SupermemoryActionHandler> = {
+const supermemoryActionHandlers: ProviderActionHandlers<"supermemory", SupermemoryActionHandler> = {
   create_memories(input, context) {
     return supermemoryRequest("/v4/memories", { method: "POST", body: input }, context.apiKey, context.fetcher);
   },

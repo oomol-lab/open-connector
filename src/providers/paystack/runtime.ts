@@ -36,7 +36,7 @@ interface PaystackRequestInput {
 type PaystackActionContext = ApiKeyProviderContext;
 type PaystackActionHandler = (input: Record<string, unknown>, context: PaystackActionContext) => Promise<unknown>;
 
-export const paystackActionHandlers: ProviderActionHandlers<"paystack", PaystackActionHandler> = {
+const paystackActionHandlers: ProviderActionHandlers<"paystack", PaystackActionHandler> = {
   create_customer(input, context) {
     return createCustomer(input, context);
   },

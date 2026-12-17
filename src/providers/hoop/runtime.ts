@@ -10,7 +10,7 @@ import {
 } from "../provider-runtime.ts";
 
 export const hoopApiBaseUrl = "https://use.hoop.dev/api";
-export const hoopValidationPath = "/userinfo";
+const hoopValidationPath = "/userinfo";
 
 type HoopRequestPhase = "validate" | "execute";
 type HoopActionContext = ApiKeyProviderContext;

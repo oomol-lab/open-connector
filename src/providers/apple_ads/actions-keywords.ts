@@ -22,9 +22,9 @@ import {
   resourceObject,
 } from "./schemas.ts";
 
-export const keywordStatuses: readonly string[] = ["ENABLED", "PAUSED"];
-export const keywordMatchTypes: readonly string[] = ["EXACT", "BROAD", "PHRASE", "CATEGORY"];
-export const keywordDisplayStatuses: readonly string[] = [
+const keywordStatuses: readonly string[] = ["ENABLED", "PAUSED"];
+const keywordMatchTypes: readonly string[] = ["EXACT", "BROAD", "PHRASE", "CATEGORY"];
+const keywordDisplayStatuses: readonly string[] = [
   "RUNNING",
   "PAUSED",
   "DELETED",

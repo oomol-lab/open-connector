@@ -90,7 +90,7 @@ export function readSearchQuery(context: Context, defaultLimit: number = DEFAULT
   };
 }
 
-export interface RuntimeCatalogRoutesOptions {
+interface RuntimeCatalogRoutesOptions {
   catalog: CatalogStore;
   connections: ConnectionService;
   actionSearch: ActionSearchIndexProvider;

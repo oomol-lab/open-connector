@@ -6,7 +6,7 @@ import { objectArray, optionalRawString, optionalRecord, positiveInteger, requir
 import { providerUserAgent, ProviderRequestError } from "../provider-runtime.ts";
 
 export const hrPartnerApiBaseUrl = "https://api.hrpartner.io";
-export const hrPartnerValidationPath = "/company";
+const hrPartnerValidationPath = "/company";
 
 interface HrPartnerRequestOptions {
   readonly path: string;

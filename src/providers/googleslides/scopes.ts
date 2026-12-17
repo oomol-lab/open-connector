@@ -1,9 +1,9 @@
 import { googleIdentityScopes } from "../googleads/scopes.ts";
 
-export const presentationsReadonlyScope = "https://www.googleapis.com/auth/presentations.readonly";
-export const presentationsScope = "https://www.googleapis.com/auth/presentations";
-export const googleDriveReadonlyScope = "https://www.googleapis.com/auth/drive.readonly";
-export const googleDriveFullScope = "https://www.googleapis.com/auth/drive";
+const presentationsReadonlyScope = "https://www.googleapis.com/auth/presentations.readonly";
+const presentationsScope = "https://www.googleapis.com/auth/presentations";
+const googleDriveReadonlyScope = "https://www.googleapis.com/auth/drive.readonly";
+const googleDriveFullScope = "https://www.googleapis.com/auth/drive";
 
 export const googleSlidesReadScopes: string[] = [presentationsReadonlyScope, googleDriveReadonlyScope];
 export const googleSlidesWriteScopes: string[] = [presentationsScope, googleDriveFullScope];

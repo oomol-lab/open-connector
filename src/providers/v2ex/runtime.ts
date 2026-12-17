@@ -15,8 +15,8 @@ import {
   defaultProviderRequestTimeoutMs,
 } from "../provider-runtime.ts";
 
-export const v2exApiBaseUrl = "https://www.v2ex.com/api/v2";
-export const v2exLegacyApiBaseUrl = "https://www.v2ex.com/api";
+const v2exApiBaseUrl = "https://www.v2ex.com/api/v2";
+const v2exLegacyApiBaseUrl = "https://www.v2ex.com/api";
 
 type V2exRequestPhase = "validate" | "execute";
 type V2exActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;

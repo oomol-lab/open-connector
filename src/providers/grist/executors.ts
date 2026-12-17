@@ -23,7 +23,7 @@ const gristValidationPath = "/profile/user";
 type GristRequestPhase = "validate" | "execute";
 type GristActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const gristActionHandlers: ProviderActionHandlers<"grist", GristActionHandler> = {
+const gristActionHandlers: ProviderActionHandlers<"grist", GristActionHandler> = {
   list_workspaces(_input, context) {
     return listGristWorkspaces(context);
   },

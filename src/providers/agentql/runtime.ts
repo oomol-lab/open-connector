@@ -5,7 +5,7 @@ import type { ProviderFetch } from "../provider-runtime.ts";
 import { compactObject, optionalBoolean, optionalInteger, optionalRecord, optionalString } from "../../core/cast.ts";
 import { providerUserAgent, ProviderRequestError, providerInputError } from "../provider-runtime.ts";
 
-export const agentqlApiBaseUrl = "https://api.agentql.com";
+const agentqlApiBaseUrl = "https://api.agentql.com";
 const usagePath = "/v1/usage";
 const queryDataPath = "/v1/query-data";
 const tetraSessionsPath = "/v1/tetra/sessions";

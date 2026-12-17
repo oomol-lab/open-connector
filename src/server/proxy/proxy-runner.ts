@@ -21,7 +21,7 @@ import {
 } from "../../providers/provider-runtime.ts";
 import { SaasError, saasExecutionFailureKind } from "../../saas/saas-client.ts";
 
-export interface ProxyRunnerOptions extends RuntimeExecutionOptions {
+interface ProxyRunnerOptions extends RuntimeExecutionOptions {
   catalog: CatalogStore;
   providerLoader: IProviderLoader;
   connections: ConnectionService;

@@ -20,7 +20,7 @@ const anrokValidationPath = "/v1/seller/productTaxCategories/list";
 type AnrokPhase = "validate" | "execute";
 type AnrokActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const anrokActionHandlers: ProviderActionHandlers<"anrok", AnrokActionHandler> = {
+const anrokActionHandlers: ProviderActionHandlers<"anrok", AnrokActionHandler> = {
   async list_customers(input, context) {
     return requestAnrokJson({
       context,

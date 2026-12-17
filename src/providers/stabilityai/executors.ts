@@ -33,7 +33,7 @@ interface StabilityAiRequestInput {
   accept?: string;
 }
 
-export const stabilityaiActionHandlers: ProviderActionHandlers<"stabilityai", StabilityAiActionHandler> = {
+const stabilityaiActionHandlers: ProviderActionHandlers<"stabilityai", StabilityAiActionHandler> = {
   text_to_audio(input, context) {
     return stabilityAiTextToAudio(input, context);
   },

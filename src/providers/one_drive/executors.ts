@@ -74,7 +74,7 @@ type OneDriveUploadSession = {
   nextExpectedRanges: string[];
 };
 
-export const oneDriveActionHandlers: ProviderActionHandlers<"one_drive", OneDriveActionHandler> = {
+const oneDriveActionHandlers: ProviderActionHandlers<"one_drive", OneDriveActionHandler> = {
   get_drive(input, deps) {
     return getDrive(input, deps);
   },
@@ -158,7 +158,7 @@ export const credentialValidators: CredentialValidators = {
   },
 };
 
-export async function oneDriveJsonRequest<T>(pathOrUrl: string, input: OneDriveRequestInput): Promise<T> {
+async function oneDriveJsonRequest<T>(pathOrUrl: string, input: OneDriveRequestInput): Promise<T> {
   const response = await oneDriveRequest(pathOrUrl, input);
   return readJsonResponse<T>(response, `one_drive response for ${pathOrUrl}`);
 }
@@ -315,7 +315,7 @@ function hasContentTypeHeader(headers: Record<string, string>) {
   return Object.keys(headers).some((key) => key.toLowerCase() === "content-type");
 }
 
-export async function assertOneDriveResponse(response: Response): Promise<void> {
+async function assertOneDriveResponse(response: Response): Promise<void> {
   if (response.ok) {
     return;
   }

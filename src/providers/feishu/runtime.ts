@@ -20,7 +20,7 @@ interface FeishuActionHandler {
   (input: Record<string, unknown>, context: FeishuActionContext): Promise<unknown>;
 }
 
-export interface FetchFeishuUserInfoInput {
+interface FetchFeishuUserInfoInput {
   openBaseUrl: string;
   accessToken: string;
   fetcher: typeof fetch;

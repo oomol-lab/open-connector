@@ -41,7 +41,7 @@ interface DetrackActionContext {
 
 type DetrackActionHandler = (input: Record<string, unknown>, context: DetrackActionContext) => Promise<unknown>;
 
-export const detrackActionHandlers: ProviderActionHandlers<"detrack", DetrackActionHandler> = {
+const detrackActionHandlers: ProviderActionHandlers<"detrack", DetrackActionHandler> = {
   list_jobs(input, context) {
     return listJobs(input, context);
   },

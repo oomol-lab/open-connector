@@ -14,7 +14,7 @@ export interface ActionSearchDocument {
 
 type ActionSearchField = "service" | "name" | "description";
 
-export interface ActionSearchOptions {
+interface ActionSearchOptions {
   limit?: number;
   fuzzy?: number;
   prefix?: boolean;

@@ -76,7 +76,7 @@ export async function validateQaseCredential(
   };
 }
 
-export async function executeQaseAction(input: QaseActionInput, fetcher: typeof fetch): Promise<unknown> {
+async function executeQaseAction(input: QaseActionInput, fetcher: typeof fetch): Promise<unknown> {
   const apiKey = input.apiKey;
   const request = (options: Omit<QaseRequestInput, "apiKey" | "fetcher" | "phase">) =>
     requestQase({ apiKey, fetcher, phase: "execute", signal: input.signal, ...options });

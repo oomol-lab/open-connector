@@ -14,13 +14,13 @@ const aliyunAckTimeoutMs = 15_000;
 const signatureAlgorithm = "ACS3-HMAC-SHA256";
 const emptyPayloadHash = sha256Hex("");
 
-export interface AliyunAckCredential {
+interface AliyunAckCredential {
   accessKeyId: string;
   accessKeySecret: string;
   securityToken?: string;
 }
 
-export interface GetTemporaryKubeconfigInput {
+interface GetTemporaryKubeconfigInput {
   clusterId: string;
   regionId: string;
   temporaryDurationMinutes: number;
@@ -80,11 +80,11 @@ export async function getTemporaryKubeconfig(
   );
 }
 
-export function buildAliyunAckEndpoint(regionId: string) {
+function buildAliyunAckEndpoint(regionId: string) {
   return `cs.${regionId}.aliyuncs.com`;
 }
 
-export function signAliyunAckRequest(input: {
+function signAliyunAckRequest(input: {
   endpoint: string;
   pathname: string;
   query: Record<string, string>;

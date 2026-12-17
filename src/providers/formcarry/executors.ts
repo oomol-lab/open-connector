@@ -14,7 +14,7 @@ type FormcarryRequestPhase = "validate" | "execute";
 type FormcarryActionContext = ApiKeyProviderContext;
 type FormcarryActionHandler = (input: Record<string, unknown>, context: FormcarryActionContext) => Promise<unknown>;
 
-export const formcarryActionHandlers: ProviderActionHandlers<"formcarry", FormcarryActionHandler> = {
+const formcarryActionHandlers: ProviderActionHandlers<"formcarry", FormcarryActionHandler> = {
   async create_form(input, context) {
     const response = await context.fetcher(`${formcarryApiBaseUrl}/api/form`, {
       method: "PUT",

@@ -37,7 +37,7 @@ interface ShipBobRequestOptions {
 
 type ShipBobActionHandler = (input: Record<string, unknown>, context: ShipBobActionContext) => Promise<unknown>;
 
-export const shipBobActionHandlers: ProviderActionHandlers<"ship_bob", ShipBobActionHandler> = {
+const shipBobActionHandlers: ProviderActionHandlers<"ship_bob", ShipBobActionHandler> = {
   async list_channels(_input, context): Promise<unknown> {
     const payload = await requestShipBobJson({
       context,

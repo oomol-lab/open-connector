@@ -14,7 +14,7 @@ const ashbyApiBaseUrl = "https://api.ashbyhq.com";
 type AshbyPhase = "validate" | "execute";
 type AshbyActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const ashbyActionHandlers: ProviderActionHandlers<"ashby", AshbyActionHandler> = {
+const ashbyActionHandlers: ProviderActionHandlers<"ashby", AshbyActionHandler> = {
   async api_key_info(_input, context) {
     const payload = await requestAshbyJson({
       endpoint: "apiKey.info",

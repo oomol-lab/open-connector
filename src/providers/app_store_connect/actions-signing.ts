@@ -16,8 +16,8 @@ import {
   resourceObject,
 } from "./schemas.ts";
 
-export const bundleIdPlatforms: readonly string[] = ["IOS", "MAC_OS", "UNIVERSAL"];
-export const capabilityTypes: readonly string[] = [
+const bundleIdPlatforms: readonly string[] = ["IOS", "MAC_OS", "UNIVERSAL"];
+const capabilityTypes: readonly string[] = [
   "ICLOUD",
   "IN_APP_PURCHASE",
   "GAME_CENTER",
@@ -47,12 +47,12 @@ export const capabilityTypes: readonly string[] = [
   "USER_MANAGEMENT",
   "APPLE_ID_AUTH",
 ];
-export const capabilitySettingKeys: readonly string[] = [
+const capabilitySettingKeys: readonly string[] = [
   "ICLOUD_VERSION",
   "DATA_PROTECTION_PERMISSION_LEVEL",
   "APPLE_ID_AUTH_APP_CONSENT",
 ];
-export const capabilityOptionKeys: readonly string[] = [
+const capabilityOptionKeys: readonly string[] = [
   "XCODE_5",
   "XCODE_6",
   "COMPLETE_PROTECTION",
@@ -60,8 +60,8 @@ export const capabilityOptionKeys: readonly string[] = [
   "PROTECTED_UNTIL_FIRST_USER_AUTH",
   "PRIMARY_APP_CONSENT",
 ];
-export const capabilityAllowedInstances: readonly string[] = ["ENTRY", "SINGLE", "MULTIPLE"];
-export const certificateTypes: readonly string[] = [
+const capabilityAllowedInstances: readonly string[] = ["ENTRY", "SINGLE", "MULTIPLE"];
+const certificateTypes: readonly string[] = [
   "APPLE_PAY",
   "APPLE_PAY_MERCHANT_IDENTITY",
   "APPLE_PAY_PSP_IDENTITY",
@@ -81,7 +81,7 @@ export const certificateTypes: readonly string[] = [
   "PASS_TYPE_ID",
   "PASS_TYPE_ID_WITH_NFC",
 ];
-export const profileTypes: readonly string[] = [
+const profileTypes: readonly string[] = [
   "IOS_APP_DEVELOPMENT",
   "IOS_APP_STORE",
   "IOS_APP_ADHOC",
@@ -97,8 +97,8 @@ export const profileTypes: readonly string[] = [
   "MAC_CATALYST_APP_STORE",
   "MAC_CATALYST_APP_DIRECT",
 ];
-export const profileStates: readonly string[] = ["ACTIVE", "INVALID"];
-export const deviceClasses: readonly string[] = [
+const profileStates: readonly string[] = ["ACTIVE", "INVALID"];
+const deviceClasses: readonly string[] = [
   "APPLE_VISION_PRO",
   "APPLE_WATCH",
   "IPAD",
@@ -107,7 +107,7 @@ export const deviceClasses: readonly string[] = [
   "APPLE_TV",
   "MAC",
 ];
-export const deviceStatuses: readonly string[] = ["ENABLED", "DISABLED"];
+const deviceStatuses: readonly string[] = ["ENABLED", "DISABLED"];
 
 const certificateSortValues: readonly string[] = [
   "displayName",
@@ -130,7 +130,7 @@ const merchantIdIdDescription =
 const passTypeIdIdDescription =
   "App Store Connect identifier of the pass type ID record (the opaque resource id, not the pass.com.example identifier string).";
 
-export const bundleIdResource: JsonSchema = resourceObject(
+const bundleIdResource: JsonSchema = resourceObject(
   "A bundle ID (App ID) registered with the team.",
   "App Store Connect identifier of the bundle ID record.",
   {
@@ -163,7 +163,7 @@ const capabilitySettingOutput = s.looseObject("One configurable setting of a cap
   options: s.nullable(s.array("Options available for the setting.", capabilityOptionOutput)),
 });
 
-export const bundleIdCapabilityResource: JsonSchema = resourceObject(
+const bundleIdCapabilityResource: JsonSchema = resourceObject(
   "A capability enabled on a bundle ID.",
   "App Store Connect identifier of the bundle ID capability.",
   {
@@ -196,7 +196,7 @@ const capabilitySettingsInput = s.array(
   { minItems: 1 },
 );
 
-export const certificateResource: JsonSchema = resourceObject(
+const certificateResource: JsonSchema = resourceObject(
   "A signing certificate issued by Apple.",
   "App Store Connect identifier of the certificate.",
   {
@@ -215,7 +215,7 @@ export const certificateResource: JsonSchema = resourceObject(
   },
 );
 
-export const profileResource: JsonSchema = resourceObject(
+const profileResource: JsonSchema = resourceObject(
   "A provisioning profile.",
   "App Store Connect identifier of the provisioning profile.",
   {
@@ -235,7 +235,7 @@ export const profileResource: JsonSchema = resourceObject(
   },
 );
 
-export const deviceResource: JsonSchema = resourceObject(
+const deviceResource: JsonSchema = resourceObject(
   "A device registered with the team for development.",
   "App Store Connect identifier of the device.",
   {
@@ -252,7 +252,7 @@ export const deviceResource: JsonSchema = resourceObject(
   },
 );
 
-export const merchantIdResource: JsonSchema = resourceObject(
+const merchantIdResource: JsonSchema = resourceObject(
   "An Apple Pay merchant ID registered with the team.",
   "App Store Connect identifier of the merchant ID record.",
   {
@@ -261,7 +261,7 @@ export const merchantIdResource: JsonSchema = resourceObject(
   },
 );
 
-export const passTypeIdResource: JsonSchema = resourceObject(
+const passTypeIdResource: JsonSchema = resourceObject(
   "A Wallet pass type ID registered with the team.",
   "App Store Connect identifier of the pass type ID record.",
   {

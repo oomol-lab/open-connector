@@ -204,7 +204,7 @@ export const googleSlidesActions: ActionDefinition[] = actions.map((source) =>
   }),
 );
 
-export type GoogleSlidesActionName =
+type GoogleSlidesActionName =
   | "create_presentation"
   | "presentations_get"
   | "presentations_batch_update"

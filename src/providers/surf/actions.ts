@@ -9,7 +9,7 @@ import { predictionDefinitions } from "./prediction-definitions.ts";
 const actionLifecycles: Record<string, ActionDefinition["asyncLifecycle"]> = {
   onchain_sql_job_create: { startActionId: "surf.onchain_sql_job_create", statusActionId: "surf.onchain_sql_job_get" },
 };
-export interface SurfRoute {
+interface SurfRoute {
   path: string;
   method: string;
   parameters: Array<{

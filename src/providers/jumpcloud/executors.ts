@@ -49,7 +49,7 @@ interface JumpcloudActionContext {
 
 type JumpcloudActionHandler = (input: Record<string, unknown>, context: JumpcloudActionContext) => Promise<unknown>;
 
-export const jumpcloudActionHandlers: ProviderActionHandlers<"jumpcloud", JumpcloudActionHandler> = {
+const jumpcloudActionHandlers: ProviderActionHandlers<"jumpcloud", JumpcloudActionHandler> = {
   list_system_users(input, context) {
     return listSystemUsers(input, context);
   },

@@ -29,7 +29,7 @@ const segmentFetch = createProviderFetch({ skipDnsValidation: true });
 
 type SegmentActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const segmentActionHandlers: ProviderActionHandlers<"segment", SegmentActionHandler> = {
+const segmentActionHandlers: ProviderActionHandlers<"segment", SegmentActionHandler> = {
   identify(input, context) {
     return requestSegment("identify", withWriteKey(input, context.apiKey), context);
   },

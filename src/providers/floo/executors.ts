@@ -24,7 +24,7 @@ const flooValidationPath = "/v1/auth/whoami";
 
 type FlooActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const flooActionHandlers: ProviderActionHandlers<"floo", FlooActionHandler> = {
+const flooActionHandlers: ProviderActionHandlers<"floo", FlooActionHandler> = {
   async list_orgs(_input, context) {
     const payload = await flooRequestJson(context, { path: "/v1/orgs" });
     const record = requiredResponseRecord(payload, "floo list orgs response");

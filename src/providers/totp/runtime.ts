@@ -5,14 +5,14 @@ const base32Alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 export const totpDigits = 6;
 export const totpPeriodSeconds = 30;
 
-export interface TotpCredential {
+interface TotpCredential {
   secret: string;
   username: string;
   website: string;
   websiteUrl: URL;
 }
 
-export interface TotpCode {
+interface TotpCode {
   code: string;
   expiresAt: string;
   remainingSeconds: number;

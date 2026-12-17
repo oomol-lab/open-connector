@@ -42,7 +42,7 @@ interface StackAiContext {
 
 type StackAiActionHandler = (input: Record<string, unknown>, context: StackAiContext) => Promise<unknown>;
 
-export const stackAiActionHandlers: ProviderActionHandlers<"stack_ai", StackAiActionHandler> = {
+const stackAiActionHandlers: ProviderActionHandlers<"stack_ai", StackAiActionHandler> = {
   run_flow(input, context) {
     return runStackAiFlow(input, context);
   },

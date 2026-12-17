@@ -12,8 +12,8 @@ import {
   providerInputError,
 } from "../provider-runtime.ts";
 
-export const amplitudeApiBaseUrl = "https://amplitude.com";
-export const amplitudeEuApiBaseUrl = "https://analytics.eu.amplitude.com";
+const amplitudeApiBaseUrl = "https://amplitude.com";
+const amplitudeEuApiBaseUrl = "https://analytics.eu.amplitude.com";
 
 const amplitudeValidationPath = "/api/2/events/list";
 
@@ -239,7 +239,7 @@ function readDataResidency(value: unknown) {
   throw new ProviderRequestError(400, "dataResidency must be default or eu");
 }
 
-export function resolveAmplitudeApiBaseUrl(dataResidency: string | undefined): string {
+function resolveAmplitudeApiBaseUrl(dataResidency: string | undefined): string {
   return dataResidency === "eu" ? amplitudeEuApiBaseUrl : amplitudeApiBaseUrl;
 }
 

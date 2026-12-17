@@ -130,7 +130,7 @@ const userErrorSchema = s.object("A Shopify Storefront user error.", {
   message: s.string("The user error message."),
 });
 
-export type ShopifyStorefrontActionName =
+type ShopifyStorefrontActionName =
   | "get_shop"
   | "list_products"
   | "get_product"

@@ -10,7 +10,7 @@ import {
   providerInputError,
 } from "../provider-runtime.ts";
 
-export const docugenerateValidationPath = "/template";
+const docugenerateValidationPath = "/template";
 
 const docugenerateApiBaseUrlByRegion = {
   us: "https://api.docugenerate.com/v1",
@@ -205,7 +205,7 @@ export async function resolveDocugenerateProxyBaseUrl(context: ExecutionContext,
   return resolveDocugenerateApiBaseUrl(value);
 }
 
-export function normalizeDocugenerateRegion(value: string | undefined): DocugenerateRegion {
+function normalizeDocugenerateRegion(value: string | undefined): DocugenerateRegion {
   const region = value?.trim().toLowerCase() || "us";
   if (region === "us" || region === "eu" || region === "uk" || region === "au") {
     return region;

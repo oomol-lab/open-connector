@@ -32,7 +32,7 @@ interface PushbulletErrorPayload {
   };
 }
 
-export const pushbulletActionHandlers: ProviderActionHandlers<"pushbullet", PushbulletActionHandler> = {
+const pushbulletActionHandlers: ProviderActionHandlers<"pushbullet", PushbulletActionHandler> = {
   get_current_user(input, context) {
     return getCurrentUser(input, context);
   },

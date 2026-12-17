@@ -30,10 +30,7 @@ interface MailgeniusRequestInput {
   query?: Record<string, string>;
 }
 
-export const mailgeniusActionHandlers: ProviderActionHandlers<
-  "mailgenius",
-  ProviderRuntimeHandler<ApiKeyProviderContext>
-> = {
+const mailgeniusActionHandlers: ProviderActionHandlers<"mailgenius", ProviderRuntimeHandler<ApiKeyProviderContext>> = {
   async get_daily_limit(_input, context) {
     return {
       dailyLimit: await requestMailgeniusObject(

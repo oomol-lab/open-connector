@@ -10,7 +10,7 @@ const posthogValidationPath = "/api/users/@me/";
 
 type PosthogActionHandler = (input: PosthogProviderActionInput, fetcher: typeof fetch) => Promise<unknown>;
 
-export interface PosthogProviderActionInput {
+interface PosthogProviderActionInput {
   actionName: string;
   input: Record<string, unknown>;
   apiKey: string;

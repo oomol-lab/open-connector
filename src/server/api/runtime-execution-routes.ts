@@ -32,7 +32,7 @@ import {
   writeRuntimeSuccess,
 } from "./runtime-api.ts";
 
-export interface RuntimeExecutionRoutesOptions {
+interface RuntimeExecutionRoutesOptions {
   catalog: CatalogStore;
   actions: ActionRunner;
   idempotency: IIdempotencyStore;

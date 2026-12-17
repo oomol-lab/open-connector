@@ -13,7 +13,7 @@ import {
 
 export const stackOverflowForTeamsApiBaseUrl = "https://api.stackoverflowteams.com/v3/";
 
-export interface StackOverflowForTeamsContext {
+interface StackOverflowForTeamsContext {
   apiKey: string;
   team: string;
   fetcher: ProviderFetch;

@@ -174,7 +174,7 @@ export async function validateSeaTableCredential(
   };
 }
 
-export function normalizeSeaTableServerUrl(value: unknown): string {
+function normalizeSeaTableServerUrl(value: unknown): string {
   const url = assertPublicHttpUrl(requiredString(value, "serverUrl", providerInputError), {
     fieldName: "serverUrl",
     createError: providerInputError,

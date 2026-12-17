@@ -12,7 +12,7 @@ import {
 import { providerUserAgent, ProviderRequestError, requiredInputString } from "../provider-runtime.ts";
 
 export const octaveApiBaseUrl = "https://app.octavehq.com";
-export const octaveValidationPath = "/api/v2/api-key/validate";
+const octaveValidationPath = "/api/v2/api-key/validate";
 
 type OctaveActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 

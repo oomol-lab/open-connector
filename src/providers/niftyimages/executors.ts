@@ -26,7 +26,7 @@ interface NiftyimagesContext {
 
 type NiftyimagesActionHandler = (input: Record<string, unknown>, context: NiftyimagesContext) => Promise<unknown>;
 
-export const niftyimagesActionHandlers: ProviderActionHandlers<"niftyimages", NiftyimagesActionHandler> = {
+const niftyimagesActionHandlers: ProviderActionHandlers<"niftyimages", NiftyimagesActionHandler> = {
   list_images(input, context) {
     return requestNiftyimagesJson(
       {

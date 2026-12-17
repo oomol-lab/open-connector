@@ -10,7 +10,7 @@ export type CredentialFieldErrorFactory = (message: string) => Error;
 /**
  * Options for normalizing provider-declared credential fields.
  */
-export type NormalizeCredentialValuesOptions = {
+type NormalizeCredentialValuesOptions = {
   fields: CredentialDefinition[];
   values: Record<string, unknown>;
   createError: CredentialFieldErrorFactory;

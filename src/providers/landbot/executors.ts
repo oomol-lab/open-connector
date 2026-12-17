@@ -18,7 +18,7 @@ type LandbotPhase = "execute" | "validate";
 type LandbotQueryValue = boolean | number | string | undefined;
 type LandbotActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const landbotActionHandlers: ProviderActionHandlers<"landbot", LandbotActionHandler> = {
+const landbotActionHandlers: ProviderActionHandlers<"landbot", LandbotActionHandler> = {
   list_channels(input, context) {
     return landbotRequest({
       path: "channels/",

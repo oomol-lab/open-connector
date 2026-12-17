@@ -31,7 +31,7 @@ const permission = s.object(
   },
 );
 
-export type Auth0ManagementActionName =
+type Auth0ManagementActionName =
   | "list_users"
   | "search_users_by_email"
   | "get_user"

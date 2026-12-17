@@ -13,7 +13,7 @@ const actionPathByName: Record<string, string> = {
   list_company_historical_investments: "/HistoryInvestmentCheck/GetList",
 };
 
-export interface QichachaCredentials {
+interface QichachaCredentials {
   appKey: string;
   secretKey: string;
 }

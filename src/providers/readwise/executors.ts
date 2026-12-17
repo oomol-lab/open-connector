@@ -21,7 +21,7 @@ export const proxy: ProviderProxyExecutor = defineProviderProxy({
 
 type ReadwiseActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const readwiseActionHandlers: ProviderActionHandlers<"readwise", ReadwiseActionHandler> = {
+const readwiseActionHandlers: ProviderActionHandlers<"readwise", ReadwiseActionHandler> = {
   async create_highlights(input, context) {
     const payload = await requestReadwiseJson({
       path: "/v2/highlights/",
@@ -144,7 +144,7 @@ export const readwiseActionHandlers: ProviderActionHandlers<"readwise", Readwise
 
 export const executors: ProviderExecutors = defineApiKeyProviderExecutors(service, readwiseActionHandlers);
 
-export async function validateReadwiseCredential(
+async function validateReadwiseCredential(
   input: Record<string, string>,
   fetcher: typeof fetch,
   signal?: AbortSignal,

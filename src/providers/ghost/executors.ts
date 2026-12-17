@@ -29,7 +29,7 @@ interface GhostActionContext {
 
 type GhostActionHandler = (input: Record<string, unknown>, context: GhostActionContext) => Promise<unknown>;
 
-export const ghostActionHandlers: ProviderActionHandlers<"ghost", GhostActionHandler> = {
+const ghostActionHandlers: ProviderActionHandlers<"ghost", GhostActionHandler> = {
   list_posts(input, context) {
     return browseGhostCollection(input, context, "posts");
   },

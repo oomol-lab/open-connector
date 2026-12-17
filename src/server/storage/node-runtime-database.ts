@@ -31,9 +31,9 @@ interface PostgresOptions extends CommonOptions {
   connectionTimeoutMs?: number;
 }
 
-export type NodeRuntimeDatabaseOptions = SqliteOptions | PostgresOptions;
+type NodeRuntimeDatabaseOptions = SqliteOptions | PostgresOptions;
 
-export interface MigratePostgresRuntimeDatabaseOptions {
+interface MigratePostgresRuntimeDatabaseOptions {
   connectionString: string;
   connectionTimeoutMs: number;
   logger?: RuntimeLogger;

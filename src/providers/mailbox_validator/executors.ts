@@ -21,10 +21,7 @@ type MailboxValidatorActionHandler = (
   context: ApiKeyProviderContext,
 ) => Promise<unknown>;
 
-export const mailboxValidatorActionHandlers: ProviderActionHandlers<
-  "mailbox_validator",
-  MailboxValidatorActionHandler
-> = {
+const mailboxValidatorActionHandlers: ProviderActionHandlers<"mailbox_validator", MailboxValidatorActionHandler> = {
   validate_email(input, context) {
     return requestMailboxValidator({
       path: "/v2/validation/single",

@@ -53,7 +53,7 @@ interface GotifyJsonRequestOptions {
   phase: GotifyRequestPhase;
 }
 
-export const gotifyActionHandlers: ProviderActionHandlers<"gotify", ProviderRuntimeHandler<GotifyContext>> = {
+const gotifyActionHandlers: ProviderActionHandlers<"gotify", ProviderRuntimeHandler<GotifyContext>> = {
   async send_message(input, context) {
     const payload = await requestGotifyJson({
       context,

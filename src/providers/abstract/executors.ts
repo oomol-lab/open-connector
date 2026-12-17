@@ -31,7 +31,7 @@ interface AbstractCheckResult {
 
 type AbstractActionHandler = (input: Record<string, unknown>, context: AbstractActionContext) => Promise<unknown>;
 
-export const abstractActionHandlers: ProviderActionHandlers<"abstract", AbstractActionHandler> = {
+const abstractActionHandlers: ProviderActionHandlers<"abstract", AbstractActionHandler> = {
   async validate_email(input, context): Promise<unknown> {
     const email = optionalString(input.email);
     if (!email) {

@@ -9,7 +9,7 @@ import { queryParams } from "../../core/request.ts";
 import { providerUserAgent, ProviderRequestError, requiredInputString } from "../provider-runtime.ts";
 
 export const automApiBaseUrl = "https://api.autom.dev";
-export const automUsagePath = "/v1/usage";
+const automUsagePath = "/v1/usage";
 
 type AutomRequestPhase = "validate" | "execute";
 type AutomActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
@@ -260,7 +260,7 @@ export async function validateAutomCredential(
   };
 }
 
-export async function requestAutomJson(input: AutomRequestOptions): Promise<unknown> {
+async function requestAutomJson(input: AutomRequestOptions): Promise<unknown> {
   const url = buildAutomUrl(input.path, input.query ?? {});
   let response: Response;
   let payload: unknown;

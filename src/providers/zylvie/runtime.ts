@@ -10,7 +10,7 @@ import {
   providerInputError,
 } from "../provider-runtime.ts";
 
-export interface ZylvieCredentialCheck {
+interface ZylvieCredentialCheck {
   providerAccountId?: string;
   accountLabel: string;
   providerScopes: string[];
@@ -199,7 +199,7 @@ export async function executeZylvieAction(input: ApiKeyActionRequest, fetcher: t
   return handler(input, fetcher);
 }
 
-export async function requestZylvieJson(input: {
+async function requestZylvieJson(input: {
   apiKey: string;
   path: string;
   method: "GET" | "POST" | "PUT" | "DELETE";

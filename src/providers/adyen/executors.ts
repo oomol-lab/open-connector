@@ -37,7 +37,7 @@ interface AdyenListPayload {
 
 type AdyenActionHandler = (input: Record<string, unknown>, context: AdyenActionContext) => Promise<unknown>;
 
-export const adyenActionHandlers: ProviderActionHandlers<"adyen", AdyenActionHandler> = {
+const adyenActionHandlers: ProviderActionHandlers<"adyen", AdyenActionHandler> = {
   get_api_credential(_input, context) {
     return getApiCredential(context);
   },

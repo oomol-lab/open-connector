@@ -5,7 +5,7 @@ import { defineProviderAction } from "../../core/provider-definition.ts";
 
 const service = "pubmed";
 
-export type PubmedActionName =
+type PubmedActionName =
   | "search_articles"
   | "match_citation"
   | "get_article"

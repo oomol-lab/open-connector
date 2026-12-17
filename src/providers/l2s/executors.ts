@@ -40,7 +40,7 @@ interface L2sEnvelope {
   };
 }
 
-export const l2sActionHandlers: ProviderActionHandlers<"l2s", L2sActionHandler> = {
+const l2sActionHandlers: ProviderActionHandlers<"l2s", L2sActionHandler> = {
   shorten_url(input, context) {
     return l2sRequest(context, {
       method: "POST",

@@ -17,7 +17,7 @@ function filterAllowedConnections(policy: ActionPolicySnapshot, connections: Con
   );
 }
 
-export interface RuntimeAppRoutesOptions {
+interface RuntimeAppRoutesOptions {
   connections: ConnectionService;
   getPolicySnapshot: (context: Context) => Promise<ActionPolicySnapshot>;
 }

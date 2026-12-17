@@ -15,8 +15,8 @@ import {
 import { wejamAiExportResourceValues } from "./constants.ts";
 
 export const wejamAiApiBaseUrl: string = "https://api.wejam.ai";
-export const wejamAiDataExportPathPrefix: string = "/api/v1/data-exports";
-export const wejamAiValidationPath: string = `${wejamAiDataExportPathPrefix}/users`;
+const wejamAiDataExportPathPrefix: string = "/api/v1/data-exports";
+const wejamAiValidationPath: string = `${wejamAiDataExportPathPrefix}/users`;
 
 const wejamAiExportResourceSet = new Set<string>(wejamAiExportResourceValues);
 

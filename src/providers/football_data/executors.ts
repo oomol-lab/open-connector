@@ -21,7 +21,7 @@ interface FootballDataRequestInput {
   phase: FootballDataPhase;
 }
 
-export const footballDataActionHandlers: ProviderActionHandlers<"football_data", FootballDataActionHandler> = {
+const footballDataActionHandlers: ProviderActionHandlers<"football_data", FootballDataActionHandler> = {
   async list_competitions(_input, context) {
     const payload = await footballDataRequestJson(context, {
       path: "/competitions",

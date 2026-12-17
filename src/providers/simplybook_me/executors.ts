@@ -41,7 +41,7 @@ interface JsonRpcErrorPayload {
 
 type SimplybookMeActionHandler = (input: Record<string, unknown>, context: SimplybookMeContext) => Promise<unknown>;
 
-export const simplybookMeActionHandlers: ProviderActionHandlers<"simplybook_me", SimplybookMeActionHandler> = {
+const simplybookMeActionHandlers: ProviderActionHandlers<"simplybook_me", SimplybookMeActionHandler> = {
   async get_company_info(_input, context) {
     const company = await callPublicMethod(context, "getCompanyInfo", []);
     return { company: requireObjectPayload(company, "SimplyBook.me company info response") };

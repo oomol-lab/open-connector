@@ -65,7 +65,7 @@ const inlineAchievementVersionId = "${new-gameCenterAchievementVersion-id}";
 const inlineLeaderboardVersionId = "${new-gameCenterLeaderboardVersion-id}";
 const inlineLeaderboardSetVersionId = "${new-gameCenterLeaderboardSetVersion-id}";
 
-export function normalizeGameCenterDetail(resource: Record<string, unknown>): Record<string, unknown> {
+function normalizeGameCenterDetail(resource: Record<string, unknown>): Record<string, unknown> {
   const detail = normalizeResource(resource, detailLabel);
   delete detail.challengeEnabled;
   return {
@@ -76,7 +76,7 @@ export function normalizeGameCenterDetail(resource: Record<string, unknown>): Re
   };
 }
 
-export function normalizeGameCenterImage(resource: Record<string, unknown>, label: string): Record<string, unknown> {
+function normalizeGameCenterImage(resource: Record<string, unknown>, label: string): Record<string, unknown> {
   const image = normalizeResource(resource, label);
   delete image.uploadOperations;
   return image;

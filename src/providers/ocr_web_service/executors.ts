@@ -46,7 +46,7 @@ interface OcrWebServiceContext extends OcrWebServiceCredential {
 
 type OcrWebServiceActionHandler = (input: Record<string, unknown>, context: OcrWebServiceContext) => Promise<unknown>;
 
-export const ocrWebServiceActionHandlers: ProviderActionHandlers<"ocr_web_service", OcrWebServiceActionHandler> = {
+const ocrWebServiceActionHandlers: ProviderActionHandlers<"ocr_web_service", OcrWebServiceActionHandler> = {
   async get_account_information(_input, context) {
     return normalizeAccountInformation(await requestAccountInformation(context, "execute"));
   },

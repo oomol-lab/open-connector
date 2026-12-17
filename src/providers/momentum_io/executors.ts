@@ -19,7 +19,7 @@ const momentumIoValidationPath = "/v1/users?pageSize=1";
 type MomentumIoRequestPhase = "validate" | "execute";
 type MomentumIoActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const momentumIoActionHandlers: ProviderActionHandlers<"momentum_io", MomentumIoActionHandler> = {
+const momentumIoActionHandlers: ProviderActionHandlers<"momentum_io", MomentumIoActionHandler> = {
   list_users(input, context) {
     return requestMomentumIoJson(buildListUsersPath(input), context, "execute");
   },

@@ -18,7 +18,7 @@ import {
   providerUserAgent,
 } from "../provider-runtime.ts";
 
-export const acuitySchedulingApiBaseUrl = "https://acuityscheduling.com/api/v1";
+const acuitySchedulingApiBaseUrl = "https://acuityscheduling.com/api/v1";
 
 type AcuitySchedulingCredential = {
   userId: string;

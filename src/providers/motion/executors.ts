@@ -37,7 +37,7 @@ type MotionPhase = "validate" | "execute";
 type MotionMethod = "GET" | "POST" | "PATCH" | "DELETE";
 type MotionActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const motionActionHandlers: ProviderActionHandlers<"motion", MotionActionHandler> = {
+const motionActionHandlers: ProviderActionHandlers<"motion", MotionActionHandler> = {
   async list_workspaces(_input, context): Promise<unknown> {
     const payload = await requestMotionJson({
       context,

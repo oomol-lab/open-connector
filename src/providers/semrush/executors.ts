@@ -12,7 +12,7 @@ import { defineProviderExecutors, mapProviderActionSources } from "../provider-e
 import { defineProviderProxy } from "../provider-proxy.ts";
 import { providerUserAgent, ProviderRequestError, runProviderRequest } from "../provider-runtime.ts";
 
-export const semrushApiBaseUrl = "https://api.semrush.com";
+const semrushApiBaseUrl = "https://api.semrush.com";
 
 const semrushEmptyResultPrefix = "ERROR 50 :: NOTHING FOUND";
 
@@ -25,7 +25,7 @@ interface SemrushActionContext {
   signal?: AbortSignal;
 }
 
-export const semrushActionHandlers: ProviderActionHandlers<"semrush", SemrushActionHandler> = {
+const semrushActionHandlers: ProviderActionHandlers<"semrush", SemrushActionHandler> = {
   async get_domain_overview(input, fetcher, apiKey) {
     return requestSemrushReport({
       apiKey,

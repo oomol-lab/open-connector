@@ -83,7 +83,7 @@ interface AdafruitIoDataPoint {
 
 type AdafruitIoActionHandler = (input: Record<string, unknown>, context: AdafruitIoActionContext) => Promise<unknown>;
 
-export const adafruitIoActionHandlers: ProviderActionHandlers<"adafruit_io", AdafruitIoActionHandler> = {
+const adafruitIoActionHandlers: ProviderActionHandlers<"adafruit_io", AdafruitIoActionHandler> = {
   async get_current_user(_input, context) {
     const user = await fetchAdafruitIoCurrentUser({
       apiKey: context.apiKey,

@@ -28,20 +28,13 @@ import {
 export const promotedObjectTypes: readonly string[] = ["APPSTORE_APP", "BUSINESS_BRAND"];
 export const billingEvents: readonly string[] = ["TAPS", "IMPRESSIONS"];
 export const paymentModels: readonly string[] = ["PAYG", "LOC"];
-export const campaignStatuses: readonly string[] = ["ENABLED", "PAUSED"];
-export const campaignSystemStatuses: readonly string[] = ["RUNNING", "NOT_RUNNING"];
-export const campaignDisplayStatuses: readonly string[] = [
-  "RUNNING",
-  "PAUSED",
-  "ON_HOLD",
-  "LIMITED",
-  "PROCESSING",
-  "DELETED",
-];
+const campaignStatuses: readonly string[] = ["ENABLED", "PAUSED"];
+const campaignSystemStatuses: readonly string[] = ["RUNNING", "NOT_RUNNING"];
+const campaignDisplayStatuses: readonly string[] = ["RUNNING", "PAUSED", "ON_HOLD", "LIMITED", "PROCESSING", "DELETED"];
 export const bidStrategyTypes: readonly string[] = ["MANUAL_CPT", "MANUAL_CPM", "MAX_CONVERSIONS", "MAX_ENGAGEMENTS"];
 export const bidStrategyGoals: readonly string[] = ["TAP", "IMPRESSION", "INSTALL"];
 export const supplySources: readonly string[] = ["APPSTORE", "MAPS"];
-export const supplyPlacements: readonly string[] = [
+const supplyPlacements: readonly string[] = [
   "APPSTORE_SEARCH_RESULTS",
   "APPSTORE_SEARCH_TAB",
   "APPSTORE_TODAY_TAB",
@@ -49,8 +42,8 @@ export const supplyPlacements: readonly string[] = [
   "MAPS_SEARCH_RESULTS",
   "MAPS_SEARCH_HOME",
 ];
-export const regulationTypes: readonly string[] = ["CAC", "CAMPAIGN_SAPIN_LAW", "ORG_SAPIN_LAW"];
-export const regulationResponseValues: readonly string[] = [
+const regulationTypes: readonly string[] = ["CAC", "CAMPAIGN_SAPIN_LAW", "ORG_SAPIN_LAW"];
+const regulationResponseValues: readonly string[] = [
   "AGENT",
   "NOT_AGENT",
   "FRENCH_BUSINESS",

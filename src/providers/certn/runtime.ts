@@ -13,7 +13,7 @@ import {
 
 const certnValidationPath = "/api/public/cases/";
 
-export const certnRegions = {
+const certnRegions = {
   ca: {
     id: "ca",
     label: "North America",

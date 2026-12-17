@@ -18,7 +18,7 @@ const geckoboardApiBaseUrl = "https://api.geckoboard.com";
 type GeckoboardPhase = "validate" | "execute";
 type GeckoboardActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const geckoboardActionHandlers: ProviderActionHandlers<"geckoboard", GeckoboardActionHandler> = {
+const geckoboardActionHandlers: ProviderActionHandlers<"geckoboard", GeckoboardActionHandler> = {
   async find_or_create_dataset(input, context) {
     const datasetId = readInputString(input.datasetId, "datasetId");
     const payload = await requestGeckoboardJson({

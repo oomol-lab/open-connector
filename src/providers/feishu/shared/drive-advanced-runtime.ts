@@ -10,7 +10,7 @@ interface DriveAdvancedHandler {
   (input: Record<string, unknown>): Promise<unknown>;
 }
 
-export interface FeishuDriveAdvancedRuntimeDeps {
+interface FeishuDriveAdvancedRuntimeDeps {
   readonly request: FeishuJsonRequest;
   readonly openBaseUrl: string;
   readonly accessToken: string;

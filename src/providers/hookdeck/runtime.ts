@@ -5,9 +5,9 @@ import { compactObject, optionalBoolean, optionalRecord, optionalString } from "
 import { createProviderTimeout, ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
 
 export const hookdeckApiBaseUrl = "https://api.hookdeck.com";
-export const hookdeckApiVersion = "2025-07-01";
+const hookdeckApiVersion = "2025-07-01";
 export const hookdeckApiPrefix: string = `/${hookdeckApiVersion}`;
-export const hookdeckValidationPath = "/sources";
+const hookdeckValidationPath = "/sources";
 
 type HookdeckActionContext = ApiKeyProviderContext;
 type HookdeckActionHandler = (input: Record<string, unknown>, context: HookdeckActionContext) => Promise<unknown>;

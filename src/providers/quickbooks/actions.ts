@@ -375,7 +375,7 @@ const recordOutput = s.object(
   { required: ["record"] },
 );
 
-export const extraActions: ActionDefinition[] = [
+const extraActions: ActionDefinition[] = [
   defineProviderAction(service, {
     name: "ping",
     operationType: "read",
@@ -737,7 +737,7 @@ function resourceAction(resource: QuickbooksResource, operation: QuickbooksResou
 }
 
 /** Generated CRUD actions for every table entry; the hand-written action with the same name wins in `actions.ts`. */
-export const resourceActions: ActionDefinition[] = Object.values(quickbooksResources).flatMap((resource) =>
+const resourceActions: ActionDefinition[] = Object.values(quickbooksResources).flatMap((resource) =>
   resource.operations.map((operation) => resourceAction(resource, operation)),
 );
 

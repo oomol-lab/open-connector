@@ -21,7 +21,7 @@ import {
 
 const service = "woodpecker_co";
 
-export const woodpeckerCoApiBaseUrl = "https://api.woodpecker.co/rest";
+const woodpeckerCoApiBaseUrl = "https://api.woodpecker.co/rest";
 
 type WoodpeckerCoPhase = "validate" | "execute";
 type WoodpeckerCoActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
@@ -34,7 +34,7 @@ interface NormalizedWoodpeckerUser {
   raw: Record<string, unknown>;
 }
 
-export const woodpeckerCoActionHandlers: ProviderActionHandlers<"woodpecker_co", WoodpeckerCoActionHandler> = {
+const woodpeckerCoActionHandlers: ProviderActionHandlers<"woodpecker_co", WoodpeckerCoActionHandler> = {
   async list_users(input, context) {
     const payload = await requestWoodpeckerCoJson({
       method: "GET",

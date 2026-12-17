@@ -24,8 +24,8 @@ import {
   resourceObject,
 } from "./schemas.ts";
 
-export const budgetSystemStatuses: readonly string[] = ["ACTIVE", "INACTIVE"];
-export const budgetSystemStatusReasons: readonly string[] = [
+const budgetSystemStatuses: readonly string[] = ["ACTIVE", "INACTIVE"];
+const budgetSystemStatusReasons: readonly string[] = [
   "CANCELED",
   "CAMPAIGN_BUDGET_UNASSIGNED",
   "DELETED_BY_USER",

@@ -15,7 +15,7 @@ import {
   defaultProviderRequestTimeoutMs,
 } from "../provider-runtime.ts";
 
-export const gongDefaultApiBaseUrl = "https://api.gong.io";
+const gongDefaultApiBaseUrl = "https://api.gong.io";
 
 const gongCredentialHelpUrl = "https://help.gong.io/docs/receive-access-to-the-api";
 

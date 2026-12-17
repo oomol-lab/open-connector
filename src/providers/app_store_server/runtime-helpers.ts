@@ -15,9 +15,9 @@ import {
   runProviderRequest,
 } from "../provider-runtime.ts";
 
-export const appStoreServerEnvironments = ["production", "sandbox"] as const;
+const appStoreServerEnvironments = ["production", "sandbox"] as const;
 
-export type AppStoreServerEnvironment = (typeof appStoreServerEnvironments)[number];
+type AppStoreServerEnvironment = (typeof appStoreServerEnvironments)[number];
 
 export const appStoreServerApiOrigins: Record<AppStoreServerEnvironment, string> = {
   production: "https://api.storekit.apple.com",
@@ -34,7 +34,7 @@ export const appStoreServerRetryableErrorCodes: Set<number> = new Set([
   4_040_002, 4_040_004, 4_040_006, 4_040_008, 5_000_001,
 ]);
 
-export type AppStoreServerPhase = "execute" | "validate";
+type AppStoreServerPhase = "execute" | "validate";
 
 export interface AppStoreServerContext {
   authorization: () => Promise<string>;
@@ -44,14 +44,14 @@ export interface AppStoreServerContext {
   transitFiles?: TransitFileStore;
 }
 
-export type AppStoreServerQuery = Record<string, string | readonly string[] | undefined>;
+type AppStoreServerQuery = Record<string, string | readonly string[] | undefined>;
 
-export interface AppStoreServerRawBody {
+interface AppStoreServerRawBody {
   bytes: Uint8Array;
   contentType: string;
 }
 
-export interface AppStoreServerRequest {
+interface AppStoreServerRequest {
   path: string;
   method?: string;
   query?: AppStoreServerQuery;
@@ -62,7 +62,7 @@ export interface AppStoreServerRequest {
   phase?: AppStoreServerPhase;
 }
 
-export interface AppStoreServerResponse {
+interface AppStoreServerResponse {
   status: number;
   payload: unknown;
 }
@@ -88,7 +88,7 @@ export function readAppStoreServerEnvironment(value: unknown): AppStoreServerEnv
   return environment;
 }
 
-export function isAppStoreServerEnvironment(value: string): value is AppStoreServerEnvironment {
+function isAppStoreServerEnvironment(value: string): value is AppStoreServerEnvironment {
   return appStoreServerEnvironments.some((environment) => environment === value);
 }
 

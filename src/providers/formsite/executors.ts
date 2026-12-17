@@ -43,7 +43,7 @@ interface FormsiteRequestInput {
 type FormsiteJsonRecord = Record<string, unknown>;
 type FormsiteActionHandler = (input: Record<string, unknown>, context: FormsiteActionContext) => Promise<unknown>;
 
-export const formsiteActionHandlers: ProviderActionHandlers<"formsite", FormsiteActionHandler> = {
+const formsiteActionHandlers: ProviderActionHandlers<"formsite", FormsiteActionHandler> = {
   list_forms(input, context) {
     return listForms(input, context);
   },

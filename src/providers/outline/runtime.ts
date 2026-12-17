@@ -14,7 +14,7 @@ import {
 import { assertPublicHttpUrl, isPrivateNetworkAccessAllowed } from "../../core/request.ts";
 import { providerUserAgent, ProviderRequestError, requiredInputString } from "../provider-runtime.ts";
 
-export const outlineCloudApiBaseUrl = "https://app.getoutline.com/api";
+const outlineCloudApiBaseUrl = "https://app.getoutline.com/api";
 
 type OutlineRequestPhase = "validate" | "execute";
 type OutlineActionHandler = (input: Record<string, unknown>, context: OutlineActionContext) => Promise<unknown>;

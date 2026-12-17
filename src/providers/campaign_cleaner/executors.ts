@@ -15,7 +15,7 @@ const campaignCleanerCreditsPath = "/v1/get_credits";
 
 type CampaignCleanerHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const campaignCleanerActionHandlers: ProviderActionHandlers<"campaign_cleaner", CampaignCleanerHandler> = {
+const campaignCleanerActionHandlers: ProviderActionHandlers<"campaign_cleaner", CampaignCleanerHandler> = {
   send_campaign(input, context) {
     return sendCampaign(input, context);
   },

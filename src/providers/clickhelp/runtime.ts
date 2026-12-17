@@ -20,7 +20,7 @@ interface ApiKeyProviderActionInput {
 
 import { createHash } from "node:crypto";
 
-export interface ClickhelpCredentialCheck {
+interface ClickhelpCredentialCheck {
   providerAccountId?: string;
   accountLabel: string;
   providerScopes: string[];
@@ -52,7 +52,7 @@ type ClickhelpActionHandler = (input: ClickhelpActionInput, fetcher: typeof fetc
 
 const clickhelpRequestTimeoutMs = 60_000;
 
-export const clickhelpActionHandlers: ProviderActionHandlers<"clickhelp", ClickhelpActionHandler> = {
+const clickhelpActionHandlers: ProviderActionHandlers<"clickhelp", ClickhelpActionHandler> = {
   async list_projects(input, fetcher) {
     const projects = requireObjectArray(
       await requestActionJson(input, fetcher, "projects", {

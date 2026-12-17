@@ -18,7 +18,7 @@ type RawgActionHandler = (input: Record<string, unknown>, context: RawgActionCon
 
 export const rawgApiBaseUrl = "https://api.rawg.io/api";
 
-export function rawgRequestUrl(path: string, apiKey: string, params: Record<string, string | undefined>): URL {
+function rawgRequestUrl(path: string, apiKey: string, params: Record<string, string | undefined>): URL {
   const normalizedPath = path.startsWith("/") ? path.slice(1) : path;
   const url = new URL(normalizedPath, `${rawgApiBaseUrl}/`);
   url.searchParams.set("key", apiKey);

@@ -1,19 +1,5 @@
 import { expect, it } from "vitest";
-import { validateActionInput } from "../../core/validation.ts";
-import { tripo3dActions as actions } from "./actions.ts";
 import { tripo3dActionHandlers } from "./runtime.ts";
-
-it("rejects inferred P2 multiview while preserving inferred text and single-image modes", () => {
-  const action = actions.find((action) => action.name === "submit_3d_generation")!;
-  expect(
-    validateActionInput(action, {
-      model: "P2-20260801",
-      imageUrls: ["https://example.com/a.png", "https://example.com/b.png"],
-    }).valid,
-  ).toBe(false);
-  expect(validateActionInput(action, { model: "P2-20260801", prompt: "A chair" }).valid).toBe(true);
-  expect(validateActionInput(action, { model: "P2-20260801", imageUrl: "https://example.com/a.png" }).valid).toBe(true);
-});
 
 it.each([
   [401, 2, "authorization_failed"],

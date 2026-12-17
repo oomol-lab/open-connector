@@ -11,8 +11,8 @@ import {
   defaultProviderRequestTimeoutMs,
 } from "../provider-runtime.ts";
 
-export const agentyApiBaseUrl = "https://api.agenty.com/v2";
-export const agentyBrowserBaseUrl = "https://browser.agenty.com/api";
+const agentyApiBaseUrl = "https://api.agenty.com/v2";
+const agentyBrowserBaseUrl = "https://browser.agenty.com/api";
 const agentyValidationPath = "/agents";
 
 export type AgentyRuntimeContext = {

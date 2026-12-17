@@ -41,7 +41,7 @@ interface GuruResponse {
 
 type GuruActionHandler = (input: Record<string, unknown>, context: GuruActionContext) => Promise<unknown>;
 
-export const guruActionHandlers: ProviderActionHandlers<"guru", GuruActionHandler> = {
+const guruActionHandlers: ProviderActionHandlers<"guru", GuruActionHandler> = {
   async get_current_identity(_input, context) {
     const response = await guruGetJson(guruValidationPath, context, "execute");
     return {

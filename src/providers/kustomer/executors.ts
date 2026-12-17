@@ -28,7 +28,7 @@ interface KustomerRequestInput {
   body?: unknown;
 }
 
-export const kustomerActionHandlers: ProviderActionHandlers<"kustomer", KustomerActionHandler> = {
+const kustomerActionHandlers: ProviderActionHandlers<"kustomer", KustomerActionHandler> = {
   async list_customers(input, context): Promise<unknown> {
     const payload = await requestKustomerJson({
       ...context,

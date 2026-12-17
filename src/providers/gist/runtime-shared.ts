@@ -6,7 +6,7 @@ export const gistDefaultAcceptHeader = "application/vnd.github+json";
 
 type QueryValue = string | number | boolean | undefined;
 
-export type GistMediaType = "json" | "raw" | "base64";
+type GistMediaType = "json" | "raw" | "base64";
 
 export interface GistActionContext {
   accessToken: string;
@@ -16,9 +16,9 @@ export interface GistActionContext {
 
 export type GistActionHandler = (input: Record<string, unknown>, context: GistActionContext) => Promise<unknown>;
 
-export { compactObject, optionalInteger, optionalString } from "../../core/cast.ts";
+export { compactObject, optionalInteger } from "../../core/cast.ts";
 
-export interface GistRequestInput {
+interface GistRequestInput {
   method?: string;
   path: string;
   query?: Record<string, QueryValue>;
@@ -60,7 +60,7 @@ export async function gistRequestNoContent(input: GistRequestInput & { method: s
   }
 }
 
-export function buildGistUrl(path: string, query?: Record<string, QueryValue>): string {
+function buildGistUrl(path: string, query?: Record<string, QueryValue>): string {
   const url = new URL(`${gistApiBaseUrl}${path}`);
   for (const [key, value] of Object.entries(query ?? {})) {
     if (value !== undefined) {
@@ -70,7 +70,7 @@ export function buildGistUrl(path: string, query?: Record<string, QueryValue>): 
   return url.toString();
 }
 
-export function gistHeaders(
+function gistHeaders(
   accessToken: string,
   hasJsonBody: boolean,
   mediaType: GistMediaType = "json",

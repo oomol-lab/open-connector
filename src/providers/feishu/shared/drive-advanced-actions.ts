@@ -6,7 +6,7 @@ interface FeishuDriveAdvancedActionOptions {
   readonly service: string;
   readonly identity: "user" | "bot";
 }
-export const feishuDriveAdvancedProviderPermissions = {
+const feishuDriveAdvancedProviderPermissions = {
   shortcut: "space:document:shortcut",
   fileDownload: "drive:file:download",
   fileUpload: "drive:file:upload",

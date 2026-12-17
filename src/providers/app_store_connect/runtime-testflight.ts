@@ -218,7 +218,7 @@ export const appStoreConnectTestFlightHandlers: AppStoreConnectHandlers = {
   },
 };
 
-export function readTestNotes(localization: Record<string, unknown>): Record<string, unknown> {
+function readTestNotes(localization: Record<string, unknown>): Record<string, unknown> {
   return {
     id: localization.id,
     locale: rawStringOrNull(localization.locale),

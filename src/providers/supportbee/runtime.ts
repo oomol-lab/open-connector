@@ -34,7 +34,7 @@ type SupportbeeActionHandler = ProviderRuntimeHandler<SupportbeeActionContext>;
 const service = "supportbee";
 const validationPath = "/users";
 
-export const supportbeeActionHandlers: ProviderActionHandlers<"supportbee", SupportbeeActionHandler> = {
+const supportbeeActionHandlers: ProviderActionHandlers<"supportbee", SupportbeeActionHandler> = {
   list_tickets(input, context) {
     return listSupportbeeTickets(input, context, "/tickets");
   },

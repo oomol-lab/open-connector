@@ -5,7 +5,7 @@ import type { ProviderFetch } from "../provider-runtime.ts";
 import { optionalBoolean, optionalInteger, optionalNumber, optionalRecord, optionalString } from "../../core/cast.ts";
 import { providerUserAgent, ProviderRequestError } from "../provider-runtime.ts";
 
-export const accuweatherApiBaseUrl = "https://dataservice.accuweather.com";
+const accuweatherApiBaseUrl = "https://dataservice.accuweather.com";
 
 type AccuweatherRequestPhase = "validate" | "execute";
 type AccuweatherQueryValue = string | number | boolean | undefined;

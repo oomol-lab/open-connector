@@ -56,7 +56,7 @@ const iamResourcePath = (input: Record<string, unknown>): string => {
   return `/${resourceType}/${id(input, "resourceId")}/iam`;
 };
 
-export const zerotierActionHandlers: ProviderActionHandlers<"zerotier", ZerotierHandler> = {
+const zerotierActionHandlers: ProviderActionHandlers<"zerotier", ZerotierHandler> = {
   // ── Shared actions (dispatch on the connection's apiVersion) ──────────────
   async list_networks(input, ctx) {
     if (ctx.apiVersion === "v2") {

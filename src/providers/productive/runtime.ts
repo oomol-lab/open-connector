@@ -15,7 +15,7 @@ type ProductiveActionHandler = (
   context: { apiKey: string; organizationId: string; fetcher: typeof fetch },
 ) => Promise<unknown>;
 
-export const productiveActionHandlers: ProviderActionHandlers<"productive", ProductiveActionHandler> = {
+const productiveActionHandlers: ProviderActionHandlers<"productive", ProductiveActionHandler> = {
   list_tasks(input, context) {
     return listTasks(input, context);
   },

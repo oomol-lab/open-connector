@@ -36,7 +36,7 @@ interface AffindaActionContext {
 
 type AffindaActionHandler = (input: Record<string, unknown>, context: AffindaActionContext) => Promise<unknown>;
 
-export const affindaActionHandlers: ProviderActionHandlers<"affinda", AffindaActionHandler> = {
+const affindaActionHandlers: ProviderActionHandlers<"affinda", AffindaActionHandler> = {
   async list_organizations(_input, context) {
     const payload = await requestAffindaJson({
       path: affindaOrganizationsPath,

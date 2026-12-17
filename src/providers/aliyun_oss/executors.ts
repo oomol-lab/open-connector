@@ -215,7 +215,7 @@ const aliyunOssProxySignedQueryParameters = new Set([
   "x-oss-traffic-limit",
 ]);
 
-export const aliyunOssActionHandlers: ProviderActionHandlers<"aliyun_oss", AliyunOssActionHandler> = {
+const aliyunOssActionHandlers: ProviderActionHandlers<"aliyun_oss", AliyunOssActionHandler> = {
   list_buckets(input, context) {
     return aliyunListBuckets(input, context);
   },

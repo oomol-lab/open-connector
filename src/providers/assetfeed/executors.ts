@@ -28,10 +28,7 @@ const assetfeedValidationText = "This is an AssetFeed API key validation request
 
 type AssetfeedRequestPhase = "validate" | "execute";
 
-export const assetfeedActionHandlers: ProviderActionHandlers<
-  "assetfeed",
-  ProviderRuntimeHandler<ApiKeyProviderContext>
-> = {
+const assetfeedActionHandlers: ProviderActionHandlers<"assetfeed", ProviderRuntimeHandler<ApiKeyProviderContext>> = {
   async detect_ai_text(input, context) {
     const payload = await requestAssetfeedDetector(context.apiKey, input.text, context, "execute");
     return normalizeDetectorPayload(payload);

@@ -273,7 +273,7 @@ function esignaturesIoHeaders(apiKey: string, hasJsonBody: boolean): Record<stri
   return headers;
 }
 
-export function buildEsignaturesIoAuthorizationHeader(apiKey: string): string {
+function buildEsignaturesIoAuthorizationHeader(apiKey: string): string {
   return `Basic ${Buffer.from(`${apiKey}:`).toString("base64")}`;
 }
 

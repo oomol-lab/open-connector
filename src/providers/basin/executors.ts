@@ -16,7 +16,7 @@ type BasinQueryValue = string | number | boolean | undefined;
 type BasinMode = "validate" | "execute";
 type BasinActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const basinActionHandlers: ProviderActionHandlers<"basin", BasinActionHandler> = {
+const basinActionHandlers: ProviderActionHandlers<"basin", BasinActionHandler> = {
   list_projects(input, context) {
     return requestBasinJson({
       context,

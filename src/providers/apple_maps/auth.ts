@@ -37,7 +37,7 @@ export interface AppleMapsCredential {
   privateKey: string;
 }
 
-export interface AppleMapsAccessTokenLease {
+interface AppleMapsAccessTokenLease {
   accessToken: string;
   /**
    * True when the token came from a completed cached exchange.
@@ -65,10 +65,6 @@ interface TokenCacheEntry {
  * signed locally, so this caches exchanged access tokens instead.
  */
 const tokenCache = new Map<string, TokenCacheEntry>();
-
-export function resetAppleMapsTokenCacheForTests(): void {
-  tokenCache.clear();
-}
 
 /**
  * Read the three credential fields stored with the connection.

@@ -5,7 +5,7 @@ import { defineProviderAction } from "../../core/provider-definition.ts";
 
 const service = "lexoffice";
 
-export type LexofficeActionName =
+type LexofficeActionName =
   | "get_profile"
   | "list_contacts"
   | "get_contact"

@@ -87,7 +87,7 @@ interface FuxinDocumentSourceInput {
   fallbackBaseName: string;
 }
 
-export const fuxinActionHandlers: ProviderActionHandlers<"fuxin", FuxinActionHandler> = {
+const fuxinActionHandlers: ProviderActionHandlers<"fuxin", FuxinActionHandler> = {
   upload_file(input, context) {
     return fuxinUploadFile(input, context);
   },

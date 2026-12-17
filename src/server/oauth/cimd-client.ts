@@ -30,7 +30,7 @@ export class CimdError extends Error {
   }
 }
 
-export interface CimdClientOptions {
+interface CimdClientOptions {
   logger?: RuntimeLogger;
   cache?: Map<string, CacheEntry>;
   fetch?: typeof fetch;

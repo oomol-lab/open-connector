@@ -154,7 +154,7 @@ function terminalTaskSchema(state: "failed" | "cancelled" | "expired"): JsonSche
   );
 }
 
-export const seedanceTaskSchema: JsonSchema = s.oneOf(
+const seedanceTaskSchema: JsonSchema = s.oneOf(
   [
     processingTaskSchema,
     succeededTaskSchema,

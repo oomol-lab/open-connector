@@ -18,7 +18,7 @@ const apiBaseUrl = "https://api.chatbotkit.com/api/v1";
 
 type Handler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const chatbotkitActionHandlers: ProviderActionHandlers<"chatbotkit", Handler> = {
+const chatbotkitActionHandlers: ProviderActionHandlers<"chatbotkit", Handler> = {
   fetch_usage(_input, context) {
     return requestChatbotkit(context, "/usage/fetch");
   },

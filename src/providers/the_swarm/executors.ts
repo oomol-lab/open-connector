@@ -15,7 +15,7 @@ type TheSwarmRequestMode = "validate" | "execute";
 type TheSwarmRequestMethod = "GET" | "POST";
 type TheSwarmActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const theSwarmActionHandlers: ProviderActionHandlers<"the_swarm", TheSwarmActionHandler> = {
+const theSwarmActionHandlers: ProviderActionHandlers<"the_swarm", TheSwarmActionHandler> = {
   async get_credit_usage(_input, context) {
     return getCreditUsage(context, "execute");
   },

@@ -48,7 +48,7 @@ interface DiscordRequestInput {
 
 type DiscordActionHandler = (input: Record<string, unknown>, context: DiscordContext) => Promise<unknown>;
 
-export const discordActionHandlers: ProviderActionHandlers<"discord", DiscordActionHandler> = {
+const discordActionHandlers: ProviderActionHandlers<"discord", DiscordActionHandler> = {
   delete_my_application_role_connection(input, context) {
     return deleteMyApplicationRoleConnection(input, context);
   },

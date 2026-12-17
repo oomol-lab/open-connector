@@ -21,7 +21,7 @@ interface PermissionGrant {
   appAccessConfig?: JsonObject;
 }
 
-export interface ConnectionPermissionGroup extends PermissionGrant {
+interface ConnectionPermissionGroup extends PermissionGrant {
   groupId: string;
   name: string;
   memberIds: string[];
@@ -33,12 +33,12 @@ export interface ConnectionPermissionGroupsState {
   groups: ConnectionPermissionGroup[];
 }
 
-export interface ConnectionPolicyTarget {
+interface ConnectionPolicyTarget {
   appId: string;
   service: string;
 }
 
-export interface SerializedPermissionGroups {
+interface SerializedPermissionGroups {
   policy: Record<string, unknown>;
   state: ConnectionPermissionGroupsState;
   canonicalGroupIds: ReadonlyMap<string, string>;

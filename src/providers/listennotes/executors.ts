@@ -26,7 +26,7 @@ const listennotesValidationPath = "/languages";
 
 type ListennotesActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const listennotesActionHandlers: ProviderActionHandlers<"listennotes", ListennotesActionHandler> = {
+const listennotesActionHandlers: ProviderActionHandlers<"listennotes", ListennotesActionHandler> = {
   async search(input, context) {
     const resultType = readSearchType(input.type);
     const payload = await requestListennotesJson({

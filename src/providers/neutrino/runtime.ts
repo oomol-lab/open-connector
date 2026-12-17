@@ -13,7 +13,7 @@ const validationIp = "1.1.1.1";
 
 type NeutrinoRequestPhase = "validate" | "execute";
 
-export interface NeutrinoActionContext {
+interface NeutrinoActionContext {
   apiKey: string;
   userId: string;
   fetcher: ProviderFetch;

@@ -25,7 +25,7 @@ const meituanAuthErrorPhrases = [
   "访问令牌已过期",
 ];
 
-export interface MeituanToolRequest {
+interface MeituanToolRequest {
   apiKey: string;
   fetcher: ProviderFetch;
   signal?: AbortSignal;

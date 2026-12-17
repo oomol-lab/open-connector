@@ -32,7 +32,7 @@ interface DachserRequest {
 
 type DachserActionHandler = (input: Record<string, unknown>, context: DachserActionContext) => Promise<unknown>;
 
-export const dachserActionHandlers: ProviderActionHandlers<"dachser", DachserActionHandler> = {
+const dachserActionHandlers: ProviderActionHandlers<"dachser", DachserActionHandler> = {
   get_shipment_status(input, context) {
     return requestDachser(context, {
       path: "/rest/v2/shipmentstatus",

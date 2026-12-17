@@ -35,7 +35,7 @@ interface TeamtailorContext extends ApiKeyProviderContext {
 
 type TeamtailorActionHandler = (input: Record<string, unknown>, context: TeamtailorContext) => Promise<unknown>;
 
-export const teamtailorActionHandlers: ProviderActionHandlers<"teamtailor", TeamtailorActionHandler> = {
+const teamtailorActionHandlers: ProviderActionHandlers<"teamtailor", TeamtailorActionHandler> = {
   async list_jobs(input, context): Promise<unknown> {
     return listResources(input, context, "/v1/jobs", {
       "filter[department]": optionalString(input.departmentId),

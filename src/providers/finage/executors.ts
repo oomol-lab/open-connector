@@ -29,7 +29,7 @@ type FinageQueryValue = string | number | boolean | undefined;
 type FinageActionContext = ApiKeyProviderContext;
 type FinageActionHandler = (input: Record<string, unknown>, context: FinageActionContext) => Promise<unknown>;
 
-export const finageActionHandlers: ProviderActionHandlers<"finage", FinageActionHandler> = {
+const finageActionHandlers: ProviderActionHandlers<"finage", FinageActionHandler> = {
   list_stock_symbols(input, context) {
     return listStockSymbols(input, context);
   },

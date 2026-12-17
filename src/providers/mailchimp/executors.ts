@@ -43,10 +43,7 @@ const service = "mailchimp";
 const mailchimpValidationPath = "/";
 const mailchimpOAuthMetadataUrl = "https://login.mailchimp.com/oauth2/metadata";
 
-export const mailchimpActionHandlers: ProviderActionHandlers<
-  "mailchimp",
-  ProviderRuntimeHandler<MailchimpActionContext>
-> = {
+const mailchimpActionHandlers: ProviderActionHandlers<"mailchimp", ProviderRuntimeHandler<MailchimpActionContext>> = {
   list_lists(input, context) {
     return requestMailchimpJson({
       context,

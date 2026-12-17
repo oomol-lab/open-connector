@@ -22,7 +22,7 @@ interface OrcarouterRequestInput {
   mode?: "validate" | "execute";
 }
 
-export const orcarouterActionHandlers: ProviderActionHandlers<"orcarouter", OrcarouterActionHandler> = {
+const orcarouterActionHandlers: ProviderActionHandlers<"orcarouter", OrcarouterActionHandler> = {
   create_chat_completion(input, context) {
     assertStreamingDisabled(input);
     return orcarouterRequest(

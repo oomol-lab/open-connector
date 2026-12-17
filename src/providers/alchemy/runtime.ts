@@ -10,8 +10,8 @@ type AlchemyPhase = "validate" | "execute";
 type QueryValue = string | number | boolean | undefined;
 type AlchemyActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const alchemyRpcBaseUrl = "https://eth-mainnet.g.alchemy.com/v2";
-export const alchemyNftBaseUrl = "https://eth-mainnet.g.alchemy.com/nft/v3";
+const alchemyRpcBaseUrl = "https://eth-mainnet.g.alchemy.com/v2";
+const alchemyNftBaseUrl = "https://eth-mainnet.g.alchemy.com/nft/v3";
 
 export const alchemyActionHandlers: ProviderActionHandlers<"alchemy", AlchemyActionHandler> = {
   get_token_balances(input, context) {

@@ -30,7 +30,7 @@ const cannyFetch = createProviderFetch({ skipDnsValidation: true });
 
 type CannyActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const cannyActionHandlers: ProviderActionHandlers<"canny", CannyActionHandler> = {
+const cannyActionHandlers: ProviderActionHandlers<"canny", CannyActionHandler> = {
   list_boards(_input, context) {
     return listBoards(context);
   },

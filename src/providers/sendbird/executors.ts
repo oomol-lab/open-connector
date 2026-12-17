@@ -37,7 +37,7 @@ interface SendbirdRequestOptions {
   allowEmptyResponse?: boolean;
 }
 
-export const sendbirdActionHandlers: ProviderActionHandlers<"sendbird", SendbirdActionHandler> = {
+const sendbirdActionHandlers: ProviderActionHandlers<"sendbird", SendbirdActionHandler> = {
   list_users(input, context) {
     return sendbirdListUsers(input, context);
   },

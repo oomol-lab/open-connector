@@ -28,7 +28,7 @@ function action(
   return defineProviderAction(service, { name, operationType, description, inputSchema, outputSchema });
 }
 
-export type DatabricksActionName =
+type DatabricksActionName =
   | "get_current_user"
   | "list_jobs"
   | "get_job"

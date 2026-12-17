@@ -33,7 +33,7 @@ interface SmsAlertActionContext {
 
 type SmsAlertActionHandler = (input: Record<string, unknown>, context: SmsAlertActionContext) => Promise<unknown>;
 
-export const smsAlertActionHandlers: ProviderActionHandlers<"sms_alert", SmsAlertActionHandler> = {
+const smsAlertActionHandlers: ProviderActionHandlers<"sms_alert", SmsAlertActionHandler> = {
   get_credit_balance(_input, context) {
     return requestCreditBalance(context, "execute");
   },

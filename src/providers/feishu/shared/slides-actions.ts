@@ -2,7 +2,7 @@ import type { ActionDefinition } from "../../../core/types.ts";
 
 import { s } from "../../../core/json-schema.ts";
 import { defineProviderAction } from "../../../core/provider-definition.ts";
-export const feishuSlidesProviderScopes = {
+const feishuSlidesProviderScopes = {
   create: "slides:presentation:create",
   read: "slides:presentation:read",
   update: "slides:presentation:update",

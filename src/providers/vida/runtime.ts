@@ -9,7 +9,7 @@ import {
   providerInputError,
 } from "../provider-runtime.ts";
 
-export interface VidaCredentialCheck {
+interface VidaCredentialCheck {
   providerAccountId?: string;
   accountLabel: string;
   providerScopes: string[];
@@ -21,7 +21,7 @@ export const vidaApiBaseUrl = "https://api.vida.dev";
 type VidaPhase = "validate" | "execute";
 type VidaActionHandler = (input: Record<string, unknown>, fetcher: typeof fetch, apiKey: string) => Promise<unknown>;
 
-export const vidaActionHandlers: ProviderActionHandlers<"vida", VidaActionHandler> = {
+const vidaActionHandlers: ProviderActionHandlers<"vida", VidaActionHandler> = {
   get_account(input, fetcher, apiKey) {
     return requestVidaJson({
       path: "/api/v2/account",

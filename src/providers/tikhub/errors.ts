@@ -5,7 +5,7 @@ import { ProviderRequestError } from "../provider-runtime.ts";
  * the wire: the routes answer a code they do not recognize with HTTP 400
  * whatever status the error carries.
  */
-export type TikHubErrorCode = "authorization_failed" | "invalid_input" | "provider_error" | "rate_limited";
+type TikHubErrorCode = "authorization_failed" | "invalid_input" | "provider_error" | "rate_limited";
 
 /** Puts the error code first and pins it to the codes TikHub is allowed to raise. */
 export class TikHubRequestError extends ProviderRequestError {

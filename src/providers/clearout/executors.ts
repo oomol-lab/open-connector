@@ -31,7 +31,7 @@ interface ClearoutContext {
 type ClearoutRequestPhase = "validate" | "execute";
 type ClearoutActionHandler = (input: Record<string, unknown>, context: ClearoutContext) => Promise<unknown>;
 
-export const clearoutActionHandlers: ProviderActionHandlers<"clearout", ClearoutActionHandler> = {
+const clearoutActionHandlers: ProviderActionHandlers<"clearout", ClearoutActionHandler> = {
   get_available_credits(_input, context) {
     return requestClearoutJson({
       path: "/email_verify/getcredits",

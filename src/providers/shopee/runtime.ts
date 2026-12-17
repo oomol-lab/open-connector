@@ -115,7 +115,7 @@ function createSsrfGuardedFetch(fetcher: typeof fetch, options: ShopeeGuardedFet
   };
 }
 
-export interface ShopeeTokenPayload {
+interface ShopeeTokenPayload {
   access_token?: unknown;
   refresh_token?: unknown;
   expire_in?: unknown;
@@ -128,7 +128,7 @@ export interface ShopeeTokenPayload {
   message?: unknown;
 }
 
-export interface ShopeeParsedToken {
+interface ShopeeParsedToken {
   accessToken: string;
   refreshToken: string;
   expiresAt: string;
@@ -137,12 +137,12 @@ export interface ShopeeParsedToken {
   requestId?: string;
 }
 
-export interface ShopeeRefreshInventoryResult {
+interface ShopeeRefreshInventoryResult {
   inventory: ShopeeTokenInventory;
   representative: ShopeeEntityToken;
 }
 
-export function resolveShopeeApiBaseUrl(clientConfig: OAuthClientConfig): string {
+function resolveShopeeApiBaseUrl(clientConfig: OAuthClientConfig): string {
   const apiBaseUrl = clientConfig.extra.apiBaseUrl?.trim();
   if (!apiBaseUrl) {
     throw new ProviderRequestError(500, "Shopee API Base URL is unavailable.", undefined, "provider_error");
@@ -173,7 +173,7 @@ export function createShopeeSignature(input: ShopeeSignatureInput): string {
   return createHmac("sha256", input.partnerKey).update(base).digest("hex");
 }
 
-export function parseShopeeToken(payload: ShopeeTokenPayload, now: Date = new Date()): ShopeeParsedToken {
+function parseShopeeToken(payload: ShopeeTokenPayload, now: Date = new Date()): ShopeeParsedToken {
   assertShopeePayloadSuccess(payload, "Shopee token request");
   const accessToken = requireString(payload.access_token, "access_token");
   const refreshToken = requireString(payload.refresh_token, "refresh_token");
@@ -216,7 +216,7 @@ export function createInitialShopeeTokenInventory(token: ShopeeParsedToken): Sho
   };
 }
 
-export function readShopeeTokenInventory(providerSecret: Record<string, unknown> | undefined): ShopeeTokenInventory {
+function readShopeeTokenInventory(providerSecret: Record<string, unknown> | undefined): ShopeeTokenInventory {
   const inventory = optionalRecord(providerSecret?.tokenInventory);
   return {
     shops: readEntityTokens(inventory?.shops),

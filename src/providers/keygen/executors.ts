@@ -68,7 +68,7 @@ const keygenResources = {
   processes: { path: "processes", type: "processes" },
 } satisfies Record<KeygenResourceKey, KeygenResourceConfig>;
 
-export const keygenActionHandlers: ProviderActionHandlers<"keygen", KeygenActionHandler> = {
+const keygenActionHandlers: ProviderActionHandlers<"keygen", KeygenActionHandler> = {
   whoami(_input, context) {
     return keygenGetJson(["me"], {}, context, "execute");
   },

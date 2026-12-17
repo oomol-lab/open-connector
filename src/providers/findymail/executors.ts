@@ -13,7 +13,7 @@ const findymailApiBaseUrl = "https://app.findymail.com";
 type FindymailActionContext = ApiKeyProviderContext;
 type FindymailActionHandler = (input: Record<string, unknown>, context: FindymailActionContext) => Promise<unknown>;
 
-export const findymailActionHandlers: ProviderActionHandlers<"findymail", FindymailActionHandler> = {
+const findymailActionHandlers: ProviderActionHandlers<"findymail", FindymailActionHandler> = {
   get_credits(_input, context) {
     return getCredits(context);
   },

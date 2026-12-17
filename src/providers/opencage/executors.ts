@@ -25,7 +25,7 @@ const opencageApiBaseUrl = "https://api.opencagedata.com";
 type OpencagePhase = "validate" | "execute";
 type OpencageActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const opencageActionHandlers: ProviderActionHandlers<"opencage", OpencageActionHandler> = {
+const opencageActionHandlers: ProviderActionHandlers<"opencage", OpencageActionHandler> = {
   geocode_forward(input, context) {
     return opencageRequest("json", asForwardQuery(input), context, "execute");
   },

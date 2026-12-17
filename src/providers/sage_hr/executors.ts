@@ -22,7 +22,7 @@ interface SageHrContext {
 
 type Handler = ProviderRuntimeHandler<SageHrContext>;
 
-export const sageHrActionHandlers: ProviderActionHandlers<"sage_hr", Handler> = {
+const sageHrActionHandlers: ProviderActionHandlers<"sage_hr", Handler> = {
   async list_employees(input, context) {
     return listOutput("employees", await sageHrRequest("/employees", context, employeeQuery(input)));
   },

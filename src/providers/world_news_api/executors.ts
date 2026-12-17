@@ -12,7 +12,7 @@ const worldNewsApiBaseUrl = "https://api.worldnewsapi.com";
 type WorldNewsApiQueryValue = string | number | undefined;
 type WorldNewsApiActionHandler = ProviderRuntimeHandler<ApiKeyProviderContext>;
 
-export const worldNewsApiActionHandlers: ProviderActionHandlers<"world_news_api", WorldNewsApiActionHandler> = {
+const worldNewsApiActionHandlers: ProviderActionHandlers<"world_news_api", WorldNewsApiActionHandler> = {
   search_news(input, context) {
     validateSearchNewsInput(input);
     return requestWorldNewsApiJson(

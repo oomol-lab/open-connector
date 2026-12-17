@@ -34,7 +34,7 @@ type ZenrowsQueryValue = string | number | boolean | undefined;
 type ZenrowsAuthLocation = "query" | "header";
 type ZenrowsActionHandler = ProviderRuntimeHandler<ApiKeyProviderContext>;
 
-export const zenrowsActionHandlers: ProviderActionHandlers<"zenrows", ZenrowsActionHandler> = {
+const zenrowsActionHandlers: ProviderActionHandlers<"zenrows", ZenrowsActionHandler> = {
   async fetch_html(input, context) {
     const response = await requestZenrowsRaw(
       buildScrapeQuery(input, {

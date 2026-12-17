@@ -21,7 +21,7 @@ const baserowValidationPath = "/api/database/tables/all-tables/";
 type BaserowPhase = "validate" | "execute";
 type BaserowActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const baserowActionHandlers: ProviderActionHandlers<"baserow", BaserowActionHandler> = {
+const baserowActionHandlers: ProviderActionHandlers<"baserow", BaserowActionHandler> = {
   async list_tables(_input, context) {
     const tables = asObjectArray(
       await requestBaserowJson({

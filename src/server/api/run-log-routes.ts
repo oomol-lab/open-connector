@@ -8,7 +8,7 @@ import { isScope } from "../../core/scope.ts";
 import { decodeRunLogCursor } from "../storage/runtime-store.ts";
 import { jsonError } from "./http-utils.ts";
 
-export interface RunLogRoutesOptions {
+interface RunLogRoutesOptions {
   actions: ActionRunner;
 }
 

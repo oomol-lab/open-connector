@@ -59,7 +59,7 @@ export const kaleidoActionHandlers: ProviderActionHandlers<"kaleido", KaleidoAct
   },
 };
 
-export interface KaleidoCredentialValidationInput {
+interface KaleidoCredentialValidationInput {
   apiKey: string;
   baseUrl?: string;
   fetcher: typeof fetch;

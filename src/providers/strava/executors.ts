@@ -20,7 +20,7 @@ const stravaApiBaseUrl = "https://www.strava.com/api/v3/";
 
 type StravaActionHandler = (input: Record<string, unknown>, context: OAuthProviderContext) => Promise<unknown>;
 
-export const stravaActionHandlers: ProviderActionHandlers<"strava", StravaActionHandler> = {
+const stravaActionHandlers: ProviderActionHandlers<"strava", StravaActionHandler> = {
   get_authenticated_athlete(input, context) {
     return stravaGetAuthenticatedAthlete(input, context);
   },

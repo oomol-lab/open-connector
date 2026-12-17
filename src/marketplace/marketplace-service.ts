@@ -80,7 +80,7 @@ export interface MarketplaceState {
   error?: string;
 }
 
-export interface MarketplaceServiceOptions {
+interface MarketplaceServiceOptions {
   catalog: CatalogStore;
   store: IMarketplaceStore;
   secretCodec: ISecretCodec;

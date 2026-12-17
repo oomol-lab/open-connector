@@ -17,7 +17,7 @@ const specialNames = new Set([
   "functions-filepath-routing-config.json",
 ]);
 
-export interface PagesAsset {
+interface PagesAsset {
   name: string;
   bytes: Uint8Array;
   hash: string;

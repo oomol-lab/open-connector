@@ -184,14 +184,13 @@ const mistralActionSpecs: ProviderActionSources<"mistral_ai", MistralActionSpec>
   },
 };
 
-export const mistralAiActionHandlers: ProviderActionHandlers<"mistral_ai", MistralActionHandler> =
-  mapProviderActionSources(
-    service,
-    mistralActionSpecs,
-    (name): MistralActionHandler =>
-      (input, context) =>
-        executeMistralAction(name, input, context),
-  );
+const mistralAiActionHandlers: ProviderActionHandlers<"mistral_ai", MistralActionHandler> = mapProviderActionSources(
+  service,
+  mistralActionSpecs,
+  (name): MistralActionHandler =>
+    (input, context) =>
+      executeMistralAction(name, input, context),
+);
 
 export const executors: ProviderExecutors = defineApiKeyProviderExecutors(service, mistralAiActionHandlers);
 

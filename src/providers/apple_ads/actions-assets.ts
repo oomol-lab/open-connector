@@ -22,16 +22,10 @@ import {
   readCampaignsRoles,
 } from "./schemas.ts";
 
-export const assetTypes: readonly string[] = ["IMAGE"];
-export const assetImageFormats: readonly string[] = ["JPEG", "JPG", "PNG", "HEIC", "HEIF", "SVG", "WEBP"];
-export const assetOrientations: readonly string[] = ["PORTRAIT", "LANDSCAPE", "SQUARE"];
-export const assetEligibilityStatuses: readonly string[] = [
-  "ELIGIBLE",
-  "INELIGIBLE",
-  "LIMITED",
-  "PENDING",
-  "UNDEFINED",
-];
+const assetTypes: readonly string[] = ["IMAGE"];
+const assetImageFormats: readonly string[] = ["JPEG", "JPG", "PNG", "HEIC", "HEIF", "SVG", "WEBP"];
+const assetOrientations: readonly string[] = ["PORTRAIT", "LANDSCAPE", "SQUARE"];
+const assetEligibilityStatuses: readonly string[] = ["ELIGIBLE", "INELIGIBLE", "LIMITED", "PENDING", "UNDEFINED"];
 
 const assetFilterFields = [
   "id",

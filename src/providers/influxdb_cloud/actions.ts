@@ -55,7 +55,7 @@ const bucketPageInputSchema = s.object(
   { optional: ["limit", "offset", "after", "name", "id"] },
 );
 
-export type InfluxdbCloudActionName = "list_buckets" | "get_bucket" | "query_influxql" | "write_line_protocol";
+type InfluxdbCloudActionName = "list_buckets" | "get_bucket" | "query_influxql" | "write_line_protocol";
 
 export const influxdbCloudActions: ProviderActionDefinition<InfluxdbCloudActionName>[] = [
   defineProviderAction(service, {

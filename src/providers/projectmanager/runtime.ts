@@ -19,7 +19,7 @@ type ProjectmanagerActionHandler = (
   context: ProjectmanagerActionContext,
 ) => Promise<unknown>;
 
-export const projectmanagerActionHandlers: ProviderActionHandlers<"projectmanager", ProjectmanagerActionHandler> = {
+const projectmanagerActionHandlers: ProviderActionHandlers<"projectmanager", ProjectmanagerActionHandler> = {
   list_projects(input, context) {
     return requestProjectmanagerList({
       path: "/api/data/projects",

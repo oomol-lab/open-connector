@@ -9,7 +9,7 @@ import type { SaasProjectService } from "./saas-project-service.ts";
 import { callbackReturnUri, validateReturnUri } from "../oauth/oauth-flow-service.ts";
 import { SaasClient, SaasError } from "./saas-client.ts";
 
-export interface SaasOAuthServiceOptions {
+interface SaasOAuthServiceOptions {
   projects: SaasProjectService;
   requests: ConnectionRequestStore;
   client: SaasClient;

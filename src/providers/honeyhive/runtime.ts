@@ -17,7 +17,7 @@ import {
 } from "../provider-runtime.ts";
 
 export const honeyhiveApiBaseUrl = "https://api.honeyhive.ai";
-export const honeyhiveValidationPath = "/v1/datasets";
+const honeyhiveValidationPath = "/v1/datasets";
 
 type HoneyhiveRequestMode = "validate" | "execute";
 interface HoneyhiveRequestOptions extends ApiKeyProviderContext {

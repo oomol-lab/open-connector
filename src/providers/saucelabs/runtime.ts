@@ -18,7 +18,7 @@ import {
 const saucelabsDataCenters = ["us-west-1", "us-east-4", "eu-central-1"] as const;
 type SaucelabsDataCenter = (typeof saucelabsDataCenters)[number];
 
-export type SaucelabsCredential = {
+type SaucelabsCredential = {
   apiKey: string;
   username: string;
   dataCenter: SaucelabsDataCenter;

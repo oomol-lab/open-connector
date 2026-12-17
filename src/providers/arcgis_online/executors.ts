@@ -20,7 +20,7 @@ const arcgisOnlineValidationPath = "/suggest";
 type ArcgisOnlineQueryValue = string | number | boolean | undefined;
 type ArcgisOnlineActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const arcgisOnlineActionHandlers: ProviderActionHandlers<"arcgis_online", ArcgisOnlineActionHandler> = {
+const arcgisOnlineActionHandlers: ProviderActionHandlers<"arcgis_online", ArcgisOnlineActionHandler> = {
   suggest(input, context) {
     return requestArcgisOnline({
       path: "/suggest",

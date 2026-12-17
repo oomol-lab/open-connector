@@ -540,7 +540,7 @@ const actions: OpenAiActionSource[] = [
   ),
 ];
 
-export type OpenAiActionName =
+type OpenAiActionName =
   | "list_models"
   | "get_model"
   | "create_response"

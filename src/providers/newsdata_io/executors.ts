@@ -12,7 +12,7 @@ const newsdataIoApiBaseUrl = "https://newsdata.io";
 type NewsdataIoPhase = "validate" | "execute";
 type NewsdataIoActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const newsdataIoActionHandlers: ProviderActionHandlers<"newsdata_io", NewsdataIoActionHandler> = {
+const newsdataIoActionHandlers: ProviderActionHandlers<"newsdata_io", NewsdataIoActionHandler> = {
   get_latest_news(input, context) {
     return requestNewsdataIoJson("/api/1/latest", buildNewsdataIoQuery(input), context, "execute");
   },

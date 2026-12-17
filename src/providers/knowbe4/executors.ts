@@ -47,7 +47,7 @@ interface Knowbe4RequestInput extends Knowbe4ActionContext {
   query?: Record<string, string | undefined>;
 }
 
-export const knowbe4ActionHandlers: ProviderActionHandlers<"knowbe4", Knowbe4ActionHandler> = {
+const knowbe4ActionHandlers: ProviderActionHandlers<"knowbe4", Knowbe4ActionHandler> = {
   async get_account(_input, context): Promise<unknown> {
     const account = requireObjectPayload(
       await requestKnowbe4Json({

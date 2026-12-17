@@ -2,7 +2,7 @@ import type { ActionDefinition } from "../../../core/types.ts";
 
 import { s } from "../../../core/json-schema.ts";
 import { defineProviderAction } from "../../../core/provider-definition.ts";
-export const feishuAttendanceProviderScopes = {
+const feishuAttendanceProviderScopes = {
   read: "attendance:task:readonly",
 };
 export function createFeishuAttendanceActions(service: string): readonly ActionDefinition[] {

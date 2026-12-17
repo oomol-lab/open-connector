@@ -236,8 +236,6 @@ describe("Google Chat find_direct_message", () => {
       { accessToken, fetcher },
     );
 
-    // The space lookup comes first; the peer resolution that follows is covered in
-    // space-members.test.ts.
     expect(sent[0].url.origin + sent[0].url.pathname).toBe("https://chat.googleapis.com/v1/spaces:findDirectMessage");
     expect(sent[0].init.method ?? "GET").toBe("GET");
     expect(sent[0].url.searchParams.get("name")).toBe("users/person@example.com");
@@ -367,5 +365,76 @@ describe("Google Chat find_direct_message", () => {
     await expect(
       googleChatActionHandlers.find_direct_message({ user: "person@example.com" }, { accessToken, fetcher }),
     ).rejects.toMatchObject({ status: 403, code: undefined });
+  });
+});
+
+describe("Google Chat runtime boundaries", () => {
+  it("ends Google's own sentence once when reading the caller's own id is forbidden", async () => {
+    const fetcher: ProviderFetch = async (input) => {
+      const pathname = new URL(String(input)).pathname;
+      if (pathname === "/v1/spaces/D") return Response.json({ name: "spaces/D", spaceType: "DIRECT_MESSAGE" });
+      if (pathname === "/v1/spaces/D/members") return Response.json({ memberships: [] });
+      expect(pathname).toBe("/v1/people/me");
+      return Response.json(
+        {
+          error: {
+            code: 403,
+            message:
+              "People API has not been used in project 1 before or it is disabled. Enable it by visiting the console, then retry.",
+            status: "PERMISSION_DENIED",
+          },
+        },
+        { status: 403 },
+      );
+    };
+
+    const error = await googleChatActionHandlers
+      .get_direct_message_peer({ space: "D" }, { accessToken, fetcher })
+      .catch((caught: unknown) => caught);
+
+    expect(error).toMatchObject({
+      status: 403,
+      message: expect.stringContaining("could not read the authenticated user's own id"),
+    });
+    expect((error as Error).message).toContain("then retry. The People API must be enabled");
+    expect((error as Error).message).not.toContain("..");
+  });
+
+  it("stops instead of reporting a peerError when the caller cancels the request", async () => {
+    const controller = new AbortController();
+    const fetcher: ProviderFetch = async (input) => {
+      const pathname = new URL(String(input)).pathname;
+      if (pathname === "/v1/spaces:findDirectMessage")
+        return Response.json({ name: "spaces/D", spaceType: "DIRECT_MESSAGE" });
+      if (pathname === "/v1/people/me") return Response.json({ resourceName: "people/111" });
+      expect(pathname).toBe("/v1/spaces/D/members");
+      controller.abort();
+      throw controller.signal.reason;
+    };
+
+    await expect(
+      googleChatActionHandlers.find_direct_message(
+        { user: "peer@example.com" },
+        { accessToken, fetcher, signal: controller.signal },
+      ),
+    ).rejects.toMatchObject({ name: "AbortError" });
+  });
+  it("still stops when the caller cancels during the directory lookup", async () => {
+    const controller = new AbortController();
+    const fetcher: ProviderFetch = async (input) => {
+      const pathname = new URL(String(input)).pathname;
+      if (pathname === "/v1/spaces/A/messages") {
+        return Response.json({
+          messages: [{ name: "spaces/A/messages/1", sender: { name: "users/1", type: "HUMAN" } }],
+        });
+      }
+      expect(pathname).toBe("/v1/people:batchGet");
+      controller.abort();
+      throw controller.signal.reason;
+    };
+
+    await expect(
+      googleChatActionHandlers.list_messages({ space: "A" }, { accessToken, fetcher, signal: controller.signal }),
+    ).rejects.toMatchObject({ name: "AbortError" });
   });
 });

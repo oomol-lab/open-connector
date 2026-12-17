@@ -51,7 +51,7 @@ interface HithinkFinanceProxyInput {
   init: RequestInit;
   fetcher: typeof fetch;
 }
-export const hithinkFinanceProxyMaxResponseBytes: number = 4 * 1024 * 1024;
+const hithinkFinanceProxyMaxResponseBytes: number = 4 * 1024 * 1024;
 const hithinkFinanceActionMaxResponseBytes = 16 * 1024 * 1024;
 
 export const hithinkFinanceApiBaseUrl = "https://fuyao.aicubes.cn";

@@ -17,7 +17,7 @@ import {
   defaultProviderRequestTimeoutMs,
 } from "../provider-runtime.ts";
 
-export interface ExcalidrawMcpContext {
+interface ExcalidrawMcpContext {
   endpoint: URL;
   fetcher: ProviderFetch;
   signal?: AbortSignal;
@@ -111,7 +111,7 @@ export function normalizeExcalidrawMcpEndpoint(
   return url;
 }
 
-export async function callExcalidrawMcpTool(
+async function callExcalidrawMcpTool(
   context: ExcalidrawMcpContext,
   toolName: "read_me" | "create_view",
   args: Record<string, unknown>,

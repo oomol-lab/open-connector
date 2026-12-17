@@ -38,7 +38,7 @@ interface MembervaultContext extends MembervaultCredential {
 
 type MembervaultActionHandler = (input: Record<string, unknown>, context: MembervaultContext) => Promise<unknown>;
 
-export const membervaultActionHandlers: ProviderActionHandlers<"membervault", MembervaultActionHandler> = {
+const membervaultActionHandlers: ProviderActionHandlers<"membervault", MembervaultActionHandler> = {
   async list_courses(_input, context) {
     const payload = await requestMembervaultJson("get_courses", {}, context, "execute");
     return { courses: normalizeCourses(payload), raw: payload };

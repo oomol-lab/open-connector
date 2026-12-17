@@ -27,7 +27,7 @@ interface ClassmarkerContext {
 
 type ClassmarkerActionHandler = (input: Record<string, unknown>, context: ClassmarkerContext) => Promise<unknown>;
 
-export const classmarkerActionHandlers: ProviderActionHandlers<"classmarker", ClassmarkerActionHandler> = {
+const classmarkerActionHandlers: ProviderActionHandlers<"classmarker", ClassmarkerActionHandler> = {
   list_groups_links_and_tests(_input, context) {
     return requestClassmarkerAction({
       context,

@@ -30,7 +30,7 @@ async function withTikTokMcpClient<T>(context: OAuthProviderContext, run: (clien
   );
 }
 
-export const tiktokBusinessMcpActionHandlers: ProviderActionHandlers<
+const tiktokBusinessMcpActionHandlers: ProviderActionHandlers<
   "tiktok_business_mcp",
   ProviderRuntimeHandler<OAuthProviderContext>
 > = {

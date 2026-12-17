@@ -6,7 +6,7 @@ import { defineProviderAction } from "../../core/provider-definition.ts";
 
 const service = "opsgenie";
 
-export type OpsgenieActionName =
+type OpsgenieActionName =
   | "get_current_account"
   | "list_alerts"
   | "get_alert"

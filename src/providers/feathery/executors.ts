@@ -31,7 +31,7 @@ interface FeatheryRequestInput {
 
 type FeatheryActionHandler = (input: Record<string, unknown>, context: FeatheryActionContext) => Promise<unknown>;
 
-export const featheryActionHandlers: ProviderActionHandlers<"feathery", FeatheryActionHandler> = {
+const featheryActionHandlers: ProviderActionHandlers<"feathery", FeatheryActionHandler> = {
   async get_account_info(_input, context) {
     return {
       account: recordOrEmpty(

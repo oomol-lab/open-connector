@@ -21,7 +21,7 @@ const assemblyaiApiBaseUrl = "https://api.assemblyai.com/v2";
 type AssemblyaiPhase = "validate" | "execute";
 type AssemblyaiActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const assemblyaiActionHandlers: ProviderActionHandlers<"assemblyai", AssemblyaiActionHandler> = {
+const assemblyaiActionHandlers: ProviderActionHandlers<"assemblyai", AssemblyaiActionHandler> = {
   async create_transcript(input, context) {
     const payload = await requestAssemblyaiJson({
       path: "/transcript",

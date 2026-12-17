@@ -18,7 +18,7 @@ const hereLookupBaseUrl = "https://lookup.search.hereapi.com/v1";
 type HereRequestPhase = "validate" | "execute";
 type HereActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const hereActionHandlers: ProviderActionHandlers<"here", HereActionHandler> = {
+const hereActionHandlers: ProviderActionHandlers<"here", HereActionHandler> = {
   geocode(input, context) {
     return hereGetJson(
       buildHereUrl(hereGeocodeBaseUrl, "/geocode", context.apiKey, {

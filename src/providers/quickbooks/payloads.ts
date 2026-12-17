@@ -4,7 +4,7 @@ import { providerInputError, requiredInputNumber, requiredInputString } from "..
 type QuickbooksBody = Record<string, unknown>;
 
 /** Entity reference such as `CustomerRef`: `{ value, name? }`. */
-export function referenceBody(input: unknown, fieldName: string): QuickbooksBody | undefined {
+function referenceBody(input: unknown, fieldName: string): QuickbooksBody | undefined {
   if (input === undefined) {
     return undefined;
   }

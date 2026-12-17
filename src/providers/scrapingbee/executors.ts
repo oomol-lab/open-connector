@@ -29,7 +29,7 @@ interface ScrapingbeeUsage {
   renewal_subscription_date: string;
 }
 
-export const scrapingbeeActionHandlers: ProviderActionHandlers<"scrapingbee", ScrapingbeeActionHandler> = {
+const scrapingbeeActionHandlers: ProviderActionHandlers<"scrapingbee", ScrapingbeeActionHandler> = {
   async fetch_html(input, context) {
     const response = await context.fetcher(scrapingbeeRequestUrl("", context.apiKey, buildFetchParams(input)), {
       method: "GET",

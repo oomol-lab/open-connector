@@ -9,10 +9,7 @@ import {
 } from "../provider-runtime.ts";
 
 const getresponseRetailApiBaseUrl = "https://api.getresponse.com/v3";
-export const getresponseMaxApiBaseUrls = [
-  "https://api3.getresponse360.com/v3",
-  "https://api3.getresponse360.pl/v3",
-] as const;
+const getresponseMaxApiBaseUrls = ["https://api3.getresponse360.com/v3", "https://api3.getresponse360.pl/v3"] as const;
 
 const getresponseCredentialHelpUrl = "https://app.getresponse.com/api";
 

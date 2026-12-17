@@ -14,8 +14,8 @@ import {
   providerResponseError,
 } from "../provider-runtime.ts";
 
-export const captainBiApiBaseUrl: string = "https://openapi.captainbi.com";
-export const captainBiTokenUrl: string = `${captainBiApiBaseUrl}/oauth2/token`;
+const captainBiApiBaseUrl: string = "https://openapi.captainbi.com";
+const captainBiTokenUrl: string = `${captainBiApiBaseUrl}/oauth2/token`;
 const defaultPage = 1;
 const defaultRows = 100;
 
@@ -245,7 +245,7 @@ export async function exchangeCaptainBiAccessToken(
   return accessToken;
 }
 
-export function createCaptainBiTokenForm(clientId: string, clientSecret: string): FormData {
+function createCaptainBiTokenForm(clientId: string, clientSecret: string): FormData {
   const form = new FormData();
   form.set("grant_type", "client_credentials");
   form.set("client_id", clientId);

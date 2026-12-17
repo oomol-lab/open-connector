@@ -33,7 +33,7 @@ interface RecurlyListPayload {
   next?: unknown;
 }
 
-export const recurlyActionHandlers: ProviderActionHandlers<"recurly", RecurlyActionHandler> = {
+const recurlyActionHandlers: ProviderActionHandlers<"recurly", RecurlyActionHandler> = {
   async list_accounts(input, context) {
     const payload = await requestRecurlyList(input, context, "/accounts", {
       ...buildCommonListQuery(input),
@@ -151,7 +151,7 @@ export const proxy: ProviderProxyExecutor = defineProviderProxy({
   auth: { type: "api_key_basic", suffix: ":" },
 });
 
-export async function validateRecurlyCredential(
+async function validateRecurlyCredential(
   input: Record<string, string>,
   fetcher: typeof fetch,
   signal?: AbortSignal,

@@ -38,10 +38,7 @@ type SaasCustomDomainsActionHandler = (
   context: ApiKeyProviderContext,
 ) => Promise<unknown>;
 
-export const saasCustomDomainsActionHandlers: ProviderActionHandlers<
-  "saas_custom_domains",
-  SaasCustomDomainsActionHandler
-> = {
+const saasCustomDomainsActionHandlers: ProviderActionHandlers<"saas_custom_domains", SaasCustomDomainsActionHandler> = {
   list_accounts(_input, context) {
     return listAccounts(context, "execute");
   },

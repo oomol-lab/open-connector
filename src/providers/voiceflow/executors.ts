@@ -59,7 +59,7 @@ interface VoiceflowEnvironment {
   raw: Record<string, unknown>;
 }
 
-export const voiceflowActionHandlers: ProviderActionHandlers<"voiceflow", VoiceflowActionHandler> = {
+const voiceflowActionHandlers: ProviderActionHandlers<"voiceflow", VoiceflowActionHandler> = {
   start_session(input, context) {
     return startSession(input, context);
   },

@@ -47,7 +47,7 @@ export const wanxActionHandlers: ProviderActionHandlers<"wanx", ProviderRuntimeH
   },
 };
 
-export function buildImageBody(input: Record<string, unknown>): Record<string, unknown> {
+function buildImageBody(input: Record<string, unknown>): Record<string, unknown> {
   const images = optionalStringArray(input.images) ?? [];
   return {
     model: optionalString(input.model) ?? defaultImageModel,
@@ -139,7 +139,7 @@ export function buildVideoBody(input: Record<string, unknown>): Record<string, u
   };
 }
 
-export function normalizeImageResponse(payload: Record<string, unknown>): Record<string, unknown> {
+function normalizeImageResponse(payload: Record<string, unknown>): Record<string, unknown> {
   const output = requiredResponseRecord(payload.output, "output");
   const usage = requiredResponseRecord(payload.usage, "usage");
   const images = objectArray(output.choices, "output.choices", providerResponseError).flatMap((choice) => {

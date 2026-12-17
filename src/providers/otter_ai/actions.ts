@@ -5,7 +5,7 @@ import { defineProviderAction } from "../../core/provider-definition.ts";
 
 const service = "otter_ai";
 
-export type OtterAiActionName =
+type OtterAiActionName =
   | "get_workspace"
   | "list_channels"
   | "list_channel_members"

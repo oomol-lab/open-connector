@@ -13,7 +13,7 @@ type ProductboardQueryValue = string | number | boolean | readonly string[] | un
 
 type ProductboardActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const productboardActionHandlers: ProviderActionHandlers<"productboard", ProductboardActionHandler> = {
+const productboardActionHandlers: ProviderActionHandlers<"productboard", ProductboardActionHandler> = {
   list_entity_configurations: (input: Record<string, unknown>, context: ApiKeyProviderContext) =>
     listPayload(
       { path: "/entities/configurations", query: { "type[]": readOptionalStringArray(input.types) } },

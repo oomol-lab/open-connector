@@ -59,7 +59,7 @@ interface GumloopContext {
   projectId?: string;
 }
 
-export const gumloopActionHandlers: ProviderActionHandlers<"gumloop", GumloopActionHandler> = {
+const gumloopActionHandlers: ProviderActionHandlers<"gumloop", GumloopActionHandler> = {
   list_saved_flows(input, context) {
     return listGumloopSavedFlows(input, context);
   },

@@ -39,6 +39,13 @@ describe("assertKnownProviders", () => {
         "google_calendar (did you mean googlecalendar?), nonexistent",
     );
   });
+
+  it.each([
+    ["bxo", "box"],
+    ["HUBSPOT", "hubspot"],
+  ])("suggests a match for %s", (input, expected) => {
+    expect(() => assertKnownProviders([input], [expected, "slack"])).toThrow(`did you mean ${expected}?`);
+  });
 });
 
 describe("provider allowlist marker", () => {

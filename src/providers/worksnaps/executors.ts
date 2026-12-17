@@ -17,7 +17,7 @@ import {
   providerInputError,
 } from "../provider-runtime.ts";
 
-export const worksnapsApiBaseUrl = "https://api.worksnaps.com/api";
+const worksnapsApiBaseUrl = "https://api.worksnaps.com/api";
 const service = "worksnaps";
 const worksnapsValidationPath = "/me.xml";
 
@@ -29,7 +29,7 @@ interface XmlNode {
 
 type WorksnapsActionHandler = ProviderRuntimeHandler<ApiKeyProviderContext>;
 
-export const worksnapsActionHandlers: ProviderActionHandlers<"worksnaps", WorksnapsActionHandler> = {
+const worksnapsActionHandlers: ProviderActionHandlers<"worksnaps", WorksnapsActionHandler> = {
   async get_current_user(_input, context) {
     const root = await requestWorksnapsXml({
       path: worksnapsValidationPath,

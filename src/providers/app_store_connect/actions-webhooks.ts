@@ -15,7 +15,7 @@ import {
   urlString,
 } from "./schemas.ts";
 
-export const webhookEventTypes: readonly string[] = [
+const webhookEventTypes: readonly string[] = [
   "ALTERNATIVE_DISTRIBUTION_PACKAGE_AVAILABLE_UPDATED",
   "ALTERNATIVE_DISTRIBUTION_PACKAGE_VERSION_CREATED",
   "ALTERNATIVE_DISTRIBUTION_TERRITORY_AVAILABILITY_UPDATED",
@@ -29,7 +29,7 @@ export const webhookEventTypes: readonly string[] = [
   "BUILD_BETA_DETAIL_EXTERNAL_BUILD_STATE_UPDATED",
   "BUILD_UPLOAD_STATE_UPDATED",
 ] as const;
-export const webhookDeliveryStates: readonly string[] = ["SUCCEEDED", "FAILED", "PENDING"];
+const webhookDeliveryStates: readonly string[] = ["SUCCEEDED", "FAILED", "PENDING"];
 
 const eventTypeItem = s.stringEnum("An App Store Connect webhook event type.", webhookEventTypes);
 const eventTypesInput = (description: string) =>
@@ -39,7 +39,7 @@ const secretDescriptionTail =
   "App Store Connect uses to sign every notification: the x-apple-signature header carries hmacsha256=<hex HMAC-SHA256 of the request body>. Choose a value that is hard to guess.";
 const secretDescription = `Shared secret ${secretDescriptionTail}`;
 
-export const webhookResource: JsonSchema = resourceObject(
+const webhookResource: JsonSchema = resourceObject(
   "A webhook registered on an app.",
   "App Store Connect identifier for the webhook.",
   {
@@ -50,7 +50,7 @@ export const webhookResource: JsonSchema = resourceObject(
   },
 );
 
-export const webhookEventSummary: JsonSchema = s.nullable(
+const webhookEventSummary: JsonSchema = s.nullable(
   s.object(
     "The event the delivery carried, or null when App Store Connect did not return it.",
     {
@@ -64,7 +64,7 @@ export const webhookEventSummary: JsonSchema = s.nullable(
   ),
 );
 
-export const webhookDeliveryResource: JsonSchema = resourceObject(
+const webhookDeliveryResource: JsonSchema = resourceObject(
   "One attempt to deliver a webhook event to the configured URL.",
   "App Store Connect identifier for the delivery.",
   {

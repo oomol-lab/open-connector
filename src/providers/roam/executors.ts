@@ -12,7 +12,7 @@ const roamApiBaseUrl = "https://api.ro.am/v1";
 type RoamRequestPhase = "validate" | "execute";
 type RoamActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const roamActionHandlers: ProviderActionHandlers<"roam", RoamActionHandler> = {
+const roamActionHandlers: ProviderActionHandlers<"roam", RoamActionHandler> = {
   async list_groups(_input, context) {
     const payload = await requestRoamJson({
       context,

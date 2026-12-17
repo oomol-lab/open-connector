@@ -184,7 +184,7 @@ export const lifxActions: ProviderActionDefinition<LifxActionName>[] = [
   }),
 ];
 
-export type LifxActionName =
+type LifxActionName =
   | "list_lights"
   | "set_state"
   | "toggle_power"

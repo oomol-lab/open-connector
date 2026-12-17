@@ -29,7 +29,7 @@ interface PendoRequestInput extends PendoActionContext {
   searchParams?: URLSearchParams;
 }
 
-export const pendoActionHandlers: ProviderActionHandlers<"pendo", PendoActionHandler> = {
+const pendoActionHandlers: ProviderActionHandlers<"pendo", PendoActionHandler> = {
   async identify(_input, context) {
     const raw = await pendoRequest("/api/v1/token/verify", { ...context, phase: "execute" });
     const object = optionalRecord(raw) ?? {};

@@ -12,7 +12,7 @@ const currencyapiApiBaseUrl = "https://api.currencyapi.com";
 type QueryValue = string | number | undefined;
 type CurrencyapiActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const currencyapiActionHandlers: ProviderActionHandlers<"currencyapi", CurrencyapiActionHandler> = {
+const currencyapiActionHandlers: ProviderActionHandlers<"currencyapi", CurrencyapiActionHandler> = {
   get_api_status(_input, context) {
     return executeGetApiStatus(context);
   },

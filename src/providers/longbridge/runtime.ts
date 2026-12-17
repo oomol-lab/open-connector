@@ -28,11 +28,11 @@ import { longbridgeReadonlyActionSpecs, longbridgeScreenerDefaultReturns } from 
 
 export const longbridgeApiBaseUrl = "https://openapi.longbridge.com";
 
-export type LongbridgeHttpMethod = "GET" | "POST" | "PUT" | "DELETE";
+type LongbridgeHttpMethod = "GET" | "POST" | "PUT" | "DELETE";
 type LongbridgeRequestPhase = "connect" | "execute";
 type LongbridgeQueryValue = string | readonly string[] | undefined;
 
-export interface LongbridgeRequestOptions {
+interface LongbridgeRequestOptions {
   method: LongbridgeHttpMethod;
   path: string;
   context: OAuthProviderContext;
@@ -376,7 +376,7 @@ export async function validateLongbridgeCredential(
   };
 }
 
-export async function requestLongbridgeJson(input: LongbridgeRequestOptions): Promise<unknown> {
+async function requestLongbridgeJson(input: LongbridgeRequestOptions): Promise<unknown> {
   const url = buildLongbridgeUrl(input.path, input.query);
   return runProviderRequest({ signal: input.context.signal, label: "Longbridge" }, async (signal) => {
     const response = await input.context.fetcher(url, buildLongbridgeRequestInit(input, signal));

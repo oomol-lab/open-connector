@@ -26,7 +26,7 @@ import {
 
 type StoredDescriptor = TransitFileDescriptor & { scope?: string };
 
-export interface TransitFileOptions {
+interface TransitFileOptions {
   rootDir: string;
   publicOrigin: string;
   ttlSeconds: number;

@@ -15,7 +15,7 @@ const anthropicAdminValidationPath = "/v1/organizations/me";
 type AnthropicAdminRequestPhase = "validate" | "execute";
 type AnthropicAdminActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const anthropicAdminActionHandlers: ProviderActionHandlers<"anthropic_admin", AnthropicAdminActionHandler> = {
+const anthropicAdminActionHandlers: ProviderActionHandlers<"anthropic_admin", AnthropicAdminActionHandler> = {
   get_organization(_input, context) {
     return anthropicAdminRequest({ path: anthropicAdminValidationPath }, context);
   },

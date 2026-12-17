@@ -25,7 +25,7 @@ type HubPlannerExpectedPayload = "array" | "object";
 type HubPlannerQueryValue = number | string | string[] | undefined;
 type HubPlannerActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const hubPlannerActionHandlers: ProviderActionHandlers<"hub_planner", HubPlannerActionHandler> = {
+const hubPlannerActionHandlers: ProviderActionHandlers<"hub_planner", HubPlannerActionHandler> = {
   list_projects(input, context) {
     return listHubPlannerCollection("project", "projects", input, context);
   },

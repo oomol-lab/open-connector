@@ -11,13 +11,13 @@ import {
   providerResponseError,
 } from "../provider-runtime.ts";
 
-export const paradymApiBaseUrl = "https://api.paradym.id";
+const paradymApiBaseUrl = "https://api.paradym.id";
 
 type ParadymRequestMode = "validate" | "execute";
 type ParadymActionContext = ApiKeyProviderContext;
 type ParadymActionHandler = (input: Record<string, unknown>, context: ParadymActionContext) => Promise<unknown>;
 
-export const paradymActionHandlers: ProviderActionHandlers<"paradym", ParadymActionHandler> = {
+const paradymActionHandlers: ProviderActionHandlers<"paradym", ParadymActionHandler> = {
   list_projects(input, context) {
     return listProjects(input, context);
   },

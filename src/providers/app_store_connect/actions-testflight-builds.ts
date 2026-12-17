@@ -23,7 +23,7 @@ import {
   resourceObject,
 } from "./schemas.ts";
 
-export const internalBetaStates: readonly string[] = [
+const internalBetaStates: readonly string[] = [
   "PROCESSING",
   "PROCESSING_EXCEPTION",
   "MISSING_EXPORT_COMPLIANCE",
@@ -32,7 +32,7 @@ export const internalBetaStates: readonly string[] = [
   "EXPIRED",
   "IN_EXPORT_COMPLIANCE_REVIEW",
 ];
-export const externalBetaStates: readonly string[] = [
+const externalBetaStates: readonly string[] = [
   ...internalBetaStates,
   "READY_FOR_BETA_SUBMISSION",
   "WAITING_FOR_BETA_REVIEW",

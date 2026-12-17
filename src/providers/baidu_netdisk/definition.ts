@@ -2,7 +2,7 @@ import type { ProviderDefinition } from "../../core/types.ts";
 
 import { baiduNetdiskActions } from "./actions.ts";
 
-export const baiduNetdiskOAuthScopes: string[] = ["basic", "netdisk"];
+const baiduNetdiskOAuthScopes: string[] = ["basic", "netdisk"];
 
 export const provider: ProviderDefinition = {
   service: "baidu_netdisk",

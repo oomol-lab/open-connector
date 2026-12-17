@@ -1,7 +1,7 @@
 import type { TriggerKeySnapshot } from "../../triggers/common/types.ts";
 
 import { jsonSchema as s } from "../../core/json-schema.ts";
-export const events = ["invitee.created", "invitee.canceled"] as const;
+const events = ["invitee.created", "invitee.canceled"] as const;
 export const snapshot: TriggerKeySnapshot & { readonly type: "integration" } = {
   key: "calendly.on_booking_event",
   provider: "calendly",

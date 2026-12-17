@@ -41,7 +41,7 @@ interface NyneAiRequestInput {
   mode: NyneAiMode;
 }
 
-export const nyneAiActionHandlers: ProviderActionHandlers<"nyne_ai", NyneAiActionHandler> = {
+const nyneAiActionHandlers: ProviderActionHandlers<"nyne_ai", NyneAiActionHandler> = {
   async get_usage(input, context) {
     const payload = await requestNyneAiJson(
       {

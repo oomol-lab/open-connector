@@ -30,7 +30,7 @@ const extendedFilterKeys = ["category", "exchange", "marketcap", "volume", "fdv"
 const paginationKeys = ["page", "limit"];
 const dateRangeKeys = ["startDate", "endDate"];
 
-export const tokenMetricsActionHandlers: ProviderActionHandlers<"token_metrics", TokenMetricsActionHandler> = {
+const tokenMetricsActionHandlers: ProviderActionHandlers<"token_metrics", TokenMetricsActionHandler> = {
   list_tokens(input, context) {
     return tokenMetricsGet(
       "/tokens",

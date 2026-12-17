@@ -55,7 +55,7 @@ interface DingtalkBotRequestResult {
 
 type DingtalkBotActionHandler = (input: Record<string, unknown>, context: DingtalkBotContext) => Promise<unknown>;
 
-export const dingtalkBotActionHandlers: ProviderActionHandlers<"dingtalk_bot", DingtalkBotActionHandler> = {
+const dingtalkBotActionHandlers: ProviderActionHandlers<"dingtalk_bot", DingtalkBotActionHandler> = {
   send_text_message(input, context) {
     return sendDingtalkBotMessage(
       compactObject({

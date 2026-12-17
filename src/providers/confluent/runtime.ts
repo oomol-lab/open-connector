@@ -11,7 +11,7 @@ import {
 
 export const confluentApiBaseUrl = "https://api.confluent.cloud";
 
-export interface ConfluentContext {
+interface ConfluentContext {
   apiKeyId: string;
   apiSecret: string;
   fetcher: typeof fetch;
@@ -156,7 +156,7 @@ async function getResource(
   };
 }
 
-export async function requestConfluentJson(context: ConfluentContext, input: RequestInput): Promise<unknown> {
+async function requestConfluentJson(context: ConfluentContext, input: RequestInput): Promise<unknown> {
   const url = new URL(input.path, `${confluentApiBaseUrl}/`);
   for (const [key, value] of Object.entries(input.query ?? {}))
     if (value !== undefined) url.searchParams.set(key, value);

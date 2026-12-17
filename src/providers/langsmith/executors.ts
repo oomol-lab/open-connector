@@ -53,7 +53,7 @@ const langSmithRegionBaseUrls: Record<LangSmithRegion, string> = {
   aws_us: "https://aws.api.smith.langchain.com",
 };
 
-export const langSmithActionHandlers: ProviderActionHandlers<"langsmith", LangSmithActionHandler> = {
+const langSmithActionHandlers: ProviderActionHandlers<"langsmith", LangSmithActionHandler> = {
   list_workspaces(input, context) {
     return listLangSmithWorkspaces(input, context);
   },

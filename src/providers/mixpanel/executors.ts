@@ -65,7 +65,7 @@ interface MixpanelRequestInput {
   notFoundAsInvalidInput?: boolean;
 }
 
-export const mixpanelActionHandlers: ProviderActionHandlers<"mixpanel", MixpanelActionHandler> = {
+const mixpanelActionHandlers: ProviderActionHandlers<"mixpanel", MixpanelActionHandler> = {
   list_saved_cohorts(input, context) {
     return listSavedCohorts(input, context);
   },

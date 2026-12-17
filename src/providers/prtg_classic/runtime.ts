@@ -7,7 +7,7 @@ import { assertPublicHttpUrl } from "../../core/request.ts";
 import { providerUserAgent, ProviderRequestError, runProviderRequest } from "../provider-runtime.ts";
 import { deviceSortColumns, sensorSortColumns } from "./constants.ts";
 
-export const prtgClassicTablePath = "/table.json";
+const prtgClassicTablePath = "/table.json";
 
 const prtgClassicApiPathPrefix = "/api";
 

@@ -34,7 +34,7 @@ interface CrowdinActionContext {
 
 type CrowdinActionHandler = (input: Record<string, unknown>, context: CrowdinActionContext) => Promise<unknown>;
 
-export const crowdinActionHandlers: ProviderActionHandlers<"crowdin", CrowdinActionHandler> = {
+const crowdinActionHandlers: ProviderActionHandlers<"crowdin", CrowdinActionHandler> = {
   list_projects(input, context) {
     return crowdinListProjects(input, context);
   },

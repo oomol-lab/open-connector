@@ -16,7 +16,7 @@ export const includeFieldsSchema: JsonSchema = s.stringArray("Additional Asana f
   itemDescription: "An Asana field name.",
 });
 
-export interface AsanaPaginationFields {
+interface AsanaPaginationFields {
   limit: JsonSchema;
   cursor: JsonSchema;
 }
@@ -44,11 +44,11 @@ function namedResourceSchema(description: string): JsonSchema {
 
 export const resourceRefSchema: JsonSchema = namedResourceSchema("A compact Asana resource reference.");
 export const userCompactSchema: JsonSchema = namedResourceSchema("A compact Asana user.");
-export const workspaceCompactSchema: JsonSchema = namedResourceSchema("A compact Asana workspace.");
+const workspaceCompactSchema: JsonSchema = namedResourceSchema("A compact Asana workspace.");
 export const teamCompactSchema: JsonSchema = namedResourceSchema("A compact Asana team.");
-export const projectCompactSchema: JsonSchema = namedResourceSchema("A compact Asana project.");
-export const sectionCompactSchema: JsonSchema = namedResourceSchema("A compact Asana project section.");
-export const taskCompactSchema: JsonSchema = s.looseObject("A compact Asana task.", {
+const projectCompactSchema: JsonSchema = namedResourceSchema("A compact Asana project.");
+const sectionCompactSchema: JsonSchema = namedResourceSchema("A compact Asana project section.");
+const taskCompactSchema: JsonSchema = s.looseObject("A compact Asana task.", {
   gid: s.string("The task gid."),
   resource_type: s.string("The resource type."),
   name: s.string("The task name."),

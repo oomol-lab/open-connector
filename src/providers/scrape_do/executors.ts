@@ -28,7 +28,7 @@ type ScrapeDoPhase = "validate" | "execute";
 type ScrapeDoQueryValue = string | number | boolean | undefined;
 type ScrapeDoActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const scrapeDoActionHandlers: ProviderActionHandlers<"scrape_do", ScrapeDoActionHandler> = {
+const scrapeDoActionHandlers: ProviderActionHandlers<"scrape_do", ScrapeDoActionHandler> = {
   fetch_html(input, context) {
     return requestScrapeDoContent(input, context, {
       returnJSON: undefined,

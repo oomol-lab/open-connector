@@ -26,7 +26,7 @@ interface ApiNinjasActionContext {
 
 type ApiNinjasActionHandler = (input: Record<string, unknown>, context: ApiNinjasActionContext) => Promise<unknown>;
 
-export const apiNinjasActionHandlers: ProviderActionHandlers<"api_ninjas", ApiNinjasActionHandler> = {
+const apiNinjasActionHandlers: ProviderActionHandlers<"api_ninjas", ApiNinjasActionHandler> = {
   async geocode(input, context) {
     const payload = await requestApiNinjasJson(
       "/v1/geocoding",

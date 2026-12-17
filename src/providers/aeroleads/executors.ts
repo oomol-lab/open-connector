@@ -29,7 +29,7 @@ interface AeroleadsActionContext {
 
 type AeroleadsActionHandler = (input: Record<string, unknown>, context: AeroleadsActionContext) => Promise<unknown>;
 
-export const aeroleadsActionHandlers: ProviderActionHandlers<"aeroleads", AeroleadsActionHandler> = {
+const aeroleadsActionHandlers: ProviderActionHandlers<"aeroleads", AeroleadsActionHandler> = {
   get_details_from_linkedin_url(input, context) {
     return getDetailsFromLinkedinUrl(input, context);
   },

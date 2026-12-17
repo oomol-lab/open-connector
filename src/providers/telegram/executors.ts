@@ -37,7 +37,7 @@ interface TelegramApiEnvelope<T> {
 
 type TelegramActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const telegramActionHandlers: ProviderActionHandlers<"telegram", TelegramActionHandler> = {
+const telegramActionHandlers: ProviderActionHandlers<"telegram", TelegramActionHandler> = {
   async get_me(_input, context): Promise<unknown> {
     return normalizeTelegramUser(
       await telegramRequest<Record<string, unknown>>({

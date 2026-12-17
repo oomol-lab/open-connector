@@ -29,7 +29,7 @@ interface RequestOptions {
 
 const mutationFields = ["firstName", "lastName", "email", "number", "e164Number", "groupIds", "subscriberFields"];
 
-export const mobileTextAlertsActionHandlers: Record<string, ProviderRuntimeHandler<ApiKeyProviderContext>> = {
+const mobileTextAlertsActionHandlers: Record<string, ProviderRuntimeHandler<ApiKeyProviderContext>> = {
   async list_subscribers(input, context) {
     const payload = await requestMobileTextAlertsJson({
       apiKey: context.apiKey,

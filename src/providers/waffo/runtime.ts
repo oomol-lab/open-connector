@@ -18,7 +18,7 @@ import {
 
 export const waffoApiBaseUrl = "https://api.waffo.ai";
 
-export interface WaffoCredential {
+interface WaffoCredential {
   merchantId: string;
   privateKey: KeyObject;
 }
@@ -326,7 +326,7 @@ export function readWaffoCredential(values: Record<string, string>): WaffoCreden
   }
 }
 
-export async function requestWaffoJson(input: WaffoRequestInput): Promise<Record<string, unknown>> {
+async function requestWaffoJson(input: WaffoRequestInput): Promise<Record<string, unknown>> {
   const body = JSON.stringify(input.body);
   const headers = new Headers({
     "accept": "application/json",

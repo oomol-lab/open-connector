@@ -17,7 +17,7 @@ import {
   defaultProviderRequestTimeoutMs,
 } from "../provider-runtime.ts";
 
-export interface PayrexxCredentialCheck {
+interface PayrexxCredentialCheck {
   providerAccountId?: string;
   accountLabel: string;
   providerScopes: string[];
@@ -42,7 +42,7 @@ interface PayrexxResponse {
   message?: unknown;
 }
 
-export const payrexxActionHandlers: ProviderActionHandlers<"payrexx", PayrexxHandler> = {
+const payrexxActionHandlers: ProviderActionHandlers<"payrexx", PayrexxHandler> = {
   async list_payment_providers(input, fetcher) {
     const payload = await requestPayrexxJson({
       path: "/PaymentProvider/",

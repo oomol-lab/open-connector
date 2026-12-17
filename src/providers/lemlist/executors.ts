@@ -34,7 +34,7 @@ const lemlistFetch = createProviderFetch({ skipDnsValidation: true });
 type LemlistRequestPhase = "validate" | "execute";
 type LemlistActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const lemlistActionHandlers: ProviderActionHandlers<"lemlist", LemlistActionHandler> = {
+const lemlistActionHandlers: ProviderActionHandlers<"lemlist", LemlistActionHandler> = {
   async get_team(_input, context) {
     const payload = await requestLemlistJson({
       context,

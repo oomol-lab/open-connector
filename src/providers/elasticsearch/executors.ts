@@ -88,7 +88,7 @@ type ElasticsearchActionHandler = (
   context: ElasticsearchActionContext,
 ) => Promise<unknown>;
 
-export const elasticsearchActionHandlers: ProviderActionHandlers<"elasticsearch", ElasticsearchActionHandler> = {
+const elasticsearchActionHandlers: ProviderActionHandlers<"elasticsearch", ElasticsearchActionHandler> = {
   ping_cluster(_input: Record<string, unknown>, context: ElasticsearchActionContext): Promise<unknown> {
     return pingElasticsearchCluster(context);
   },

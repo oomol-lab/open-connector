@@ -312,4 +312,4 @@ export const getformActions: ActionDefinition[] = [
   ),
 ];
 
-export type GetformActionName = "submit_form" | "list_submissions";
+type GetformActionName = "submit_form" | "list_submissions";

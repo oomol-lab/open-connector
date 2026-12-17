@@ -5,7 +5,7 @@ import { defineProviderAction } from "../../core/provider-definition.ts";
 
 const service = "systeme_io";
 
-export type SystemeIoActionName =
+type SystemeIoActionName =
   | "list_contacts"
   | "get_contact"
   | "create_contact"

@@ -17,7 +17,7 @@ interface FaradayActionContext {
 
 type FaradayActionHandler = (input: Record<string, unknown>, context: FaradayActionContext) => Promise<unknown>;
 
-export const faradayActionHandlers: ProviderActionHandlers<"faraday", FaradayActionHandler> = {
+const faradayActionHandlers: ProviderActionHandlers<"faraday", FaradayActionHandler> = {
   async get_current_account(_input, context) {
     const account = await requestFaradayObject("/accounts/current", context);
     return {

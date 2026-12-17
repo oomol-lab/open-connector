@@ -4,7 +4,7 @@ import type { JsonSchema } from "../../core/types.ts";
 import { s } from "../../core/json-schema.ts";
 import { defineProviderAction } from "../../core/provider-definition.ts";
 
-export const baiduNetdiskProviderScopes = {
+const baiduNetdiskProviderScopes = {
   basic: "basic",
   netdisk: "netdisk",
 };

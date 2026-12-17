@@ -19,7 +19,7 @@ const startonApiBaseUrl = "https://api.starton.com";
 type StartonPhase = "validate" | "execute";
 type StartonActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const startonActionHandlers: ProviderActionHandlers<"starton", StartonActionHandler> = {
+const startonActionHandlers: ProviderActionHandlers<"starton", StartonActionHandler> = {
   async list_pins(input, context) {
     const payload = await requestStartonJson({
       apiKey: context.apiKey,

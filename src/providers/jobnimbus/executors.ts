@@ -40,7 +40,7 @@ interface JobnimbusRequestInput {
   body?: Record<string, unknown>;
 }
 
-export const jobnimbusActionHandlers: ProviderActionHandlers<"jobnimbus", JobnimbusActionHandler> = {
+const jobnimbusActionHandlers: ProviderActionHandlers<"jobnimbus", JobnimbusActionHandler> = {
   async list_contacts(input, context) {
     const payload = await requestJobnimbus({
       path: "/contacts",

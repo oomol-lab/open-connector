@@ -108,7 +108,7 @@ async function jsonRequest(
   });
 }
 
-export interface IyunbiaoLoginResult {
+interface IyunbiaoLoginResult {
   session: Session;
   profile: Record<string, unknown>;
 }

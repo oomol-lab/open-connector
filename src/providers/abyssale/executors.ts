@@ -32,7 +32,7 @@ interface AbyssaleActionContext {
 
 type AbyssaleActionHandler = (input: Record<string, unknown>, context: AbyssaleActionContext) => Promise<unknown>;
 
-export const abyssaleActionHandlers: ProviderActionHandlers<"abyssale", AbyssaleActionHandler> = {
+const abyssaleActionHandlers: ProviderActionHandlers<"abyssale", AbyssaleActionHandler> = {
   list_designs(_input, context) {
     return listDesigns(context);
   },

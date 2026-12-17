@@ -1,6 +1,5 @@
 import type { CredentialValidationResult } from "../../core/types.ts";
-import type { ApiKeyActionRequest } from "../provider-executors.ts";
-import type { ProviderActionHandlers, ProviderActionName } from "../provider-executors.ts";
+import type { ProviderActionHandlers } from "../provider-executors.ts";
 
 import { compactObject, optionalRecord, optionalString } from "../../core/cast.ts";
 import {
@@ -13,7 +12,7 @@ import {
 } from "../provider-runtime.ts";
 
 export const justCallApiBaseUrl = "https://api.justcall.io";
-export const justCallValidationPath = "/v2.1/users";
+const justCallValidationPath = "/v2.1/users";
 
 export interface JustCallActionContext {
   apiKey: string;
@@ -147,20 +146,6 @@ export async function validateJustCallCredential(
       validationEndpoint: justCallValidationPath,
     },
   };
-}
-
-export async function executeJustCallAction(
-  input: ApiKeyActionRequest & {
-    actionName: ProviderActionName<"justcall">;
-    input: Record<string, unknown>;
-  },
-  fetcher: typeof fetch,
-): Promise<unknown> {
-  return justCallActionHandlers[input.actionName](input.input, {
-    apiKey: input.apiKey,
-    apiSecret: requiredInputString(input.values?.apiSecret, "apiSecret"),
-    fetcher,
-  });
 }
 
 async function listRecords(path: string, query: Record<string, string | undefined>, context: JustCallActionContext) {
@@ -336,6 +321,6 @@ function stringifyArray(value: unknown) {
   return Array.isArray(value) ? value.join(",") : undefined;
 }
 
-export function buildJustCallAuthorizationHeader(apiKey: string, apiSecret: string) {
+function buildJustCallAuthorizationHeader(apiKey: string, apiSecret: string) {
   return `${apiKey}:${apiSecret}`;
 }

@@ -13,7 +13,7 @@ import {
   runProviderRequest,
 } from "../provider-runtime.ts";
 
-export const ticketTailorApiBaseUrl = "https://api.tickettailor.com";
+const ticketTailorApiBaseUrl = "https://api.tickettailor.com";
 const ticketTailorApiKeyHelpUrl =
   "https://help.tickettailor.com/en/articles/4593218-how-do-i-connect-to-the-ticket-tailor-api";
 interface RequestInput {

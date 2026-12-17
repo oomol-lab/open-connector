@@ -43,7 +43,7 @@ const collectionActionConfig: Record<
   list_countries: { path: "/countries", outputKey: "countries", normalize: normalizeCountry },
 };
 
-export const aviationstackActionHandlers: ProviderActionHandlers<"aviationstack", AviationstackActionHandler> = {
+const aviationstackActionHandlers: ProviderActionHandlers<"aviationstack", AviationstackActionHandler> = {
   search_flights(input, context) {
     return searchFlights(input, context);
   },

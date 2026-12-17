@@ -117,7 +117,7 @@ interface FeishuActionHandler {
 
 const feishuTenantAccessTokenCache = new Map<string, FeishuTenantAccessTokenCacheEntry>();
 
-export const feishuAppBotActionHandlers: ProviderActionHandlerSubset<"feishu_app_bot", FeishuActionHandler> = {
+const feishuAppBotActionHandlers: ProviderActionHandlerSubset<"feishu_app_bot", FeishuActionHandler> = {
   get_app_info(_input, context) {
     return getAppInfo(context);
   },

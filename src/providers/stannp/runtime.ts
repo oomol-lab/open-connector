@@ -12,7 +12,7 @@ import {
   providerInputError,
 } from "../provider-runtime.ts";
 
-export type StannpRegion = "eu" | "us";
+type StannpRegion = "eu" | "us";
 
 export interface StannpActionContext {
   apiKey: string;

@@ -19,21 +19,21 @@ type Environment = "paper" | "live";
 type ApiFamily = "trading" | "data";
 type Phase = "validate" | "execute";
 
-export interface ApiKeyCredential {
+interface ApiKeyCredential {
   authType: "api_key";
   apiKeyId: string;
   apiSecretKey: string;
   environment: Environment;
 }
 
-export interface OAuthCredential {
+interface OAuthCredential {
   authType: "oauth2";
   accessToken: string;
   tokenType: string;
   environment: Environment;
 }
 
-export type Credential = ApiKeyCredential | OAuthCredential;
+type Credential = ApiKeyCredential | OAuthCredential;
 
 export interface ActionContext {
   credential: Credential;

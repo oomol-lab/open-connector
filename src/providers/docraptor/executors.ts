@@ -26,7 +26,7 @@ const docraptorValidationBody = {
 type DocraptorRequestPhase = "validate" | "execute";
 type DocraptorActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const docraptorActionHandlers: ProviderActionHandlers<"docraptor", DocraptorActionHandler> = {
+const docraptorActionHandlers: ProviderActionHandlers<"docraptor", DocraptorActionHandler> = {
   create_hosted_document(input, context) {
     return executeCreateHostedDocument(input, context);
   },

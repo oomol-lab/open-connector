@@ -21,7 +21,7 @@ interface NamelyContext {
   signal?: AbortSignal;
 }
 
-export const namelyActionHandlers: ProviderActionHandlers<"namely", NamelyActionHandler> = {
+const namelyActionHandlers: ProviderActionHandlers<"namely", NamelyActionHandler> = {
   async list_profiles(input, context) {
     const raw = await requestNamelyJson({
       context,

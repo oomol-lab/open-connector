@@ -5,12 +5,7 @@ import { defineProviderAction } from "../../core/provider-definition.ts";
 
 const service = "linkhut";
 
-export type LinkhutActionName =
-  | "add_bookmark"
-  | "update_bookmark"
-  | "delete_bookmark"
-  | "get_bookmarks"
-  | "get_all_tags";
+type LinkhutActionName = "add_bookmark" | "update_bookmark" | "delete_bookmark" | "get_bookmarks" | "get_all_tags";
 
 export const linkhutOAuthScopes: string[] = ["posts:read", "posts:write", "tags:read"];
 

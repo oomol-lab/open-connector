@@ -8,7 +8,7 @@ import { TransitFileError } from "../files/transit-file-store.ts";
 import { hasAdminAuth, readRuntimeGrant } from "./auth.ts";
 import { jsonError } from "./http-utils.ts";
 
-export interface TransitFileRoutesOptions {
+interface TransitFileRoutesOptions {
   transitFiles: ITransitFileService;
   uploadTransitFile?: (request: Request, options?: TransitFileAccess) => Promise<TransitFileUpload>;
 }

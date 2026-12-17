@@ -19,7 +19,7 @@ type EmeliaRequestPhase = "validate" | "execute";
 
 type EmeliaActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const emeliaActionHandlers: ProviderActionHandlers<"emelia", EmeliaActionHandler> = {
+const emeliaActionHandlers: ProviderActionHandlers<"emelia", EmeliaActionHandler> = {
   list_campaigns(input, context) {
     return requestEmeliaList(
       "/emails/campaigns",

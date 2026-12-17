@@ -14,7 +14,7 @@ const boxheroValidationPath = "/v1/team";
 type BoxheroRequestPhase = "validate" | "execute";
 type BoxheroActionHandler = ProviderRuntimeHandler<ApiKeyProviderContext>;
 
-export const boxheroActionHandlers: ProviderActionHandlers<"boxhero", BoxheroActionHandler> = {
+const boxheroActionHandlers: ProviderActionHandlers<"boxhero", BoxheroActionHandler> = {
   get_team_info(_input, context) {
     return requestBoxheroJson({
       apiKey: context.apiKey,

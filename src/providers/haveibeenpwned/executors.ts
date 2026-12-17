@@ -45,7 +45,7 @@ interface HaveIBeenPwnedSubscription {
   IncludesKAnon: boolean;
 }
 
-export const haveibeenpwnedActionHandlers: ProviderActionHandlers<"haveibeenpwned", HaveIBeenPwnedActionHandler> = {
+const haveibeenpwnedActionHandlers: ProviderActionHandlers<"haveibeenpwned", HaveIBeenPwnedActionHandler> = {
   list_breaches(input, context) {
     return executeListBreaches(input, context);
   },

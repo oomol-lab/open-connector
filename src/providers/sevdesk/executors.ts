@@ -41,7 +41,7 @@ interface SevdeskListPayload {
   total: number | null;
 }
 
-export const sevdeskActionHandlers: ProviderActionHandlers<"sevdesk", SevdeskActionHandler> = {
+const sevdeskActionHandlers: ProviderActionHandlers<"sevdesk", SevdeskActionHandler> = {
   async list_contacts(input, context): Promise<unknown> {
     const payload = await requestSevdeskJson({
       context,

@@ -12,7 +12,7 @@ type SendfoxRequestPhase = "validate" | "execute";
 type SendfoxActionContext = { apiKey: string; fetcher: typeof fetch };
 type SendfoxActionHandler = (input: Record<string, unknown>, context: SendfoxActionContext) => Promise<unknown>;
 
-export const sendfoxActionHandlers: ProviderActionHandlers<"sendfox", SendfoxActionHandler> = {
+const sendfoxActionHandlers: ProviderActionHandlers<"sendfox", SendfoxActionHandler> = {
   list_contacts(input, context) {
     return executeListContacts(input, context);
   },

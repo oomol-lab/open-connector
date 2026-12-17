@@ -19,18 +19,18 @@ export const xeroBalanceSheetReadScope = "accounting.reports.balancesheet.read";
 export const xeroContactsWriteScope = "accounting.contacts";
 export const xeroInvoicesWriteScope = "accounting.invoices";
 /** OpenID Connect scopes required to call GET https://identity.xero.com/connect/userinfo. */
-export const xeroOpenIdScope = "openid";
-export const xeroProfileScope = "profile";
-export const xeroEmailScope = "email";
+const xeroOpenIdScope = "openid";
+const xeroProfileScope = "profile";
+const xeroEmailScope = "email";
 /** Required for a refresh token. Without it, Xero access lasts 30 minutes and then dies. */
-export const xeroOfflineAccessScope = "offline_access";
+const xeroOfflineAccessScope = "offline_access";
 
 /**
  * Read-only scopes: safe for an agent that should inspect the books without
  * modifying them. `app.connections` is intentionally not requested (see above)
  * even though the tenant resolution calls the Identity API connections endpoint.
  */
-export const xeroReadOnlyScopes: string[] = [
+const xeroReadOnlyScopes: string[] = [
   xeroSettingsReadScope,
   xeroContactsReadScope,
   xeroInvoicesReadScope,
@@ -40,7 +40,7 @@ export const xeroReadOnlyScopes: string[] = [
 ];
 
 /** Read-write scopes needed by create/update actions such as creating invoices. */
-export const xeroWriteScopes: string[] = [xeroContactsWriteScope, xeroInvoicesWriteScope];
+const xeroWriteScopes: string[] = [xeroContactsWriteScope, xeroInvoicesWriteScope];
 
 /** Scopes declared on the OAuth app. OIDC scopes are required for userinfo; `offline_access` is required so the runtime can refresh. */
 export const xeroOAuthScopes: string[] = [

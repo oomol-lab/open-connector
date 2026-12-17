@@ -33,7 +33,7 @@ const service = "huggingface";
 
 type HuggingfaceActionHandler = (input: Record<string, unknown>, context: HuggingfaceActionContext) => Promise<unknown>;
 
-export const huggingfaceActionHandlers: ProviderActionHandlers<"huggingface", HuggingfaceActionHandler> = {
+const huggingfaceActionHandlers: ProviderActionHandlers<"huggingface", HuggingfaceActionHandler> = {
   get_current_user(_input, context) {
     return readHuggingfaceCurrentUser(context);
   },

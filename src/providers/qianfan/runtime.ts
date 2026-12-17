@@ -42,7 +42,7 @@ interface QianfanRequestInput {
   mode?: "validate" | "execute";
 }
 
-export const qianfanActionHandlers: ProviderActionHandlers<"qianfan", QianfanActionHandler> = {
+const qianfanActionHandlers: ProviderActionHandlers<"qianfan", QianfanActionHandler> = {
   list_models(input, fetcher) {
     return qianfanListModels(input, fetcher);
   },

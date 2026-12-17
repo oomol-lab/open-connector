@@ -14,7 +14,7 @@ const ntfyAccountPath = "/v1/account";
 type NtfyRequestPhase = "validate" | "execute";
 type NtfyActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const ntfyActionHandlers: ProviderActionHandlers<"ntfy", NtfyActionHandler> = {
+const ntfyActionHandlers: ProviderActionHandlers<"ntfy", NtfyActionHandler> = {
   async get_account(_input, context) {
     const payload = await requestNtfyJson({
       path: ntfyAccountPath,

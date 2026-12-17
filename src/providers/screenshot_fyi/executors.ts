@@ -25,7 +25,7 @@ const screenshotFyiValidationUrl = "https://example.com";
 type ScreenshotFyiRequestPhase = "validate" | "execute";
 type ScreenshotFyiActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const screenshotFyiActionHandlers: ProviderActionHandlers<"screenshot_fyi", ScreenshotFyiActionHandler> = {
+const screenshotFyiActionHandlers: ProviderActionHandlers<"screenshot_fyi", ScreenshotFyiActionHandler> = {
   async take_screenshot(input, context): Promise<unknown> {
     const payload = await requestScreenshotFyiJson({
       apiKey: context.apiKey,

@@ -43,7 +43,7 @@ export interface McpToolSummary {
   outputSchema?: Record<string, unknown>;
   metadata?: Record<string, unknown>;
 }
-export interface McpToolListOptions {
+interface McpToolListOptions {
   service: string;
   signal?: AbortSignal;
   requestTimeoutMs?: number;

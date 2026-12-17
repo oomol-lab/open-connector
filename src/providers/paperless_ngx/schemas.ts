@@ -70,7 +70,7 @@ export const additionalFiltersInputField: JsonSchema = s.record(
   typeUnion("A query parameter value.", ["string", "number", "boolean"]),
 );
 
-export const paginationOutputFields: Record<string, JsonSchema> = {
+const paginationOutputFields: Record<string, JsonSchema> = {
   count: s.nonNegativeInteger("Total number of matching resources across all pages."),
   next: s.nullableString("Absolute URL of the next page, or null on the last page."),
   previous: s.nullableString("Absolute URL of the previous page, or null on the first page."),
@@ -103,7 +103,7 @@ export function deletedOutputSchema(description: string, idName: string, idDescr
   });
 }
 
-export const transitFileFields: Record<string, JsonSchema> = {
+const transitFileFields: Record<string, JsonSchema> = {
   file: s.object(
     {
       fileId: s.nonEmptyString("The local transit file identifier."),
@@ -159,7 +159,7 @@ const permissionActorsOutputSchema = s.looseObject("Users and groups holding thi
   groups: s.array("Group ids.", s.integer("A group id.")),
 });
 
-export const permissionsOutputSchema: JsonSchema = s.looseObject(
+const permissionsOutputSchema: JsonSchema = s.looseObject(
   "Object-level permissions. Only populated in full when full_perms is true; otherwise Paperless-ngx returns a truncated form.",
   {
     view: permissionActorsOutputSchema,
@@ -167,13 +167,13 @@ export const permissionsOutputSchema: JsonSchema = s.looseObject(
   },
 );
 
-export const ownedObjectOutputFields: Record<string, JsonSchema> = {
+const ownedObjectOutputFields: Record<string, JsonSchema> = {
   owner: s.nullableInteger("Id of the owning user, or null when the object is unowned."),
   permissions: permissionsOutputSchema,
   user_can_change: s.boolean("Whether the connected user may modify this object."),
 };
 
-export const matchingAlgorithmValues: readonly number[] = [0, 1, 2, 3, 4, 5, 6];
+const matchingAlgorithmValues: readonly number[] = [0, 1, 2, 3, 4, 5, 6];
 
 export const matchingAlgorithmDescription: string =
   "Matching algorithm: 0 none, 1 any word, 2 all words, 3 exact match, 4 regular expression, 5 fuzzy word, 6 automatic (classifier).";
@@ -184,7 +184,7 @@ export const matchingInputFields: Record<string, JsonSchema> = {
   is_insensitive: s.boolean("Whether matching ignores case. Defaults to true."),
 };
 
-export const matchingOutputFields: Record<string, JsonSchema> = {
+const matchingOutputFields: Record<string, JsonSchema> = {
   id: s.integer("The object id."),
   slug: s.string("URL-safe slug derived from the name."),
   name: s.string("The object name."),
@@ -243,7 +243,7 @@ export const customFieldSchema: JsonSchema = s.looseObject("A Paperless-ngx cust
   document_count: s.integer("Number of documents that carry this field."),
 });
 
-export const customFieldInstanceSchema: JsonSchema = s.looseObject("A custom field value attached to a document.", {
+const customFieldInstanceSchema: JsonSchema = s.looseObject("A custom field value attached to a document.", {
   field: s.integer("The custom field id."),
   value: s.unknown(
     "The value in the field's data type: string, number, boolean, ISO date, select option id, or an array of document ids for document links. Null clears the value.",

@@ -8,7 +8,7 @@ import {
   providerResponseError,
 } from "../provider-runtime.ts";
 
-export interface MailsoftlyCredentialCheck {
+interface MailsoftlyCredentialCheck {
   providerAccountId?: string;
   accountLabel: string;
   providerScopes: string[];

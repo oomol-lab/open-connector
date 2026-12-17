@@ -20,7 +20,7 @@ const loomioPollsPath = "/polls";
 type LoomioRequestPhase = "validate" | "execute";
 type LoomioActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const loomioActionHandlers: ProviderActionHandlers<"loomio", LoomioActionHandler> = {
+const loomioActionHandlers: ProviderActionHandlers<"loomio", LoomioActionHandler> = {
   list_polls(input, context) {
     return listLoomioPolls(input, context);
   },

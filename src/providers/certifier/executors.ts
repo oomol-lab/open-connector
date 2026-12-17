@@ -19,7 +19,7 @@ const apiVersion = "2022-10-26";
 
 type CertifierActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const certifierActionHandlers: ProviderActionHandlers<"certifier", CertifierActionHandler> = {
+const certifierActionHandlers: ProviderActionHandlers<"certifier", CertifierActionHandler> = {
   list_groups(input, context) {
     return listCollection("groups", "groups", input, context);
   },

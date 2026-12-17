@@ -32,7 +32,7 @@ const templatedApiBaseUrl = "https://api.templated.io/v1";
 type TemplatedRequestPhase = "validate" | "execute";
 type TemplatedActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const templatedActionHandlers: ProviderActionHandlers<"templated", TemplatedActionHandler> = {
+const templatedActionHandlers: ProviderActionHandlers<"templated", TemplatedActionHandler> = {
   async get_account(_input, context): Promise<unknown> {
     const payload = await requestTemplatedJson({
       apiKey: context.apiKey,

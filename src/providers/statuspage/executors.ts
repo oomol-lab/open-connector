@@ -16,7 +16,7 @@ const statuspageValidationPath = "/pages";
 type StatuspageActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 type Normalizer = (input: Record<string, unknown>) => Record<string, unknown>;
 
-export const statuspageActionHandlers: ProviderActionHandlers<"statuspage", StatuspageActionHandler> = {
+const statuspageActionHandlers: ProviderActionHandlers<"statuspage", StatuspageActionHandler> = {
   list_pages(_input, context) {
     return normalizeListOutput("pages", statuspageGetJson(statuspageValidationPath, context), normalizePage);
   },

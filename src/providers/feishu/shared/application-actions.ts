@@ -2,7 +2,7 @@ import type { ActionDefinition } from "../../../core/types.ts";
 
 import { s } from "../../../core/json-schema.ts";
 import { defineProviderAction } from "../../../core/provider-definition.ts";
-export const feishuApplicationProviderPermissions = {
+const feishuApplicationProviderPermissions = {
   read: "application:app_slash_command:read",
   write: "application:app_slash_command:write",
 };

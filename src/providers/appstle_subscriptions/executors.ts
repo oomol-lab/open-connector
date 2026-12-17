@@ -15,7 +15,7 @@ type AppstleSubscriptionsActionHandler = (
   context: ApiKeyProviderContext,
 ) => Promise<unknown>;
 
-export const appstleSubscriptionsActionHandlers: ProviderActionHandlers<
+const appstleSubscriptionsActionHandlers: ProviderActionHandlers<
   "appstle_subscriptions",
   AppstleSubscriptionsActionHandler
 > = {

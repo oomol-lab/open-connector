@@ -27,7 +27,7 @@ const families = {
   tag: ["tags", "tags", "tag"],
 } as const;
 
-export const chattermillActionHandlers: ProviderActionHandlers<"chattermill", Handler> = {
+const chattermillActionHandlers: ProviderActionHandlers<"chattermill", Handler> = {
   async list_projects(_input, context) {
     const raw = await getJson("/projects", context);
     return { projects: extractArray(raw, "projects"), raw };

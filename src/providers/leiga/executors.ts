@@ -31,7 +31,7 @@ interface LeigaRequestInput {
   phase: LeigaPhase;
 }
 
-export const leigaActionHandlers: ProviderActionHandlers<"leiga", LeigaActionHandler> = {
+const leigaActionHandlers: ProviderActionHandlers<"leiga", LeigaActionHandler> = {
   async list_projects(input, context) {
     const payload = await requestLeigaJson({
       context,

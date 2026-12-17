@@ -17,7 +17,7 @@ import {
   requiredInputString,
 } from "../provider-runtime.ts";
 
-export const defaultHoneycombApiBaseUrl = "https://api.honeycomb.io";
+const defaultHoneycombApiBaseUrl = "https://api.honeycomb.io";
 
 const allowedHoneycombApiOrigins = new Set([defaultHoneycombApiBaseUrl, "https://api.eu1.honeycomb.io"]);
 
@@ -391,7 +391,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return optionalRecord(value) !== undefined;
 }
 
-export function normalizeHoneycombApiBaseUrl(value: string | undefined): string {
+function normalizeHoneycombApiBaseUrl(value: string | undefined): string {
   if (!value?.trim()) {
     return defaultHoneycombApiBaseUrl;
   }

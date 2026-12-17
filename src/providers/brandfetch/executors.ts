@@ -15,7 +15,7 @@ const brandfetchValidationPath = `/v2/brands/${brandfetchValidationIdentifier}`;
 type BrandfetchPhase = "validate" | "execute";
 type BrandfetchActionHandler = ProviderRuntimeHandler<ApiKeyProviderContext>;
 
-export const brandfetchActionHandlers: ProviderActionHandlers<"brandfetch", BrandfetchActionHandler> = {
+const brandfetchActionHandlers: ProviderActionHandlers<"brandfetch", BrandfetchActionHandler> = {
   async get_brand(input, context) {
     const identifier = requiredInputString(input.identifier, "identifier");
     const payload = await requestBrandfetchJson({

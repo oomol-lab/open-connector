@@ -22,7 +22,7 @@ interface RefinerRequestOptions {
   mode: "validate" | "execute";
 }
 
-export const refinerActionHandlers: ProviderActionHandlers<"refiner", RefinerActionHandler> = {
+const refinerActionHandlers: ProviderActionHandlers<"refiner", RefinerActionHandler> = {
   get_account_info(_input, context) {
     return refinerGetAccountInfo(context);
   },

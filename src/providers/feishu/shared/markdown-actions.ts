@@ -2,7 +2,7 @@ import type { ActionDefinition } from "../../../core/types.ts";
 
 import { s } from "../../../core/json-schema.ts";
 import { defineProviderAction } from "../../../core/provider-definition.ts";
-export const feishuMarkdownProviderPermissions = {
+const feishuMarkdownProviderPermissions = {
   download: "drive:file:download",
   upload: "drive:file:upload",
   metadataRead: "drive:drive.metadata:readonly",

@@ -8,7 +8,7 @@ import { ProviderRequestError, providerUserAgent } from "../provider-runtime.ts"
 export const phantombusterApiBaseUrl = "https://api.phantombuster.com/api/v2";
 const apiKeyHeader = "X-Phantombuster-Key";
 
-export const phantombusterActionHandlers: ProviderActionHandlers<
+const phantombusterActionHandlers: ProviderActionHandlers<
   "phantombuster",
   (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>
 > = {

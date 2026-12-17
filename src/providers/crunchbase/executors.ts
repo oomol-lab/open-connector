@@ -18,7 +18,7 @@ const crunchbaseApiBaseUrl = "https://api.crunchbase.com/v4";
 type CrunchbasePhase = "validate" | "execute";
 type CrunchbaseActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const crunchbaseActionHandlers: ProviderActionHandlers<"crunchbase", CrunchbaseActionHandler> = {
+const crunchbaseActionHandlers: ProviderActionHandlers<"crunchbase", CrunchbaseActionHandler> = {
   async autocomplete_entities(input, context) {
     const payload = await requestCrunchbaseJson({
       context,

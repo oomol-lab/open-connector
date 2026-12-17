@@ -19,7 +19,7 @@ const statuspalValidationPath = "/hello";
 
 type StatuspalActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const statuspalActionHandlers: ProviderActionHandlers<"statuspal", StatuspalActionHandler> = {
+const statuspalActionHandlers: ProviderActionHandlers<"statuspal", StatuspalActionHandler> = {
   get_status_page_status(input, context) {
     return normalizeStatusPageStatus(
       statuspalGetJson(`/status_pages/${readPathSegment(input.subdomain, "subdomain")}/status`, {

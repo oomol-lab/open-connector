@@ -43,7 +43,7 @@ interface NethuntContext {
 
 type NethuntActionHandler = (input: Record<string, unknown>, context: NethuntContext) => Promise<unknown>;
 
-export const nethuntActionHandlers: ProviderActionHandlers<"nethunt", NethuntActionHandler> = {
+const nethuntActionHandlers: ProviderActionHandlers<"nethunt", NethuntActionHandler> = {
   async list_readable_folders(_input, context): Promise<unknown> {
     return {
       folders: await nethuntGetJson("/triggers/readable-folder", context, "execute"),

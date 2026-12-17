@@ -18,7 +18,7 @@ const apiBaseUrl = "https://api.chatwork.com/v2";
 
 type Handler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const chatworkActionHandlers: ProviderActionHandlers<"chatwork", Handler> = {
+const chatworkActionHandlers: ProviderActionHandlers<"chatwork", Handler> = {
   async get_me(_input, context) {
     return { profile: await requestObject(context, "/me") };
   },

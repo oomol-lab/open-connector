@@ -51,7 +51,7 @@ export type RedactInputPathsResult = { ok: true; paths: string[] | undefined } |
  * caller named, and every string found under them, which no summarized string
  * may contain.
  */
-export interface RunLogSummaryOptions {
+interface RunLogSummaryOptions {
   redactPaths?: RedactedPathNode;
   redactValues?: readonly string[];
 }

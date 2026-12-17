@@ -1,6 +1,6 @@
 import { optionalString } from "../../core/cast.ts";
 
-export const asanaDefaultOAuthScope = "default";
+const asanaDefaultOAuthScope = "default";
 
 /**
  * Full permissions are required because Asana does not yet expose granular

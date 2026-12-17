@@ -98,7 +98,7 @@ export function compactJson(value: unknown): unknown {
   );
 }
 
-export interface BoundedResponseBytesOptions {
+interface BoundedResponseBytesOptions {
   maxBytes: number;
   fieldName: string;
   createError: (message: string) => Error;
@@ -162,7 +162,7 @@ export async function readBoundedResponseBytes(
   return bytes;
 }
 
-export interface TransitResponseOptions {
+interface TransitResponseOptions {
   /** Optional provider limit, further bounded by the storage limit. */
   maxBytes?: number;
   /** Name the stored transit file carries. */
@@ -334,7 +334,7 @@ const ipv4EmbeddedIpv6Cidrs: Array<[Uint8Array, number, number]> = [
   [ipv6ToBytes("2002::"), 16, 2],
 ];
 
-export interface PublicHttpUrlOptions {
+interface PublicHttpUrlOptions {
   fieldName: string;
   createError: (message: string) => Error;
   /** Allow RFC 1918, shared-address-space, and private hostname targets while retaining reserved-target guards. */

@@ -54,10 +54,7 @@ interface ContentfulGraphqlResponse {
   rateLimitReset?: number;
 }
 
-export const contentfulGraphqlActionHandlers: ProviderActionHandlers<
-  "contentful_graphql",
-  ContentfulGraphqlActionHandler
-> = {
+const contentfulGraphqlActionHandlers: ProviderActionHandlers<"contentful_graphql", ContentfulGraphqlActionHandler> = {
   execute_query(input, context) {
     return executeContentfulGraphqlQuery(input, context);
   },

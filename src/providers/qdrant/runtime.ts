@@ -30,7 +30,7 @@ const qdrantHostnameSuffix = ".cloud.qdrant.io";
 type QdrantRequestPhase = "validate" | "execute";
 type QdrantHttpMethod = "GET" | "POST" | "PUT";
 
-export interface QdrantContext {
+interface QdrantContext {
   clusterUrl: URL;
   apiKey: string;
   fetcher: ProviderFetch;

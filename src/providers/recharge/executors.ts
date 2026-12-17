@@ -28,7 +28,7 @@ const resources: Record<ResourceName, ResourceSpec> = {
   product: { singular: "product", plural: "products", path: "/products" },
 };
 
-export const rechargeActionHandlers: ProviderActionHandlers<"recharge", Handler> = {
+const rechargeActionHandlers: ProviderActionHandlers<"recharge", Handler> = {
   list_customers(input, context) {
     return listResource(resources.customer, input, context);
   },

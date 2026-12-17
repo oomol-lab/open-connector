@@ -14,7 +14,7 @@ import {
 } from "../provider-runtime.ts";
 import { kingdeeMethods } from "./actions.ts";
 
-export interface KingdeeCredential {
+interface KingdeeCredential {
   baseUrl: string;
   dataCenterId: string;
   username: string;
@@ -22,7 +22,7 @@ export interface KingdeeCredential {
   applicationSecret: string;
   localeId: number;
 }
-export interface KingdeeContext {
+interface KingdeeContext {
   credential: KingdeeCredential;
   fetcher: ProviderFetch;
   signal?: AbortSignal;

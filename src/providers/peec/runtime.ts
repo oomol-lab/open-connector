@@ -6,7 +6,7 @@ import { compactObject, looseArray, optionalRecord, optionalString } from "../..
 import { readProviderTextBody } from "../provider-runtime.ts";
 import { providerUserAgent, ProviderRequestError, runProviderRequest } from "../provider-runtime.ts";
 
-export const peecApiBaseUrl = "https://api.peec.ai/customer/v1";
+const peecApiBaseUrl = "https://api.peec.ai/customer/v1";
 interface RequestInput {
   method: "GET" | "POST";
   query?: Record<string, unknown>;

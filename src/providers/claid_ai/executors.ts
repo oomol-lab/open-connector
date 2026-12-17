@@ -15,7 +15,7 @@ const claidAiEditAsyncPath = "/image/edit/async";
 type ClaidAiActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 type ClaidAiRequestPhase = "validate" | "execute";
 
-export const claidAiActionHandlers: ProviderActionHandlers<"claid_ai", ClaidAiActionHandler> = {
+const claidAiActionHandlers: ProviderActionHandlers<"claid_ai", ClaidAiActionHandler> = {
   async edit_image(input, context) {
     const payload = await requestClaidAi(
       claidAiEditPath,

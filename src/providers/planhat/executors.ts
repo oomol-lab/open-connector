@@ -38,7 +38,7 @@ interface PlanhatRequest {
 
 type PlanhatActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const planhatActionHandlers: ProviderActionHandlers<"planhat", PlanhatActionHandler> = {
+const planhatActionHandlers: ProviderActionHandlers<"planhat", PlanhatActionHandler> = {
   async create_company(input, context) {
     return normalizeCompanyResult(
       await requestPlanhatJson({

@@ -32,7 +32,7 @@ const defaultRealm = "oc1";
  */
 const oracleInstanceAgentPendingStates = new Set(["ACCEPTED", "IN_PROGRESS"]);
 
-export const oracleRealmDomains: Readonly<Record<string, string>> = {
+const oracleRealmDomains: Readonly<Record<string, string>> = {
   oc1: "oraclecloud.com",
   oc2: "oraclegovcloud.com",
   oc3: "oraclegovcloud.com",
@@ -265,7 +265,7 @@ export async function validateOracleCloudCredential(
   };
 }
 
-export function buildOracleApiBaseUrl(region: string, realm: string, service: OracleService = "core"): string {
+function buildOracleApiBaseUrl(region: string, realm: string, service: OracleService = "core"): string {
   const domain = oracleRealmDomains[realm];
   if (service === "monitoring") return `https://telemetry.${region}.${domain}/20180401`;
   if (service === "identity") return `https://identity.${region}.oci.${domain}/20160918`;
@@ -610,7 +610,7 @@ function entityResult(resultName: string, response: OracleResponse): Record<stri
   };
 }
 
-export async function requestOracle(input: OracleRequestInput): Promise<OracleResponse> {
+async function requestOracle(input: OracleRequestInput): Promise<OracleResponse> {
   const service = input.service ?? "core";
   const baseUrl = buildOracleApiBaseUrl(input.context.region, input.context.realm, service);
   const url = new URL(`${baseUrl}${input.path}`);

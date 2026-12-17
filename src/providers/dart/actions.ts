@@ -377,7 +377,7 @@ const listTasksInputSchema = s.object(
   },
 );
 
-export type DartActionName = "get_config" | "list_tasks" | "get_task" | "create_task" | "update_task" | "delete_task";
+type DartActionName = "get_config" | "list_tasks" | "get_task" | "create_task" | "update_task" | "delete_task";
 
 export const dartActions: ProviderActionDefinition<DartActionName>[] = [
   defineProviderAction(service, {

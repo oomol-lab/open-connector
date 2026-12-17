@@ -9,7 +9,7 @@ export const pingdomApiBaseUrl: string = "https://api.pingdom.com/api/3.1";
 
 type PingdomActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const pingdomActionHandlers: ProviderActionHandlers<"pingdom", PingdomActionHandler> = {
+const pingdomActionHandlers: ProviderActionHandlers<"pingdom", PingdomActionHandler> = {
   async list_checks(input, context) {
     const body = requiredRecord(await requestPingdomJson(context, "/checks", input), "Pingdom checks response");
     return {

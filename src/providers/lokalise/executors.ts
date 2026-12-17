@@ -12,7 +12,7 @@ const lokaliseApiBaseUrl = "https://api.lokalise.com/api2";
 type LokaliseRequestMode = "validate" | "execute";
 type LokaliseActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const lokaliseActionHandlers: ProviderActionHandlers<"lokalise", LokaliseActionHandler> = {
+const lokaliseActionHandlers: ProviderActionHandlers<"lokalise", LokaliseActionHandler> = {
   list_projects(input, context) {
     return listProjects(input, context);
   },

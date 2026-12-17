@@ -13,7 +13,7 @@ const genderizeValidationName = "peter";
 type GenderizeRequestPhase = "validate" | "execute";
 type GenderizeActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const genderizeActionHandlers: ProviderActionHandlers<"genderize", GenderizeActionHandler> = {
+const genderizeActionHandlers: ProviderActionHandlers<"genderize", GenderizeActionHandler> = {
   async predict_gender(input, context) {
     const { payload } = await requestGenderize({
       context,

@@ -47,7 +47,7 @@ const plusBooleanFields = new Set([
 type IpinfoIoRequestPhase = "validate" | "execute";
 type IpinfoIoActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const ipinfoIoActionHandlers: ProviderActionHandlers<"ipinfo_io", IpinfoIoActionHandler> = {
+const ipinfoIoActionHandlers: ProviderActionHandlers<"ipinfo_io", IpinfoIoActionHandler> = {
   get_ip_info(input, context) {
     return getLiteIpInfo(input, context);
   },

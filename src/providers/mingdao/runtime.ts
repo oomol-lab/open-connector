@@ -39,7 +39,7 @@ const routes: Record<string, MingdaoRoute> = {
   trigger_workflow: { method: "POST", path: "/v3/app/workflow/hooks/{processId}", bodyField: "parameters" },
 };
 
-export interface MingdaoContext {
+interface MingdaoContext {
   apiKey: string;
   sign: string;
   fetcher: typeof fetch;

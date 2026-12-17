@@ -33,7 +33,7 @@ type RequestPhase = "validate" | "execute";
 type QueryValue = string | number | boolean | undefined;
 type ActionHandler = (input: Record<string, unknown>, context: SpeedtestTrackerContext) => Promise<unknown>;
 
-export interface SpeedtestTrackerContext {
+interface SpeedtestTrackerContext {
   apiKey: string;
   baseUrl: string;
   fetcher: typeof fetch;

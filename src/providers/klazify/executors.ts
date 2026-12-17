@@ -41,7 +41,7 @@ interface NormalizedKlazifyResponse {
   raw: Record<string, unknown>;
 }
 
-export const klazifyActionHandlers: ProviderActionHandlers<"klazify", KlazifyActionHandler> = {
+const klazifyActionHandlers: ProviderActionHandlers<"klazify", KlazifyActionHandler> = {
   categorize_url(input, context) {
     return runKlazifyLookup({
       input,

@@ -13,7 +13,7 @@ type SerpapiPhase = "validate" | "execute";
 type SerpapiQueryValue = string | number | boolean | undefined;
 type SerpapiActionHandler = ProviderRuntimeHandler<ApiKeyProviderContext>;
 
-export const serpapiActionHandlers: ProviderActionHandlers<"serpapi", SerpapiActionHandler> = {
+const serpapiActionHandlers: ProviderActionHandlers<"serpapi", SerpapiActionHandler> = {
   async google_search(input, context) {
     const payload = requirePayloadRecord(
       await requestSerpApiJson(

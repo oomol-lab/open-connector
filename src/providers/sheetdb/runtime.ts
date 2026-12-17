@@ -191,7 +191,7 @@ async function deleteRows(input: Record<string, unknown>, context: SheetDbContex
   return { deleted: requireIntegerField(payload, "deleted", "SheetDB deleted row count") };
 }
 
-export async function requestSheetDb(input: SheetDbRequestInput): Promise<unknown> {
+async function requestSheetDb(input: SheetDbRequestInput): Promise<unknown> {
   const url = buildSheetDbUrl(input.apiId, input.path, input.query);
   const timeout = createProviderTimeout(input.signal);
   let response: Response;

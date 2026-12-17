@@ -56,7 +56,7 @@ import { SqlTriggerStore } from "../trigger-store.ts";
 
 type SecretJsonTable = "oauth_client_configs";
 
-export interface SqliteRuntimeDatabaseOptions {
+interface SqliteRuntimeDatabaseOptions {
   logger?: RuntimeLogger;
   runLimit?: number;
   secretCodec?: ISecretCodec;

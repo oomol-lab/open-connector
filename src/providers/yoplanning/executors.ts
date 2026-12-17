@@ -36,7 +36,7 @@ interface PaginatedPayload {
   results: unknown[];
 }
 
-export const yoplanningActionHandlers: Record<string, YoplanningHandler> = {
+const yoplanningActionHandlers: Record<string, YoplanningHandler> = {
   async list_teams(input, context) {
     return parsePaginatedPayload(
       await requestYoplanningJson({ context, path: "/teams/", query: paginationQuery(input), phase: "execute" }),

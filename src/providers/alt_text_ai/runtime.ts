@@ -9,11 +9,11 @@ import {
   providerInputError,
 } from "../provider-runtime.ts";
 
-export const altTextAiApiBaseUrl = "https://alttext.ai/api/v1";
+const altTextAiApiBaseUrl = "https://alttext.ai/api/v1";
 
 type RequestPhase = "validate" | "execute";
 
-export interface ActionContext {
+interface ActionContext {
   apiKey: string;
   fetcher: typeof fetch;
   signal?: AbortSignal;

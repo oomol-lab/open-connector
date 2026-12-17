@@ -18,7 +18,7 @@ type ApivervePhase = "validate" | "execute";
 type ApiverveQueryValue = number | string | undefined;
 type ApiverveActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const apiverveActionHandlers: ProviderActionHandlers<"apiverve", ApiverveActionHandler> = {
+const apiverveActionHandlers: ProviderActionHandlers<"apiverve", ApiverveActionHandler> = {
   async get_word_definition(input, context) {
     const data = await requestApiverveData({
       path: "/v1/dictionary",

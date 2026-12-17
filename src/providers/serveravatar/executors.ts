@@ -31,7 +31,7 @@ interface ServerAvatarRequestInput {
   query?: Record<string, QueryValue>;
 }
 
-export const serverAvatarActionHandlers: ProviderActionHandlers<"serveravatar", ServerAvatarActionHandler> = {
+const serverAvatarActionHandlers: ProviderActionHandlers<"serveravatar", ServerAvatarActionHandler> = {
   list_organizations(_input, context) {
     return requestServerAvatarJson({
       path: "/organizations",

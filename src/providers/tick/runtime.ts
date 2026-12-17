@@ -19,12 +19,12 @@ import {
   runProviderRequest,
 } from "../provider-runtime.ts";
 
-export interface TickCredential {
+interface TickCredential {
   apiKey: string;
   subscriptionId: string;
   email: string;
 }
-export interface TickContext {
+interface TickContext {
   credential: TickCredential;
   fetcher: ProviderFetch;
   signal?: AbortSignal;

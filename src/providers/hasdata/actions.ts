@@ -22,7 +22,7 @@ const headersSchema = s.record(
   s.string("One HTTP header value."),
 );
 
-export type HasdataActionName = "scrape_web" | "search_google_serp";
+type HasdataActionName = "scrape_web" | "search_google_serp";
 
 export const hasdataActions: readonly ProviderActionDefinition<HasdataActionName>[] = [
   defineProviderAction(service, {

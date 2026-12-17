@@ -19,7 +19,7 @@ const supportedToolNames = new Set(["docs", "search", "execute"]);
 
 type CloudflareMcpToolResult = Awaited<ReturnType<Client["callTool"]>>;
 
-export const cloudflareMcpActionHandlers: ProviderActionHandlers<
+const cloudflareMcpActionHandlers: ProviderActionHandlers<
   "cloudflare_mcp",
   ProviderRuntimeHandler<BearerProviderContext>
 > = {

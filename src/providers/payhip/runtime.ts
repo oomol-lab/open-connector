@@ -37,7 +37,7 @@ interface PayhipRequestOptions {
   signal?: AbortSignal;
 }
 
-export const payhipActionHandlers: ProviderActionHandlers<"payhip", PayhipActionHandler> = {
+const payhipActionHandlers: ProviderActionHandlers<"payhip", PayhipActionHandler> = {
   create_coupon(input, context) {
     return createCoupon(input, context);
   },

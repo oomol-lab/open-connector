@@ -10,7 +10,7 @@ import { summarizeRuntimeToken } from "../storage/runtime-token-service.ts";
 import { jsonError, readJsonBody } from "./http-utils.ts";
 import { policyRequestMaxBytes, readRuntimePolicyRules, readTokenPolicy } from "./policy-input.ts";
 
-export interface PolicyRoutesOptions {
+interface PolicyRoutesOptions {
   runtimeTokens: RuntimeTokenService;
   runtimePolicyStore: IRuntimePolicyStore;
   deploymentPolicyRules: unknown;

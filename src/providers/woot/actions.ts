@@ -5,7 +5,7 @@ import { defineProviderAction } from "../../core/provider-definition.ts";
 
 const service = "woot";
 
-export const wootFeedNames: readonly string[] = [
+const wootFeedNames: readonly string[] = [
   "All",
   "Clearance",
   "Computers",

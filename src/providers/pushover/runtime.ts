@@ -82,7 +82,7 @@ function createTimeoutSignal(input: { timeoutMs: number }): {
   };
 }
 
-export const pushoverActionHandlers: ProviderActionHandlers<"pushover", PushoverActionHandler> = {
+const pushoverActionHandlers: ProviderActionHandlers<"pushover", PushoverActionHandler> = {
   send_message(input, fetcher) {
     return sendPushoverMessage(input, fetcher);
   },

@@ -32,7 +32,7 @@ type PrerenderPhase = "validate" | "execute";
 
 type PrerenderActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const prerenderActionHandlers: ProviderActionHandlers<"prerender", PrerenderActionHandler> = {
+const prerenderActionHandlers: ProviderActionHandlers<"prerender", PrerenderActionHandler> = {
   async recache_urls(input: Record<string, unknown>, context: ApiKeyProviderContext): Promise<unknown> {
     const response = await requestPrerender({
       path: "/recache",

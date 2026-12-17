@@ -8,7 +8,7 @@ const service = "aifinmarket";
 const maxQueryLength = 4_000;
 const maxToolArgumentsBytes = 1_000_000;
 
-export const aifinMarketServerTypes = [
+const aifinMarketServerTypes = [
   "stock_data",
   "fund_data",
   "index_data",

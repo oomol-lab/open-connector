@@ -5,7 +5,7 @@ import { defineProviderAction } from "../../core/provider-definition.ts";
 
 const service = "oomnitza";
 
-export type OomnitzaActionName = "identify" | "list_assets" | "get_asset" | "list_users" | "get_user";
+type OomnitzaActionName = "identify" | "list_assets" | "get_asset" | "list_users" | "get_user";
 
 interface OomnitzaActionSpec {
   name: OomnitzaActionName;

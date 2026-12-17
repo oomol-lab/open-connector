@@ -16,7 +16,7 @@ import { ProviderRequestError, providerUserAgent } from "../provider-runtime.ts"
 
 export const pilvioApiBaseUrl = "https://api.pilvio.com/v1";
 
-export const pilvioActionHandlers: ProviderActionHandlers<
+const pilvioActionHandlers: ProviderActionHandlers<
   "pilvio",
   (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>
 > = {

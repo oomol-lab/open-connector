@@ -4,7 +4,7 @@ import { novuActions } from "./actions.ts";
 
 const service = "novu";
 
-export const novuDefaultApiBaseUrl = "https://api.novu.co";
+const novuDefaultApiBaseUrl = "https://api.novu.co";
 
 export const provider: ProviderDefinition = {
   service,

@@ -85,7 +85,7 @@ export interface ProviderOAuthRuntime {
   revokeAccessToken?(input: OAuthTokenRevokeInput): Promise<void>;
 }
 
-export interface OAuthTokenRequestOptions {
+interface OAuthTokenRequestOptions {
   clientId: string;
   clientSecret: string;
   responseEnvelope?: OAuth2AuthDefinition["tokenResponseEnvelope"];

@@ -33,7 +33,7 @@ interface FathomRequestOptions {
 
 type FathomActionHandler = (input: Record<string, unknown>, context: FathomActionContext) => Promise<unknown>;
 
-export const fathomActionHandlers: ProviderActionHandlers<"fathom", FathomActionHandler> = {
+const fathomActionHandlers: ProviderActionHandlers<"fathom", FathomActionHandler> = {
   get_account(_input, context) {
     return requestFathomJson({
       apiKey: context.apiKey,

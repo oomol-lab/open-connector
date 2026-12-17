@@ -27,9 +27,9 @@ import {
   resourceObject,
 } from "./schemas.ts";
 
-export const adGroupStatuses: readonly string[] = ["ENABLED", "PAUSED"];
-export const adGroupSystemStatuses: readonly string[] = ["RUNNING", "NOT_RUNNING"];
-export const adGroupDisplayStatuses: readonly string[] = [
+const adGroupStatuses: readonly string[] = ["ENABLED", "PAUSED"];
+const adGroupSystemStatuses: readonly string[] = ["RUNNING", "NOT_RUNNING"];
+const adGroupDisplayStatuses: readonly string[] = [
   "RUNNING",
   "PAUSED",
   "ON_HOLD",
@@ -38,10 +38,10 @@ export const adGroupDisplayStatuses: readonly string[] = [
   "PROCESSING",
   "DELETED",
 ];
-export const pricingModels: readonly string[] = ["CPA", "CPM", "CPT"];
-export const targetingDeviceClasses: readonly string[] = ["IPHONE", "IPAD"];
-export const targetingGenders: readonly string[] = ["M", "F"];
-export const targetingRadiusValues: readonly string[] = ["CLOSE", "MEDIUM", "FAR"];
+const pricingModels: readonly string[] = ["CPA", "CPM", "CPT"];
+const targetingDeviceClasses: readonly string[] = ["IPHONE", "IPAD"];
+const targetingGenders: readonly string[] = ["M", "F"];
+const targetingRadiusValues: readonly string[] = ["CLOSE", "MEDIUM", "FAR"];
 const adGroupQueryFields = ["id", "campaignId", "name", "status", "startTime", "endTime", "deleted"];
 
 const includeOnlyDimension = (description: string, include: JsonSchema) =>

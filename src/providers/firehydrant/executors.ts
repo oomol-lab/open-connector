@@ -33,7 +33,7 @@ interface FirehydrantRequestInput {
   body?: Record<string, unknown>;
 }
 
-export const firehydrantActionHandlers: ProviderActionHandlers<"firehydrant", FirehydrantHandler> = {
+const firehydrantActionHandlers: ProviderActionHandlers<"firehydrant", FirehydrantHandler> = {
   list_incidents(input, context) {
     return listCollection("incidents", "/incidents", input, context, normalizeIncident);
   },

@@ -5,8 +5,8 @@ import { defineProviderAction } from "../../core/provider-definition.ts";
 
 const service = "bluesky";
 
-export const blueskyPostTextMaxBytes = 3000;
-export const blueskyPostTextMaxGraphemes = 300;
+const blueskyPostTextMaxBytes = 3000;
+const blueskyPostTextMaxGraphemes = 300;
 
 const textEncoder = new TextEncoder();
 const graphemeSegmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });

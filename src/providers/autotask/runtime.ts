@@ -19,7 +19,7 @@ import {
   requiredInputString,
 } from "../provider-runtime.ts";
 
-export const autotaskZoneInformationBaseUrl = "https://webservices.autotask.net/atservicesrest";
+const autotaskZoneInformationBaseUrl = "https://webservices.autotask.net/atservicesrest";
 
 const autotaskApiVersionPath = "v1.0";
 const autotaskValidationPath = "Companies/entityInformation";
@@ -27,7 +27,7 @@ const autotaskValidationPath = "Companies/entityInformation";
 type AutotaskPhase = "validate" | "execute";
 type AutotaskEntity = "Companies" | "Contacts" | "Tickets";
 
-export interface AutotaskCredentials {
+interface AutotaskCredentials {
   username: string;
   secret: string;
   integrationCode: string;

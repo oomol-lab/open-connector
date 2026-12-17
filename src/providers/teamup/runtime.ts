@@ -9,7 +9,7 @@ interface ApiKeyProviderActionInput {
   input: Record<string, unknown>;
 }
 
-export const teamupApiBaseUrl = "https://api.teamup.com";
+const teamupApiBaseUrl = "https://api.teamup.com";
 const teamupValidationPath = "/check-access";
 
 type TeamupRequestPhase = "validate" | "execute";

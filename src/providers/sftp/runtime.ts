@@ -46,12 +46,12 @@ interface SftpCredential {
 }
 
 /** Test seams for the raw TCP egress; production uses `node:dns` and `node:net`. */
-export interface SftpDependencies {
+interface SftpDependencies {
   lookup?: GuardedFetchDnsLookup;
   connectSocket?: (options: TcpNetConnectOpts) => Socket;
 }
 
-export interface SftpActionContext {
+interface SftpActionContext {
   credential: SftpCredential;
   /** Host key fingerprint every execution must see, without the `SHA256:` prefix. */
   expectedHostKey: string;

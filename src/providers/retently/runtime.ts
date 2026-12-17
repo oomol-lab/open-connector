@@ -12,7 +12,7 @@ import {
   requiredInputString,
 } from "../provider-runtime.ts";
 
-export const retentlyApiBaseUrl = "https://app.retently.com";
+const retentlyApiBaseUrl = "https://app.retently.com";
 
 type RetentlyPhase = "validate" | "execute";
 type RetentlyActionHandler = ProviderRuntimeHandler<ApiKeyProviderContext>;

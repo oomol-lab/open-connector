@@ -15,10 +15,10 @@ export const blueskyApiBaseUrl = "https://bsky.social";
 
 const createSessionPath = "/xrpc/com.atproto.server.createSession";
 
-export type BlueskyRequestPhase = "validate" | "execute";
+type BlueskyRequestPhase = "validate" | "execute";
 type BlueskyActionHandler = (input: Record<string, unknown>, context: BlueskyContext) => Promise<unknown>;
 
-export interface BlueskySession {
+interface BlueskySession {
   accessJwt: string;
   refreshJwt: string;
   handle: string;

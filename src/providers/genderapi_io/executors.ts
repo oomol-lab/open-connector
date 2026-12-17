@@ -27,7 +27,7 @@ interface GenderapiIoNormalizedPrediction {
   duration: string;
 }
 
-export const genderapiIoActionHandlers: ProviderActionHandlers<"genderapi_io", GenderapiIoActionHandler> = {
+const genderapiIoActionHandlers: ProviderActionHandlers<"genderapi_io", GenderapiIoActionHandler> = {
   async get_gender_by_first_name(input, context) {
     const payload = await requestGenderapiIo(
       "/api",

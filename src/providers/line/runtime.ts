@@ -3,7 +3,7 @@ import type { LineActionName } from "./actions.ts";
 import { optionalRecord, optionalString } from "../../core/cast.ts";
 import { createProviderTimeout, ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
 
-export interface LineCredentialCheck {
+interface LineCredentialCheck {
   providerAccountId?: string;
   accountLabel: string;
   providerScopes: string[];

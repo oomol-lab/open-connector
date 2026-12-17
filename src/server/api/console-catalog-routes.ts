@@ -24,7 +24,7 @@ function requestMatchesEtag(ifNoneMatch: string | undefined, etag: string): bool
   return ifNoneMatch.split(",").some((candidate) => stripWeakPrefix(candidate.trim()) === target);
 }
 
-export interface ConsoleCatalogRoutesOptions {
+interface ConsoleCatalogRoutesOptions {
   catalog: CatalogStore;
   connections: ConnectionService;
   actionSearch: ActionSearchIndexProvider;

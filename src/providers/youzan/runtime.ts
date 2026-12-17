@@ -17,7 +17,7 @@ const youzanTokenUrl = `${youzanApiBaseUrl}/auth/token`;
 
 type YouzanPhase = "validate" | "execute";
 
-export interface YouzanCredential {
+interface YouzanCredential {
   clientId: string;
   clientSecret: string;
   grantId: string;

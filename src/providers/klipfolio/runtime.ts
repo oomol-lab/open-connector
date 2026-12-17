@@ -15,7 +15,7 @@ type KlipfolioPhase = "validate" | "execute";
 type KlipfolioAssetKey = "clients" | "dashboards" | "klips" | "datasources";
 type KlipfolioActionHandler = (input: Record<string, unknown>, context: KlipfolioActionContext) => Promise<unknown>;
 
-export interface KlipfolioActionContext {
+interface KlipfolioActionContext {
   apiKey: string;
   fetcher: typeof fetch;
   signal?: AbortSignal;

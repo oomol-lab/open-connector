@@ -68,7 +68,7 @@ export async function validateClickupCredential(
   };
 }
 
-export async function fetchClickupCurrentAccount(
+async function fetchClickupCurrentAccount(
   accessToken: string,
   authType: "api_key" | "oauth2",
   fetcher: typeof fetch = providerFetch,

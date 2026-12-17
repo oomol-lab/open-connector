@@ -26,7 +26,7 @@ interface AddresszenActionContext {
 
 type AddresszenActionHandler = (input: Record<string, unknown>, context: AddresszenActionContext) => Promise<unknown>;
 
-export const addresszenActionHandlers: ProviderActionHandlers<"addresszen", AddresszenActionHandler> = {
+const addresszenActionHandlers: ProviderActionHandlers<"addresszen", AddresszenActionHandler> = {
   async get_key_availability(_input, context) {
     return requestKeyAvailability(context, "execute");
   },

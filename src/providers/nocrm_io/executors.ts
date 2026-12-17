@@ -33,7 +33,7 @@ interface NocrmContext {
 
 type NocrmActionHandler = (input: Record<string, unknown>, context: NocrmContext) => Promise<unknown>;
 
-export const nocrmIoActionHandlers: ProviderActionHandlers<"nocrm_io", NocrmActionHandler> = {
+const nocrmIoActionHandlers: ProviderActionHandlers<"nocrm_io", NocrmActionHandler> = {
   async list_teams(_input, context) {
     const payload = await requestNocrmJson(context, {
       path: "/api/v2/teams",

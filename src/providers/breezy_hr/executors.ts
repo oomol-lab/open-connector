@@ -28,7 +28,7 @@ interface BreezyHrRequestInput {
   readonly phase: BreezyHrPhase;
 }
 
-export const breezyHrActionHandlers: ProviderActionHandlers<"breezy_hr", BreezyHrActionHandler> = {
+const breezyHrActionHandlers: ProviderActionHandlers<"breezy_hr", BreezyHrActionHandler> = {
   async get_current_user(_input, context) {
     const raw = await requestBreezyHrJson({
       path: "/user",

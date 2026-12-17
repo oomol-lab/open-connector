@@ -12,9 +12,9 @@ import {
 import { createProviderTimeout, ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
 
 export const htmlCssToImageApiBaseUrl = "https://hcti.io";
-export const htmlCssToImageImagePath = "/v1/image";
-export const htmlCssToImageBatchImagePath = "/v1/image/batch";
-export const htmlCssToImageUsagePath = "/v1/usage";
+const htmlCssToImageImagePath = "/v1/image";
+const htmlCssToImageBatchImagePath = "/v1/image/batch";
+const htmlCssToImageUsagePath = "/v1/usage";
 
 const htmlCssToImageRequestTimeoutMs = 31_000;
 const htmlCssToImageValidationBody = {
@@ -25,7 +25,7 @@ const htmlCssToImageValidationBody = {
 
 type HtmlCssToImageRequestPhase = "validate" | "execute";
 
-export interface HtmlCssToImageCredential {
+interface HtmlCssToImageCredential {
   userId: string;
   apiKey: string;
 }

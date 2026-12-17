@@ -10,7 +10,7 @@ import {
   providerInputError,
 } from "../provider-runtime.ts";
 
-export interface HelpdeskCredentialCheck {
+interface HelpdeskCredentialCheck {
   providerAccountId?: string;
   accountLabel: string;
   providerScopes: string[];
@@ -27,7 +27,7 @@ type HelpdeskActionInput = ApiKeyActionRequest & {
 };
 type HelpdeskActionHandler = (input: HelpdeskActionInput, fetcher: typeof fetch) => Promise<unknown>;
 
-export const helpdeskActionHandlers: ProviderActionHandlers<"helpdesk", HelpdeskActionHandler> = {
+const helpdeskActionHandlers: ProviderActionHandlers<"helpdesk", HelpdeskActionHandler> = {
   list_tickets(input, fetcher) {
     return listTickets(input, fetcher);
   },

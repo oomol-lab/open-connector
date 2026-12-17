@@ -57,7 +57,7 @@ interface AltiriaWrappedPayload {
   error?: unknown;
 }
 
-export const altiriaActionHandlers: ProviderActionHandlers<"altiria", AltiriaActionHandler> = {
+const altiriaActionHandlers: ProviderActionHandlers<"altiria", AltiriaActionHandler> = {
   send_sms(input, context) {
     return sendAltiriaSms(input, context);
   },

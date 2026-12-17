@@ -41,7 +41,7 @@ type DocparserRequestInput = {
 };
 type DocparserActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const docparserActionHandlers: ProviderActionHandlers<"docparser", DocparserActionHandler> = {
+const docparserActionHandlers: ProviderActionHandlers<"docparser", DocparserActionHandler> = {
   ping(_input, context) {
     return docparserPing(context, "execute");
   },

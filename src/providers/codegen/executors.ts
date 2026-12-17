@@ -29,7 +29,7 @@ type CodegenActionContext = ApiKeyProviderContext & {
 };
 type CodegenActionHandler = (input: Record<string, unknown>, context: CodegenActionContext) => Promise<unknown>;
 
-export const codegenActionHandlers: ProviderActionHandlers<"codegen", CodegenActionHandler> = {
+const codegenActionHandlers: ProviderActionHandlers<"codegen", CodegenActionHandler> = {
   async get_current_user(_input, context) {
     const user = await requestCodegenJson({
       apiKey: context.apiKey,

@@ -19,7 +19,7 @@ interface FixerRequestInput {
   query?: Record<string, FixerQueryValue>;
 }
 
-export const fixerActionHandlers: ProviderActionHandlers<"fixer", FixerActionHandler> = {
+const fixerActionHandlers: ProviderActionHandlers<"fixer", FixerActionHandler> = {
   get_supported_symbols(_input, context) {
     return fixerRequest(context, {
       path: "/symbols",

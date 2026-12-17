@@ -11,7 +11,7 @@ import {
   runProviderRequest,
 } from "../provider-runtime.ts";
 
-export const papertrailApiBaseUrl = "https://papertrailapp.com/api/v1/";
+const papertrailApiBaseUrl = "https://papertrailapp.com/api/v1/";
 interface PapertrailRequestInput {
   apiKey: string;
   path: string;

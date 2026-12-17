@@ -33,7 +33,7 @@ interface LeadmagicRequestInput {
   mode: LeadmagicMode;
 }
 
-export const leadmagicActionHandlers: ProviderActionHandlers<"leadmagic", LeadmagicActionHandler> = {
+const leadmagicActionHandlers: ProviderActionHandlers<"leadmagic", LeadmagicActionHandler> = {
   async get_credits(_input, context) {
     return normalizeCredits(
       await requestLeadmagicJson(

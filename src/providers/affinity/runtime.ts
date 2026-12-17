@@ -13,7 +13,7 @@ import {
 } from "../provider-runtime.ts";
 
 export const affinityApiBaseUrl = "https://api.affinity.co";
-export const affinityValidationPath = "/v2/auth/whoami";
+const affinityValidationPath = "/v2/auth/whoami";
 
 type AffinityMode = "validation" | "execution";
 type AffinityActionHandler = (input: Record<string, unknown>, context: AffinityActionContext) => Promise<unknown>;

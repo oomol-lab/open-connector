@@ -40,7 +40,7 @@ interface WorkpathPagination {
   link: string | null;
 }
 
-export const workpathActionHandlers: ProviderActionHandlers<"workpath", WorkpathActionHandler> = {
+const workpathActionHandlers: ProviderActionHandlers<"workpath", WorkpathActionHandler> = {
   async list_goals(input, context) {
     assertDateRangePair(input);
     const result = await workpathRequest(context, {

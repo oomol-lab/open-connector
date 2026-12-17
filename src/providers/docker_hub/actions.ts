@@ -191,7 +191,7 @@ const bulkInviteResult = s.object(
   { description: "A single Docker Hub bulk invite result." },
 );
 
-export type DockerHubActionName =
+type DockerHubActionName =
   | "list_repositories"
   | "get_repository"
   | "create_repository"

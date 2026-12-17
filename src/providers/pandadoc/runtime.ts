@@ -27,7 +27,7 @@ type PandadocPhase = "validate" | "execute";
 type PandadocQueryValue = boolean | number | string | string[] | null | undefined;
 type PandadocActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const pandadocActionHandlers: ProviderActionHandlers<"pandadoc", PandadocActionHandler> = {
+const pandadocActionHandlers: ProviderActionHandlers<"pandadoc", PandadocActionHandler> = {
   async list_contacts(input, context) {
     const payload = await requestPandadocJson(context, {
       path: "/public/v1/contacts",

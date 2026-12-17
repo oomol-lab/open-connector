@@ -35,7 +35,7 @@ interface PassslotRequestInput {
 
 const emptyPassslotResponse = Symbol("empty PassSlot response");
 
-export const passslotActionHandlers: ProviderActionHandlers<"passslot", PassslotActionHandler> = {
+const passslotActionHandlers: ProviderActionHandlers<"passslot", PassslotActionHandler> = {
   async list_templates(_input, context) {
     return {
       templates: (await requestPassslotArray({ path: "/templates" }, context)).map(validatePassslotTemplate),

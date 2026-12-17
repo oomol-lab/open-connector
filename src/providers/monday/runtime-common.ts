@@ -13,9 +13,9 @@ import {
 
 export const mondayApiUrl: string = "https://api.monday.com/v2";
 export const mondayApiVersion: string = "2026-04";
-export const mondayUserAgent: string = providerUserAgent;
+const mondayUserAgent: string = providerUserAgent;
 
-export type MondayRequestPhase = "validate" | "execute";
+type MondayRequestPhase = "validate" | "execute";
 type MondayGraphqlError = {
   message?: unknown;
   path?: unknown;
@@ -361,7 +361,7 @@ export function normalizeMondayUser(value: unknown): MondayNormalizedUser {
   }) as MondayNormalizedUser;
 }
 
-export function buildMondayAccountProfile(
+function buildMondayAccountProfile(
   value: unknown,
   options?: {
     includeValidationEndpoint?: boolean;

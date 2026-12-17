@@ -21,8 +21,6 @@ export {
   pickOptionalBoolean,
   pickOptionalInteger,
   pickOptionalString,
-  requiredRecord,
-  stringArray,
 };
 
 export function resolveFileId(input: Record<string, unknown>): string {

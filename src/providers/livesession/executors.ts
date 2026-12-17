@@ -20,7 +20,7 @@ const livesessionCredentialHelpUrl = "https://livesession.dev/docs/api/authentic
 
 type LivesessionActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const livesessionActionHandlers: ProviderActionHandlers<"livesession", LivesessionActionHandler> = {
+const livesessionActionHandlers: ProviderActionHandlers<"livesession", LivesessionActionHandler> = {
   list_sessions(input, context) {
     return listSessions(input, context);
   },

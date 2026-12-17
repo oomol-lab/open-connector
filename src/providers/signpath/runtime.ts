@@ -23,7 +23,7 @@ type SignpathPhase = "validate" | "execute";
 
 export const signpathApiBaseUrl = "https://app.signpath.io/api/v1";
 
-export const signpathActionHandlers: ProviderActionHandlers<"signpath", SignpathActionHandler> = {
+const signpathActionHandlers: ProviderActionHandlers<"signpath", SignpathActionHandler> = {
   async list_signing_policies(input, context) {
     const payload = await requestSignpathJson(
       {

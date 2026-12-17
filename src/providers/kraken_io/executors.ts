@@ -55,7 +55,7 @@ interface KrakenIoActionContext {
   signal?: AbortSignal;
 }
 
-export const krakenIoActionHandlers: ProviderActionHandlers<"kraken_io", KrakenIoActionHandler> = {
+const krakenIoActionHandlers: ProviderActionHandlers<"kraken_io", KrakenIoActionHandler> = {
   get_user_status(_input, context) {
     return fetchKrakenUserStatus(context.apiKey, context.apiSecret, context.fetcher, context.signal, "execute");
   },

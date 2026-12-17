@@ -40,7 +40,7 @@ const leadSearchBodyKeys = [
 type AimfoxPhase = "validate" | "execute";
 type AimfoxActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const aimfoxActionHandlers: ProviderActionHandlers<"aimfox", AimfoxActionHandler> = {
+const aimfoxActionHandlers: ProviderActionHandlers<"aimfox", AimfoxActionHandler> = {
   async list_campaigns(input, context) {
     const payload = await requestAimfoxJson({
       path: "/campaigns",

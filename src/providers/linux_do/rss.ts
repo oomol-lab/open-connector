@@ -1,12 +1,12 @@
 import Parser from "rss-parser";
 
-export interface LinuxDoFeedMeta {
+interface LinuxDoFeedMeta {
   title: string | null;
   link: string | null;
   description: string | null;
 }
 
-export interface LinuxDoTopicSummary {
+interface LinuxDoTopicSummary {
   id: number | null;
   title: string | null;
   url: string | null;
@@ -21,7 +21,7 @@ export interface LinuxDoTopicSummary {
   raw: Record<string, unknown>;
 }
 
-export interface LinuxDoPostSummary {
+interface LinuxDoPostSummary {
   id: number | null;
   topicId: number | null;
   postNumber: number | null;
@@ -34,7 +34,7 @@ export interface LinuxDoPostSummary {
   raw: Record<string, unknown>;
 }
 
-export interface LinuxDoBadgeGrant {
+interface LinuxDoBadgeGrant {
   grantee: string | null;
   username: string | null;
   grantedAt: string | null;
@@ -43,19 +43,19 @@ export interface LinuxDoBadgeGrant {
   raw: Record<string, unknown>;
 }
 
-export interface LinuxDoTopicFeed {
+interface LinuxDoTopicFeed {
   feed: LinuxDoFeedMeta;
   topics: LinuxDoTopicSummary[];
   count: number;
 }
 
-export interface LinuxDoPostFeed {
+interface LinuxDoPostFeed {
   feed: LinuxDoFeedMeta;
   posts: LinuxDoPostSummary[];
   count: number;
 }
 
-export interface LinuxDoBadgeFeed {
+interface LinuxDoBadgeFeed {
   feed: LinuxDoFeedMeta;
   grants: LinuxDoBadgeGrant[];
   count: number;
@@ -153,7 +153,7 @@ function normalizeBadgeGrant(item: ParsedLinuxDoRssItem): LinuxDoBadgeGrant {
   };
 }
 
-export function extractTopicId(link?: string | null, guid?: string | null): number | null {
+function extractTopicId(link?: string | null, guid?: string | null): number | null {
   const fromGuid = guid?.match(/topic-(\d+)/);
   if (fromGuid) {
     return Number(fromGuid[1]);
@@ -168,7 +168,7 @@ interface LinuxDoPostRef {
   postId: number | null;
 }
 
-export function extractPostRef(link?: string | null, guid?: string | null): LinuxDoPostRef {
+function extractPostRef(link?: string | null, guid?: string | null): LinuxDoPostRef {
   const topicMatch = link?.match(/\/t\/[^/]+\/(\d+)/);
   const hashMatch = link?.match(/#post[_-](\d+)/);
   const pathMatch = link?.match(/\/t\/[^/]+\/\d+\/(\d+)/);
@@ -190,7 +190,7 @@ export function extractPostRef(link?: string | null, guid?: string | null): Linu
   };
 }
 
-export function extractUsernameFromGuid(guid?: string | null): string | null {
+function extractUsernameFromGuid(guid?: string | null): string | null {
   const match = guid?.match(/[?&]username=([^&]+)/);
   if (!match?.[1]) {
     return null;
@@ -202,7 +202,7 @@ export function extractUsernameFromGuid(guid?: string | null): string | null {
   }
 }
 
-export function yesNoToBool(value?: string | null): boolean | null {
+function yesNoToBool(value?: string | null): boolean | null {
   if (value == null) {
     return null;
   }

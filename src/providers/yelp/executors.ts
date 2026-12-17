@@ -13,7 +13,7 @@ const yelpValidationPath = "/v3/businesses/search";
 type YelpQueryValue = string | number | boolean | undefined;
 type YelpActionHandler = ProviderRuntimeHandler<ApiKeyProviderContext>;
 
-export const yelpActionHandlers: ProviderActionHandlers<"yelp", YelpActionHandler> = {
+const yelpActionHandlers: ProviderActionHandlers<"yelp", YelpActionHandler> = {
   async search_businesses(input, context) {
     validateSearchInput(input);
     const payload = await requestYelpJson({

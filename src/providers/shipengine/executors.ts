@@ -19,7 +19,7 @@ interface ShipengineRequestInput {
 type ShipengineRequestPhase = "validate" | "execute";
 type ShipengineActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const shipengineActionHandlers: ProviderActionHandlers<"shipengine", ShipengineActionHandler> = {
+const shipengineActionHandlers: ProviderActionHandlers<"shipengine", ShipengineActionHandler> = {
   validate_addresses(input, context) {
     return validateAddresses(input, context);
   },

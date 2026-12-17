@@ -87,7 +87,7 @@ const postFields = `
   topics { ${topicSummaryFields} }
 `;
 
-export const slabActionHandlers: ProviderActionHandlers<"slab", SlabActionHandler> = {
+const slabActionHandlers: ProviderActionHandlers<"slab", SlabActionHandler> = {
   async get_organization(_input, context) {
     const data = await requestSlabData(
       {

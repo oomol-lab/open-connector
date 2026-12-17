@@ -21,8 +21,8 @@ import {
   urlString,
 } from "./schemas.ts";
 
-export const phasedReleaseStates: readonly string[] = ["INACTIVE", "ACTIVE", "PAUSED", "COMPLETE"];
-export const reviewSubmissionStates: readonly string[] = [
+const phasedReleaseStates: readonly string[] = ["INACTIVE", "ACTIVE", "PAUSED", "COMPLETE"];
+const reviewSubmissionStates: readonly string[] = [
   "READY_FOR_REVIEW",
   "WAITING_FOR_REVIEW",
   "IN_REVIEW",
@@ -31,7 +31,7 @@ export const reviewSubmissionStates: readonly string[] = [
   "COMPLETING",
   "COMPLETE",
 ];
-export const reviewSubmissionItemStates: readonly string[] = [
+const reviewSubmissionItemStates: readonly string[] = [
   "READY_FOR_REVIEW",
   "ACCEPTED",
   "APPROVED",
@@ -48,7 +48,7 @@ const boundedString = (description: string, maxLength: number) => s.nonWhitespac
 
 const buildFields = buildResource.properties as Record<string, JsonSchema>;
 const { id: _buildId, preReleaseVersion: _preReleaseVersion, ...attachedBuildFields } = buildFields;
-export const attachedBuildResource: JsonSchema = s.nullable(
+const attachedBuildResource: JsonSchema = s.nullable(
   resourceObject(
     "The build attached to an App Store version, or null when no build has been selected yet.",
     "App Store Connect identifier for the build.",
@@ -56,7 +56,7 @@ export const attachedBuildResource: JsonSchema = s.nullable(
   ),
 );
 
-export const appStoreVersionLocalizationResource: JsonSchema = resourceObject(
+const appStoreVersionLocalizationResource: JsonSchema = resourceObject(
   "The App Store metadata of one version in one locale.",
   "App Store Connect identifier for the version localization.",
   {
@@ -70,7 +70,7 @@ export const appStoreVersionLocalizationResource: JsonSchema = resourceObject(
   },
 );
 
-export const appStoreVersionPhasedReleaseResource: JsonSchema = resourceObject(
+const appStoreVersionPhasedReleaseResource: JsonSchema = resourceObject(
   "The phased release configuration of an App Store version.",
   "App Store Connect identifier for the phased release.",
   {
@@ -84,7 +84,7 @@ export const appStoreVersionPhasedReleaseResource: JsonSchema = resourceObject(
   },
 );
 
-export const appStoreReviewDetailResource: JsonSchema = resourceObject(
+const appStoreReviewDetailResource: JsonSchema = resourceObject(
   "The App Review contact and demo account information of an App Store version.",
   "App Store Connect identifier for the review detail.",
   {
@@ -99,7 +99,7 @@ export const appStoreReviewDetailResource: JsonSchema = resourceObject(
   },
 );
 
-export const reviewSubmissionResource: JsonSchema = resourceObject(
+const reviewSubmissionResource: JsonSchema = resourceObject(
   "A review submission that bundles the items sent to App Review together.",
   "App Store Connect identifier for the review submission.",
   {
@@ -115,7 +115,7 @@ export const reviewSubmissionResource: JsonSchema = resourceObject(
   ["appStoreVersionForReviewId"],
 );
 
-export const reviewSubmissionItemResource: JsonSchema = resourceObject(
+const reviewSubmissionItemResource: JsonSchema = resourceObject(
   "One item inside a review submission. Exactly one of the identifier fields is set, naming the record being reviewed.",
   "App Store Connect identifier for the review submission item.",
   {

@@ -25,7 +25,7 @@ interface DetectLanguageRequestInput {
 
 type DetectLanguageActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const detectLanguageActionHandlers: ProviderActionHandlers<"detect_language", DetectLanguageActionHandler> = {
+const detectLanguageActionHandlers: ProviderActionHandlers<"detect_language", DetectLanguageActionHandler> = {
   async detect_text(input, context) {
     const payload = await requestDetectLanguage({
       path: "/detect",

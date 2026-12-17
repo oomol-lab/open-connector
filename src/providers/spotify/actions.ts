@@ -16,7 +16,7 @@ const snapshotOutput = s.actionOutput(
   "Spotify playlist mutation result.",
 );
 
-export type SpotifyActionName =
+type SpotifyActionName =
   | "get_current_user_profile"
   | "search_items"
   | "get_user_top_tracks"

@@ -26,7 +26,7 @@ interface QltyActionContext {
 
 type QltyActionHandler = (input: Record<string, unknown>, context: QltyActionContext) => Promise<unknown>;
 
-export const qltyActionHandlers: ProviderActionHandlers<"qlty", QltyActionHandler> = {
+const qltyActionHandlers: ProviderActionHandlers<"qlty", QltyActionHandler> = {
   async get_authenticated_user(_input, context): Promise<unknown> {
     const user = await requestQlty({ path: "/user" }, context);
     return { user, raw: user };

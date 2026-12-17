@@ -31,7 +31,7 @@ const paths: Record<string, string> = {
   search_active_unblock_requests: "/api/unblock-requests/active/search",
 };
 
-export const zorusActionHandlers: ProviderActionHandlers<"zorus", Handler> = {
+const zorusActionHandlers: ProviderActionHandlers<"zorus", Handler> = {
   search_customers(input, context) {
     return searchZorus(paths.search_customers, input, context);
   },

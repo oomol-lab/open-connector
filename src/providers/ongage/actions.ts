@@ -72,7 +72,7 @@ const updateContactSchema = s.oneOf(
   { description: "One existing Ongage contact and the fields to update." },
 );
 
-export type OngageActionName =
+type OngageActionName =
   | "list_lists"
   | "get_list"
   | "get_contact_by_email"

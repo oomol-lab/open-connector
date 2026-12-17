@@ -7,7 +7,7 @@ import {
   providerResponseError,
 } from "../provider-runtime.ts";
 
-export const mintlifyApiBaseUrl = "https://api.mintlify.com/v1";
+const mintlifyApiBaseUrl = "https://api.mintlify.com/v1";
 type MintlifyRequestPhase = "validate" | "execute";
 
 export async function validateMintlifyCredential(

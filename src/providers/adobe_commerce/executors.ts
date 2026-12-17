@@ -44,7 +44,7 @@ type AdobeCommerceRequestMode = "validate" | "execute";
 type QueryValue = string | number | boolean | undefined;
 type AdobeCommerceActionHandler = (input: Record<string, unknown>, context: AdobeCommerceContext) => Promise<unknown>;
 
-export const adobeCommerceActionHandlers: ProviderActionHandlers<"adobe_commerce", AdobeCommerceActionHandler> = {
+const adobeCommerceActionHandlers: ProviderActionHandlers<"adobe_commerce", AdobeCommerceActionHandler> = {
   async list_products(input, context) {
     const payload = await requestAdobeCommerceJson({
       context: {

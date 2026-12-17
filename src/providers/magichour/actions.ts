@@ -137,7 +137,7 @@ const actionLifecycles: Record<string, ActionDefinition["asyncLifecycle"]> = {
     statusActionId: "magichour.get_audio_projects",
   },
 };
-export interface MagicHourRoute {
+interface MagicHourRoute {
   path: string;
   method: string;
   parameters: Array<{

@@ -16,7 +16,7 @@ export class RemoteHttpError extends Error {
   }
 }
 
-export interface RemoteHttpOptions {
+interface RemoteHttpOptions {
   url: string | URL;
   label: string;
   init?: RequestInit;
@@ -26,7 +26,7 @@ export interface RemoteHttpOptions {
   allowTrustedHosts?: boolean;
 }
 
-export interface RemoteJsonOptions {
+interface RemoteJsonOptions {
   label: string;
   maxBytes: number;
   signal?: AbortSignal;

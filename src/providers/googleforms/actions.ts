@@ -262,7 +262,7 @@ export const googleFormsActions: ActionDefinition[] = actions.map((source) =>
   }),
 );
 
-export type GoogleFormsActionName =
+type GoogleFormsActionName =
   | "create_form"
   | "get_form"
   | "batch_update_form"

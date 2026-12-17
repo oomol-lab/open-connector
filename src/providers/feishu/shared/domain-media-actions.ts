@@ -2,7 +2,7 @@ import type { ActionDefinition } from "../../../core/types.ts";
 
 import { s } from "../../../core/json-schema.ts";
 import { defineProviderAction } from "../../../core/provider-definition.ts";
-export const feishuDomainMediaProviderPermissions = {
+const feishuDomainMediaProviderPermissions = {
   mediaUpload: "docs:document.media:upload",
   mediaDownload: "docs:document.media:download",
   documentRead: "docx:document:readonly",

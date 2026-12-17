@@ -20,7 +20,7 @@ const rankingToSortBy: Record<string, string> = {
   catalyst: "catalyst_events",
 };
 
-export const coinmarketcalActionHandlers: ProviderActionHandlers<"coinmarketcal", CoinmarketcalActionHandler> = {
+const coinmarketcalActionHandlers: ProviderActionHandlers<"coinmarketcal", CoinmarketcalActionHandler> = {
   async list_event_categories(_input, context) {
     const payload = await requestCoinmarketcalJson("/categories", {}, context, "execute");
     const normalized = normalizeCoinmarketcalListPayload(payload);

@@ -26,7 +26,7 @@ export const proxy: ProviderProxyExecutor = defineProviderProxy({
 
 type KlicktippActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const klicktippActionHandlers: ProviderActionHandlers<"klicktipp", KlicktippActionHandler> = {
+const klicktippActionHandlers: ProviderActionHandlers<"klicktipp", KlicktippActionHandler> = {
   async signin(input, context): Promise<unknown> {
     const payload = await requestKlicktippJson("/subscriber/signin", buildSigninBody(input), context);
     return {

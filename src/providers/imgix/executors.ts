@@ -23,7 +23,7 @@ interface ImgixRequestInput {
   phase: ImgixRequestPhase;
 }
 
-export const imgixActionHandlers: ProviderActionHandlers<"imgix", ImgixActionHandler> = {
+const imgixActionHandlers: ProviderActionHandlers<"imgix", ImgixActionHandler> = {
   list_sources(input, context) {
     return executeListSources(input, context);
   },

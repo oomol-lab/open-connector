@@ -5,7 +5,7 @@ import { defineProviderAction } from "../../core/provider-definition.ts";
 
 const service = "linkup";
 
-export type LinkupActionName =
+type LinkupActionName =
   | "get_credits_balance"
   | "search_results"
   | "search_answer"

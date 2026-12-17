@@ -6,7 +6,7 @@ import { optionalInteger, optionalRecord, optionalString } from "../../core/cast
 import { ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
 
 export const umamiApiBaseUrl = "https://api.umami.is";
-export const umamiValidationPath = "/api/auth/verify";
+const umamiValidationPath = "/api/auth/verify";
 
 type UmamiActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 

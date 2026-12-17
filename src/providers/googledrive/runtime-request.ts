@@ -16,7 +16,7 @@ export type GoogleQueryValue = string | readonly string[] | undefined;
 
 const defaultService = "googledrive";
 
-export interface GoogleRequestOptions {
+interface GoogleRequestOptions {
   accessToken: string;
   fetcher: ProviderFetch;
   signal?: AbortSignal;

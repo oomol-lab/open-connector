@@ -171,7 +171,7 @@ interface ShopifyPartnerContext {
 
 type ShopifyPartnerActionHandler = (input: Record<string, unknown>, context: ShopifyPartnerContext) => Promise<unknown>;
 
-export const shopifyPartnerActionHandlers: ProviderActionHandlers<"shopify_partner", ShopifyPartnerActionHandler> = {
+const shopifyPartnerActionHandlers: ProviderActionHandlers<"shopify_partner", ShopifyPartnerActionHandler> = {
   async get_app(input, context) {
     const payload = await requestShopifyPartnerGraphQL(context, {
       query: getAppQuery,

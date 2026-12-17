@@ -61,7 +61,7 @@ interface WordpressConnection {
   siteUrl: string;
 }
 
-export interface WordpressActionContext extends WordpressConnection {
+interface WordpressActionContext extends WordpressConnection {
   fetcher: typeof fetch;
   signal?: AbortSignal;
 }

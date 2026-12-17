@@ -9,7 +9,7 @@ import {
   providerUserAgent,
 } from "../provider-runtime.ts";
 
-export const juniperMistDefaultApiBaseUrl = "https://api.mist.com/api/v1";
+const juniperMistDefaultApiBaseUrl = "https://api.mist.com/api/v1";
 
 const juniperMistApiBasePath = "/api/v1";
 const juniperMistAllowedApiOrigins = [

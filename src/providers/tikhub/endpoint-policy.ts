@@ -2,7 +2,7 @@ import { TikHubRequestError } from "./errors.ts";
 
 export type TikHubEndpointMethod = "GET" | "POST";
 
-export interface TikHubEndpointPolicyMatch {
+interface TikHubEndpointPolicyMatch {
   placeholders: string[];
   requiredScope: string;
 }

@@ -18,10 +18,7 @@ interface WappalyzerJsonResponse {
   };
 }
 
-export const wappalyzerActionHandlers: ProviderActionHandlers<
-  "wappalyzer",
-  ProviderRuntimeHandler<ApiKeyProviderContext>
-> = {
+const wappalyzerActionHandlers: ProviderActionHandlers<"wappalyzer", ProviderRuntimeHandler<ApiKeyProviderContext>> = {
   get_credits_balance(_input, context) {
     return getCreditsBalance(context);
   },

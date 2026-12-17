@@ -19,7 +19,7 @@ interface WriterRequestInput {
   mode: WriterRequestMode;
 }
 
-export const writerActionHandlers: ProviderActionHandlers<"writer", WriterActionHandler> = {
+const writerActionHandlers: ProviderActionHandlers<"writer", WriterActionHandler> = {
   list_models(_input, context) {
     return writerRequest(context, {
       path: "/v1/models",

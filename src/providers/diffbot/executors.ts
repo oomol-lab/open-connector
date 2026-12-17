@@ -20,7 +20,7 @@ interface DiffbotContext {
 
 type DiffbotActionHandler = (input: Record<string, unknown>, context: DiffbotContext) => Promise<unknown>;
 
-export const diffbotActionHandlers: ProviderActionHandlers<"diffbot", DiffbotActionHandler> = {
+const diffbotActionHandlers: ProviderActionHandlers<"diffbot", DiffbotActionHandler> = {
   extract_article(input, context) {
     return requestDiffbotArticle(input, context, "execute");
   },

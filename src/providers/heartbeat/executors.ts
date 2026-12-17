@@ -21,7 +21,7 @@ const credentialHelpUrl = "https://help.heartbeat.chat/hc/en-us/articles/3325771
 type HeartbeatRequestPhase = "validate" | "execute";
 type HeartbeatActionHandler = ProviderRuntimeHandler<ApiKeyProviderContext>;
 
-export const heartbeatActionHandlers: ProviderActionHandlers<"heartbeat", HeartbeatActionHandler> = {
+const heartbeatActionHandlers: ProviderActionHandlers<"heartbeat", HeartbeatActionHandler> = {
   async list_users(_input, context) {
     return {
       users: requireResourceArray(

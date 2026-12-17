@@ -30,7 +30,7 @@ const rentmanItemPathByAction: Partial<Record<RentmanActionName, string>> = {
 
 type RentmanActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const rentmanActionHandlers: ProviderActionHandlers<"rentman", RentmanActionHandler> = {
+const rentmanActionHandlers: ProviderActionHandlers<"rentman", RentmanActionHandler> = {
   list_contacts(input, context) {
     return executeListAction("list_contacts", input, context);
   },

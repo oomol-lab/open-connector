@@ -29,7 +29,7 @@ interface XeroRequestOptions {
   tenantId?: string;
 }
 
-export const xeroActionHandlers: ProviderActionHandlers<"xero", XeroHandler> = {
+const xeroActionHandlers: ProviderActionHandlers<"xero", XeroHandler> = {
   async list_organisations(_input, context): Promise<unknown> {
     const connections = arrayPayload(
       await requestJson({

@@ -259,10 +259,7 @@ const addCartLinesMutation = `mutation ShopifyStorefrontAddCartLines($cartId: ID
 
 ${cartFieldsFragment}`;
 
-export const shopifyStorefrontActionHandlers: ProviderActionHandlers<
-  "shopify_storefront",
-  ShopifyStorefrontActionHandler
-> = {
+const shopifyStorefrontActionHandlers: ProviderActionHandlers<"shopify_storefront", ShopifyStorefrontActionHandler> = {
   async get_shop(_input, context) {
     const payload = await requestShopifyStorefrontGraphQL(context, { query: currentShopQuery });
     return {

@@ -39,7 +39,7 @@ interface KontentAiRequestResult {
   continuationToken: string | null;
 }
 
-export const kontentAiActionHandlers: ProviderActionHandlers<"kontent_ai", KontentAiActionHandler> = {
+const kontentAiActionHandlers: ProviderActionHandlers<"kontent_ai", KontentAiActionHandler> = {
   list_content_items(input, context) {
     return listKontentAiContentItems(input, context);
   },

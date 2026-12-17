@@ -5,7 +5,7 @@ import type { ProviderFetch } from "../provider-runtime.ts";
 import { compactObject, optionalNumber, optionalRecord, optionalString } from "../../core/cast.ts";
 import { providerUserAgent, ProviderRequestError } from "../provider-runtime.ts";
 
-export const makeDefaultZoneUrl = "https://eu1.make.com";
+const makeDefaultZoneUrl = "https://eu1.make.com";
 
 const makeApiVersionPath = "/api/v2";
 const makeValidationPath = "/users/me";

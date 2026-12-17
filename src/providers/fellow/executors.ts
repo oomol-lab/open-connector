@@ -28,7 +28,7 @@ interface FellowActionContext {
 
 type FellowActionHandler = (input: Record<string, unknown>, context: FellowActionContext) => Promise<unknown>;
 
-export const fellowActionHandlers: ProviderActionHandlers<"fellow", FellowActionHandler> = {
+const fellowActionHandlers: ProviderActionHandlers<"fellow", FellowActionHandler> = {
   get_current_user(_input, context) {
     return requestFellowJson({
       context,

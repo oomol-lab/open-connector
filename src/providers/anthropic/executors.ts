@@ -18,7 +18,7 @@ const anthropicApiVersion = "2023-06-01";
 
 type AnthropicActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const anthropicActionHandlers: ProviderActionHandlers<"anthropic", AnthropicActionHandler> = {
+const anthropicActionHandlers: ProviderActionHandlers<"anthropic", AnthropicActionHandler> = {
   list_models(input, context) {
     return anthropicListModels(input, context);
   },

@@ -43,7 +43,7 @@ interface DecodedPixellabImage {
   extension: "png" | "jpg";
 }
 
-export interface NormalizedPixellabUsage {
+interface NormalizedPixellabUsage {
   type: "usd" | "generations";
   usd?: number;
   generations?: number;

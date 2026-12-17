@@ -39,7 +39,7 @@ interface BrowserUseRequestInput {
 
 type BrowserUseActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const browserUseActionHandlers: ProviderActionHandlers<"browser_use", BrowserUseActionHandler> = {
+const browserUseActionHandlers: ProviderActionHandlers<"browser_use", BrowserUseActionHandler> = {
   async run_task(input, context) {
     const session = await requestBrowserUseJson({
       method: "POST",

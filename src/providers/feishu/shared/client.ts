@@ -5,11 +5,11 @@ import { createProviderTimeout, ProviderRequestError, providerUserAgent } from "
 
 export type FeishuIdentity = "user" | "tenant";
 
-export type FeishuHttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+type FeishuHttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 export type FeishuQueryValue = string | readonly string[] | number | boolean | null | undefined;
 
-export interface FeishuJsonRequestInput {
+interface FeishuJsonRequestInput {
   readonly method?: FeishuHttpMethod;
   readonly path: string;
   readonly query?: Readonly<Record<string, FeishuQueryValue>> | readonly (readonly [string, string])[];
@@ -30,14 +30,14 @@ export interface FeishuActionRuntimeContext {
   readonly signal?: AbortSignal;
 }
 
-export interface CreateFeishuJsonRequestInput extends Pick<
+interface CreateFeishuJsonRequestInput extends Pick<
   FeishuActionRuntimeContext,
   "openBaseUrl" | "accessToken" | "fetcher" | "signal"
 > {
   readonly phase?: "validate" | "execute";
 }
 
-export interface FeishuMultipartRequestInput {
+interface FeishuMultipartRequestInput {
   readonly openBaseUrl: string;
   readonly accessToken: string;
   readonly fetcher: typeof fetch;
@@ -46,7 +46,7 @@ export interface FeishuMultipartRequestInput {
   readonly signal?: AbortSignal;
 }
 
-export interface FeishuRawRequestInput {
+interface FeishuRawRequestInput {
   readonly openBaseUrl: string;
   readonly accessToken: string;
   readonly fetcher: typeof fetch;

@@ -41,7 +41,7 @@ export const ouraOauthScopes: string[] = [
  * are filtered by calendar day, time series by timestamp, and a few
  * collections accept no window at all.
  */
-export type OuraCollectionWindow = "date" | "datetime" | "none";
+type OuraCollectionWindow = "date" | "datetime" | "none";
 
 /**
  * One Oura user data collection exposed as a `list_*` (and usually `get_*`)

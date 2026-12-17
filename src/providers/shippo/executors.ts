@@ -43,7 +43,7 @@ interface ShippoRequestInput {
 
 type ShippoActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const shippoActionHandlers: ProviderActionHandlers<"shippo", ShippoActionHandler> = {
+const shippoActionHandlers: ProviderActionHandlers<"shippo", ShippoActionHandler> = {
   list_addresses(input, context) {
     return requestAndWrapShippoPaginatedJson({
       path: "/addresses/",

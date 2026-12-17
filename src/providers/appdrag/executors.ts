@@ -42,7 +42,7 @@ interface AppdragResponse {
 
 type AppdragActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const appdragActionHandlers: ProviderActionHandlers<"appdrag", AppdragActionHandler> = {
+const appdragActionHandlers: ProviderActionHandlers<"appdrag", AppdragActionHandler> = {
   execute_function(input, context) {
     return executeFunction(input, context);
   },

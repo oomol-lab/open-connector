@@ -20,7 +20,7 @@ const pageResult = s.actionOutput(
   "One normalized OCR page result.",
 );
 
-export type OcrspaceActionName = "extract_text" | "get_conversion_stats";
+type OcrspaceActionName = "extract_text" | "get_conversion_stats";
 
 export const ocrspaceActions: ActionDefinition[] = [
   action(

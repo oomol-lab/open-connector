@@ -42,7 +42,7 @@ interface ActivecampaignRequestOptions {
   notFoundAsInvalidInput?: boolean;
 }
 
-export const activecampaignActionHandlers: ProviderActionHandlers<"activecampaign", ActivecampaignActionHandler> = {
+const activecampaignActionHandlers: ProviderActionHandlers<"activecampaign", ActivecampaignActionHandler> = {
   get_current_user(input, context) {
     return getCurrentUser(input, context);
   },
@@ -88,7 +88,7 @@ export const credentialValidators: CredentialValidators = {
   },
 };
 
-export async function validateActivecampaignCredential(
+async function validateActivecampaignCredential(
   apiKey: string,
   values: Record<string, string>,
   fetcher: typeof fetch,
@@ -128,7 +128,7 @@ export async function validateActivecampaignCredential(
   };
 }
 
-export function normalizeActivecampaignApiUrl(input?: string): string {
+function normalizeActivecampaignApiUrl(input?: string): string {
   const raw = input?.trim();
   if (!raw) {
     throw new ProviderRequestError(400, "apiUrl is required");

@@ -30,7 +30,7 @@ export interface TextmagicActionContext {
   signal?: AbortSignal;
 }
 
-export interface TextmagicCredentialInput {
+interface TextmagicCredentialInput {
   apiKey: string;
   username: string;
 }

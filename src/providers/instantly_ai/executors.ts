@@ -21,7 +21,7 @@ type InstantlyAiRequestPhase = "validate" | "execute";
 type InstantlyAiMethod = "GET" | "POST";
 type InstantlyAiActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const instantlyAiActionHandlers: ProviderActionHandlers<"instantly_ai", InstantlyAiActionHandler> = {
+const instantlyAiActionHandlers: ProviderActionHandlers<"instantly_ai", InstantlyAiActionHandler> = {
   list_campaigns(input, context) {
     return instantlyAiGetJson(buildListCampaignsPath(input), context, "execute");
   },

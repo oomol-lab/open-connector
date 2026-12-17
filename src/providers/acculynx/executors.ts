@@ -38,7 +38,7 @@ interface AcculynxActionContext {
 
 type AcculynxActionHandler = (input: Record<string, unknown>, context: AcculynxActionContext) => Promise<unknown>;
 
-export const acculynxActionHandlers: ProviderActionHandlers<"acculynx", AcculynxActionHandler> = {
+const acculynxActionHandlers: ProviderActionHandlers<"acculynx", AcculynxActionHandler> = {
   get_company_settings: async (_input, context) => {
     const payload = await acculynxRequestJson({
       path: companySettingsPath,

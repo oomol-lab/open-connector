@@ -10,7 +10,7 @@ import { isScope, scopeMessage } from "../../core/scope.ts";
 import { scopeOwner } from "../storage/connection-request-store.ts";
 import { jsonError } from "./http-utils.ts";
 
-export interface ScopeRoutesOptions {
+interface ScopeRoutesOptions {
   connections: ConnectionService;
   oauthFlow: OAuthFlowService;
   actions: ActionRunner;

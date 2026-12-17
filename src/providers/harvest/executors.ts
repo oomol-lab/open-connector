@@ -70,7 +70,7 @@ interface HarvestPagination {
   links?: HarvestLinks;
 }
 
-export const harvestActionHandlers: ProviderActionHandlers<"harvest", HarvestActionHandler> = {
+const harvestActionHandlers: ProviderActionHandlers<"harvest", HarvestActionHandler> = {
   get_current_user(_input, context) {
     return getCurrentUser(context);
   },

@@ -292,7 +292,7 @@ const videoGetResultInputSchema = s.object("Input parameters for querying a Jime
   task_id: taskIdSchema,
 });
 
-export type JimengAiActionName =
+type JimengAiActionName =
   | "submit_image_generation_4_0"
   | "get_image_generation_4_0_result"
   | "submit_image_generation_4_6"

@@ -32,7 +32,7 @@ interface DigitalOceanContext {
 
 type DigitalOceanActionHandler = (input: Record<string, unknown>, context: DigitalOceanContext) => Promise<unknown>;
 
-export const digitalOceanActionHandlers: ProviderActionHandlers<"digital_ocean", DigitalOceanActionHandler> = {
+const digitalOceanActionHandlers: ProviderActionHandlers<"digital_ocean", DigitalOceanActionHandler> = {
   get_account(_input, context) {
     return getAccount(context);
   },

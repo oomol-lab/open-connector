@@ -1,5 +1,5 @@
-export const esaReadScope = "read";
-export const esaWriteScope = "write";
+const esaReadScope = "read";
+const esaWriteScope = "write";
 
 export const esaReadScopes: string[] = [esaReadScope];
 export const esaWriteScopes: string[] = [esaWriteScope];

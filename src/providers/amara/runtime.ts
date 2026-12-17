@@ -11,7 +11,7 @@ import {
 } from "../../core/cast.ts";
 import { ProviderRequestError } from "../provider-runtime.ts";
 
-export const amaraApiBaseUrl = "https://amara.org/api";
+const amaraApiBaseUrl = "https://amara.org/api";
 
 type JsonRecord = Record<string, unknown>;
 

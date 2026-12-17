@@ -6,7 +6,7 @@ export function extractFeishuMailDraftId(data: Record<string, unknown>, fallback
   return requireFeishuResponseString(optionalRecord(data.draft)?.id ?? fallback, "draft.id");
 }
 
-export interface FeishuMailMessagePage {
+interface FeishuMailMessagePage {
   items: string[];
   hasMore: boolean;
   pageToken: string | null;

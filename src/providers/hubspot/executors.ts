@@ -15,7 +15,7 @@ const service = "hubspot";
 
 type HubspotActionHandler = (input: Record<string, unknown>, context: OAuthProviderContext) => Promise<unknown>;
 
-export const hubspotActionHandlers: ProviderActionHandlers<"hubspot", HubspotActionHandler> = {
+const hubspotActionHandlers: ProviderActionHandlers<"hubspot", HubspotActionHandler> = {
   search_crm_objects(input, context) {
     return executeHubspotAction(
       { actionName: "search_crm_objects", input, accessToken: context.accessToken },

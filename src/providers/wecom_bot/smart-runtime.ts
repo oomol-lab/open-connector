@@ -42,7 +42,7 @@ interface WecomMcpConfigCacheEntry {
   config: WecomMcpConfig;
 }
 
-export interface WecomSmartBotRuntime {
+interface WecomSmartBotRuntime {
   credential: WecomSmartBotCredential;
   fetcher: typeof fetch;
   transitFiles?: TransitFileWriter;

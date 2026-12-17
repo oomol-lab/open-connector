@@ -26,7 +26,7 @@ type ApifyRequestPhase = "validate" | "execute";
 
 type ApifyActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const apifyActionHandlers: ProviderActionHandlers<"apify", ApifyActionHandler> = {
+const apifyActionHandlers: ProviderActionHandlers<"apify", ApifyActionHandler> = {
   get_current_user(_input, context) {
     return getCurrentUser(context);
   },

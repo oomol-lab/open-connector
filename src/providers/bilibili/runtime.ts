@@ -97,7 +97,7 @@ export async function createBilibiliContext(
   };
 }
 
-export interface BilibiliSignedHeadersInput {
+interface BilibiliSignedHeadersInput {
   clientId: string;
   appSecret: string;
   accessToken: string;
@@ -139,7 +139,7 @@ export function createBilibiliSignedHeaders(input: BilibiliSignedHeadersInput): 
   };
 }
 
-export interface BilibiliApiRequestOptions {
+interface BilibiliApiRequestOptions {
   method?: "GET" | "POST";
   /** Endpoint path under https://member.bilibili.com/arcopen/fn, for example /archive/viewlist. */
   path: string;
@@ -173,7 +173,7 @@ export async function bilibiliApiRequest(
   );
 }
 
-export interface BilibiliFormRequestOptions {
+interface BilibiliFormRequestOptions {
   /** Endpoint path under https://member.bilibili.com/arcopen/fn. */
   path: string;
   /** Form fields; undefined values are skipped. */
@@ -273,7 +273,7 @@ export function readBilibiliReplyIncrement(data: Record<string, unknown>): numbe
   return optionalNumber(data.inc_reply) ?? optionalNumber(data.icn_reply);
 }
 
-export interface BilibiliOAuthTokenRequest {
+interface BilibiliOAuthTokenRequest {
   url: string;
   fields: Record<string, string>;
   fetcher: ProviderFetch;

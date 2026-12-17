@@ -40,7 +40,7 @@ interface WangdianRequest {
   phase: WangdianRequestPhase;
 }
 
-export interface WangdianCredential {
+interface WangdianCredential {
   sid: string;
   appKey: string;
   appSecret: string;
@@ -121,7 +121,7 @@ export function readWangdianCredential(values: Record<string, string>): Wangdian
   };
 }
 
-export function createWangdianSignature(parameters: Record<string, string>, appSecret: string): string {
+function createWangdianSignature(parameters: Record<string, string>, appSecret: string): string {
   const canonical = Object.entries(parameters)
     .filter(([name]) => name !== "sign")
     .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))

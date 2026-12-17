@@ -36,7 +36,7 @@ interface SendsparkContext {
 
 type SendsparkActionHandler = ProviderRuntimeHandler<SendsparkContext>;
 
-export const sendsparkActionHandlers: ProviderActionHandlers<"sendspark", SendsparkActionHandler> = {
+const sendsparkActionHandlers: ProviderActionHandlers<"sendspark", SendsparkActionHandler> = {
   list_dynamic_campaigns(input, context) {
     return listDynamicCampaigns(input, context);
   },
@@ -54,7 +54,7 @@ export const sendsparkActionHandlers: ProviderActionHandlers<"sendspark", Sendsp
   },
 };
 
-export const sendsparkExecutorDefinition: ProviderExecutorDefinition<SendsparkContext> = {
+const sendsparkExecutorDefinition: ProviderExecutorDefinition<SendsparkContext> = {
   service: "sendspark",
   skipDnsValidation: true,
   handlers: sendsparkActionHandlers,

@@ -17,8 +17,8 @@ import {
   requiredInputString,
 } from "../provider-runtime.ts";
 
-export const opsgenieUsApiBaseUrl = "https://api.opsgenie.com";
-export const opsgenieEuApiBaseUrl = "https://api.eu.opsgenie.com";
+const opsgenieUsApiBaseUrl = "https://api.opsgenie.com";
+const opsgenieEuApiBaseUrl = "https://api.eu.opsgenie.com";
 
 type OpsgenieEnvironment = "us" | "eu";
 type OpsgenieRequestPhase = "validate" | "execute";

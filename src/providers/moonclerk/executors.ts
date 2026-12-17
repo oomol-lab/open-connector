@@ -27,7 +27,7 @@ export const proxy: ProviderProxyExecutor = defineProviderProxy({
 type MoonclerkRequestPhase = "validate" | "execute";
 type MoonclerkActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const moonclerkActionHandlers: ProviderActionHandlers<"moonclerk", MoonclerkActionHandler> = {
+const moonclerkActionHandlers: ProviderActionHandlers<"moonclerk", MoonclerkActionHandler> = {
   async list_forms(input, context): Promise<unknown> {
     const payload = await requestMoonclerk({
       path: "/forms",

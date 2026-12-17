@@ -41,7 +41,7 @@ interface CheckContext {
 
 type CheckHandler = (input: Record<string, unknown>, context: CheckContext) => Promise<unknown>;
 
-export const checkActionHandlers: ProviderActionHandlers<"check", CheckHandler> = {
+const checkActionHandlers: ProviderActionHandlers<"check", CheckHandler> = {
   async validate_address(input, context) {
     const payload = await requestCheckJson({
       context,

@@ -24,7 +24,7 @@ const passcreatorPassPath = "/api/v3/pass";
 const passcreatorValidationPath = "/api/pass-template";
 const passcreatorDefaultRequestTimeoutMs = 60_000;
 
-export interface PasscreatorActionContext {
+interface PasscreatorActionContext {
   apiKey: string;
   fetcher: typeof fetch;
   signal?: AbortSignal;

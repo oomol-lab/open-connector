@@ -288,7 +288,7 @@ const actions: JiraActionSource[] = [
   ),
 ];
 
-export type JiraActionName =
+type JiraActionName =
   | "list_projects"
   | "get_project"
   | "search_issues"

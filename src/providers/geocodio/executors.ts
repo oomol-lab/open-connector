@@ -13,7 +13,7 @@ const geocodioValidationQuery = "1109 N Highland St, Arlington VA";
 
 type GeocodioActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const geocodioActionHandlers: ProviderActionHandlers<"geocodio", GeocodioActionHandler> = {
+const geocodioActionHandlers: ProviderActionHandlers<"geocodio", GeocodioActionHandler> = {
   single_geocode(input, context) {
     validateSingleGeocodeInput(input);
     return geocodioGet("/geocode", buildSingleGeocodeQuery(input), context);

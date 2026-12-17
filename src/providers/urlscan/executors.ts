@@ -12,7 +12,7 @@ const urlscanApiBaseUrl = "https://urlscan.io";
 type UrlscanPhase = "validate" | "execute";
 type UrlscanActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const urlscanActionHandlers: ProviderActionHandlers<"urlscan", UrlscanActionHandler> = {
+const urlscanActionHandlers: ProviderActionHandlers<"urlscan", UrlscanActionHandler> = {
   async submit_scan(input, context) {
     const payload = await requestUrlscanJson({
       context,

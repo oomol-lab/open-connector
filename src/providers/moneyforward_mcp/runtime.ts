@@ -23,7 +23,7 @@ import {
   schemaDigest,
 } from "./manifest.ts";
 
-export interface MoneyforwardRuntimeOptions {
+interface MoneyforwardRuntimeOptions {
   /** One budget for the whole action: office check, tools/list and the tool call share it. */
   deadlineMs: number;
   /** Extra wait past the deadline before giving up on an SDK cleanup that never settles. */

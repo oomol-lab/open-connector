@@ -326,7 +326,7 @@ async function stopRetiring(context: IntegrationReconcileContext, channels: Chan
   return channels;
 }
 
-export async function googleDriveStartPageToken(context: ReadContext): Promise<string> {
+async function googleDriveStartPageToken(context: ReadContext): Promise<string> {
   const config = resolveConfig(context.config);
   const result = await request(
     context,

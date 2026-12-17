@@ -14,7 +14,7 @@ const paddleValidationPath = "/products";
 type PaddleRequestPhase = "validate" | "execute";
 type PaddleActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const paddleActionHandlers: ProviderActionHandlers<"paddle", PaddleActionHandler> = {
+const paddleActionHandlers: ProviderActionHandlers<"paddle", PaddleActionHandler> = {
   list_products(input, context) {
     return executeListProducts(input, context);
   },

@@ -5,7 +5,7 @@ import type { ProviderFetch } from "../provider-runtime.ts";
 import { compactObject } from "../../core/cast.ts";
 import { createProviderTimeout, ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
 
-export const twochatApiBaseUrl = "https://api.p.2chat.io";
+const twochatApiBaseUrl = "https://api.p.2chat.io";
 
 const twochatValidationPath = "/open/info";
 

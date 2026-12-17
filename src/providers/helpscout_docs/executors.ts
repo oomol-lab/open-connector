@@ -11,7 +11,7 @@ const helpscoutDocsApiBaseUrl = "https://docsapi.helpscout.net/v1";
 
 type HelpscoutDocsActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const helpscoutDocsActionHandlers: ProviderActionHandlers<"helpscout_docs", HelpscoutDocsActionHandler> = {
+const helpscoutDocsActionHandlers: ProviderActionHandlers<"helpscout_docs", HelpscoutDocsActionHandler> = {
   list_sites(input, context) {
     return executePagedRequest("sites", "sites", input, context);
   },

@@ -13,7 +13,7 @@ const mcpJsonSchemaValidator = new CfWorkerJsonSchemaValidator();
 export type McpHttpTransport = "streamable_http" | "sse";
 export type McpProtocolVersion = "legacy" | "modern";
 
-export interface McpClientOptions {
+interface McpClientOptions {
   endpoint: URL;
   transport: McpHttpTransport;
   fetcher?: FetchLike;

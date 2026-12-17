@@ -49,14 +49,14 @@ interface AirtableRequestOptions {
   notFoundAsInvalidInput?: boolean;
 }
 
-export const airtableApiBaseUrl = "https://api.airtable.com";
+const airtableApiBaseUrl = "https://api.airtable.com";
 
 const service = "airtable";
 const airtableValidationPath = "/v0/meta/whoami";
 const airtableListBasesPath = "/v0/meta/bases";
 const airtableGetUrlLengthSoftLimit = 15_000;
 
-export const airtableActionHandlers: ProviderActionHandlers<"airtable", AirtableActionHandler> = {
+const airtableActionHandlers: ProviderActionHandlers<"airtable", AirtableActionHandler> = {
   list_bases(input, context) {
     return listBases(input, context);
   },

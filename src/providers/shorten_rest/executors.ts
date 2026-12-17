@@ -22,7 +22,7 @@ interface ShortenRestRequestInput {
   body?: Record<string, unknown>;
 }
 
-export const shortenRestActionHandlers: ProviderActionHandlers<"shorten_rest", ShortenRestActionHandler> = {
+const shortenRestActionHandlers: ProviderActionHandlers<"shorten_rest", ShortenRestActionHandler> = {
   async create_alias(input, context) {
     const payload = await shortenRestRequest({
       method: "POST",

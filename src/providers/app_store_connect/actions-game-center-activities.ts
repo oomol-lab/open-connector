@@ -21,15 +21,15 @@ import {
   urlString,
 } from "./schemas.ts";
 
-export const gameCenterActivityPlayStyles: readonly string[] = ["ASYNCHRONOUS", "SYNCHRONOUS"];
+const gameCenterActivityPlayStyles: readonly string[] = ["ASYNCHRONOUS", "SYNCHRONOUS"];
 
-export const gameCenterChallengeTypes: readonly string[] = ["LEADERBOARD"];
-export const gameCenterMatchmakingRuleTypes: readonly string[] = ["COMPATIBLE", "DISTANCE", "MATCH", "TEAM"];
+const gameCenterChallengeTypes: readonly string[] = ["LEADERBOARD"];
+const gameCenterMatchmakingRuleTypes: readonly string[] = ["COMPATIBLE", "DISTANCE", "MATCH", "TEAM"];
 
-export const gameCenterMetricGranularities: readonly string[] = ["P1D", "PT1H", "PT15M"];
-export const gameCenterMatchmakingRequestResults: readonly string[] = ["MATCHED", "CANCELED", "EXPIRED"];
+const gameCenterMetricGranularities: readonly string[] = ["P1D", "PT1H", "PT15M"];
+const gameCenterMatchmakingRequestResults: readonly string[] = ["MATCHED", "CANCELED", "EXPIRED"];
 
-export const gameCenterMatchmakingTestLocales: readonly string[] = [
+const gameCenterMatchmakingTestLocales: readonly string[] = [
   "AR-SA",
   "CA-ES",
   "CS-CZ",
@@ -76,7 +76,7 @@ const identifierListInput = (description: string) =>
 const identifierListOutput = (description: string) =>
   s.stringArray(description, { itemDescription: "An App Store Connect identifier." });
 
-export const gameCenterActivityResource: JsonSchema = resourceObject(
+const gameCenterActivityResource: JsonSchema = resourceObject(
   "A Game Center activity: a play session other players can be invited into, with its own achievements and leaderboards.",
   "App Store Connect identifier for the activity.",
   {
@@ -93,7 +93,7 @@ export const gameCenterActivityResource: JsonSchema = resourceObject(
   },
 );
 
-export const gameCenterActivityVersionResource: JsonSchema = resourceObject(
+const gameCenterActivityVersionResource: JsonSchema = resourceObject(
   "One version of a Game Center activity. A new version carries the localizations and the default image through App Review.",
   "App Store Connect identifier for the activity version.",
   {
@@ -102,7 +102,7 @@ export const gameCenterActivityVersionResource: JsonSchema = resourceObject(
   },
 );
 
-export const gameCenterActivityLocalizationResource: JsonSchema = resourceObject(
+const gameCenterActivityLocalizationResource: JsonSchema = resourceObject(
   "The activity text in one locale.",
   "App Store Connect identifier for the activity localization.",
   {
@@ -112,12 +112,12 @@ export const gameCenterActivityLocalizationResource: JsonSchema = resourceObject
   },
 );
 
-export const gameCenterActivityImageResource: JsonSchema = gameCenterImageResource(
+const gameCenterActivityImageResource: JsonSchema = gameCenterImageResource(
   "The image shown with a Game Center activity.",
   "App Store Connect identifier for the activity image.",
 );
 
-export const gameCenterChallengeResource: JsonSchema = resourceObject(
+const gameCenterChallengeResource: JsonSchema = resourceObject(
   "A Game Center challenge: an invitation to beat a score on one leaderboard.",
   "App Store Connect identifier for the challenge.",
   {
@@ -129,13 +129,13 @@ export const gameCenterChallengeResource: JsonSchema = resourceObject(
   },
 );
 
-export const gameCenterChallengeVersionResource: JsonSchema = resourceObject(
+const gameCenterChallengeVersionResource: JsonSchema = resourceObject(
   "One version of a Game Center challenge.",
   "App Store Connect identifier for the challenge version.",
   { ...gameCenterVersionFields },
 );
 
-export const gameCenterChallengeLocalizationResource: JsonSchema = resourceObject(
+const gameCenterChallengeLocalizationResource: JsonSchema = resourceObject(
   "The challenge text in one locale.",
   "App Store Connect identifier for the challenge localization.",
   {
@@ -145,12 +145,12 @@ export const gameCenterChallengeLocalizationResource: JsonSchema = resourceObjec
   },
 );
 
-export const gameCenterChallengeImageResource: JsonSchema = gameCenterImageResource(
+const gameCenterChallengeImageResource: JsonSchema = gameCenterImageResource(
   "The image shown with a Game Center challenge.",
   "App Store Connect identifier for the challenge image.",
 );
 
-export const gameCenterMatchmakingQueueResource: JsonSchema = resourceObject(
+const gameCenterMatchmakingQueueResource: JsonSchema = resourceObject(
   "A Game Center matchmaking queue. Requests that reach the queue are matched with the rule set attached to it.",
   "App Store Connect identifier for the matchmaking queue.",
   {
@@ -168,7 +168,7 @@ export const gameCenterMatchmakingQueueResource: JsonSchema = resourceObject(
   ["ruleSetId", "experimentRuleSetId"],
 );
 
-export const gameCenterMatchmakingRuleSetResource: JsonSchema = resourceObject(
+const gameCenterMatchmakingRuleSetResource: JsonSchema = resourceObject(
   "A Game Center matchmaking rule set: the team layout, player limits and rules a queue matches requests with.",
   "App Store Connect identifier for the rule set.",
   {
@@ -179,7 +179,7 @@ export const gameCenterMatchmakingRuleSetResource: JsonSchema = resourceObject(
   },
 );
 
-export const gameCenterMatchmakingRuleResource: JsonSchema = resourceObject(
+const gameCenterMatchmakingRuleResource: JsonSchema = resourceObject(
   "One rule of a Game Center matchmaking rule set.",
   "App Store Connect identifier for the rule.",
   {
@@ -193,7 +193,7 @@ export const gameCenterMatchmakingRuleResource: JsonSchema = resourceObject(
   },
 );
 
-export const gameCenterMatchmakingTeamResource: JsonSchema = resourceObject(
+const gameCenterMatchmakingTeamResource: JsonSchema = resourceObject(
   "One team of a Game Center matchmaking rule set.",
   "App Store Connect identifier for the team.",
   {
@@ -203,7 +203,7 @@ export const gameCenterMatchmakingTeamResource: JsonSchema = resourceObject(
   },
 );
 
-export const gameCenterMatchmakingRuleSetTestResource: JsonSchema = resourceObject(
+const gameCenterMatchmakingRuleSetTestResource: JsonSchema = resourceObject(
   "The result of matching a set of simulated requests against a rule set.",
   "App Store Connect identifier for the rule set test.",
   {
@@ -283,28 +283,28 @@ const numberRuleResultMetricValues = {
   p95Result: s.nullableNumber("Value the rule expression returned at the 95th percentile."),
 };
 
-export const gameCenterMatchmakingRequestMetricSeries: JsonSchema = metricSeries(
+const gameCenterMatchmakingRequestMetricSeries: JsonSchema = metricSeries(
   "One matchmaking request series.",
   requestMetricValues,
 );
-export const gameCenterMatchmakingQueueSizeMetricSeries: JsonSchema = metricSeries(
+const gameCenterMatchmakingQueueSizeMetricSeries: JsonSchema = metricSeries(
   "One queue size series.",
   queueSizeMetricValues,
 );
-export const gameCenterMatchmakingSessionMetricSeries: JsonSchema = metricSeries(
+const gameCenterMatchmakingSessionMetricSeries: JsonSchema = metricSeries(
   "One matchmaking session series.",
   sessionMetricValues,
 );
-export const gameCenterMatchmakingCountMetricSeries: JsonSchema = metricSeries(
+const gameCenterMatchmakingCountMetricSeries: JsonSchema = metricSeries(
   "One rule evaluation series.",
   countMetricValues,
 );
-export const gameCenterMatchmakingNumberRuleResultMetricSeries: JsonSchema = metricSeries(
+const gameCenterMatchmakingNumberRuleResultMetricSeries: JsonSchema = metricSeries(
   "One numeric rule result series.",
   numberRuleResultMetricValues,
 );
 
-export const metricInputs: Record<string, JsonSchema> = {
+const metricInputs: Record<string, JsonSchema> = {
   granularity: s.stringEnum("Time span each returned data point covers.", gameCenterMetricGranularities),
   ...paginationInputs,
 };

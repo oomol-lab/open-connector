@@ -27,7 +27,7 @@ interface AnydbActionContext extends AnydbCredentials {
 
 type AnydbActionHandler = (input: Record<string, unknown>, context: AnydbActionContext) => Promise<unknown>;
 
-export const anydbActionHandlers: ProviderActionHandlers<"anydb", AnydbActionHandler> = {
+const anydbActionHandlers: ProviderActionHandlers<"anydb", AnydbActionHandler> = {
   async list_teams(_input, context) {
     return { teams: await requestAnydb(context, "/integrations/ext/listteams") };
   },

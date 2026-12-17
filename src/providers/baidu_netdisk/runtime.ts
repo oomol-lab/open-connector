@@ -26,7 +26,7 @@ interface BaiduNetdiskDownloadContext extends BaiduNetdiskRequestContext {
   transitFiles?: TransitFileWriter;
 }
 
-export interface BaiduNetdiskAccount {
+interface BaiduNetdiskAccount {
   accountId: string;
   accountLabel: string;
   avatarUrl: string | null;

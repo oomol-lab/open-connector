@@ -60,7 +60,7 @@ type SharedLinkFileArg = {
   path?: string;
 };
 
-export const dropboxActionHandlers: ProviderActionHandlers<"dropbox", ActionHandler> = {
+const dropboxActionHandlers: ProviderActionHandlers<"dropbox", ActionHandler> = {
   get_current_account(_input, { accessToken, fetcher }) {
     return getCurrentAccount(accessToken, fetcher);
   },

@@ -26,7 +26,7 @@ const dnsFilterApiBaseUrl = "https://api.dnsfilter.com";
 type DnsFilterRequestPhase = "validate" | "execute";
 type DnsFilterActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const dnsFilterActionHandlers: ProviderActionHandlers<"dns_filter", DnsFilterActionHandler> = {
+const dnsFilterActionHandlers: ProviderActionHandlers<"dns_filter", DnsFilterActionHandler> = {
   get_current_user(_input, context) {
     return getCurrentUser(context);
   },

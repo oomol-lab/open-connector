@@ -73,7 +73,7 @@ type NormalizedJotformUserStringField =
   | "language"
   | "avatarUrl";
 
-export const jotformActionHandlers: ProviderActionHandlers<"jotform", JotformActionHandler> = {
+const jotformActionHandlers: ProviderActionHandlers<"jotform", JotformActionHandler> = {
   async get_current_user(_input, context) {
     const envelope = await requestJotformEnvelope({
       ...context,

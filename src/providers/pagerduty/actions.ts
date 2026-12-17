@@ -5,7 +5,7 @@ import { defineProviderAction } from "../../core/provider-definition.ts";
 
 const service = "pagerduty";
 
-export type PagerDutyActionName =
+type PagerDutyActionName =
   | "list_incidents"
   | "get_incident"
   | "update_incident"

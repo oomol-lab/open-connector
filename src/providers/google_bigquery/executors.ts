@@ -30,7 +30,7 @@ type GoogleBigQueryActionHandler = (
   context: GoogleBigQueryRuntimeDeps,
 ) => Promise<unknown>;
 
-export const googleBigQueryActionHandlers: ProviderActionHandlers<"google_bigquery", GoogleBigQueryActionHandler> = {
+const googleBigQueryActionHandlers: ProviderActionHandlers<"google_bigquery", GoogleBigQueryActionHandler> = {
   list_projects: listProjects,
   list_datasets: listDatasets,
   get_dataset: getDataset,

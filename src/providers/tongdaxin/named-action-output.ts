@@ -106,7 +106,7 @@ function normalizeKline(resultObject: Record<string, unknown>, result: unknown) 
 
 function normalizeScreening(resultObject: Record<string, unknown>, result: unknown) {
   return {
-    summary: asStringOrNull(resultObject.summary),
+    summary: optionalStringOrNull(resultObject.summary),
     metadata: requiredResponseRecord(resultObject.meta, "Tongdaxin screening meta"),
     headers: requireResponseStringArray(resultObject.headers, "Tongdaxin screening headers"),
     data: requireResponseObjectArray(resultObject.data, "Tongdaxin screening data"),
@@ -120,7 +120,7 @@ function normalizeSearch(resultObject: Record<string, unknown>, result: unknown)
   }
   return {
     ok: optionalBoolean(resultObject.ok) ?? null,
-    query: asStringOrNull(resultObject.query),
+    query: optionalStringOrNull(resultObject.query),
     data: resultObject.data ?? null,
     result,
   };
@@ -173,6 +173,3 @@ function requireResponseString(value: unknown, label: string) {
 function requireResponseStringArray(value: unknown, label: string) {
   return requireResponseArray(value, label).map((item) => requireResponseString(item, label));
 }
-
-const asObjectOrEmpty = recordOrEmpty;
-const asStringOrNull = optionalStringOrNull;

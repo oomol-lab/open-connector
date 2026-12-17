@@ -41,7 +41,7 @@ const listFields = {
 };
 const listOptionalKeys = ["private", "query", "limit", "offset", "sort", "order"];
 
-export type RaiselyActionName =
+type RaiselyActionName =
   | "list_campaigns"
   | "get_campaign"
   | "list_profiles"

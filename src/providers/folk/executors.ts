@@ -33,7 +33,7 @@ interface FolkRequestInput {
   body?: Record<string, unknown>;
 }
 
-export const folkActionHandlers: ProviderActionHandlers<"folk", FolkActionHandler> = {
+const folkActionHandlers: ProviderActionHandlers<"folk", FolkActionHandler> = {
   async get_current_user(_input, context) {
     const payload = await requestFolkJson(context, {
       path: folkCurrentUserPath,

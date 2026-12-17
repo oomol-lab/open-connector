@@ -4,7 +4,7 @@ import type { ProviderActionHandlers } from "../provider-executors.ts";
 import { compactObject, optionalInteger, optionalRecord, optionalString } from "../../core/cast.ts";
 import { ProviderRequestError, providerUserAgent, runProviderRequest } from "../provider-runtime.ts";
 
-export const centralStationCrmCredentialHelpUrl = "https://centralstationcrm.com/api-basics";
+const centralStationCrmCredentialHelpUrl = "https://centralstationcrm.com/api-basics";
 
 const centralStationCrmHostSuffix = ".centralstationcrm.net";
 const centralStationCrmApiPath = "/api";
@@ -277,7 +277,7 @@ export async function validateCentralStationCrmCredential(
   };
 }
 
-export function buildCentralStationCrmApiBaseUrl(account: unknown): string {
+function buildCentralStationCrmApiBaseUrl(account: unknown): string {
   const subdomain = readCentralStationCrmSubdomain(account);
   return `https://${subdomain}${centralStationCrmHostSuffix}${centralStationCrmApiPath}`;
 }

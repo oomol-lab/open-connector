@@ -9,7 +9,7 @@ export const quickchartBaseUrl = "https://quickchart.io";
 
 type QuickchartActionHandler = (input: Record<string, unknown>, context: { fetcher: typeof fetch }) => Promise<unknown>;
 
-export const quickchartActionHandlers: ProviderActionHandlers<"quickchart", QuickchartActionHandler> = {
+const quickchartActionHandlers: ProviderActionHandlers<"quickchart", QuickchartActionHandler> = {
   async build_chart_url(input: Record<string, unknown>) {
     return buildChartUrl(input);
   },
@@ -53,13 +53,13 @@ type QuickchartQrInput = {
   format?: string;
 };
 
-export function buildChartUrl(input: Record<string, unknown>): { url: string } {
+function buildChartUrl(input: Record<string, unknown>): { url: string } {
   return {
     url: createChartUrl(input as QuickchartChartInput).toString(),
   };
 }
 
-export async function createChartShortUrl(
+async function createChartShortUrl(
   input: Record<string, unknown>,
   fetcher: typeof fetch,
 ): Promise<{ success: boolean; url: string | null; raw: unknown }> {
@@ -97,7 +97,7 @@ export async function createChartShortUrl(
   };
 }
 
-export function buildQrUrl(input: Record<string, unknown>): { url: string } {
+function buildQrUrl(input: Record<string, unknown>): { url: string } {
   const url = new URL("/qr", quickchartBaseUrl);
   const qrInput = input as QuickchartQrInput;
   url.searchParams.set("text", qrInput.text);

@@ -10,7 +10,7 @@ import {
   runProviderRequest,
 } from "../provider-runtime.ts";
 
-export const appleAdsTokenEndpoint = "https://appleid.apple.com/auth/oauth2/token";
+const appleAdsTokenEndpoint = "https://appleid.apple.com/auth/oauth2/token";
 const clientSecretAudience = "https://appleid.apple.com";
 const clientSecretLifetimeSeconds = 300;
 const accessTokenScope = "searchadsorg";
@@ -43,10 +43,7 @@ export function readAppleAdsCredential(values: Record<string, string | undefined
   };
 }
 
-export async function signAppleAdsClientSecret(
-  credential: AppleAdsCredential,
-  now: Date = new Date(),
-): Promise<string> {
+async function signAppleAdsClientSecret(credential: AppleAdsCredential, now: Date = new Date()): Promise<string> {
   const signingKey = importAppleAdsKey(credential.privateKey);
   const issuedAt = Math.floor(now.getTime() / 1000);
   return new SignJWT({ sub: credential.clientId })
@@ -60,7 +57,7 @@ export async function signAppleAdsClientSecret(
 
 export type AppleAdsPhase = "execute" | "validate";
 
-export interface AppleAdsAccessToken {
+interface AppleAdsAccessToken {
   accessToken: string;
   expiresInSeconds: number | null;
   scope: string | null;

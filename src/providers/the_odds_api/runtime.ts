@@ -135,7 +135,7 @@ export async function validateTheOddsApiCredential(
   };
 }
 
-export function theOddsApiRequestUrl(path: string, apiKey: string, params: Record<string, string | undefined>): URL {
+function theOddsApiRequestUrl(path: string, apiKey: string, params: Record<string, string | undefined>): URL {
   const url = new URL(path, theOddsApiBaseUrl);
   url.searchParams.set("apiKey", apiKey);
   for (const [key, value] of Object.entries(params)) {

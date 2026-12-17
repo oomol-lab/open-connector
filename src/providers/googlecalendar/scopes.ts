@@ -1,12 +1,12 @@
 import { googleIdentityScopes } from "../googleads/scopes.ts";
 
-export const googleCalendarReadonlyScope = "https://www.googleapis.com/auth/calendar.readonly";
-export const googleCalendarEventsScope = "https://www.googleapis.com/auth/calendar.events";
-export const googleCalendarCalendarsScope = "https://www.googleapis.com/auth/calendar.calendars";
-export const googleCalendarCalendarListScope = "https://www.googleapis.com/auth/calendar.calendarlist";
-export const googleCalendarSettingsReadonlyScope = "https://www.googleapis.com/auth/calendar.settings.readonly";
-export const googleCalendarAclsScope = "https://www.googleapis.com/auth/calendar.acls";
-export const googleCalendarAclsReadonlyScope = "https://www.googleapis.com/auth/calendar.acls.readonly";
+const googleCalendarReadonlyScope = "https://www.googleapis.com/auth/calendar.readonly";
+const googleCalendarEventsScope = "https://www.googleapis.com/auth/calendar.events";
+const googleCalendarCalendarsScope = "https://www.googleapis.com/auth/calendar.calendars";
+const googleCalendarCalendarListScope = "https://www.googleapis.com/auth/calendar.calendarlist";
+const googleCalendarSettingsReadonlyScope = "https://www.googleapis.com/auth/calendar.settings.readonly";
+const googleCalendarAclsScope = "https://www.googleapis.com/auth/calendar.acls";
+const googleCalendarAclsReadonlyScope = "https://www.googleapis.com/auth/calendar.acls.readonly";
 
 export const googlecalendarReadScopes: string[] = [googleCalendarReadonlyScope];
 export const googlecalendarEventsWriteScopes: string[] = [googleCalendarEventsScope];

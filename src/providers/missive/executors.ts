@@ -22,7 +22,7 @@ interface MissiveRequestOptions {
   notFoundAsInvalidInput?: boolean;
 }
 
-export const missiveActionHandlers: ProviderActionHandlers<"missive", MissiveActionHandler> = {
+const missiveActionHandlers: ProviderActionHandlers<"missive", MissiveActionHandler> = {
   list_users(_input, context) {
     return requestMissiveJson({
       path: missiveValidationPath,

@@ -11,7 +11,7 @@ const actionFollowUps: Record<string, readonly string[]> = {
   create_dataset: ["ploid.get_dataset"],
   start_dataset: ["ploid.get_dataset"],
 };
-export interface PloidEndpoint {
+interface PloidEndpoint {
   name: string;
   method: string;
   path: string;

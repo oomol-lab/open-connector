@@ -6,7 +6,7 @@ import { SaasError } from "../../saas/saas-client.ts";
 import { jsonError } from "./http-utils.ts";
 import { renderSaasCompletionPage } from "./saas-completion-page.ts";
 
-export interface SaasOAuthRoutesOptions {
+interface SaasOAuthRoutesOptions {
   saasProject: SaasProjectService;
   saasOAuth: SaasOAuthService;
 }

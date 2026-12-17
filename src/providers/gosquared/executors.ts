@@ -38,7 +38,7 @@ interface GosquaredRequestOptions {
 
 type GosquaredActionHandler = (input: Record<string, unknown>, context: GosquaredActionContext) => Promise<unknown>;
 
-export const gosquaredActionHandlers: ProviderActionHandlers<"gosquared", GosquaredActionHandler> = {
+const gosquaredActionHandlers: ProviderActionHandlers<"gosquared", GosquaredActionHandler> = {
   async get_token_info(_input, context) {
     const payload = await requestGosquaredJson({
       path: gosquaredTokenInfoPath,

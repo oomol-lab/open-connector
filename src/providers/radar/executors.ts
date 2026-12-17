@@ -26,7 +26,7 @@ const radarValidationPath = "/v1/geocode/ip";
 type RadarRequestPhase = "validate" | "execute";
 type RadarActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const radarActionHandlers: ProviderActionHandlers<"radar", RadarActionHandler> = {
+const radarActionHandlers: ProviderActionHandlers<"radar", RadarActionHandler> = {
   async forward_geocode(input, context) {
     const payload = await requestRadarJson({
       path: "/v1/geocode/forward",

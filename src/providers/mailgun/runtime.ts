@@ -22,14 +22,14 @@ type MailgunRequestPhase = "validate" | "execute";
 type MailgunSuppressionKind = keyof typeof suppressionPathByKind;
 type MailgunActionHandler = (input: Record<string, unknown>, context: MailgunContext) => Promise<unknown>;
 
-export interface MailgunContext {
+interface MailgunContext {
   apiKey: string;
   apiBaseUrl: string;
   fetcher: typeof fetch;
   signal?: AbortSignal;
 }
 
-export const mailgunActionHandlers: ProviderActionHandlers<"mailgun", MailgunActionHandler> = {
+const mailgunActionHandlers: ProviderActionHandlers<"mailgun", MailgunActionHandler> = {
   list_domains(input, context) {
     return mailgunGetJson("/v4/domains", context, {
       limit: optionalInteger(input.limit),

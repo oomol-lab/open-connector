@@ -3,10 +3,10 @@ import type { ActionDefinition, JsonSchema } from "../../core/types.ts";
 import { optionalRecord, optionalString } from "../../core/cast.ts";
 import { s } from "../../core/json-schema.ts";
 
-export const tailscaleDeviceReadScope = "devices:core:read";
+const tailscaleDeviceReadScope = "devices:core:read";
 
 /** Resolve request scopes from action input; an empty list lets Tailscale use the current grant. */
-export type TailscaleScopeResolver = (input: Record<string, unknown>) => readonly string[];
+type TailscaleScopeResolver = (input: Record<string, unknown>) => readonly string[];
 
 const keyTypeScopes = new Map<string, string>([
   ["auth", "auth_keys"],
@@ -22,7 +22,7 @@ const governedTailnetSettings: readonly { scope: string; fields: readonly string
   { scope: "policy_file", fields: ["aclsExternallyManagedOn", "aclsExternalLink"] },
 ];
 
-export interface TailscaleQueryParameter {
+interface TailscaleQueryParameter {
   inputName: string;
   parameterName: string;
   repeated?: boolean;

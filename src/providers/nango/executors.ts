@@ -34,7 +34,7 @@ type NangoMethod = "GET" | "POST" | "PATCH" | "DELETE";
 type QueryValue = string | number | boolean | readonly string[] | Record<string, string> | undefined;
 type NangoActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const nangoActionHandlers: ProviderActionHandlers<"nango", NangoActionHandler> = {
+const nangoActionHandlers: ProviderActionHandlers<"nango", NangoActionHandler> = {
   list_providers(_input, context) {
     return requestNangoJson({ method: "GET", path: "/providers", context });
   },

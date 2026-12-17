@@ -11,9 +11,3 @@ export const zoomProviderScopes: string[] = [
   zoomMeetingWriteScope,
   zoomMeetingUpdateScope,
 ];
-
-/**
- * AI Companion meeting summary scopes. They are optional so existing Zoom apps keep
- * their consent screen; request them explicitly to read meeting summaries.
- */
-export const zoomMeetingSummaryScopes: string[] = [zoomMeetingSummaryListScope, zoomMeetingSummaryReadScope];

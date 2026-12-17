@@ -24,7 +24,7 @@ type PlateRecognizerActionHandler = (
   context: ApiKeyProviderContext,
 ) => Promise<unknown>;
 
-export const platerecognizerActionHandlers: ProviderActionHandlers<"platerecognizer", PlateRecognizerActionHandler> = {
+const platerecognizerActionHandlers: ProviderActionHandlers<"platerecognizer", PlateRecognizerActionHandler> = {
   async read_number_plates(input, context) {
     return normalizePlateReaderPayload(
       await requestPlateRecognizerJson({

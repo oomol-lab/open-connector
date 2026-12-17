@@ -19,10 +19,10 @@ import {
   resourceObject,
 } from "./schemas.ts";
 
-export const ciProductTypes: readonly string[] = ["APP", "FRAMEWORK"];
-export const ciExecutionProgresses: readonly string[] = ["PENDING", "RUNNING", "COMPLETE"];
-export const ciCompletionStatuses: readonly string[] = ["SUCCEEDED", "FAILED", "ERRORED", "CANCELED", "SKIPPED"];
-export const ciStartReasons: readonly string[] = [
+const ciProductTypes: readonly string[] = ["APP", "FRAMEWORK"];
+const ciExecutionProgresses: readonly string[] = ["PENDING", "RUNNING", "COMPLETE"];
+const ciCompletionStatuses: readonly string[] = ["SUCCEEDED", "FAILED", "ERRORED", "CANCELED", "SKIPPED"];
+const ciStartReasons: readonly string[] = [
   "GIT_REF_CHANGE",
   "MANUAL",
   "MANUAL_REBUILD",
@@ -30,9 +30,9 @@ export const ciStartReasons: readonly string[] = [
   "PULL_REQUEST_UPDATE",
   "SCHEDULE",
 ];
-export const ciCancelReasons: readonly string[] = ["AUTOMATICALLY_BY_NEWER_BUILD", "MANUALLY_BY_USER"];
-export const ciActionTypes: readonly string[] = ["BUILD", "ANALYZE", "TEST", "ARCHIVE"];
-export const ciActionDestinations: readonly string[] = [
+const ciCancelReasons: readonly string[] = ["AUTOMATICALLY_BY_NEWER_BUILD", "MANUALLY_BY_USER"];
+const ciActionTypes: readonly string[] = ["BUILD", "ANALYZE", "TEST", "ARCHIVE"];
+const ciActionDestinations: readonly string[] = [
   "ANY_IOS_DEVICE",
   "ANY_IOS_SIMULATOR",
   "ANY_TVOS_DEVICE",
@@ -44,15 +44,12 @@ export const ciActionDestinations: readonly string[] = [
   "ANY_VISIONOS_DEVICE",
   "ANY_VISIONOS_SIMULATOR",
 ];
-export const ciActionPlatforms: readonly string[] = ["MACOS", "IOS", "TVOS", "WATCHOS", "VISIONOS"];
-export const ciTestConfigurationKinds: readonly string[] = ["USE_SCHEME_SETTINGS", "SPECIFIC_TEST_PLANS"];
-export const ciTestDestinationKinds: readonly string[] = ["SIMULATOR", "MAC"];
-export const ciFilesAndFoldersRuleModes: readonly string[] = [
-  "START_IF_ANY_FILE_MATCHES",
-  "DO_NOT_START_IF_ALL_FILES_MATCH",
-];
-export const ciScheduleFrequencies: readonly string[] = ["WEEKLY", "DAILY", "HOURLY"];
-export const ciScheduleDays: readonly string[] = [
+const ciActionPlatforms: readonly string[] = ["MACOS", "IOS", "TVOS", "WATCHOS", "VISIONOS"];
+const ciTestConfigurationKinds: readonly string[] = ["USE_SCHEME_SETTINGS", "SPECIFIC_TEST_PLANS"];
+const ciTestDestinationKinds: readonly string[] = ["SIMULATOR", "MAC"];
+const ciFilesAndFoldersRuleModes: readonly string[] = ["START_IF_ANY_FILE_MATCHES", "DO_NOT_START_IF_ALL_FILES_MATCH"];
+const ciScheduleFrequencies: readonly string[] = ["WEEKLY", "DAILY", "HOURLY"];
+const ciScheduleDays: readonly string[] = [
   "SUNDAY",
   "MONDAY",
   "TUESDAY",
@@ -61,7 +58,7 @@ export const ciScheduleDays: readonly string[] = [
   "FRIDAY",
   "SATURDAY",
 ];
-export const ciArtifactFileTypes: readonly string[] = [
+const ciArtifactFileTypes: readonly string[] = [
   "ARCHIVE",
   "ARCHIVE_EXPORT",
   "LOG_BUNDLE",
@@ -70,9 +67,9 @@ export const ciArtifactFileTypes: readonly string[] = [
   "XCODEBUILD_PRODUCTS",
   "STAPLED_NOTARIZED_ARCHIVE",
 ];
-export const ciIssueTypes: readonly string[] = ["ANALYZER_WARNING", "ERROR", "TEST_FAILURE", "WARNING"];
-export const ciTestStatuses: readonly string[] = ["SUCCESS", "FAILURE", "MIXED", "SKIPPED", "EXPECTED_FAILURE"];
-export const scmProviderKinds: readonly string[] = [
+const ciIssueTypes: readonly string[] = ["ANALYZER_WARNING", "ERROR", "TEST_FAILURE", "WARNING"];
+const ciTestStatuses: readonly string[] = ["SUCCESS", "FAILURE", "MIXED", "SKIPPED", "EXPECTED_FAILURE"];
+const scmProviderKinds: readonly string[] = [
   "BITBUCKET_CLOUD",
   "BITBUCKET_SERVER",
   "GITHUB_CLOUD",
@@ -80,7 +77,7 @@ export const scmProviderKinds: readonly string[] = [
   "GITLAB_CLOUD",
   "GITLAB_SELF_MANAGED",
 ];
-export const scmGitReferenceKinds: readonly string[] = ["BRANCH", "TAG"];
+const scmGitReferenceKinds: readonly string[] = ["BRANCH", "TAG"];
 const buildRunSortValues: readonly string[] = ["number", "-number"];
 
 const appleDocs = "https://developer.apple.com/documentation/appstoreconnectapi";
@@ -235,7 +232,7 @@ const fileLocation = s.looseObject("Source file the record points at.", {
   lineNumber: s.integer("Line number in the file."),
 });
 
-export const ciProductResource: JsonSchema = resourceObject(
+const ciProductResource: JsonSchema = resourceObject(
   "An Xcode Cloud product, the container that holds the workflows of one app or framework.",
   "App Store Connect identifier for the Xcode Cloud product.",
   {
@@ -247,7 +244,7 @@ export const ciProductResource: JsonSchema = resourceObject(
   ["appId"],
 );
 
-export const ciWorkflowResource: JsonSchema = resourceObject(
+const ciWorkflowResource: JsonSchema = resourceObject(
   "An Xcode Cloud workflow.",
   "App Store Connect identifier for the workflow.",
   {
@@ -276,7 +273,7 @@ export const ciWorkflowResource: JsonSchema = resourceObject(
   ["ciProductId", "scmRepositoryId", "ciXcodeVersionId", "ciMacOsVersionId"],
 );
 
-export const ciBuildRunResource: JsonSchema = resourceObject(
+const ciBuildRunResource: JsonSchema = resourceObject(
   "One run of an Xcode Cloud workflow.",
   "App Store Connect identifier for the build run.",
   {
@@ -301,7 +298,7 @@ export const ciBuildRunResource: JsonSchema = resourceObject(
   ["ciWorkflowId", "ciProductId", "sourceBranchOrTagId", "destinationBranchId", "scmPullRequestId"],
 );
 
-export const ciBuildActionResource: JsonSchema = resourceObject(
+const ciBuildActionResource: JsonSchema = resourceObject(
   "One action (build, analyze, test, or archive) inside a build run.",
   "App Store Connect identifier for the build action.",
   {
@@ -318,7 +315,7 @@ export const ciBuildActionResource: JsonSchema = resourceObject(
   ["ciBuildRunId"],
 );
 
-export const ciArtifactResource: JsonSchema = resourceObject(
+const ciArtifactResource: JsonSchema = resourceObject(
   "A file produced by a build action, such as an archive or a log bundle.",
   "App Store Connect identifier for the artifact.",
   {
@@ -329,7 +326,7 @@ export const ciArtifactResource: JsonSchema = resourceObject(
   },
 );
 
-export const ciIssueResource: JsonSchema = resourceObject(
+const ciIssueResource: JsonSchema = resourceObject(
   "An error, warning, analyzer warning, or test failure reported by a build action.",
   "App Store Connect identifier for the issue.",
   {
@@ -340,7 +337,7 @@ export const ciIssueResource: JsonSchema = resourceObject(
   },
 );
 
-export const ciTestResultResource: JsonSchema = resourceObject(
+const ciTestResultResource: JsonSchema = resourceObject(
   "The result of one test method across the destinations it ran on.",
   "App Store Connect identifier for the test result.",
   {
@@ -364,7 +361,7 @@ export const ciTestResultResource: JsonSchema = resourceObject(
   },
 );
 
-export const ciMacOsVersionResource: JsonSchema = resourceObject(
+const ciMacOsVersionResource: JsonSchema = resourceObject(
   "A macOS version Xcode Cloud can build on.",
   "App Store Connect identifier for the macOS version.",
   {
@@ -373,7 +370,7 @@ export const ciMacOsVersionResource: JsonSchema = resourceObject(
   },
 );
 
-export const ciXcodeVersionResource: JsonSchema = resourceObject(
+const ciXcodeVersionResource: JsonSchema = resourceObject(
   "An Xcode version Xcode Cloud can build with.",
   "App Store Connect identifier for the Xcode version.",
   {
@@ -399,7 +396,7 @@ export const ciXcodeVersionResource: JsonSchema = resourceObject(
   },
 );
 
-export const scmProviderResource: JsonSchema = resourceObject(
+const scmProviderResource: JsonSchema = resourceObject(
   "A source control provider connected to Xcode Cloud.",
   "App Store Connect identifier for the source control provider.",
   {
@@ -414,7 +411,7 @@ export const scmProviderResource: JsonSchema = resourceObject(
   },
 );
 
-export const scmRepositoryResource: JsonSchema = resourceObject(
+const scmRepositoryResource: JsonSchema = resourceObject(
   "A source repository Xcode Cloud can build.",
   "App Store Connect identifier for the repository.",
   {
@@ -429,7 +426,7 @@ export const scmRepositoryResource: JsonSchema = resourceObject(
   ["scmProviderId", "defaultBranchId"],
 );
 
-export const scmGitReferenceResource: JsonSchema = resourceObject(
+const scmGitReferenceResource: JsonSchema = resourceObject(
   "A branch or tag in a source repository.",
   "App Store Connect identifier for the Git reference.",
   {
@@ -442,7 +439,7 @@ export const scmGitReferenceResource: JsonSchema = resourceObject(
   ["scmRepositoryId"],
 );
 
-export const scmPullRequestResource: JsonSchema = resourceObject(
+const scmPullRequestResource: JsonSchema = resourceObject(
   "A pull request in a source repository.",
   "App Store Connect identifier for the pull request.",
   {

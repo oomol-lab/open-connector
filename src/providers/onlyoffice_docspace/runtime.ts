@@ -12,7 +12,7 @@ import {
   providerInputError,
 } from "../provider-runtime.ts";
 
-export interface OnlyofficeContext {
+interface OnlyofficeContext {
   apiKey: string;
   portalUrl: string;
   apiBaseUrl: string;

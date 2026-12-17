@@ -20,8 +20,8 @@ import {
   requiredInputString,
 } from "../provider-runtime.ts";
 
-export const customerioTrackApiBaseUrl = "https://track.customer.io";
-export const customerioTrackEuApiBaseUrl = "https://track-eu.customer.io";
+const customerioTrackApiBaseUrl = "https://track.customer.io";
+const customerioTrackEuApiBaseUrl = "https://track-eu.customer.io";
 
 type CustomerioPhase = "validate" | "execute";
 

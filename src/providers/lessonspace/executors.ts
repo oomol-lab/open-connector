@@ -48,7 +48,7 @@ interface LessonspaceRequestInput {
   phase: LessonspacePhase;
 }
 
-export const lessonspaceActionHandlers: ProviderActionHandlers<"lessonspace", LessonspaceActionHandler> = {
+const lessonspaceActionHandlers: ProviderActionHandlers<"lessonspace", LessonspaceActionHandler> = {
   list_organisation_sessions(input, context) {
     return listOrganisationSessions(input, context);
   },

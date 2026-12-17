@@ -132,7 +132,7 @@ function baseInfo(): Record<string, string> {
   };
 }
 
-export async function requestWeixin(options: WeixinRequestOptions): Promise<Record<string, unknown>> {
+async function requestWeixin(options: WeixinRequestOptions): Promise<Record<string, unknown>> {
   return runProviderRequest(
     { signal: options.context.signal, label: options.label, timeoutMs: options.timeoutMs },
     async (signal) => {

@@ -33,7 +33,7 @@ type DynapicturesActionHandler = (
   context: DynapicturesActionContext,
 ) => Promise<unknown>;
 
-export const dynapicturesActionHandlers: ProviderActionHandlers<"dynapictures", DynapicturesActionHandler> = {
+const dynapicturesActionHandlers: ProviderActionHandlers<"dynapictures", DynapicturesActionHandler> = {
   list_templates(_input, context) {
     return listTemplates(context);
   },

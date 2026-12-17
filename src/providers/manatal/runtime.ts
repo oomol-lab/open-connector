@@ -17,7 +17,7 @@ interface ManatalRequestOptions {
 }
 
 export const manatalApiBaseUrl = "https://api.manatal.com/open/v3";
-export const manatalValidationPath = "/users/";
+const manatalValidationPath = "/users/";
 
 export const manatalActionHandlers: ProviderActionHandlers<"manatal", ManatalActionHandler> = {
   list_candidates(input, context) {

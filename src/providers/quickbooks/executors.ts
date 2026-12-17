@@ -433,7 +433,7 @@ const recordHandlers: Record<string, QuickbooksHandler> = {
 };
 
 /** Generated CRUD handlers first so the hand-written handlers override them. */
-export const quickbooksActionHandlers: Record<string, QuickbooksHandler> = {
+const quickbooksActionHandlers: Record<string, QuickbooksHandler> = {
   ...resourceHandlers,
   ...recordHandlers,
   ...extraHandlers,

@@ -69,7 +69,7 @@ export const proxy: ProviderProxyExecutor = defineProviderProxy({
 const mocoValidationPath = "/session";
 const mocoCredentialHelpUrl = "https://everii-group.github.io/mocoapp-api-docs/authentication.html";
 
-export const mocoActionHandlers: ProviderActionHandlers<"moco", MocoActionHandler> = {
+const mocoActionHandlers: ProviderActionHandlers<"moco", MocoActionHandler> = {
   get_profile(_input, context) {
     return getProfile(context);
   },
@@ -488,7 +488,7 @@ function extractErrorMessage(payload: unknown): string | undefined {
   );
 }
 
-export function normalizeMocoAccount(input?: string): string {
+function normalizeMocoAccount(input?: string): string {
   const raw = input?.trim();
   if (!raw) {
     throw new ProviderRequestError(400, "account is required");

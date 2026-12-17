@@ -11,8 +11,8 @@ import {
 } from "../provider-runtime.ts";
 
 export const npmRegistryBaseUrl = "https://registry.npmjs.org";
-export const npmDownloadsBaseUrl = "https://api.npmjs.org";
-export const npmValidationPath = "/-/whoami";
+const npmDownloadsBaseUrl = "https://api.npmjs.org";
+const npmValidationPath = "/-/whoami";
 
 type NpmRequestPhase = "validate" | "execute";
 export interface NpmContext {

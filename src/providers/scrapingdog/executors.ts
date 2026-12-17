@@ -26,7 +26,7 @@ type ScrapingdogPhase = "validate" | "execute";
 type ScrapingdogQueryValue = string | number | boolean | undefined;
 type ScrapingdogActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const scrapingdogActionHandlers: ProviderActionHandlers<"scrapingdog", ScrapingdogActionHandler> = {
+const scrapingdogActionHandlers: ProviderActionHandlers<"scrapingdog", ScrapingdogActionHandler> = {
   async fetch_html(input, context): Promise<unknown> {
     const response = await requestScrapingdogRaw(
       "scrape",

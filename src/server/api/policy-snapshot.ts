@@ -7,7 +7,7 @@ import { emptyPolicyRules } from "../../core/action-policy.ts";
 import { measureExecutionPhase } from "../../core/execution-timing.ts";
 import { readRuntimeGrant } from "./auth.ts";
 
-export interface PolicySnapshotProviderOptions {
+interface PolicySnapshotProviderOptions {
   actionPolicy: ActionPolicyService;
   runtimePolicyStore: IRuntimePolicyStore;
   logger?: RuntimeLogger;

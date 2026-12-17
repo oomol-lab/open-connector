@@ -19,7 +19,7 @@ import {
   sortOrders,
 } from "./schemas.ts";
 
-export const reportFilterOperators: readonly string[] = [
+const reportFilterOperators: readonly string[] = [
   "BETWEEN",
   "CONTAINS",
   "CONTAINS_ANY",

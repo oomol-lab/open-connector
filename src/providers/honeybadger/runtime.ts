@@ -4,8 +4,8 @@ import type { ApiKeyProviderContext } from "../provider-executors.ts";
 import { compactObject, optionalBoolean, optionalRecord, optionalString } from "../../core/cast.ts";
 import { createProviderTimeout, ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
 
-export const defaultHoneybadgerApiBaseUrl = "https://api.honeybadger.io";
-export const honeybadgerValidationPath = "/v1/notices";
+const defaultHoneybadgerApiBaseUrl = "https://api.honeybadger.io";
+const honeybadgerValidationPath = "/v1/notices";
 
 const allowedHoneybadgerApiHosts = new Set(["api.honeybadger.io", "eu-api.honeybadger.io"]);
 
@@ -438,7 +438,7 @@ function requireHoneybadgerInteger(value: unknown, field: string): number {
   return value;
 }
 
-export function normalizeHoneybadgerApiBaseUrl(value: string | undefined): string {
+function normalizeHoneybadgerApiBaseUrl(value: string | undefined): string {
   if (!value?.trim()) {
     return defaultHoneybadgerApiBaseUrl;
   }

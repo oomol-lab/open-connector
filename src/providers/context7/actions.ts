@@ -82,7 +82,7 @@ const rulesSchema = s.looseObject("Optional rules associated with the library or
   libraryTeam: s.array("Team rules for the library.", s.string("A library team rule.")),
 });
 
-export type Context7ActionName = "search_libraries" | "get_documentation_context";
+type Context7ActionName = "search_libraries" | "get_documentation_context";
 
 export const context7Actions: ProviderActionDefinition<Context7ActionName>[] = [
   defineProviderAction(service, {

@@ -19,7 +19,7 @@ import {
 
 export const footballChartsApiBaseUrl = "https://footballcharts-backend.onrender.com/api/v1";
 
-export interface FootballChartsContext {
+interface FootballChartsContext {
   apiKey?: string;
   fetcher: ProviderFetch;
   signal?: AbortSignal;

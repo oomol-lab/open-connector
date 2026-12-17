@@ -23,7 +23,7 @@ interface DomainMediaHandler {
   (input: Record<string, unknown>): Promise<unknown>;
 }
 
-export interface FeishuDomainMediaRuntimeDeps {
+interface FeishuDomainMediaRuntimeDeps {
   readonly request: FeishuJsonRequest;
   readonly openBaseUrl: string;
   readonly accessToken: string;

@@ -17,8 +17,8 @@ import {
   urlString,
 } from "./schemas.ts";
 
-export const backgroundAssetVersionStates: readonly string[] = ["AWAITING_UPLOAD", "PROCESSING", "FAILED", "COMPLETE"];
-export const backgroundAssetAppStoreReleaseStates: readonly string[] = [
+const backgroundAssetVersionStates: readonly string[] = ["AWAITING_UPLOAD", "PROCESSING", "FAILED", "COMPLETE"];
+const backgroundAssetAppStoreReleaseStates: readonly string[] = [
   "PREPARE_FOR_SUBMISSION",
   "READY_FOR_REVIEW",
   "WAITING_FOR_REVIEW",
@@ -29,8 +29,8 @@ export const backgroundAssetAppStoreReleaseStates: readonly string[] = [
   "READY_FOR_DISTRIBUTION",
   "SUPERSEDED",
 ];
-export const backgroundAssetInternalBetaReleaseStates: readonly string[] = ["READY_FOR_TESTING", "SUPERSEDED"];
-export const backgroundAssetExternalBetaReleaseStates: readonly string[] = [
+const backgroundAssetInternalBetaReleaseStates: readonly string[] = ["READY_FOR_TESTING", "SUPERSEDED"];
+const backgroundAssetExternalBetaReleaseStates: readonly string[] = [
   "READY_FOR_BETA_SUBMISSION",
   "WAITING_FOR_REVIEW",
   "IN_REVIEW",
@@ -39,7 +39,7 @@ export const backgroundAssetExternalBetaReleaseStates: readonly string[] = [
   "READY_FOR_TESTING",
   "SUPERSEDED",
 ];
-export const alternativeDistributionPackageVersionStates: readonly string[] = ["COMPLETED", "REPLACED"];
+const alternativeDistributionPackageVersionStates: readonly string[] = ["COMPLETED", "REPLACED"];
 const fileChecksumAlgorithms: readonly string[] = ["MD5", "SHA_256"];
 const compositeChecksumAlgorithms: readonly string[] = ["MD5"];
 

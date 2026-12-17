@@ -11,7 +11,7 @@ const service = "excel";
 
 type ExcelActionHandler = (input: Record<string, unknown>, context: OAuthProviderContext) => Promise<unknown>;
 
-export const excelActionHandlers: ProviderActionHandlers<"excel", ExcelActionHandler> = mapProviderActionHandlers(
+const excelActionHandlers: ProviderActionHandlers<"excel", ExcelActionHandler> = mapProviderActionHandlers(
   service,
   excelActions,
   (action): ExcelActionHandler =>

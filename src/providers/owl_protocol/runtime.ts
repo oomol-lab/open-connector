@@ -18,7 +18,7 @@ import {
   ProviderRequestError,
 } from "../provider-runtime.ts";
 
-export const owlProtocolApiBaseUrl = "https://api.owl.build";
+const owlProtocolApiBaseUrl = "https://api.owl.build";
 
 const authProbePath = "/api/auth";
 const projectInfoPath = "/api/project/info";

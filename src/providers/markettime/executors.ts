@@ -34,7 +34,7 @@ interface MarkettimeRequestInput {
   body?: Record<string, unknown>;
 }
 
-export const markettimeActionHandlers: Record<string, ProviderRuntimeHandler<MarkettimeContext>> = {
+const markettimeActionHandlers: Record<string, ProviderRuntimeHandler<MarkettimeContext>> = {
   async list_items(input, context) {
     return parseListResponse(
       await requestMarkettime({

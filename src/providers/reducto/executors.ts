@@ -14,7 +14,7 @@ const reductoDefaultRequestTimeoutMs = 120_000;
 type ReductoPhase = "validate" | "execute";
 type ReductoActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const reductoActionHandlers: ProviderActionHandlers<"reducto", ReductoActionHandler> = {
+const reductoActionHandlers: ProviderActionHandlers<"reducto", ReductoActionHandler> = {
   parse_document(input, context) {
     return executeParseDocument(input, context);
   },

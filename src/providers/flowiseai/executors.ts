@@ -62,7 +62,7 @@ interface FlowiseaiRequestInput {
   body?: Record<string, unknown>;
 }
 
-export const flowiseaiActionHandlers: ProviderActionHandlers<"flowiseai", FlowiseaiActionHandler> = {
+const flowiseaiActionHandlers: ProviderActionHandlers<"flowiseai", FlowiseaiActionHandler> = {
   async get_chatflow(_input, context) {
     const chatflow = normalizeChatflow(
       await requestFlowiseJson({

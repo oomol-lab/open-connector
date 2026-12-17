@@ -42,7 +42,7 @@ interface MixmaxRequestOptions {
   body?: unknown;
 }
 
-export const mixmaxActionHandlers: ProviderActionHandlers<"mixmax", MixmaxActionHandler> = {
+const mixmaxActionHandlers: ProviderActionHandlers<"mixmax", MixmaxActionHandler> = {
   list_sequences(input, context) {
     if (input.next !== undefined && input.previous !== undefined) {
       throw new ProviderRequestError(400, "Use either next or previous, not both.");

@@ -77,7 +77,7 @@ interface TreeBuildOptions {
 /**
  * Hacker News action handlers backed by public Firebase and Algolia endpoints.
  */
-export const hackernewsActionHandlers: ProviderActionHandlers<
+const hackernewsActionHandlers: ProviderActionHandlers<
   "hackernews",
   (input: Record<string, unknown>, context: HackerNewsActionContext) => Promise<unknown>
 > = {

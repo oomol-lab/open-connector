@@ -32,7 +32,7 @@ const klaviyoFetch = createProviderFetch({ skipDnsValidation: true });
 
 type KlaviyoActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const klaviyoActionHandlers: ProviderActionHandlers<"klaviyo", KlaviyoActionHandler> = {
+const klaviyoActionHandlers: ProviderActionHandlers<"klaviyo", KlaviyoActionHandler> = {
   validate_account(_input, context) {
     return executeValidateAccount(context);
   },

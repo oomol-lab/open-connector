@@ -11,7 +11,7 @@ import {
   defaultProviderRequestTimeoutMs,
 } from "../provider-runtime.ts";
 
-export interface MoreTreesCredentialCheck {
+interface MoreTreesCredentialCheck {
   providerAccountId?: string;
   accountLabel: string;
   providerScopes: string[];
@@ -34,7 +34,7 @@ type MoreTreesActionInput = ApiKeyActionRequest & {
 };
 type MoreTreesActionHandler = (input: MoreTreesActionInput, fetcher: typeof fetch) => Promise<unknown>;
 
-export const moreTreesActionHandlers: ProviderActionHandlers<"more_trees", MoreTreesActionHandler> = {
+const moreTreesActionHandlers: ProviderActionHandlers<"more_trees", MoreTreesActionHandler> = {
   get_account: executeGetAccount,
   get_forest: executeGetForest,
   list_projects: executeListProjects,

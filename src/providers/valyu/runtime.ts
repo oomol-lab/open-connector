@@ -6,7 +6,7 @@ import type { ProviderFetch } from "../provider-runtime.ts";
 import { compactObject, looseArray, optionalRecord, optionalString } from "../../core/cast.ts";
 import { ProviderRequestError, providerUserAgent, providerInputError } from "../provider-runtime.ts";
 
-export const valyuApiBaseUrl = "https://api.valyu.ai";
+const valyuApiBaseUrl = "https://api.valyu.ai";
 
 type ValyuActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 

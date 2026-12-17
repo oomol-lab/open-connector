@@ -26,7 +26,7 @@ const dadataRuEndpointByAction: Record<DadataRuActionName, string> = {
   suggest_email: "/suggest/email",
 };
 
-export const dadataRuActionHandlers: ProviderActionHandlers<"dadata_ru", DadataRuActionHandler> = {
+const dadataRuActionHandlers: ProviderActionHandlers<"dadata_ru", DadataRuActionHandler> = {
   suggest_address(input, context) {
     return dadataRuSuggest("suggest_address", input, context);
   },

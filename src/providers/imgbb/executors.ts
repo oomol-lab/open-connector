@@ -23,7 +23,7 @@ interface ImgbbHostedVariant {
   url: string;
 }
 
-export const imgbbActionHandlers: ProviderActionHandlers<"imgbb", ImgbbActionHandler> = {
+const imgbbActionHandlers: ProviderActionHandlers<"imgbb", ImgbbActionHandler> = {
   async upload_image(input, context) {
     const payload = await requestImgbbUpload(buildImgbbUploadFormData(input), context, "execute");
     return {

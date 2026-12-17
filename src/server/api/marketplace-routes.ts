@@ -6,7 +6,7 @@ import { optionalString } from "../../core/cast.ts";
 import { MarketplaceError } from "../../marketplace/marketplace-service.ts";
 import { jsonError, readJsonBody } from "./http-utils.ts";
 
-export interface MarketplaceRoutesOptions {
+interface MarketplaceRoutesOptions {
   marketplace: MarketplaceService;
 }
 

@@ -862,7 +862,7 @@ const hithinkFinanceSpecialActions: ActionDefinition[] = [
   }),
 ];
 
-export const hithinkFinanceMarketDumpExpiresAtSchema: JsonSchema = s.dateTime(
+const hithinkFinanceMarketDumpExpiresAtSchema: JsonSchema = s.dateTime(
   "ISO 8601 expiration time of the temporary upstream URL used for the download.",
 );
 

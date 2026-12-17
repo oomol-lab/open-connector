@@ -105,7 +105,7 @@ export const getnoteActionHandlers: ProviderActionHandlers<"getnote", GetnoteAct
   follow_live: followLive,
 };
 
-export function readGetnoteApiKey(apiKey: unknown): string {
+function readGetnoteApiKey(apiKey: unknown): string {
   const value = typeof apiKey === "string" ? apiKey.trim() : "";
   if (!value) {
     throw new ProviderRequestError(400, "getnote apiKey is required");

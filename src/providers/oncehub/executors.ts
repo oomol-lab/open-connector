@@ -35,7 +35,7 @@ interface OncehubCursors {
   previousCursor: string | null;
 }
 
-export const oncehubActionHandlers: ProviderActionHandlers<"oncehub", OncehubActionHandler> = {
+const oncehubActionHandlers: ProviderActionHandlers<"oncehub", OncehubActionHandler> = {
   list_bookings(input, context) {
     return requestOncehubList({
       context,

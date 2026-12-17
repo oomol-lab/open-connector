@@ -160,10 +160,7 @@ function readEventTypes(value: unknown): string[] {
   return eventTypes;
 }
 
-export function readWebhookDelivery(
-  resource: Record<string, unknown>,
-  included: IncludedResources,
-): Record<string, unknown> {
+function readWebhookDelivery(resource: Record<string, unknown>, included: IncludedResources): Record<string, unknown> {
   const delivery = normalizeResource(resource, deliveryLabel);
   const event = readIncludedResource(resource, "event", included);
   if (event) {

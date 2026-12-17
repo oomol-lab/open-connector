@@ -118,7 +118,7 @@ async function withEapiDomainFallback<T>(
   throw antiBotError ?? new ProviderRequestError(502, "zlibrary has no configured EAPI domain");
 }
 
-export async function zlibraryEapiLogin(context: ZLibraryRuntimeContext, domain: string): Promise<ZLibrarySession> {
+async function zlibraryEapiLogin(context: ZLibraryRuntimeContext, domain: string): Promise<ZLibrarySession> {
   const body = new URLSearchParams({
     email: context.email,
     password: context.password,

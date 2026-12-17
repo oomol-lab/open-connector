@@ -3,7 +3,7 @@ import type { TongdaxinReadOnlyToolName } from "./actions.ts";
 import { compactObject } from "../../core/cast.ts";
 import { providerInputError } from "../provider-runtime.ts";
 
-export interface TongdaxinNamedToolCall {
+interface TongdaxinNamedToolCall {
   toolName: TongdaxinReadOnlyToolName;
   arguments: Record<string, unknown>;
 }

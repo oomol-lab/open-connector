@@ -28,7 +28,7 @@ type PositionstackActionHandler = (
   context: PositionstackActionContext,
 ) => Promise<unknown>;
 
-export const positionstackActionHandlers: ProviderActionHandlers<"positionstack", PositionstackActionHandler> = {
+const positionstackActionHandlers: ProviderActionHandlers<"positionstack", PositionstackActionHandler> = {
   forward_geocode(input, context) {
     return positionstackRequest("/forward", buildQuery(input), context, "execute");
   },

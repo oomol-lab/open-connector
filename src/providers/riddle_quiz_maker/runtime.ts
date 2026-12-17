@@ -12,7 +12,7 @@ import {
   runProviderRequest,
 } from "../provider-runtime.ts";
 
-export const riddleQuizMakerApiBaseUrl = "https://www.riddle.com/creator/api/v3/";
+const riddleQuizMakerApiBaseUrl = "https://www.riddle.com/creator/api/v3/";
 type RequestPhase = "validate" | "execute";
 interface RiddleRequest {
   path: string;

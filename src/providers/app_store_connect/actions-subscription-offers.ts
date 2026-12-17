@@ -14,7 +14,7 @@ import {
   resourceObject,
 } from "./schemas.ts";
 
-export const subscriptionOfferDurations: readonly string[] = [
+const subscriptionOfferDurations: readonly string[] = [
   "THREE_DAYS",
   "ONE_WEEK",
   "TWO_WEEKS",
@@ -24,13 +24,13 @@ export const subscriptionOfferDurations: readonly string[] = [
   "SIX_MONTHS",
   "ONE_YEAR",
 ];
-export const subscriptionOfferModes: readonly string[] = ["PAY_AS_YOU_GO", "PAY_UP_FRONT", "FREE_TRIAL"];
-export const subscriptionPlanTypes: readonly string[] = ["MONTHLY", "UPFRONT"];
-export const subscriptionCustomerEligibilities: readonly string[] = ["NEW", "EXISTING", "EXPIRED"];
-export const subscriptionOfferEligibilities: readonly string[] = ["STACK_WITH_INTRO_OFFERS", "REPLACE_INTRO_OFFERS"];
-export const winBackOfferPriorities: readonly string[] = ["HIGH", "NORMAL"];
-export const winBackOfferPromotionIntents: readonly string[] = ["NOT_PROMOTED", "USE_AUTO_GENERATED_ASSETS"];
-export const offerCodeEnvironments: readonly string[] = ["PRODUCTION", "SANDBOX"];
+const subscriptionOfferModes: readonly string[] = ["PAY_AS_YOU_GO", "PAY_UP_FRONT", "FREE_TRIAL"];
+const subscriptionPlanTypes: readonly string[] = ["MONTHLY", "UPFRONT"];
+const subscriptionCustomerEligibilities: readonly string[] = ["NEW", "EXISTING", "EXPIRED"];
+const subscriptionOfferEligibilities: readonly string[] = ["STACK_WITH_INTRO_OFFERS", "REPLACE_INTRO_OFFERS"];
+const winBackOfferPriorities: readonly string[] = ["HIGH", "NORMAL"];
+const winBackOfferPromotionIntents: readonly string[] = ["NOT_PROMOTED", "USE_AUTO_GENERATED_ASSETS"];
+const offerCodeEnvironments: readonly string[] = ["PRODUCTION", "SANDBOX"];
 
 const dateString = (description: string) => s.date(description);
 
@@ -91,7 +91,7 @@ const integerRangeInput = s.object(
   { optional: ["minimum", "maximum"] },
 );
 
-export const territorySummary: JsonSchema = s.nullable(
+const territorySummary: JsonSchema = s.nullable(
   s.object(
     "The territory the price applies to, or null when App Store Connect did not return it.",
     {
@@ -102,7 +102,7 @@ export const territorySummary: JsonSchema = s.nullable(
   ),
 );
 
-export const subscriptionPricePointSummary: JsonSchema = s.nullable(
+const subscriptionPricePointSummary: JsonSchema = s.nullable(
   s.object(
     "The subscription price point charged for the offer, or null when App Store Connect did not return it.",
     {
@@ -115,10 +115,7 @@ export const subscriptionPricePointSummary: JsonSchema = s.nullable(
   ),
 );
 
-export const offerPriceResource: (description: string, idDescription: string) => JsonSchema = (
-  description,
-  idDescription,
-) =>
+const offerPriceResource: (description: string, idDescription: string) => JsonSchema = (description, idDescription) =>
   resourceObject(
     description,
     idDescription,
@@ -133,7 +130,7 @@ const offerCoreFields = {
   targetSubscriptionPlanType: nullableEnum("Subscription plan type the offer targets.", subscriptionPlanTypes),
 };
 
-export const subscriptionIntroductoryOfferResource: JsonSchema = resourceObject(
+const subscriptionIntroductoryOfferResource: JsonSchema = resourceObject(
   "An introductory offer of an auto-renewable subscription in one territory.",
   "App Store Connect identifier for the introductory offer.",
   {
@@ -146,7 +143,7 @@ export const subscriptionIntroductoryOfferResource: JsonSchema = resourceObject(
   ["territory", "subscriptionPricePoint"],
 );
 
-export const subscriptionPromotionalOfferResource: JsonSchema = resourceObject(
+const subscriptionPromotionalOfferResource: JsonSchema = resourceObject(
   "A promotional offer of an auto-renewable subscription for existing or lapsed subscribers.",
   "App Store Connect identifier for the promotional offer.",
   {
@@ -156,7 +153,7 @@ export const subscriptionPromotionalOfferResource: JsonSchema = resourceObject(
   },
 );
 
-export const subscriptionOfferCodeResource: JsonSchema = resourceObject(
+const subscriptionOfferCodeResource: JsonSchema = resourceObject(
   "An offer code configuration of an auto-renewable subscription.",
   "App Store Connect identifier for the offer code configuration.",
   {
@@ -180,7 +177,7 @@ export const subscriptionOfferCodeResource: JsonSchema = resourceObject(
   },
 );
 
-export const subscriptionOfferCodeCustomCodeResource: JsonSchema = resourceObject(
+const subscriptionOfferCodeCustomCodeResource: JsonSchema = resourceObject(
   "A custom code batch of an offer code configuration.",
   "App Store Connect identifier for the custom code batch.",
   {
@@ -192,7 +189,7 @@ export const subscriptionOfferCodeCustomCodeResource: JsonSchema = resourceObjec
   },
 );
 
-export const subscriptionOfferCodeOneTimeUseCodeResource: JsonSchema = resourceObject(
+const subscriptionOfferCodeOneTimeUseCodeResource: JsonSchema = resourceObject(
   "A batch of one-time use codes of an offer code configuration.",
   "App Store Connect identifier for the one-time use code batch.",
   {
@@ -204,7 +201,7 @@ export const subscriptionOfferCodeOneTimeUseCodeResource: JsonSchema = resourceO
   },
 );
 
-export const winBackOfferResource: JsonSchema = resourceObject(
+const winBackOfferResource: JsonSchema = resourceObject(
   "A win-back offer that targets lapsed subscribers of an auto-renewable subscription.",
   "App Store Connect identifier for the win-back offer.",
   {

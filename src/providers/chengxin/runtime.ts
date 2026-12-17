@@ -13,8 +13,8 @@ function requiredApiKey(input: { apiKey?: string }): string {
   throw new ProviderRequestError(400, "apiKey is required");
 }
 
-export const chengxinApiBaseUrl = "https://wx.17u.cn/skills/gateway/api/v1/gateway";
-export const chengxinApiVersion = "0.9.0";
+const chengxinApiBaseUrl = "https://wx.17u.cn/skills/gateway/api/v1/gateway";
+const chengxinApiVersion = "0.9.0";
 
 const chengxinRequestTimeoutMs = 20_000;
 const chengxinMaxResponseBytes = 10 * 1024 * 1024;
@@ -64,7 +64,7 @@ export async function validateChengxinCredential(
   };
 }
 
-export function requireChengxinApiKey(input: { apiKey?: string }): string {
+function requireChengxinApiKey(input: { apiKey?: string }): string {
   const apiKey = requiredApiKey(input);
   if (apiKey.length > 4096 || hasControlCharacters(apiKey)) {
     throw new ProviderRequestError(400, "Chengxin API key has an invalid format");

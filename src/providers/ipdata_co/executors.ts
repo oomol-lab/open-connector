@@ -32,7 +32,7 @@ type IpdataScalarFieldName =
   | "count";
 type IpdataActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const ipdataCoActionHandlers: ProviderActionHandlers<"ipdata_co", IpdataActionHandler> = {
+const ipdataCoActionHandlers: ProviderActionHandlers<"ipdata_co", IpdataActionHandler> = {
   lookup_current_ip(_input, context) {
     return ipdataGetJson(ipdataMainApiBaseUrl, context);
   },

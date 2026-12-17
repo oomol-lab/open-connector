@@ -24,7 +24,7 @@ interface OpenrouterRequestInput {
   mode?: "validate" | "execute";
 }
 
-export const openrouterActionHandlers: ProviderActionHandlers<"openrouter", OpenrouterActionHandler> = {
+const openrouterActionHandlers: ProviderActionHandlers<"openrouter", OpenrouterActionHandler> = {
   create_chat_completion(input, context) {
     assertStreamingDisabled(input);
     return openrouterRequest(

@@ -83,7 +83,7 @@ export async function callBtMcpTool(
   });
 }
 
-export function normalizeBtMcpEndpoint(value: unknown): URL {
+function normalizeBtMcpEndpoint(value: unknown): URL {
   const allowPrivateNetwork = isPrivateNetworkAccessAllowed();
   const url = assertPublicHttpUrl(requiredString(value, "serverUrl", providerInputError), {
     fieldName: "serverUrl",

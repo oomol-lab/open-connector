@@ -20,17 +20,17 @@ export const nullableEnum = (description: string, values: readonly string[]): Js
 
 export const contentPlatforms: readonly string[] = ["IOS", "MAC_OS", "TV_OS", "VISION_OS"];
 
-export const devicePlatforms: readonly string[] = ["IOS", "MAC_OS", "TV_OS", "WATCH_OS", "VISION_OS"];
+const devicePlatforms: readonly string[] = ["IOS", "MAC_OS", "TV_OS", "WATCH_OS", "VISION_OS"];
 
 export const deviceFamilies: readonly string[] = ["IPHONE", "IPAD", "APPLE_TV", "APPLE_WATCH", "MAC", "VISION"];
 export const buildProcessingStates: readonly string[] = ["PROCESSING", "FAILED", "INVALID", "VALID"];
 export const buildAudienceTypes: readonly string[] = ["INTERNAL_ONLY", "APP_STORE_ELIGIBLE"];
 export const betaReviewStates: readonly string[] = ["WAITING_FOR_REVIEW", "IN_REVIEW", "REJECTED", "APPROVED"];
-export const betaTesterStates: readonly string[] = ["NOT_INVITED", "INVITED", "ACCEPTED", "INSTALLED", "REVOKED"];
+const betaTesterStates: readonly string[] = ["NOT_INVITED", "INVITED", "ACCEPTED", "INSTALLED", "REVOKED"];
 export const betaInviteTypes: readonly string[] = ["EMAIL", "PUBLIC_LINK"];
 export const appStoreReviewTypes: readonly string[] = ["APP_STORE", "NOTARIZATION"];
 export const appStoreReleaseTypes: readonly string[] = ["MANUAL", "AFTER_APPROVAL", "SCHEDULED"];
-export const reviewResponseStates: readonly string[] = ["PUBLISHED", "PENDING_PUBLISH"];
+const reviewResponseStates: readonly string[] = ["PUBLISHED", "PENDING_PUBLISH"];
 export const contentRightsDeclarations: readonly string[] = [
   "DOES_NOT_USE_THIRD_PARTY_CONTENT",
   "USES_THIRD_PARTY_CONTENT",
@@ -102,22 +102,22 @@ export const viewAnalyticsReportsRoles: readonly string[] = ["Account Holder", "
 
 export const manageBackgroundAssetsRoles: readonly string[] = ["Account Holder", "Admin", "App Manager", "Developer"];
 
-export const absentAttributeNote: string =
+const absentAttributeNote: string =
   "An attribute App Store Connect has no value for is returned as null, and older records may leave it out entirely.";
 
-export const limitInput: JsonSchema = s.integer(
+const limitInput: JsonSchema = s.integer(
   "Maximum number of records to return on this page. App Store Connect allows up to 200.",
   { minimum: 1, maximum: 200 },
 );
-export const cursorInput: JsonSchema = nonEmptyString(
+const cursorInput: JsonSchema = nonEmptyString(
   "Opaque page cursor taken from the nextCursor value of a previous response for the same query.",
 );
 
 export const paginationInputs: Record<string, JsonSchema> = { limit: limitInput, cursor: cursorInput };
-export const nextCursorOutput: JsonSchema = s.nullableString(
+const nextCursorOutput: JsonSchema = s.nullableString(
   "Cursor to pass back as cursor for the next page, or null when this was the last page.",
 );
-export const totalOutput: JsonSchema = s.nullableInteger(
+const totalOutput: JsonSchema = s.nullableInteger(
   "Total number of records matching the query when App Store Connect reports one, otherwise null.",
 );
 
@@ -172,7 +172,7 @@ export const appResource: JsonSchema = resourceObject(
   },
 );
 
-export const appSummary: JsonSchema = s.nullable(
+const appSummary: JsonSchema = s.nullable(
   s.object(
     "The app a record belongs to, or null when App Store Connect did not return it.",
     {
@@ -184,7 +184,7 @@ export const appSummary: JsonSchema = s.nullable(
   ),
 );
 
-export const preReleaseVersionSummary: JsonSchema = s.nullable(
+const preReleaseVersionSummary: JsonSchema = s.nullable(
   s.object(
     "The prerelease version a build belongs to, or null when it was not returned.",
     {
@@ -202,7 +202,7 @@ export const betaReviewSubmissionFields: Record<string, JsonSchema> = {
   submittedDate: s.nullableString("When the build was submitted for beta review, as an ISO 8601 timestamp."),
 };
 
-export const betaReviewSubmissionSummary: JsonSchema = s.nullable(
+const betaReviewSubmissionSummary: JsonSchema = s.nullable(
   s.object(
     "The TestFlight beta review submission for a build, or null when there is none.",
     betaReviewSubmissionFields,
@@ -332,7 +332,7 @@ export const reviewResponseFields: Record<string, JsonSchema> = {
   state: nullableEnum("Publication state of the response.", reviewResponseStates),
 };
 
-export const reviewResponseSummary: JsonSchema = s.nullable(
+const reviewResponseSummary: JsonSchema = s.nullable(
   s.object("The developer response published for a review, or null when there is none.", reviewResponseFields, {
     additionalProperties: true,
     required: ["id"],
@@ -377,7 +377,7 @@ export const userResource: JsonSchema = resourceObject(
   },
 );
 
-export const gameCenterVersionStates: readonly string[] = [
+const gameCenterVersionStates: readonly string[] = [
   "PREPARE_FOR_SUBMISSION",
   "READY_FOR_REVIEW",
   "WAITING_FOR_REVIEW",
@@ -390,12 +390,7 @@ export const gameCenterVersionStates: readonly string[] = [
   "REPLACED_WITH_NEW_VERSION",
 ];
 
-export const gameCenterAssetDeliveryStates: readonly string[] = [
-  "AWAITING_UPLOAD",
-  "UPLOAD_COMPLETE",
-  "COMPLETE",
-  "FAILED",
-];
+const gameCenterAssetDeliveryStates: readonly string[] = ["AWAITING_UPLOAD", "UPLOAD_COMPLETE", "COMPLETE", "FAILED"];
 
 export const configureGameCenterRoles: readonly string[] = [
   "Account Holder",

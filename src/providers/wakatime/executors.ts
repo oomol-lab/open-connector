@@ -13,10 +13,7 @@ const wakatimeApiBaseUrl = "https://wakatime.com/api/v1";
 
 type WakatimeRequestPhase = "validate" | "execute";
 
-export const wakatimeActionHandlers: ProviderActionHandlers<
-  "wakatime",
-  ProviderRuntimeHandler<ApiKeyProviderContext>
-> = {
+const wakatimeActionHandlers: ProviderActionHandlers<"wakatime", ProviderRuntimeHandler<ApiKeyProviderContext>> = {
   get_current_user(_input, context) {
     return getCurrentUser(context);
   },

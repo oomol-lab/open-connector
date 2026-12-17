@@ -2,7 +2,7 @@ import type { ActionDefinition, JsonSchema } from "../../core/types.ts";
 
 import { s } from "../../core/json-schema.ts";
 
-export type KomariResultMode =
+type KomariResultMode =
   | "passthrough"
   | "success"
   | "safe_node"

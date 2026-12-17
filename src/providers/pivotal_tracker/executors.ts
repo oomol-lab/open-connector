@@ -12,7 +12,7 @@ const apiBaseUrl = "https://www.pivotaltracker.com/services/v5";
 
 type Handler = ProviderRuntimeHandler<ApiKeyProviderContext>;
 
-export const pivotalTrackerActionHandlers: ProviderActionHandlers<"pivotal_tracker", Handler> = {
+const pivotalTrackerActionHandlers: ProviderActionHandlers<"pivotal_tracker", Handler> = {
   async get_current_user(_input, context) {
     return { user: await trackerRequest("/me", context) };
   },

@@ -42,7 +42,7 @@ interface AblyControlRequestInput {
 
 type AblyControlActionHandler = (input: Record<string, unknown>, context: AblyControlActionContext) => Promise<unknown>;
 
-export const ablyControlActionHandlers: ProviderActionHandlers<"ably_control", AblyControlActionHandler> = {
+const ablyControlActionHandlers: ProviderActionHandlers<"ably_control", AblyControlActionHandler> = {
   async get_current_account(_input, context): Promise<unknown> {
     const payload = await requestAblyControlJson(context, {
       path: "/me",

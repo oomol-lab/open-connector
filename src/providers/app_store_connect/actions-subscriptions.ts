@@ -14,7 +14,7 @@ import {
   territoryResource,
 } from "./schemas.ts";
 
-export const subscriptionStates: readonly string[] = [
+const subscriptionStates: readonly string[] = [
   "MISSING_METADATA",
   "READY_TO_SUBMIT",
   "WAITING_FOR_REVIEW",
@@ -26,7 +26,7 @@ export const subscriptionStates: readonly string[] = [
   "REMOVED_FROM_SALE",
   "REJECTED",
 ];
-export const subscriptionPeriods: readonly string[] = [
+const subscriptionPeriods: readonly string[] = [
   "ONE_WEEK",
   "ONE_MONTH",
   "TWO_MONTHS",
@@ -34,16 +34,16 @@ export const subscriptionPeriods: readonly string[] = [
   "SIX_MONTHS",
   "ONE_YEAR",
 ];
-export const subscriptionLocalizationStates: readonly string[] = [
+const subscriptionLocalizationStates: readonly string[] = [
   "PREPARE_FOR_SUBMISSION",
   "WAITING_FOR_REVIEW",
   "APPROVED",
   "REJECTED",
 ];
-export const subscriptionPlanTypes: readonly string[] = ["MONTHLY", "UPFRONT"];
-export const subscriptionGracePeriodDurations: readonly string[] = ["THREE_DAYS", "SIXTEEN_DAYS", "TWENTY_EIGHT_DAYS"];
-export const subscriptionGracePeriodRenewalTypes: readonly string[] = ["ALL_RENEWALS", "PAID_TO_PAID_ONLY"];
-export const subscriptionVersionStates: readonly string[] = [
+const subscriptionPlanTypes: readonly string[] = ["MONTHLY", "UPFRONT"];
+const subscriptionGracePeriodDurations: readonly string[] = ["THREE_DAYS", "SIXTEEN_DAYS", "TWENTY_EIGHT_DAYS"];
+const subscriptionGracePeriodRenewalTypes: readonly string[] = ["ALL_RENEWALS", "PAID_TO_PAID_ONLY"];
+const subscriptionVersionStates: readonly string[] = [
   "PREPARE_FOR_SUBMISSION",
   "READY_FOR_REVIEW",
   "WAITING_FOR_REVIEW",

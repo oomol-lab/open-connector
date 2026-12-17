@@ -26,7 +26,7 @@ const screenshotPath = "/api/v1/screenshots";
 type RenderformPhase = "validate" | "execute";
 type RenderformActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const renderformActionHandlers: ProviderActionHandlers<"renderform", RenderformActionHandler> = {
+const renderformActionHandlers: ProviderActionHandlers<"renderform", RenderformActionHandler> = {
   get_usage(_input, context) {
     return executeGetUsage(context);
   },

@@ -52,7 +52,7 @@ interface OmnisendRequestOptions {
   body?: unknown;
 }
 
-export const omnisendActionHandlers: ProviderActionHandlers<"omnisend", OmnisendActionHandler> = {
+const omnisendActionHandlers: ProviderActionHandlers<"omnisend", OmnisendActionHandler> = {
   list_contacts(input, context) {
     return listContacts(input, context);
   },

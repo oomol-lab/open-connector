@@ -1,5 +1,5 @@
-export const giteeUserInfoScope = "user_info";
-export const giteeProjectsScope = "projects";
+const giteeUserInfoScope = "user_info";
+const giteeProjectsScope = "projects";
 
 export const giteeUserInfoScopes: string[] = [giteeUserInfoScope];
 export const giteeProjectScopes: string[] = [giteeProjectsScope];

@@ -34,7 +34,7 @@ const installationTokenRenewalMarginMs = 5 * 60 * 1000;
 const pkcs8Marker = "-----BEGIN PRIVATE KEY-----";
 const pkcs1Marker = "-----BEGIN RSA PRIVATE KEY-----";
 
-export interface GitHubAppInstallationCredential {
+interface GitHubAppInstallationCredential {
   appId: string;
   installationId: string;
   /** PKCS#8 PEM, converted from the PKCS#1 PEM GitHub downloads when needed. */

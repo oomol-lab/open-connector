@@ -10,7 +10,7 @@ export const perplexityApiBaseUrl = "https://api.perplexity.ai";
 type PerplexityMode = "validate" | "execute";
 type PerplexityActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const perplexityActionHandlers: ProviderActionHandlers<"perplexity", PerplexityActionHandler> = {
+const perplexityActionHandlers: ProviderActionHandlers<"perplexity", PerplexityActionHandler> = {
   list_models(_input, context) {
     return perplexityRequest("/v1/models", "GET", {}, context, "execute");
   },

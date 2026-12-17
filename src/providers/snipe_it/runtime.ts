@@ -7,14 +7,14 @@ import { optionalBoolean, optionalInteger, optionalRecord, optionalString, requi
 import { assertPublicHttpUrl, isPrivateNetworkAccessAllowed, queryParams } from "../../core/request.ts";
 import { providerUserAgent, ProviderRequestError } from "../provider-runtime.ts";
 
-export const snipeItValidationPath = "/users/me";
-export const snipeItCredentialHelpUrl = "https://snipe-it.readme.io/docs/connecting-to-google-docs";
+const snipeItValidationPath = "/users/me";
+const snipeItCredentialHelpUrl = "https://snipe-it.readme.io/docs/connecting-to-google-docs";
 
 type SnipeItRequestMode = "validate" | "execute";
 type QueryValue = string | number | boolean | undefined;
 type SnipeItActionHandler = (input: Record<string, unknown>, context: SnipeItContext) => Promise<unknown>;
 
-export interface SnipeItContext extends ApiKeyProviderContext {
+interface SnipeItContext extends ApiKeyProviderContext {
   apiBaseUrl: string;
   instanceUrl: string;
 }

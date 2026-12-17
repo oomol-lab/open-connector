@@ -15,7 +15,7 @@ type PdfApiIoRequestPhase = "validate" | "execute";
 type PdfApiIoActionContext = ApiKeyProviderContext;
 type PdfApiIoActionHandler = (input: Record<string, unknown>, context: PdfApiIoActionContext) => Promise<unknown>;
 
-export const pdfApiIoActionHandlers: ProviderActionHandlers<"pdf_api_io", PdfApiIoActionHandler> = {
+const pdfApiIoActionHandlers: ProviderActionHandlers<"pdf_api_io", PdfApiIoActionHandler> = {
   async list_templates(_input, context) {
     const payload = await requestPdfApiIo({
       path: pdfApiIoTemplatesPath,

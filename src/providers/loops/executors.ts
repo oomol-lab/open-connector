@@ -18,7 +18,7 @@ const loopsApiVersion = "v1";
 
 type LoopsActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const loopsActionHandlers: ProviderActionHandlers<"loops", LoopsActionHandler> = {
+const loopsActionHandlers: ProviderActionHandlers<"loops", LoopsActionHandler> = {
   create_contact(input, context) {
     return loopsRequest(context, "/contacts/create", { method: "POST", body: buildContactBody(input) });
   },

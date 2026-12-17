@@ -19,7 +19,7 @@ interface CompanyenrichRequest {
   body?: Record<string, unknown>;
 }
 
-export const companyenrichActionHandlers: ProviderActionHandlers<"companyenrich", CompanyenrichActionHandler> = {
+const companyenrichActionHandlers: ProviderActionHandlers<"companyenrich", CompanyenrichActionHandler> = {
   async get_current_user(_input, context) {
     return {
       user: asProviderObject(await requestCompanyenrich({ path: "/me", context }), "current user"),

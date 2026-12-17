@@ -24,7 +24,7 @@ interface ALeadsActionContext {
 
 type ALeadsActionHandler = (input: Record<string, unknown>, context: ALeadsActionContext) => Promise<unknown>;
 
-export const aLeadsActionHandlers: ProviderActionHandlers<"a_leads", ALeadsActionHandler> = {
+const aLeadsActionHandlers: ProviderActionHandlers<"a_leads", ALeadsActionHandler> = {
   async find_email(input, context): Promise<unknown> {
     const payload = await aLeadsRequest(context, "/find-email", buildDataBody(input));
     return {

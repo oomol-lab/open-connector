@@ -60,7 +60,7 @@ interface FlomoMcpToolSummary {
   description?: string;
 }
 
-export const flomoActionHandlers: ProviderActionHandlers<"flomo", FlomoActionHandler> = {
+const flomoActionHandlers: ProviderActionHandlers<"flomo", FlomoActionHandler> = {
   create_memo(input, context) {
     if (context.authType === "custom_credential") {
       return callFlomoMcpTool({

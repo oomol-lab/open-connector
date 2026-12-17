@@ -11,7 +11,7 @@ const cohereApiBaseUrl = "https://api.cohere.com";
 
 type CohereActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const cohereActionHandlers: ProviderActionHandlers<"cohere", CohereActionHandler> = {
+const cohereActionHandlers: ProviderActionHandlers<"cohere", CohereActionHandler> = {
   chat(input, context) {
     assertStreamingDisabled(input);
     return coherePost(context, "/v2/chat", input);

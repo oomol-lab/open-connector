@@ -17,7 +17,7 @@ const replyIoApiBaseUrl = "https://api.reply.io";
 
 type ReplyIoActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
-export const replyIoActionHandlers: ProviderActionHandlers<"reply_io", ReplyIoActionHandler> = {
+const replyIoActionHandlers: ProviderActionHandlers<"reply_io", ReplyIoActionHandler> = {
   async get_current_user(_input, context) {
     return { user: await requestReplyIo(context, { method: "GET", path: "/v3/whoami" }) };
   },

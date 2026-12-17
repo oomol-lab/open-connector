@@ -13,7 +13,7 @@ type PostmanActionContext = ApiKeyProviderContext;
 
 type PostmanActionHandler = (input: Record<string, unknown>, context: PostmanActionContext) => Promise<unknown>;
 
-export const postmanActionHandlers: ProviderActionHandlers<"postman", PostmanActionHandler> = mapProviderActionHandlers(
+const postmanActionHandlers: ProviderActionHandlers<"postman", PostmanActionHandler> = mapProviderActionHandlers(
   service,
   postmanActions,
   (_action, name): PostmanActionHandler =>

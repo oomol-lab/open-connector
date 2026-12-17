@@ -11,7 +11,7 @@ import {
 } from "../../core/cast.ts";
 import { providerUserAgent, ProviderRequestError, requiredInputString } from "../provider-runtime.ts";
 
-export const coderabbitApiBaseUrl = "https://api.coderabbit.ai";
+const coderabbitApiBaseUrl = "https://api.coderabbit.ai";
 
 type JsonObject = Record<string, unknown>;
 type CoderabbitActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;

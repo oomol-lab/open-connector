@@ -26,7 +26,7 @@ interface ShipStationRequestInput {
 
 type ShipStationActionHandler = (input: Record<string, unknown>, context: ShipStationActionContext) => Promise<unknown>;
 
-export const shipStationActionHandlers: ProviderActionHandlers<"ship_station", ShipStationActionHandler> = {
+const shipStationActionHandlers: ProviderActionHandlers<"ship_station", ShipStationActionHandler> = {
   list_inventory_levels(input, context) {
     return listInventoryLevels(input, context);
   },

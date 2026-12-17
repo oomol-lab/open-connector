@@ -25,7 +25,7 @@ type ZenserpPhase = "validate" | "execute";
 type ZenserpQueryValue = string | number | boolean | undefined;
 type ZenserpActionHandler = ProviderRuntimeHandler<ApiKeyProviderContext>;
 
-export const zenserpActionHandlers: ProviderActionHandlers<"zenserp", ZenserpActionHandler> = {
+const zenserpActionHandlers: ProviderActionHandlers<"zenserp", ZenserpActionHandler> = {
   search(input, context) {
     return requestZenserpSearch(buildZenserpSearchQuery(input, undefined), context, "execute");
   },

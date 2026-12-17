@@ -42,7 +42,7 @@ interface NovuRequestInput {
   idempotencyKey?: string;
 }
 
-export const novuActionHandlers: ProviderActionHandlers<"novu", NovuActionHandler> = {
+const novuActionHandlers: ProviderActionHandlers<"novu", NovuActionHandler> = {
   async search_subscribers(input, context): Promise<unknown> {
     const payload = await requestNovuJson({
       method: "GET",
