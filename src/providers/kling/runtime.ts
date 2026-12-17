@@ -1,6 +1,12 @@
 import type { CredentialValidationResult } from "../../core/types.ts";
 import type { ApiKeyProviderContext, ProviderActionHandlers, ProviderRuntimeHandler } from "../provider-executors.ts";
-import type { KlingSubmitInput, KlingMediaInput, KlingMediaRole, KlingMultiShotInput } from "./contract.ts";
+import type {
+  KlingDraftSubmitInput,
+  KlingMediaInput,
+  KlingMediaRole,
+  KlingMultiShotInput,
+  KlingSubmitInput,
+} from "./contract.ts";
 
 import {
   compactObject,
@@ -27,7 +33,7 @@ import {
   runProviderRequest,
 } from "../provider-runtime.ts";
 import { collectKlingSubmitInputIssues, serializeKlingCustomShots } from "./contract.ts";
-import { defaultKlingModel, klingModels, klingModelDefinitions } from "./models.ts";
+import { defaultKlingModel, klingDraftModels, klingModelDefinitions, klingModels } from "./models.ts";
 
 export const klingApiBaseUrl: string = "https://api-beijing.klingai.com";
 type KlingRequestPhase = "validate" | "submit" | "get";
@@ -54,6 +60,18 @@ export const klingActionHandlers: ProviderActionHandlers<"kling", ProviderRuntim
     const data = requiredResponseRecord(requiredResponseRecord(payload, "submit response").data, "data");
     return { taskId: requiredString(data.id, "data.id", providerResponseError) };
   },
+  async submit_draft_to_video(input, context): Promise<unknown> {
+    const normalized = readKlingDraftSubmitInput(input);
+    const payload = await requestKlingJson({
+      context,
+      method: "POST",
+      path: `/draft-to-video/${normalized.model}`,
+      phase: "submit",
+      body: buildKlingDraftSubmitBody(normalized),
+    });
+    const data = requiredResponseRecord(requiredResponseRecord(payload, "submit response").data, "data");
+    return { taskId: requiredString(data.id, "data.id", providerResponseError) };
+  },
   async get_video_generation(input, context): Promise<unknown> {
     const taskId = requiredInputString(input.taskId, "taskId");
     const payload = await requestKlingJson({
@@ -66,6 +84,21 @@ export const klingActionHandlers: ProviderActionHandlers<"kling", ProviderRuntim
     return normalizeKlingTask(payload, taskId);
   },
 };
+
+function readKlingDraftSubmitInput(input: Record<string, unknown>): KlingDraftSubmitInput {
+  const model = readEnum(input.model, "model", klingDraftModels, "kling-4.5-preview");
+  const draftId = requiredInputString(input.draftId, "draftId");
+  const watermark = optionalBoolean(input.watermark) ?? false;
+  return { model, draftId, watermark };
+}
+
+function buildKlingDraftSubmitBody(input: KlingDraftSubmitInput): Record<string, unknown> {
+  return {
+    draft_id: input.draftId,
+    settings: { resolution: "1080p" },
+    options: { watermark_info: { enabled: input.watermark } },
+  };
+}
 
 export async function validateKlingCredential(
   apiKey: string,
@@ -92,7 +125,7 @@ function readKlingSubmitInput(input: Record<string, unknown>): KlingSubmitInput 
   const { defaults } = klingModelDefinitions[model];
   const media = readKlingMedia(input.media);
   const prompt = optionalString(input.prompt);
-  const resolution = readEnum(input.resolution, "resolution", ["720p", "1080p", "4k"], defaults.resolution);
+  const resolution = readEnum(input.resolution, "resolution", ["480p", "720p", "1080p", "4k"], defaults.resolution);
   const aspectRatio = readEnum(
     input.aspectRatio,
     "aspectRatio",
@@ -118,6 +151,10 @@ function readKlingSubmitInput(input: Record<string, unknown>): KlingSubmitInput 
       input.dynamicRange === undefined
         ? undefined
         : readEnum(input.dynamicRange, "dynamicRange", ["sdr", "hdr"], undefined),
+    promptMode:
+      input.promptMode === undefined
+        ? undefined
+        : readEnum(input.promptMode, "promptMode", ["director", "precision"], undefined),
     elements:
       input.elements === undefined
         ? undefined
@@ -139,9 +176,11 @@ function readKlingSubmitInput(input: Record<string, unknown>): KlingSubmitInput 
 }
 
 function selectKlingSubmitPath(input: KlingSubmitInput): string {
+  const supportsOmni = klingModelDefinitions[input.model].multimodal?.omni !== false;
   if (
-    (input.elements?.length ?? 0) + (input.voices?.length ?? 0) > 0 ||
-    input.media.some((item) => ["reference_image", "reference_video", "source_video"].includes(item.role))
+    supportsOmni &&
+    ((input.elements?.length ?? 0) + (input.voices?.length ?? 0) > 0 ||
+      input.media.some((item) => ["reference_image", "reference_video", "source_video"].includes(item.role)))
   )
     return `/omni-video/${input.model}`;
   if (input.model === "kling-3.0-omni") return "/omni-video/kling-3.0-omni";
@@ -165,6 +204,7 @@ function buildKlingSubmitBody(input: KlingSubmitInput): Record<string, unknown> 
     duration: settingsContract.inheritMediaSettings && hasSourceVideo ? undefined : input.duration,
     audio: settingsContract.audio === "omni" && !omni ? undefined : input.audioMode,
     dynamic_range: input.dynamicRange,
+    prompt_mode: input.promptMode,
     multi_shot: settingsContract.multiShot ? input.multiShot !== undefined : undefined,
   });
   const options = { watermark_info: { enabled: input.watermark } };
@@ -231,9 +271,11 @@ function normalizeKlingTask(payload: unknown, fallbackTaskId: string): Record<st
   return compactObject({
     ...common,
     state: "succeeded",
+    videoId: optionalString(video.id),
     videoUrl: requiredString(video.url, "data.outputs.url", providerResponseError),
     watermarkVideoUrl: optionalString(video.watermark_url),
     duration: optionalNumberLike(video.duration),
+    draftExpiresAt: optionalInteger(video.expires_at),
   });
 }
 

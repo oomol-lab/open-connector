@@ -1,4 +1,11 @@
-import type { KlingAudioMode, KlingModel, KlingMultimodalLimits, KlingResolution } from "./models.ts";
+import type {
+  KlingAudioMode,
+  KlingDraftModel,
+  KlingModel,
+  KlingMultimodalLimits,
+  KlingPromptMode,
+  KlingResolution,
+} from "./models.ts";
 
 import { klingModelDefinitions } from "./models.ts";
 
@@ -35,11 +42,18 @@ export interface KlingSubmitInput {
   resolution: KlingResolution;
   aspectRatio: "16:9" | "9:16" | "1:1" | "21:9" | "4:3" | "3:4" | "adaptive";
   dynamicRange?: "sdr" | "hdr";
+  promptMode?: KlingPromptMode;
   elements?: { elementId: string; referenceId: string }[];
   voices?: { voiceId: string; referenceId: string }[];
   duration?: number;
   audioMode: KlingAudioMode;
   multiShot?: KlingMultiShotInput;
+  watermark: boolean;
+}
+
+export interface KlingDraftSubmitInput {
+  model: KlingDraftModel;
+  draftId: string;
   watermark: boolean;
 }
 
@@ -56,8 +70,9 @@ export function collectKlingSubmitInputIssues(input: KlingSubmitInput): KlingInp
     issues.push({ path, message });
   };
 
-  if (input.dynamicRange || input.elements?.length || input.voices?.length)
-    addIssue(["model"], "dynamicRange, elements and voices require Kling 4 models");
+  if (input.resolution === "480p") addIssue(["resolution"], "480p resolution requires kling-4.5-preview");
+  if (input.dynamicRange || input.promptMode || input.elements?.length || input.voices?.length)
+    addIssue(["model"], "dynamicRange, promptMode, elements and voices require Kling 4 models");
   // Kling 3 omits aspect_ratio upstream when first_frame or source_video is supplied, so adaptive is valid.
   const inheritsMediaAspect = input.media.some((item) => item.role === "first_frame" || item.role === "source_video");
   const allowedAspectRatios = inheritsMediaAspect ? ["16:9", "9:16", "1:1", "adaptive"] : ["16:9", "9:16", "1:1"];
@@ -181,14 +196,22 @@ function collectMultimodalIssues(input: KlingSubmitInput, limits: KlingMultimoda
   const issues: KlingInputIssue[] = [];
   const add = (field: string, message: string) => issues.push({ path: [field], message });
   if (!input.prompt?.trim()) add("prompt", "Kling 4 requires a prompt");
-  if (input.prompt && unicodeCharacterLength(input.prompt) > 26000)
-    add("prompt", "Kling 4 prompts must not exceed 26000 characters; mixed-language limits also apply upstream");
+  if (input.prompt && unicodeCharacterLength(input.prompt) > limits.maxPromptLength)
+    add(
+      "prompt",
+      `${input.model} prompts must not exceed ${limits.maxPromptLength} characters; mixed-language limits also apply upstream`,
+    );
   if (input.multiShot) add("multiShot", "Describe Kling 4 shots in the prompt instead of multiShot");
   if (input.duration !== undefined && (input.duration < 3 || input.duration > limits.maxDuration))
-    add("duration", "Kling 4 supports 3-30 seconds; Flash supports 3-20 seconds");
-  if (!limits.dynamicRange && input.dynamicRange) add("dynamicRange", "Flash does not support dynamicRange");
-  if (!limits.resolutions.includes(input.resolution)) add("resolution", "Kling 4 Flash only supports 720p");
-  if (input.dynamicRange === "hdr" && (!limits.dynamicRange || input.resolution === "720p"))
+    add("duration", `${input.model} supports 3-${limits.maxDuration} seconds`);
+  if (!limits.dynamicRange && input.dynamicRange) add("dynamicRange", `${input.model} does not support dynamicRange`);
+  if (!limits.promptMode && input.promptMode) add("promptMode", `${input.model} does not support promptMode`);
+  if (!limits.resolutions.includes(input.resolution))
+    add("resolution", `${input.model} supports resolutions: ${limits.resolutions.join(", ")}`);
+  if (
+    input.dynamicRange === "hdr" &&
+    (!limits.dynamicRange || input.resolution === "480p" || input.resolution === "720p")
+  )
     add("dynamicRange", "HDR requires kling-4.0 at 1080p or 4k");
   const videos = input.media.filter((item) => ["reference_video", "source_video"].includes(item.role));
   const images = input.media.filter((item) => !videos.includes(item));
@@ -219,10 +242,25 @@ function collectMultimodalIssues(input: KlingSubmitInput, limits: KlingMultimoda
       add("media", "Only one first_frame, last_frame and source_video is supported");
   }
   if (
-    voices.length > limits.maxVoices ||
-    (!limits.frameSequence && images.some((item) => ["middle_frame", "last_frame"].includes(item.role)))
+    !limits.omni &&
+    (videos.length > 0 ||
+      images.some((item) => item.role === "reference_image") ||
+      elements.length > 0 ||
+      voices.length > 0)
   )
-    add("media", "Flash does not support middle frames, last frames or voices");
+    add("media", `${input.model} only supports text or first/last frames`);
+  if (
+    voices.length > limits.maxVoices ||
+    (!limits.middleFrame && images.some((item) => item.role === "middle_frame")) ||
+    (!limits.lastFrame && images.some((item) => item.role === "last_frame"))
+  )
+    add("media", `${input.model} does not support the requested frame roles or voice references`);
+  if (
+    limits.requireFirstFrameForLastFrame &&
+    images.some((item) => item.role === "last_frame") &&
+    !images.some((item) => item.role === "first_frame")
+  )
+    add("media", "last_frame requires first_frame");
   if (input.audioMode === "off") add("audioMode", "Kling 4 does not support disabling audio");
   if (input.audioMode === "original" && (!videos.length || voices.length))
     add("audioMode", "Original audio requires input video and cannot use voice references");
