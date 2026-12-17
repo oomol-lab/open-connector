@@ -23,6 +23,8 @@ import {
   isValidVaultKeyName,
   isVaultScope,
   isVaultUpstreamProvider,
+  matchesVaultFolder,
+  parseVaultFolder,
   VAULT_SCOPES,
 } from "./vault-types.ts";
 import {
@@ -44,7 +46,16 @@ export interface PutVaultSecretInput {
   scope: string;
   name: string;
   value: string;
+  folder?: string;
   description?: string;
+}
+
+export interface MoveVaultSecretInput {
+  scope: string;
+  name: string;
+  folder: string;
+  description?: string;
+  hasDescription?: boolean;
 }
 
 /**
@@ -79,22 +90,27 @@ export class VaultService {
   bindToCaller(caller: VaultCallerContext): ScopedVaultAccess {
     const allowedScopes = resolveAllowedScopes(caller);
     return {
-      listKeys: (requestedScope, signal) => this.listKeysForCaller(allowedScopes, requestedScope, signal),
+      listKeys: (requestedScope, signal, folder) =>
+        this.listKeysForCaller(allowedScopes, requestedScope, signal, folder),
       getSecret: (name, requestedScope, signal) => this.getSecretForCaller(allowedScopes, name, requestedScope, signal),
     };
   }
 
   /** Admin listing: returns metadata only (never plaintext). */
-  async listAdminKeys(scope?: VaultScope): Promise<VaultKeyMetadata[]> {
+  async listAdminKeys(scope?: VaultScope, folderInput?: string): Promise<VaultKeyMetadata[]> {
+    const folderFilter = requireFolder(folderInput);
     const records = await this.store.listSecrets(scope);
-    return records.map((record) => ({
-      name: record.name,
-      scope: record.scope,
-      provider: "cloudflare_vault",
-      updated_at: record.updatedAt,
-      hint: record.hint,
-      description: record.description,
-    }));
+    return records
+      .filter((record) => matchesVaultFolder(record.folder, folderFilter))
+      .map((record) => ({
+        name: record.name,
+        scope: record.scope,
+        folder: record.folder,
+        provider: "cloudflare_vault",
+        updated_at: record.updatedAt,
+        hint: record.hint,
+        description: record.description,
+      }));
   }
 
   /** Admin create or rotate one encrypted secret in the built-in Cloudflare Vault. */
@@ -105,14 +121,17 @@ export class VaultService {
     if (typeof input.value !== "string" || input.value.length === 0) {
       throw new ExecutionError("invalid_input", "Secret value must be a non-empty string.", "invalid_input");
     }
-    const description = normalizeOptionalText(input.description, 256);
-    const now = new Date().toISOString();
     const existing = await this.store.getSecret(scope, name);
+    const folder = input.folder !== undefined ? requireFolder(input.folder) : (existing?.folder ?? "");
+    const description =
+      input.description !== undefined ? normalizeOptionalText(input.description, 256) : existing?.description;
+    const now = new Date().toISOString();
     const ciphertext = await crypto.encrypt(input.value, buildSecretAad(scope, name));
     const hint = computeSecretHint(input.value);
     await this.store.upsertSecret({
       scope,
       name,
+      folder,
       ciphertext,
       hint,
       description,
@@ -122,10 +141,41 @@ export class VaultService {
     return {
       name,
       scope,
+      folder,
       provider: "cloudflare_vault",
       updated_at: now,
       hint,
       description,
+    };
+  }
+
+  /** Admin move a secret to a different folder (and/or edit description) without touching ciphertext or AAD. */
+  async moveSecret(input: MoveVaultSecretInput): Promise<VaultKeyMetadata> {
+    const scope = requireScope(input.scope);
+    const name = requireKeyName(input.name);
+    const folder = requireFolder(input.folder);
+    const description = input.hasDescription ? normalizeOptionalText(input.description, 256) : undefined;
+    const updated = await this.store.updateSecretMetadata(scope, name, {
+      folder,
+      description,
+      hasDescription: input.hasDescription,
+      updatedAt: new Date().toISOString(),
+    });
+    if (!updated) {
+      throw new ExecutionError(
+        "vault_secret_not_found",
+        `Secret '${name}' was not found in scope '${scope}'.`,
+        "not_found",
+      );
+    }
+    return {
+      name: updated.name,
+      scope: updated.scope,
+      folder: updated.folder,
+      provider: "cloudflare_vault",
+      updated_at: updated.updatedAt,
+      hint: updated.hint,
+      description: updated.description,
     };
   }
 
@@ -254,6 +304,7 @@ export class VaultService {
     allowedScopes: readonly VaultScope[],
     requestedScope?: string,
     signal?: AbortSignal,
+    folderInput?: string,
   ): Promise<{ scope?: VaultScope; keys: VaultKeyMetadata[] }> {
     if (allowedScopes.length === 0) {
       throw new ExecutionError(
@@ -262,6 +313,8 @@ export class VaultService {
         "forbidden",
       );
     }
+
+    const folderFilter = requireFolder(folderInput);
 
     let scopesToQuery: readonly VaultScope[];
     let resolvedScope: VaultScope | undefined;
@@ -292,6 +345,7 @@ export class VaultService {
         byName.set(record.name, {
           name: record.name,
           scope: record.scope,
+          folder: record.folder,
           provider: "cloudflare_vault",
           updated_at: record.updatedAt,
           hint: record.hint,
@@ -312,7 +366,9 @@ export class VaultService {
         }
       }
 
-      const scopeItems = [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
+      const scopeItems = [...byName.values()]
+        .filter((item) => matchesVaultFolder(item.folder, folderFilter))
+        .sort((a, b) => a.name.localeCompare(b.name));
       keys.push(...scopeItems);
     }
 
@@ -391,6 +447,7 @@ export class VaultService {
     return {
       name: localRecord.name,
       scope: localRecord.scope,
+      folder: localRecord.folder,
       value: plaintext,
       provider: "cloudflare_vault",
       updated_at: localRecord.updatedAt,
@@ -479,6 +536,18 @@ function requireKeyName(value: unknown): string {
     );
   }
   return trimmed;
+}
+
+function requireFolder(value: unknown): string {
+  const normalized = parseVaultFolder(value);
+  if (normalized === undefined) {
+    throw new ExecutionError(
+      "invalid_input",
+      "Folder path must be slash-delimited segments (letters, digits, '.', '_', '-'), max depth 6, and must not contain '.' or '..'.",
+      "invalid_input",
+    );
+  }
+  return normalized;
 }
 
 function normalizeOptionalText(value: unknown, maxLength: number): string | undefined {

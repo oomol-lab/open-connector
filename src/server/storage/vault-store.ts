@@ -13,6 +13,11 @@ export interface IVaultStore {
   listSecrets(scope?: VaultScope): Promise<StoredVaultSecretRecord[]>;
   getSecret(scope: VaultScope, name: string): Promise<StoredVaultSecretRecord | undefined>;
   upsertSecret(record: StoredVaultSecretRecord): Promise<void>;
+  updateSecretMetadata(
+    scope: VaultScope,
+    name: string,
+    update: { folder: string; description?: string; hasDescription?: boolean; updatedAt: string },
+  ): Promise<StoredVaultSecretRecord | undefined>;
   deleteSecret(scope: VaultScope, name: string): Promise<boolean>;
   listUpstreamConfigs(): Promise<StoredVaultUpstreamRecord[]>;
   getUpstreamConfig(scope: VaultScope): Promise<StoredVaultUpstreamRecord | undefined>;
@@ -36,18 +41,18 @@ export class SqlVaultStore implements IVaultStore {
       scope
         ? {
             sql: `
-              select scope, name, ciphertext, hint, description, created_at, updated_at
+              select scope, name, folder, ciphertext, hint, description, created_at, updated_at
               from vault_secrets
               where scope = ?
-              order by name asc
+              order by folder asc, name asc
             `,
             values: [scope],
           }
         : {
             sql: `
-              select scope, name, ciphertext, hint, description, created_at, updated_at
+              select scope, name, folder, ciphertext, hint, description, created_at, updated_at
               from vault_secrets
-              order by scope asc, name asc
+              order by scope asc, folder asc, name asc
             `,
             values: [],
           },
@@ -59,7 +64,7 @@ export class SqlVaultStore implements IVaultStore {
     const [rows] = await this.transaction([
       {
         sql: `
-          select scope, name, ciphertext, hint, description, created_at, updated_at
+          select scope, name, folder, ciphertext, hint, description, created_at, updated_at
           from vault_secrets
           where scope = ? and name = ?
         `,
@@ -74,9 +79,10 @@ export class SqlVaultStore implements IVaultStore {
     await this.transaction([
       {
         sql: `
-          insert into vault_secrets (scope, name, ciphertext, hint, description, created_at, updated_at)
-          values (?, ?, ?, ?, ?, ?, ?)
+          insert into vault_secrets (scope, name, folder, ciphertext, hint, description, created_at, updated_at)
+          values (?, ?, ?, ?, ?, ?, ?, ?)
           on conflict(scope, name) do update set
+            folder = excluded.folder,
             ciphertext = excluded.ciphertext,
             hint = excluded.hint,
             description = excluded.description,
@@ -85,6 +91,7 @@ export class SqlVaultStore implements IVaultStore {
         values: [
           record.scope,
           record.name,
+          record.folder,
           record.ciphertext,
           record.hint,
           record.description ?? null,
@@ -93,6 +100,36 @@ export class SqlVaultStore implements IVaultStore {
         ],
       },
     ]);
+  }
+
+  async updateSecretMetadata(
+    scope: VaultScope,
+    name: string,
+    update: { folder: string; description?: string; hasDescription?: boolean; updatedAt: string },
+  ): Promise<StoredVaultSecretRecord | undefined> {
+    const [rows] = await this.transaction([
+      update.hasDescription
+        ? {
+            sql: `
+              update vault_secrets
+              set folder = ?, description = ?, updated_at = ?
+              where scope = ? and name = ?
+              returning scope, name, folder, ciphertext, hint, description, created_at, updated_at
+            `,
+            values: [update.folder, update.description ?? null, update.updatedAt, scope, name],
+          }
+        : {
+            sql: `
+              update vault_secrets
+              set folder = ?, updated_at = ?
+              where scope = ? and name = ?
+              returning scope, name, folder, ciphertext, hint, description, created_at, updated_at
+            `,
+            values: [update.folder, update.updatedAt, scope, name],
+          },
+    ]);
+    const row = rows?.[0];
+    return row ? readSecretRow(row) : undefined;
   }
 
   async deleteSecret(scope: VaultScope, name: string): Promise<boolean> {
@@ -173,6 +210,7 @@ function readSecretRow(row: RuntimeRow): StoredVaultSecretRecord {
   return {
     scope: readString(row, "scope") as VaultScope,
     name: readString(row, "name"),
+    folder: row.folder == null ? "" : readString(row, "folder"),
     ciphertext: readString(row, "ciphertext"),
     hint: readString(row, "hint"),
     description: row.description == null ? undefined : readString(row, "description"),

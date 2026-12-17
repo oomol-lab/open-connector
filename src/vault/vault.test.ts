@@ -457,6 +457,7 @@ describe("Cloudflare Vault + External Adapters (security & integration)", () => 
         {
           name: "PROD_DATABASE_URL",
           scope: "work",
+          folder: "",
           provider: "infisical",
           updated_at: "2026-12-16T10:00:00.000Z",
           hint: "••••",
@@ -576,6 +577,132 @@ describe("Cloudflare Vault + External Adapters (security & integration)", () => 
       expect((await fetched.json()).data.value).toBe("secret-via-shared-key-1234");
     } finally {
       fallback.db.close();
+    }
+  });
+
+  it("supports nested folders, subtree listing, and moving keys without touching ciphertext or AAD", async () => {
+    const h = createHarness();
+    try {
+      const personalToken = await h.createScopedToken("gambo-personal", "personal");
+      const workToken = await h.createScopedToken("work-agent", "work");
+
+      // Invalid folder paths fail with 400.
+      const badFolder = await h.adminRequest("/api/vault/keys", {
+        method: "PUT",
+        body: { scope: "personal", name: "BAD_KEY", folder: "../escape", value: "secret-12345678" },
+      });
+      expect(badFolder.status).toBe(400);
+
+      // Save keys across nested personal folders and a work folder.
+      expect(
+        (
+          await h.adminRequest("/api/vault/keys", {
+            method: "PUT",
+            body: {
+              scope: "personal",
+              folder: "/finance/pft/",
+              name: "SPLITWISE_API_KEY",
+              value: "sw-personal-secret-1111aaaa",
+              description: "Personal finance tracker Splitwise key",
+            },
+          })
+        ).status,
+      ).toBe(200);
+
+      expect(
+        (
+          await h.adminRequest("/api/vault/keys", {
+            method: "PUT",
+            body: {
+              scope: "personal",
+              folder: "cloud/cloudflare",
+              name: "CF_API_TOKEN",
+              value: "cf-personal-secret-2222bbbb",
+            },
+          })
+        ).status,
+      ).toBe(200);
+
+      expect(
+        (
+          await h.adminRequest("/api/vault/keys", {
+            method: "PUT",
+            body: {
+              scope: "work",
+              folder: "finance/billing",
+              name: "STRIPE_LIVE_KEY",
+              value: "sk_live_work_billing_3333cccc",
+            },
+          })
+        ).status,
+      ).toBe(200);
+
+      // Subtree folder filtering via runtime action respects strict scope isolation.
+      const financeListRes = await h.runtimeRequest("/v1/actions/vault.list_keys", personalToken, {
+        body: { input: { folder: "finance" } },
+      });
+      expect(financeListRes.status).toBe(200);
+      const financeList = (await financeListRes.json()).data as {
+        scope: string;
+        keys: Array<{ name: string; scope: string; folder: string }>;
+      };
+      expect(financeList.keys).toEqual([
+        expect.objectContaining({ name: "SPLITWISE_API_KEY", scope: "personal", folder: "finance/pft" }),
+      ]);
+
+      // Work caller cannot list personal finance folder -> 403.
+      const crossFolderRes = await h.runtimeRequest("/v1/actions/vault.list_keys", workToken, {
+        body: { input: { scope: "personal", folder: "finance" } },
+      });
+      expect(crossFolderRes.status).toBe(403);
+
+      // Snapshot raw ciphertext before moving key.
+      const beforeMove = await h.db
+        .prepare("select ciphertext, folder from vault_secrets where scope = ? and name = ?")
+        .bind("personal", "CF_API_TOKEN")
+        .first<{ ciphertext: string; folder: string }>();
+      expect(beforeMove?.folder).toBe("cloud/cloudflare");
+
+      // Move key to a new folder via PATCH: ciphertext must stay byte-identical and decrypt cleanly.
+      const moveRes = await h.adminRequest("/api/vault/keys/personal/CF_API_TOKEN", {
+        method: "PATCH",
+        body: { folder: "infra/cloudflare/prod" },
+      });
+      expect(moveRes.status).toBe(200);
+      expect(moveRes.headers.get("cache-control")).toBe("no-store");
+      expect((await moveRes.json()).item).toMatchObject({
+        name: "CF_API_TOKEN",
+        scope: "personal",
+        folder: "infra/cloudflare/prod",
+      });
+
+      const afterMove = await h.db
+        .prepare("select ciphertext, folder from vault_secrets where scope = ? and name = ?")
+        .bind("personal", "CF_API_TOKEN")
+        .first<{ ciphertext: string; folder: string }>();
+      expect(afterMove?.folder).toBe("infra/cloudflare/prod");
+      expect(afterMove?.ciphertext).toBe(beforeMove?.ciphertext);
+
+      // Rotating without specifying folder preserves existing folder.
+      const rotateRes = await h.adminRequest("/api/vault/keys", {
+        method: "PUT",
+        body: { scope: "personal", name: "CF_API_TOKEN", value: "cf-personal-rotated-9999zzzz" },
+      });
+      expect(rotateRes.status).toBe(200);
+      expect((await rotateRes.json()).item.folder).toBe("infra/cloudflare/prod");
+
+      const secretRes = await h.runtimeRequest("/v1/actions/vault.get_secret", personalToken, {
+        body: { input: { name: "CF_API_TOKEN" } },
+      });
+      expect(secretRes.status).toBe(200);
+      expect((await secretRes.json()).data).toMatchObject({
+        name: "CF_API_TOKEN",
+        scope: "personal",
+        folder: "infra/cloudflare/prod",
+        value: "cf-personal-rotated-9999zzzz",
+      });
+    } finally {
+      h.db.close();
     }
   });
 });

@@ -2,10 +2,18 @@ import type { ReactNode, SubmitEvent } from "react";
 
 import { useTranslate } from "@embra/i18n/react";
 import {
+  Briefcase,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Cloud,
   Eye,
   EyeOff,
+  Folder,
+  FolderInput,
+  FolderOpen,
+  FolderPlus,
+  Layers,
   Loader2,
   Lock,
   Plus,
@@ -17,10 +25,11 @@ import {
   ShieldCheck,
   Trash2,
   Unplug,
+  User,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { apiDelete, apiGet, apiPost, apiPut } from "./api";
+import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from "./api";
 import { formatDate } from "./model";
 import { Badge, EmptyState, FormStatus, InlineError } from "./shared-ui";
 import { Button } from "@/components/ui/button";
@@ -28,12 +37,13 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
 export type VaultScope = "personal" | "work";
 export type VaultProviderKind = "cloudflare_vault" | "infisical" | "doppler";
 export type VaultUpstreamProviderKind = "infisical" | "doppler";
 export type VaultScopeFilter = "all" | VaultScope;
+
+export type VaultSelection = { kind: "all" } | { kind: "scope"; scope: VaultScope; folder: string };
 
 export interface VaultStatus {
   encryptionConfigured: boolean;
@@ -44,10 +54,20 @@ export interface VaultStatus {
 export interface VaultKeyMetadata {
   name: string;
   scope: VaultScope;
+  folder: string;
   provider: VaultProviderKind;
   updated_at: string;
   hint: string;
   description?: string;
+}
+
+export interface VaultFolderNode {
+  scope: VaultScope;
+  path: string;
+  name: string;
+  directCount: number;
+  totalCount: number;
+  children: VaultFolderNode[];
 }
 
 export interface VaultUpstreamConfigSummary {
@@ -68,9 +88,20 @@ export interface VaultUpstreamConfigSummary {
 interface KeyDraft {
   mode: "create" | "rotate";
   scope: VaultScope;
+  folder: string;
   name: string;
   value: string;
   description: string;
+}
+
+interface MoveDraft {
+  item: VaultKeyMetadata;
+  folder: string;
+}
+
+interface NewFolderDraft {
+  scope: VaultScope;
+  path: string;
 }
 
 interface UpstreamDraft {
@@ -88,25 +119,183 @@ interface UpstreamDraft {
 }
 
 const VAULT_SCOPES: readonly VaultScope[] = ["personal", "work"];
+const CUSTOM_FOLDERS_STORAGE_KEY = "oomol_vault_custom_folders_v1";
 
+/** Normalize a user-entered folder path into clean slash-delimited segments ("" = scope root). */
+export function normalizeFolderPath(raw: string): string {
+  return raw
+    .trim()
+    .replaceAll("\\", "/")
+    .replace(/^\/+|\/+$/g, "")
+    .replace(/\/{2,}/g, "/");
+}
+
+/** Backwards-compatible helper used by unit tests and scope filtering. */
 export function filterVaultKeys(
   keys: readonly VaultKeyMetadata[],
   scopeFilter: VaultScopeFilter,
   query: string,
 ): VaultKeyMetadata[] {
+  const selection: VaultSelection =
+    scopeFilter === "all" ? { kind: "all" } : { kind: "scope", scope: scopeFilter, folder: "" };
+  return filterVaultKeysBySelection(keys, selection, query);
+}
+
+/** Filter keys by the active folder-tree selection and search query. */
+export function filterVaultKeysBySelection(
+  keys: readonly VaultKeyMetadata[],
+  selection: VaultSelection,
+  query: string,
+): VaultKeyMetadata[] {
   const normalized = query.trim().toLowerCase();
   return keys.filter((item) => {
-    if (scopeFilter !== "all" && item.scope !== scopeFilter) {
-      return false;
+    if (selection.kind === "scope") {
+      if (item.scope !== selection.scope) {
+        return false;
+      }
+      if (selection.folder) {
+        const folder = item.folder || "";
+        if (folder !== selection.folder && !folder.startsWith(`${selection.folder}/`)) {
+          return false;
+        }
+      }
     }
     if (!normalized) {
       return true;
     }
-    return [item.name, item.scope, item.provider, item.description ?? "", item.hint]
+    return [item.name, item.folder || "", item.scope, item.provider, item.description ?? "", item.hint]
       .join(" ")
       .toLowerCase()
       .includes(normalized);
   });
+}
+
+/** Build a sorted nested folder tree with recursive item counts for one scope. */
+export function buildVaultFolderTree(
+  keys: readonly VaultKeyMetadata[],
+  scope: VaultScope,
+  customFolders: readonly string[] = [],
+): VaultFolderNode[] {
+  interface MutableNode {
+    scope: VaultScope;
+    path: string;
+    name: string;
+    directCount: number;
+    children: Map<string, MutableNode>;
+  }
+
+  const roots = new Map<string, MutableNode>();
+
+  const ensurePath = (folderPath: string): MutableNode | undefined => {
+    const clean = normalizeFolderPath(folderPath);
+    if (!clean) return undefined;
+    const segments = clean.split("/");
+    let currentMap = roots;
+    let currentPath = "";
+    let node: MutableNode | undefined;
+    for (const segment of segments) {
+      currentPath = currentPath ? `${currentPath}/${segment}` : segment;
+      let existing = currentMap.get(segment);
+      if (!existing) {
+        existing = {
+          scope,
+          path: currentPath,
+          name: segment,
+          directCount: 0,
+          children: new Map(),
+        };
+        currentMap.set(segment, existing);
+      }
+      node = existing;
+      currentMap = existing.children;
+    }
+    return node;
+  };
+
+  for (const folder of customFolders) {
+    ensurePath(folder);
+  }
+
+  for (const item of keys) {
+    if (item.scope !== scope) continue;
+    const node = ensurePath(item.folder || "");
+    if (node) {
+      node.directCount += 1;
+    }
+  }
+
+  const finalize = (map: Map<string, MutableNode>): VaultFolderNode[] =>
+    [...map.values()]
+      .sort((left, right) => left.name.localeCompare(right.name))
+      .map((node) => {
+        const children = finalize(node.children);
+        const childTotal = children.reduce((sum, child) => sum + child.totalCount, 0);
+        return {
+          scope: node.scope,
+          path: node.path,
+          name: node.name,
+          directCount: node.directCount,
+          totalCount: node.directCount + childTotal,
+          children,
+        };
+      });
+
+  return finalize(roots);
+}
+
+/** Collect all unique normalized folder paths for a scope (from keys + custom folders). */
+export function listKnownFoldersForScope(
+  keys: readonly VaultKeyMetadata[],
+  scope: VaultScope,
+  customFolders: readonly string[] = [],
+): string[] {
+  const paths = new Set<string>();
+  const addWithAncestors = (raw: string): void => {
+    const clean = normalizeFolderPath(raw);
+    if (!clean) return;
+    const parts = clean.split("/");
+    let acc = "";
+    for (const part of parts) {
+      acc = acc ? `${acc}/${part}` : part;
+      paths.add(acc);
+    }
+  };
+  for (const folder of customFolders) {
+    addWithAncestors(folder);
+  }
+  for (const item of keys) {
+    if (item.scope === scope && item.folder) {
+      addWithAncestors(item.folder);
+    }
+  }
+  return [...paths].sort((left, right) => left.localeCompare(right));
+}
+
+function readPersistedCustomFolders(): Record<VaultScope, string[]> {
+  if (typeof window === "undefined") {
+    return { personal: [], work: [] };
+  }
+  try {
+    const raw = window.localStorage.getItem(CUSTOM_FOLDERS_STORAGE_KEY);
+    if (!raw) return { personal: [], work: [] };
+    const parsed = JSON.parse(raw) as Partial<Record<VaultScope, unknown>>;
+    return {
+      personal: Array.isArray(parsed.personal)
+        ? parsed.personal
+            .filter((v): v is string => typeof v === "string")
+            .map(normalizeFolderPath)
+            .filter(Boolean)
+        : [],
+      work: Array.isArray(parsed.work)
+        ? parsed.work
+            .filter((v): v is string => typeof v === "string")
+            .map(normalizeFolderPath)
+            .filter(Boolean)
+        : [],
+    };
+  } catch {
+    return { personal: [], work: [] };
+  }
 }
 
 export function VaultPage(): ReactNode {
@@ -116,13 +305,25 @@ export function VaultPage(): ReactNode {
   const [upstreams, setUpstreams] = useState<VaultUpstreamConfigSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [scopeFilter, setScopeFilter] = useState<VaultScopeFilter>("all");
+
+  const [selection, setSelection] = useState<VaultSelection>({ kind: "all" });
   const [searchQuery, setSearchQuery] = useState("");
+  const [customFolders, setCustomFolders] = useState<Record<VaultScope, string[]>>(readPersistedCustomFolders);
+  const [expandedScopes, setExpandedScopes] = useState<Record<VaultScope, boolean>>({ personal: true, work: true });
+  const [collapsedFolders, setCollapsedFolders] = useState<ReadonlySet<string>>(() => new Set());
+  const [mobileFoldersOpen, setMobileFoldersOpen] = useState(false);
+
+  const [newFolderDraft, setNewFolderDraft] = useState<NewFolderDraft | null>(null);
+  const [newFolderError, setNewFolderError] = useState<string | null>(null);
 
   const [keyDraft, setKeyDraft] = useState<KeyDraft | null>(null);
   const [showKeyValue, setShowKeyValue] = useState(false);
   const [keySaving, setKeySaving] = useState(false);
   const [keyError, setKeyError] = useState<string | null>(null);
+
+  const [moveDraft, setMoveDraft] = useState<MoveDraft | null>(null);
+  const [moveSaving, setMoveSaving] = useState(false);
+  const [moveError, setMoveError] = useState<string | null>(null);
 
   const [deleteTarget, setDeleteTarget] = useState<VaultKeyMetadata | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -136,6 +337,15 @@ export function VaultPage(): ReactNode {
   const [disconnecting, setDisconnecting] = useState(false);
   const [testingScope, setTestingScope] = useState<VaultScope | null>(null);
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      window.localStorage.setItem(CUSTOM_FOLDERS_STORAGE_KEY, JSON.stringify(customFolders));
+    } catch {
+      // Ignore storage quota errors in restricted browsing contexts.
+    }
+  }, [customFolders]);
+
   const loadVault = useCallback(async () => {
     setLoading(true);
     setLoadError(null);
@@ -146,7 +356,7 @@ export function VaultPage(): ReactNode {
         apiGet<{ items: VaultUpstreamConfigSummary[] }>("/api/vault/upstreams"),
       ]);
       setStatus(nextStatus);
-      setKeys(keysResponse.items ?? []);
+      setKeys((keysResponse.items ?? []).map((item) => ({ ...item, folder: item.folder ?? "" })));
       setUpstreams(upstreamsResponse.items ?? []);
     } catch (error) {
       setLoadError(error instanceof Error ? error.message : t("vault.loadFailed"));
@@ -159,7 +369,10 @@ export function VaultPage(): ReactNode {
     void loadVault();
   }, [loadVault]);
 
-  const filteredKeys = useMemo(() => filterVaultKeys(keys, scopeFilter, searchQuery), [keys, scopeFilter, searchQuery]);
+  const filteredKeys = useMemo(
+    () => filterVaultKeysBySelection(keys, selection, searchQuery),
+    [keys, selection, searchQuery],
+  );
 
   const scopeCounts = useMemo(
     () => ({
@@ -168,6 +381,22 @@ export function VaultPage(): ReactNode {
       work: keys.filter((item) => item.scope === "work").length,
     }),
     [keys],
+  );
+
+  const folderTrees = useMemo(
+    () => ({
+      personal: buildVaultFolderTree(keys, "personal", customFolders.personal),
+      work: buildVaultFolderTree(keys, "work", customFolders.work),
+    }),
+    [keys, customFolders],
+  );
+
+  const knownFoldersByScope = useMemo(
+    () => ({
+      personal: listKnownFoldersForScope(keys, "personal", customFolders.personal),
+      work: listKnownFoldersForScope(keys, "work", customFolders.work),
+    }),
+    [keys, customFolders],
   );
 
   const upstreamByScope = useMemo(() => {
@@ -180,12 +409,68 @@ export function VaultPage(): ReactNode {
 
   const encryptionReady = status?.encryptionConfigured ?? true;
 
+  function selectTreeNode(next: VaultSelection): void {
+    setSelection(next);
+    setMobileFoldersOpen(false);
+  }
+
+  function toggleFolderExpanded(scope: VaultScope, path: string): void {
+    const nodeKey = `${scope}:${path}`;
+    setCollapsedFolders((prev) => {
+      const next = new Set(prev);
+      if (next.has(nodeKey)) {
+        next.delete(nodeKey);
+      } else {
+        next.add(nodeKey);
+      }
+      return next;
+    });
+  }
+
+  function openNewFolderDialog(): void {
+    setNewFolderError(null);
+    const defaultScope: VaultScope = selection.kind === "scope" ? selection.scope : "personal";
+    const defaultPrefix = selection.kind === "scope" && selection.folder ? `${selection.folder}/` : "";
+    setNewFolderDraft({ scope: defaultScope, path: defaultPrefix });
+  }
+
+  function submitNewFolder(event: SubmitEvent<HTMLFormElement>): void {
+    event.preventDefault();
+    if (!newFolderDraft) return;
+    const clean = normalizeFolderPath(newFolderDraft.path);
+    if (!clean) {
+      setNewFolderError(t("vault.folderInvalid"));
+      return;
+    }
+    const segments = clean.split("/");
+    const valid =
+      clean.length <= 128 &&
+      segments.length <= 6 &&
+      segments.every((seg) => seg !== "." && seg !== ".." && /^[A-Za-z0-9._-]{1,64}$/.test(seg));
+    if (!valid) {
+      setNewFolderError(t("vault.folderInvalid"));
+      return;
+    }
+    const targetScope = newFolderDraft.scope;
+    setCustomFolders((prev) => {
+      const existing = prev[targetScope];
+      if (existing.includes(clean)) return prev;
+      return { ...prev, [targetScope]: [...existing, clean].sort((a, b) => a.localeCompare(b)) };
+    });
+    setExpandedScopes((prev) => ({ ...prev, [targetScope]: true }));
+    setSelection({ kind: "scope", scope: targetScope, folder: clean });
+    setMobileFoldersOpen(false);
+    setNewFolderDraft(null);
+    toast.success(t("vault.folderCreated", { folder: clean }));
+  }
+
   function openCreateKeyDialog(): void {
     setKeyError(null);
     setShowKeyValue(false);
     setKeyDraft({
       mode: "create",
-      scope: scopeFilter === "work" ? "work" : "personal",
+      scope: selection.kind === "scope" ? selection.scope : "personal",
+      folder: selection.kind === "scope" ? selection.folder : "",
       name: "",
       value: "",
       description: "",
@@ -198,6 +483,7 @@ export function VaultPage(): ReactNode {
     setKeyDraft({
       mode: "rotate",
       scope: item.scope,
+      folder: item.folder || "",
       name: item.name,
       value: "",
       description: item.description ?? "",
@@ -210,8 +496,10 @@ export function VaultPage(): ReactNode {
     setKeySaving(true);
     setKeyError(null);
     try {
+      const normalizedFolder = normalizeFolderPath(keyDraft.folder);
       await apiPut<{ item: VaultKeyMetadata }>("/api/vault/keys", {
         scope: keyDraft.scope,
+        folder: normalizedFolder,
         name: keyDraft.name.trim(),
         value: keyDraft.value,
         description: keyDraft.description.trim() || undefined,
@@ -227,6 +515,37 @@ export function VaultPage(): ReactNode {
       setKeyError(error instanceof Error ? error.message : t("vault.saveKeyFailed"));
     } finally {
       setKeySaving(false);
+    }
+  }
+
+  function openMoveDialog(item: VaultKeyMetadata): void {
+    setMoveError(null);
+    setMoveDraft({ item, folder: item.folder || "" });
+  }
+
+  async function submitMove(event: SubmitEvent<HTMLFormElement>): Promise<void> {
+    event.preventDefault();
+    if (!moveDraft) return;
+    setMoveSaving(true);
+    setMoveError(null);
+    try {
+      const normalizedFolder = normalizeFolderPath(moveDraft.folder);
+      await apiPatch<{ item: VaultKeyMetadata }>(
+        `/api/vault/keys/${encodeURIComponent(moveDraft.item.scope)}/${encodeURIComponent(moveDraft.item.name)}`,
+        { folder: normalizedFolder },
+      );
+      toast.success(
+        t("vault.keyMoved", {
+          name: moveDraft.item.name,
+          folder: normalizedFolder || t("vault.folderRoot"),
+        }),
+      );
+      setMoveDraft(null);
+      await loadVault();
+    } catch (error) {
+      setMoveError(error instanceof Error ? error.message : t("vault.moveKeyFailed"));
+    } finally {
+      setMoveSaving(false);
     }
   }
 
@@ -339,6 +658,136 @@ export function VaultPage(): ReactNode {
     return t("vault.encryptionUnconfigured");
   }
 
+  function renderFolderNodes(nodes: readonly VaultFolderNode[], depth: number): ReactNode {
+    return nodes.map((node) => {
+      const nodeKey = `${node.scope}:${node.path}`;
+      const isSelected = selection.kind === "scope" && selection.scope === node.scope && selection.folder === node.path;
+      const hasChildren = node.children.length > 0;
+      const isExpanded = !collapsedFolders.has(nodeKey);
+
+      return (
+        <div className="vault-tree-branch" key={nodeKey}>
+          <div
+            className={isSelected ? "vault-tree-row active" : "vault-tree-row"}
+            style={{ paddingLeft: `${18 + depth * 14}px` }}
+          >
+            {hasChildren ? (
+              <button
+                type="button"
+                className="vault-tree-chevron"
+                aria-label={isExpanded ? t("vault.collapseFolder") : t("vault.expandFolder")}
+                aria-expanded={isExpanded}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  toggleFolderExpanded(node.scope, node.path);
+                }}
+              >
+                {isExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+              </button>
+            ) : (
+              <span className="vault-tree-chevron-spacer" aria-hidden="true" />
+            )}
+            <button
+              type="button"
+              className="vault-tree-item"
+              onClick={() => selectTreeNode({ kind: "scope", scope: node.scope, folder: node.path })}
+            >
+              {isSelected ? (
+                <FolderOpen size={14} className="vault-tree-icon" aria-hidden="true" />
+              ) : (
+                <Folder size={14} className="vault-tree-icon" aria-hidden="true" />
+              )}
+              <span className="vault-tree-label">{node.name}</span>
+              <span className="vault-tree-count">{node.totalCount}</span>
+            </button>
+          </div>
+          {hasChildren && isExpanded ? renderFolderNodes(node.children, depth + 1) : null}
+        </div>
+      );
+    });
+  }
+
+  function renderTreeContent(): ReactNode {
+    return (
+      <nav className="vault-tree-nav" aria-label={t("vault.foldersTitle")}>
+        <button
+          type="button"
+          className={selection.kind === "all" ? "vault-tree-all active" : "vault-tree-all"}
+          onClick={() => selectTreeNode({ kind: "all" })}
+        >
+          <Layers size={14} className="vault-tree-icon" aria-hidden="true" />
+          <span className="vault-tree-label">{t("vault.allKeys")}</span>
+          <span className="vault-tree-count">{scopeCounts.all}</span>
+        </button>
+
+        {VAULT_SCOPES.map((scope) => {
+          const isScopeSelected = selection.kind === "scope" && selection.scope === scope && selection.folder === "";
+          const isExpanded = expandedScopes[scope];
+          const tree = folderTrees[scope];
+          const ScopeIcon = scope === "work" ? Briefcase : User;
+
+          return (
+            <div className="vault-tree-scope-group" key={scope}>
+              <div
+                className={
+                  isScopeSelected ? "vault-tree-row vault-tree-scope-row active" : "vault-tree-row vault-tree-scope-row"
+                }
+              >
+                <button
+                  type="button"
+                  className="vault-tree-chevron"
+                  aria-label={isExpanded ? t("vault.collapseFolder") : t("vault.expandFolder")}
+                  aria-expanded={isExpanded}
+                  onClick={() => setExpandedScopes((prev) => ({ ...prev, [scope]: !prev[scope] }))}
+                >
+                  {isExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                </button>
+                <button
+                  type="button"
+                  className="vault-tree-item"
+                  onClick={() => selectTreeNode({ kind: "scope", scope, folder: "" })}
+                >
+                  <ScopeIcon size={14} className="vault-tree-icon" aria-hidden="true" />
+                  <span className="vault-tree-label">{scopeLabel(scope)}</span>
+                  <span className="vault-tree-count">{scopeCounts[scope]}</span>
+                </button>
+              </div>
+              {isExpanded && tree.length > 0 ? renderFolderNodes(tree, 1) : null}
+            </div>
+          );
+        })}
+      </nav>
+    );
+  }
+
+  const breadcrumbSegments = useMemo(() => {
+    if (selection.kind === "all") {
+      return [] as Array<{ label: string; target: VaultSelection }>;
+    }
+    const segments: Array<{ label: string; target: VaultSelection }> = [
+      { label: scopeLabel(selection.scope), target: { kind: "scope", scope: selection.scope, folder: "" } },
+    ];
+    if (selection.folder) {
+      const parts = selection.folder.split("/");
+      let acc = "";
+      for (const part of parts) {
+        acc = acc ? `${acc}/${part}` : part;
+        segments.push({
+          label: part,
+          target: { kind: "scope", scope: selection.scope, folder: acc },
+        });
+      }
+    }
+    return segments;
+  }, [selection, t]);
+
+  const currentSelectionSummary =
+    selection.kind === "all"
+      ? t("vault.allKeys")
+      : selection.folder
+        ? `${scopeLabel(selection.scope)} / ${selection.folder}`
+        : scopeLabel(selection.scope);
+
   return (
     <div className="page-stack vault-page">
       {loadError ? <InlineError message={loadError} /> : null}
@@ -372,108 +821,187 @@ export function VaultPage(): ReactNode {
         </Button>
       </section>
 
-      <section className="vault-panel">
-        <div className="vault-panel-header">
-          <div className="vault-panel-title">
-            <h2>{t("vault.keysTitle")}</h2>
-            <p>{t("vault.keysDescription")}</p>
+      <section className="vault-panel vault-explorer">
+        <aside className="vault-sidebar" aria-label={t("vault.foldersTitle")}>
+          <div className="vault-sidebar-head">
+            <span className="vault-sidebar-title">{t("vault.foldersTitle")}</span>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="vault-new-folder-btn"
+              onClick={openNewFolderDialog}
+              disabled={!encryptionReady}
+            >
+              <FolderPlus size={14} />
+              {t("vault.newFolder")}
+            </Button>
           </div>
-          <Button size="sm" onClick={openCreateKeyDialog} disabled={!encryptionReady}>
-            <Plus size={15} />
-            {t("vault.addKey")}
-          </Button>
-        </div>
+          {renderTreeContent()}
+        </aside>
 
-        <div className="vault-controls">
-          <ToggleGroup
-            type="single"
-            value={scopeFilter}
-            onValueChange={(value) => {
-              if (value === "all" || value === "personal" || value === "work") {
-                setScopeFilter(value);
-              }
-            }}
-            variant="outline"
-            size="sm"
-            aria-label={t("vault.scopeFilterLabel")}
-          >
-            <ToggleGroupItem value="all">{t("vault.filters.all", { count: scopeCounts.all })}</ToggleGroupItem>
-            <ToggleGroupItem value="personal">
-              {t("vault.filters.personal", { count: scopeCounts.personal })}
-            </ToggleGroupItem>
-            <ToggleGroupItem value="work">{t("vault.filters.work", { count: scopeCounts.work })}</ToggleGroupItem>
-          </ToggleGroup>
-
-          <div className="vault-search-box">
-            <Search size={14} className="vault-search-icon" aria-hidden="true" />
-            <Input
-              value={searchQuery}
-              onChange={(event) => setSearchQuery(event.target.value)}
-              placeholder={t("vault.searchPlaceholder")}
-              aria-label={t("vault.searchPlaceholder")}
-              className="vault-search-input"
-            />
+        <div className="vault-main">
+          <div className="vault-mobile-folder-bar">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="vault-mobile-drawer-btn"
+              aria-expanded={mobileFoldersOpen}
+              onClick={() => setMobileFoldersOpen((prev) => !prev)}
+            >
+              <Folder size={14} />
+              <span>{t("vault.foldersTitle")}</span>
+              {mobileFoldersOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+            </Button>
+            <span className="vault-mobile-current-path">{currentSelectionSummary}</span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={t("vault.newFolder")}
+              title={t("vault.newFolder")}
+              onClick={openNewFolderDialog}
+              disabled={!encryptionReady}
+            >
+              <FolderPlus size={15} />
+            </Button>
           </div>
-        </div>
 
-        {loading && keys.length === 0 ? (
-          <div className="vault-loading">
-            <Loader2 size={16} className="spin" />
-            <span>{t("common.loadingRuntimeData")}</span>
-          </div>
-        ) : filteredKeys.length === 0 ? (
-          <div className="vault-empty-wrap">
-            <EmptyState
-              icon={<Lock size={20} />}
-              title={keys.length === 0 ? t("vault.emptyTitle") : t("vault.noMatchTitle")}
-              description={keys.length === 0 ? t("vault.emptyDescription") : t("vault.noMatchDescription")}
-            />
-          </div>
-        ) : (
-          <div className="vault-key-list" role="list">
-            {filteredKeys.map((item) => (
-              <div className="vault-key-row" role="listitem" key={`${item.scope}:${item.name}`}>
-                <div className="vault-key-identity">
-                  <code className="vault-key-name">{item.name}</code>
-                  {item.description ? <span className="vault-key-desc">{item.description}</span> : null}
-                </div>
+          {mobileFoldersOpen ? <div className="vault-mobile-drawer">{renderTreeContent()}</div> : null}
 
-                <div className="vault-key-badges">
-                  <Badge tone={item.scope === "work" ? "warning" : undefined}>{scopeLabel(item.scope)}</Badge>
-                  <Badge>{providerLabel(item.provider)}</Badge>
-                </div>
+          <div className="vault-main-header">
+            <div className="vault-breadcrumb-wrap">
+              <nav className="vault-breadcrumbs" aria-label={t("vault.breadcrumbsLabel")}>
+                <button
+                  type="button"
+                  className={selection.kind === "all" ? "vault-crumb current" : "vault-crumb"}
+                  onClick={() => selectTreeNode({ kind: "all" })}
+                >
+                  {t("vault.allKeys")}
+                </button>
+                {breadcrumbSegments.map((segment, index) => {
+                  const isLast = index === breadcrumbSegments.length - 1;
+                  return (
+                    <Fragment key={`${segment.label}-${index}`}>
+                      <ChevronRight size={13} className="vault-crumb-sep" aria-hidden="true" />
+                      <button
+                        type="button"
+                        className={isLast ? "vault-crumb current" : "vault-crumb"}
+                        onClick={() => selectTreeNode(segment.target)}
+                      >
+                        {segment.label}
+                      </button>
+                    </Fragment>
+                  );
+                })}
+              </nav>
+              <p className="vault-main-subtitle">{t("vault.keysDescription")}</p>
+            </div>
 
-                <div className="vault-key-meta">
-                  <code className="vault-key-hint" aria-label={t("vault.maskedValueLabel")}>
-                    {item.hint}
-                  </code>
-                  <span className="vault-key-updated">{formatDate(item.updated_at)}</span>
-                </div>
-
-                <div className="vault-key-actions">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => openRotateKeyDialog(item)}
-                    disabled={!encryptionReady}
-                  >
-                    <RotateCw size={14} />
-                    {t("vault.rotate")}
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setDeleteTarget(item)}
-                    aria-label={t("vault.deleteKeyAria", { name: item.name })}
-                  >
-                    <Trash2 size={14} />
-                    {t("vault.delete")}
-                  </Button>
-                </div>
+            <div className="vault-main-toolbar">
+              <div className="vault-search-box">
+                <Search size={14} className="vault-search-icon" aria-hidden="true" />
+                <Input
+                  value={searchQuery}
+                  onChange={(event) => setSearchQuery(event.target.value)}
+                  placeholder={t("vault.searchPlaceholder")}
+                  aria-label={t("vault.searchPlaceholder")}
+                  className="vault-search-input"
+                />
               </div>
-            ))}
+              <Button size="sm" onClick={openCreateKeyDialog} disabled={!encryptionReady}>
+                <Plus size={15} />
+                {t("vault.addKey")}
+              </Button>
+            </div>
           </div>
-        )}
+
+          {loading && keys.length === 0 ? (
+            <div className="vault-loading">
+              <Loader2 size={16} className="spin" />
+              <span>{t("common.loadingRuntimeData")}</span>
+            </div>
+          ) : filteredKeys.length === 0 ? (
+            <div className="vault-empty-wrap">
+              <EmptyState
+                icon={<Lock size={20} />}
+                title={keys.length === 0 ? t("vault.emptyTitle") : t("vault.noMatchTitle")}
+                description={keys.length === 0 ? t("vault.emptyDescription") : t("vault.noMatchDescription")}
+              />
+            </div>
+          ) : (
+            <div className="vault-key-list" role="list">
+              {filteredKeys.map((item) => {
+                const showFolderChip =
+                  Boolean(item.folder) &&
+                  (selection.kind === "all" || (selection.kind === "scope" && selection.folder !== item.folder));
+
+                return (
+                  <div className="vault-key-row" role="listitem" key={`${item.scope}:${item.name}`}>
+                    <div className="vault-key-identity">
+                      <div className="vault-key-title-line">
+                        <code className="vault-key-name">{item.name}</code>
+                        {showFolderChip ? (
+                          <button
+                            type="button"
+                            className="vault-folder-chip"
+                            onClick={() => selectTreeNode({ kind: "scope", scope: item.scope, folder: item.folder })}
+                          >
+                            <Folder size={11} aria-hidden="true" />
+                            <span>{item.folder}</span>
+                          </button>
+                        ) : null}
+                      </div>
+                      {item.description ? <span className="vault-key-desc">{item.description}</span> : null}
+                    </div>
+
+                    <div className="vault-key-badges">
+                      <Badge tone={item.scope === "work" ? "warning" : undefined}>{scopeLabel(item.scope)}</Badge>
+                      <Badge>{providerLabel(item.provider)}</Badge>
+                    </div>
+
+                    <div className="vault-key-meta">
+                      <code className="vault-key-hint" aria-label={t("vault.maskedValueLabel")}>
+                        {item.hint}
+                      </code>
+                      <span className="vault-key-updated">{formatDate(item.updated_at)}</span>
+                    </div>
+
+                    <div className="vault-key-actions">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => openMoveDialog(item)}
+                        aria-label={t("vault.moveKeyAria", { name: item.name })}
+                      >
+                        <FolderInput size={14} />
+                        {t("vault.move")}
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => openRotateKeyDialog(item)}
+                        disabled={!encryptionReady}
+                      >
+                        <RotateCw size={14} />
+                        {t("vault.rotate")}
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setDeleteTarget(item)}
+                        aria-label={t("vault.deleteKeyAria", { name: item.name })}
+                      >
+                        <Trash2 size={14} />
+                        {t("vault.delete")}
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </section>
 
       <section className="vault-panel">
@@ -571,6 +1099,56 @@ export function VaultPage(): ReactNode {
         </div>
       </section>
 
+      <Dialog open={newFolderDraft !== null} onOpenChange={(open) => !open && setNewFolderDraft(null)}>
+        <DialogContent className="vault-dialog">
+          <DialogHeader>
+            <DialogTitle>{t("vault.newFolderModalTitle")}</DialogTitle>
+            <DialogDescription>{t("vault.newFolderModalDescription")}</DialogDescription>
+          </DialogHeader>
+          {newFolderDraft ? (
+            <form className="form-grid" onSubmit={submitNewFolder}>
+              <div className="field">
+                <Label htmlFor="vault-new-folder-scope">{t("vault.fields.scope")}</Label>
+                <Select
+                  value={newFolderDraft.scope}
+                  onValueChange={(value) => setNewFolderDraft({ ...newFolderDraft, scope: value as VaultScope })}
+                >
+                  <SelectTrigger id="vault-new-folder-scope">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="personal">{t("vault.scopes.personal")}</SelectItem>
+                    <SelectItem value="work">{t("vault.scopes.work")}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="field">
+                <Label htmlFor="vault-new-folder-path">{t("vault.fields.folder")}</Label>
+                <Input
+                  id="vault-new-folder-path"
+                  value={newFolderDraft.path}
+                  onChange={(event) => setNewFolderDraft({ ...newFolderDraft, path: event.target.value })}
+                  placeholder="finance/pft"
+                  autoComplete="off"
+                  required
+                />
+                <small>{t("vault.fields.folderHelp")}</small>
+              </div>
+              {newFolderError ? <FormStatus message={newFolderError} /> : null}
+              <div className="vault-dialog-actions">
+                <Button type="button" variant="outline" onClick={() => setNewFolderDraft(null)}>
+                  {t("common.cancel")}
+                </Button>
+                <Button type="submit" disabled={!newFolderDraft.path.trim()}>
+                  <FolderPlus size={14} />
+                  {t("vault.createFolderSubmit")}
+                </Button>
+              </div>
+            </form>
+          ) : null}
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={keyDraft !== null} onOpenChange={(open) => !open && setKeyDraft(null)}>
         <DialogContent className="vault-dialog">
           <DialogHeader>
@@ -583,21 +1161,40 @@ export function VaultPage(): ReactNode {
           </DialogHeader>
           {keyDraft ? (
             <form className="form-grid" onSubmit={(event) => void submitKey(event)}>
-              <div className="field">
-                <Label htmlFor="vault-key-scope">{t("vault.fields.scope")}</Label>
-                <Select
-                  value={keyDraft.scope}
-                  disabled={keyDraft.mode === "rotate"}
-                  onValueChange={(value) => setKeyDraft({ ...keyDraft, scope: value as VaultScope })}
-                >
-                  <SelectTrigger id="vault-key-scope">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="personal">{t("vault.scopes.personal")}</SelectItem>
-                    <SelectItem value="work">{t("vault.scopes.work")}</SelectItem>
-                  </SelectContent>
-                </Select>
+              <div className="vault-field-row">
+                <div className="field">
+                  <Label htmlFor="vault-key-scope">{t("vault.fields.scope")}</Label>
+                  <Select
+                    value={keyDraft.scope}
+                    disabled={keyDraft.mode === "rotate"}
+                    onValueChange={(value) => setKeyDraft({ ...keyDraft, scope: value as VaultScope })}
+                  >
+                    <SelectTrigger id="vault-key-scope">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="personal">{t("vault.scopes.personal")}</SelectItem>
+                      <SelectItem value="work">{t("vault.scopes.work")}</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="field">
+                  <Label htmlFor="vault-key-folder">{t("vault.fields.folderOptional")}</Label>
+                  <Input
+                    id="vault-key-folder"
+                    list={`vault-folder-suggestions-${keyDraft.scope}`}
+                    value={keyDraft.folder}
+                    onChange={(event) => setKeyDraft({ ...keyDraft, folder: event.target.value })}
+                    placeholder="ai/providers"
+                    autoComplete="off"
+                  />
+                  <datalist id={`vault-folder-suggestions-${keyDraft.scope}`}>
+                    {knownFoldersByScope[keyDraft.scope].map((folder) => (
+                      <option key={folder} value={folder} />
+                    ))}
+                  </datalist>
+                </div>
               </div>
 
               <div className="field">
@@ -659,6 +1256,76 @@ export function VaultPage(): ReactNode {
                 <Button type="submit" disabled={keySaving || !keyDraft.name.trim() || !keyDraft.value}>
                   {keySaving ? <Loader2 size={14} className="spin" /> : null}
                   {keyDraft.mode === "rotate" ? t("vault.rotateSubmit") : t("vault.addSubmit")}
+                </Button>
+              </div>
+            </form>
+          ) : null}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={moveDraft !== null} onOpenChange={(open) => !open && setMoveDraft(null)}>
+        <DialogContent className="vault-dialog">
+          <DialogHeader>
+            <DialogTitle>{t("vault.moveModalTitle")}</DialogTitle>
+            <DialogDescription>
+              {moveDraft
+                ? t("vault.moveModalDescription", {
+                    name: moveDraft.item.name,
+                    scope: scopeLabel(moveDraft.item.scope),
+                  })
+                : ""}
+            </DialogDescription>
+          </DialogHeader>
+          {moveDraft ? (
+            <form className="form-grid" onSubmit={(event) => void submitMove(event)}>
+              <div className="field">
+                <Label htmlFor="vault-move-folder">{t("vault.fields.folderOptional")}</Label>
+                <Input
+                  id="vault-move-folder"
+                  value={moveDraft.folder}
+                  onChange={(event) => setMoveDraft({ ...moveDraft, folder: event.target.value })}
+                  placeholder="finance/pft"
+                  autoComplete="off"
+                />
+                <small>{t("vault.fields.folderHelp")}</small>
+              </div>
+
+              <div className="vault-folder-picker-chips">
+                <button
+                  type="button"
+                  className={
+                    normalizeFolderPath(moveDraft.folder) === "" ? "vault-folder-chip active" : "vault-folder-chip"
+                  }
+                  onClick={() => setMoveDraft({ ...moveDraft, folder: "" })}
+                >
+                  {t("vault.folderRoot")}
+                </button>
+                {knownFoldersByScope[moveDraft.item.scope].map((folder) => (
+                  <button
+                    key={folder}
+                    type="button"
+                    className={
+                      normalizeFolderPath(moveDraft.folder) === folder
+                        ? "vault-folder-chip active"
+                        : "vault-folder-chip"
+                    }
+                    onClick={() => setMoveDraft({ ...moveDraft, folder })}
+                  >
+                    <Folder size={11} aria-hidden="true" />
+                    <span>{folder}</span>
+                  </button>
+                ))}
+              </div>
+
+              {moveError ? <FormStatus message={moveError} /> : null}
+
+              <div className="vault-dialog-actions">
+                <Button type="button" variant="outline" onClick={() => setMoveDraft(null)} disabled={moveSaving}>
+                  {t("common.cancel")}
+                </Button>
+                <Button type="submit" disabled={moveSaving}>
+                  {moveSaving ? <Loader2 size={14} className="spin" /> : <FolderInput size={14} />}
+                  {t("vault.moveSubmit")}
                 </Button>
               </div>
             </form>

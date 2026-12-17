@@ -29,6 +29,7 @@ export function createVaultRoutes({ vault }: VaultRoutesOptions): Hono {
 
   app.get("/vault/keys", async (context) => {
     const scopeParam = context.req.query("scope");
+    const folderParam = context.req.query("folder");
     let scope: VaultScope | undefined;
     if (scopeParam !== undefined && scopeParam !== "") {
       if (!isVaultScope(scopeParam)) {
@@ -36,7 +37,7 @@ export function createVaultRoutes({ vault }: VaultRoutesOptions): Hono {
       }
       scope = scopeParam;
     }
-    const items = await vault.listAdminKeys(scope);
+    const items = await vault.listAdminKeys(scope, folderParam);
     return context.json({ items });
   });
 
@@ -45,8 +46,20 @@ export function createVaultRoutes({ vault }: VaultRoutesOptions): Hono {
     const scope = typeof body.scope === "string" ? body.scope : "";
     const name = typeof body.name === "string" ? body.name : "";
     const value = typeof body.value === "string" ? body.value : "";
-    const description = optionalString(body.description);
-    const item = await vault.putSecret({ scope, name, value, description });
+    const folder = typeof body.folder === "string" ? body.folder : undefined;
+    const description = typeof body.description === "string" ? body.description : undefined;
+    const item = await vault.putSecret({ scope, name, value, folder, description });
+    return context.json({ item });
+  });
+
+  app.patch("/vault/keys/:scope/:name{.+}", async (context) => {
+    const scope = context.req.param("scope");
+    const name = context.req.param("name");
+    const body = await readJsonBody(context, vaultRequestMaxBytes);
+    const folder = typeof body.folder === "string" ? body.folder : "";
+    const hasDescription = Object.hasOwn(body, "description");
+    const description = typeof body.description === "string" ? body.description : undefined;
+    const item = await vault.moveSecret({ scope, name, folder, description, hasDescription });
     return context.json({ item });
   });
 

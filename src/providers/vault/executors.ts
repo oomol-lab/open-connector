@@ -10,7 +10,8 @@ export const executors: ProviderExecutors<"vault"> = {
     }
     const record = optionalRecord(input) ?? {};
     const scope = optionalString(record.scope);
-    const result = await context.vault.listKeys(scope, context.signal);
+    const folder = optionalString(record.folder);
+    const result = await context.vault.listKeys(scope, context.signal, folder);
     return {
       ok: true,
       output: result,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildSecretAad, buildUpstreamAad, VaultCrypto } from "./vault-crypto.ts";
-import { computeSecretHint, isValidVaultKeyName } from "./vault-types.ts";
+import { computeSecretHint, isValidVaultKeyName, matchesVaultFolder, parseVaultFolder } from "./vault-types.ts";
 
 describe("VaultCrypto (AES-256-GCM + AAD)", () => {
   it("round-trips secrets with unique 12-byte random IVs per write", async () => {
@@ -75,5 +75,24 @@ describe("VaultCrypto (AES-256-GCM + AAD)", () => {
     expect(isValidVaultKeyName("..")).toBe(false);
     expect(isValidVaultKeyName("has space")).toBe(false);
     expect(isValidVaultKeyName("-starts-with-dash")).toBe(false);
+  });
+
+  it("normalizes nested folder paths and rejects traversal or invalid segments", () => {
+    expect(parseVaultFolder(undefined)).toBe("");
+    expect(parseVaultFolder("")).toBe("");
+    expect(parseVaultFolder("/finance/pft/")).toBe("finance/pft");
+    expect(parseVaultFolder("cloud//cloudflare")).toBe("cloud/cloudflare");
+    expect(parseVaultFolder("a/b/c/d/e/f")).toBe("a/b/c/d/e/f");
+
+    expect(parseVaultFolder("../escape")).toBeUndefined();
+    expect(parseVaultFolder("finance/../work")).toBeUndefined();
+    expect(parseVaultFolder("finance/has space")).toBeUndefined();
+    expect(parseVaultFolder("a/b/c/d/e/f/g")).toBeUndefined();
+
+    expect(matchesVaultFolder("finance/pft", "")).toBe(true);
+    expect(matchesVaultFolder("finance/pft", "finance")).toBe(true);
+    expect(matchesVaultFolder("finance/pft", "finance/pft")).toBe(true);
+    expect(matchesVaultFolder("finance_other", "finance")).toBe(false);
+    expect(matchesVaultFolder("cloud/cloudflare", "finance")).toBe(false);
   });
 });

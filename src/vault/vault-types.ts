@@ -10,6 +10,9 @@ export type VaultUpstreamProviderKind = "infisical" | "doppler";
 export type VaultKeySource = "vault_master_key" | "encryption_key" | "none";
 
 const vaultKeyNamePattern = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/;
+const vaultFolderSegmentPattern = /^[A-Za-z0-9._-]{1,64}$/;
+const maxVaultFolderDepth = 6;
+const maxVaultFolderLength = 128;
 
 export function isVaultScope(value: unknown): value is VaultScope {
   return value === "personal" || value === "work";
@@ -21,6 +24,48 @@ export function isVaultUpstreamProvider(value: unknown): value is VaultUpstreamP
 
 export function isValidVaultKeyName(value: unknown): value is string {
   return typeof value === "string" && value !== "." && value !== ".." && vaultKeyNamePattern.test(value);
+}
+
+/**
+ * Normalize a nested folder path such as `"finance/pft"` or `"/cloud/cloudflare/"` -> `"cloud/cloudflare"`.
+ * Empty string represents the scope root (unfiled). Returns `undefined` when invalid.
+ */
+export function parseVaultFolder(value: unknown): string | undefined {
+  if (value === undefined || value === null || value === "") {
+    return "";
+  }
+  if (typeof value !== "string") {
+    return undefined;
+  }
+  const stripped = value
+    .trim()
+    .replaceAll("\\", "/")
+    .replace(/^\/+|\/+$/g, "")
+    .replace(/\/{2,}/g, "/");
+  if (!stripped) {
+    return "";
+  }
+  if (stripped.length > maxVaultFolderLength) {
+    return undefined;
+  }
+  const segments = stripped.split("/");
+  if (segments.length > maxVaultFolderDepth) {
+    return undefined;
+  }
+  for (const segment of segments) {
+    if (segment === "." || segment === ".." || !vaultFolderSegmentPattern.test(segment)) {
+      return undefined;
+    }
+  }
+  return segments.join("/");
+}
+
+/** True when `itemFolder` sits in `filterFolder` or any nested subfolder under it. */
+export function matchesVaultFolder(itemFolder: string, filterFolder: string): boolean {
+  if (!filterFolder) {
+    return true;
+  }
+  return itemFolder === filterFolder || itemFolder.startsWith(`${filterFolder}/`);
 }
 
 /**
@@ -39,6 +84,7 @@ export function computeSecretHint(plaintext: string): string {
 export interface VaultKeyMetadata {
   name: string;
   scope: VaultScope;
+  folder: string;
   provider: VaultProviderKind;
   updated_at: string;
   hint: string;
@@ -49,6 +95,7 @@ export interface VaultKeyMetadata {
 export interface VaultSecretValue {
   name: string;
   scope: VaultScope;
+  folder?: string;
   value: string;
   provider: VaultProviderKind;
   updated_at: string;
@@ -59,6 +106,7 @@ export interface VaultSecretValue {
 export interface StoredVaultSecretRecord {
   scope: VaultScope;
   name: string;
+  folder: string;
   ciphertext: string;
   hint: string;
   description?: string;
@@ -143,6 +191,10 @@ export interface VaultCallerContext {
  * Every call enforces strict `personal` vs `work` isolation.
  */
 export interface ScopedVaultAccess {
-  listKeys(requestedScope?: string, signal?: AbortSignal): Promise<{ scope?: VaultScope; keys: VaultKeyMetadata[] }>;
+  listKeys(
+    requestedScope?: string,
+    signal?: AbortSignal,
+    folder?: string,
+  ): Promise<{ scope?: VaultScope; keys: VaultKeyMetadata[] }>;
   getSecret(name: string, requestedScope?: string, signal?: AbortSignal): Promise<VaultSecretValue>;
 }

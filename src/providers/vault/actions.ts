@@ -14,6 +14,7 @@ const keyMetadataSchema = s.object(
   {
     name: s.nonEmptyString("Key name."),
     scope: scopeSchema,
+    folder: s.string("Slash-delimited folder path (empty string for scope root), such as 'finance/pft'."),
     provider: s.stringEnum(["cloudflare_vault", "infisical", "doppler"], {
       description: "Storage backend serving this key.",
     }),
@@ -30,9 +31,10 @@ const listKeysInputSchema = s.object(
   "List stored key metadata visible to the caller's bound scope. Never returns secret values.",
   {
     scope: scopeSchema,
+    folder: s.string("Optional folder prefix filter, such as 'finance' or 'finance/pft'."),
   },
   {
-    optional: ["scope"],
+    optional: ["scope", "folder"],
   },
 );
 
@@ -58,17 +60,21 @@ const getSecretInputSchema = s.object(
   },
 );
 
-const getSecretOutputSchema = s.requiredObject(
+const getSecretOutputSchema = s.object(
   "Decrypted secret payload returned to an authenticated, scope-authorized caller.",
   {
     name: s.nonEmptyString("Key name."),
     scope: scopeSchema,
+    folder: s.string("Slash-delimited folder path (empty string for scope root)."),
     value: s.string("Decrypted secret value."),
     provider: s.stringEnum(["cloudflare_vault", "infisical", "doppler"], {
       description: "Storage backend that supplied this secret.",
     }),
     updated_at: s.nonEmptyString("ISO 8601 timestamp of the last update."),
     hint: s.nonEmptyString("Masked display hint."),
+  },
+  {
+    optional: ["folder"],
   },
 );
 

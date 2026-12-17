@@ -97,6 +97,7 @@ async function listInfisicalKeys(
     items.push({
       name,
       scope,
+      folder: "",
       provider: "infisical",
       updated_at: optionalString(record?.updatedAt) ?? updatedAtFallback,
       hint: rawValue ? computeSecretHint(rawValue) : "••••",
@@ -158,6 +159,7 @@ async function listDopplerKeys(
     items.push({
       name: entry,
       scope,
+      folder: "",
       provider: "doppler",
       updated_at: updatedAtFallback,
       hint: "••••",

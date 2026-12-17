@@ -5,20 +5,37 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { createAppI18n } from "./i18n";
-import { filterVaultKeys, VaultPage } from "./vault-page";
+import {
+  buildVaultFolderTree,
+  filterVaultKeys,
+  filterVaultKeysBySelection,
+  listKnownFoldersForScope,
+  VaultPage,
+} from "./vault-page";
 
 const sampleKeys: VaultKeyMetadata[] = [
   {
     name: "OPENAI_API_KEY",
     scope: "personal",
+    folder: "ai/providers",
     provider: "cloudflare_vault",
     updated_at: "2026-12-17T00:00:00.000Z",
     hint: "••••abcd",
     description: "Personal assistant key",
   },
   {
+    name: "PFT_SPLITWISE_TOKEN",
+    scope: "personal",
+    folder: "finance/pft",
+    provider: "cloudflare_vault",
+    updated_at: "2026-12-17T00:00:00.000Z",
+    hint: "••••1234",
+    description: "Splitwise tracker token",
+  },
+  {
     name: "STRIPE_LIVE_KEY",
     scope: "work",
+    folder: "finance/billing",
     provider: "infisical",
     updated_at: "2026-12-17T00:00:00.000Z",
     hint: "••••wxyz",
@@ -26,23 +43,57 @@ const sampleKeys: VaultKeyMetadata[] = [
   },
 ];
 
-describe("filterVaultKeys", () => {
-  it("filters keys strictly by scope and search query", () => {
-    expect(filterVaultKeys(sampleKeys, "all", "")).toHaveLength(2);
-    expect(filterVaultKeys(sampleKeys, "personal", "").map((k) => k.name)).toEqual(["OPENAI_API_KEY"]);
+describe("filterVaultKeys & folder selection", () => {
+  it("filters keys strictly by scope, nested folder subtree, and search query", () => {
+    expect(filterVaultKeys(sampleKeys, "all", "")).toHaveLength(3);
+    expect(filterVaultKeys(sampleKeys, "personal", "").map((k) => k.name)).toEqual([
+      "OPENAI_API_KEY",
+      "PFT_SPLITWISE_TOKEN",
+    ]);
     expect(filterVaultKeys(sampleKeys, "work", "").map((k) => k.name)).toEqual(["STRIPE_LIVE_KEY"]);
     expect(filterVaultKeys(sampleKeys, "all", "billing").map((k) => k.name)).toEqual(["STRIPE_LIVE_KEY"]);
     expect(filterVaultKeys(sampleKeys, "personal", "stripe")).toEqual([]);
+
+    expect(
+      filterVaultKeysBySelection(sampleKeys, { kind: "scope", scope: "personal", folder: "finance" }, "").map(
+        (k) => k.name,
+      ),
+    ).toEqual(["PFT_SPLITWISE_TOKEN"]);
+
+    expect(
+      filterVaultKeysBySelection(sampleKeys, { kind: "scope", scope: "personal", folder: "ai/providers" }, "").map(
+        (k) => k.name,
+      ),
+    ).toEqual(["OPENAI_API_KEY"]);
+  });
+
+  it("builds a sorted nested folder tree with recursive counts and custom empty folders", () => {
+    const tree = buildVaultFolderTree(sampleKeys, "personal", ["cloud/cloudflare"]);
+    expect(tree.map((node) => `${node.path}:${node.totalCount}`)).toEqual(["ai:1", "cloud:0", "finance:1"]);
+    expect(tree[0]?.children.map((child) => `${child.path}:${child.directCount}`)).toEqual(["ai/providers:1"]);
+    expect(tree[1]?.children.map((child) => `${child.path}:${child.directCount}`)).toEqual(["cloud/cloudflare:0"]);
+    expect(tree[2]?.children.map((child) => `${child.path}:${child.directCount}`)).toEqual(["finance/pft:1"]);
+
+    expect(listKnownFoldersForScope(sampleKeys, "personal", ["cloud/cloudflare"])).toEqual([
+      "ai",
+      "ai/providers",
+      "cloud",
+      "cloud/cloudflare",
+      "finance",
+      "finance/pft",
+    ]);
   });
 });
 
 describe("VaultPage", () => {
-  it("renders the vault admin shell with scope filters and upstream adapter cards", () => {
+  it("renders the folder-tree sidebar, breadcrumbs, and upstream adapter cards", () => {
     const markup = renderToStaticMarkup(
       createElement(I18nProvider, { i18n: createAppI18n("en") }, createElement(VaultPage)),
     );
 
-    expect(markup).toContain("Stored keys");
+    expect(markup).toContain("Folders");
+    expect(markup).toContain("All keys");
+    expect(markup).toContain("New folder");
     expect(markup).toContain("External vault adapters");
     expect(markup).toContain("Personal");
     expect(markup).toContain("Work");
