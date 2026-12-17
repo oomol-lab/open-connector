@@ -975,7 +975,7 @@
     "encryptionRequiredDescription": "存储加密密钥前，请先配置 OOMOL_CONNECT_VAULT_MASTER_KEY 或 OOMOL_CONNECT_ENCRYPTION_KEY。",
     "isolationNotice": "个人与工作作用域严格隔离。",
     "keysTitle": "已存密钥",
-    "keysDescription": "密钥采用每次写入随机 IV 与作用域绑定 AAD 静态加密，此页面永不展示明文。",
+    "keysDescription": "密钥采用每次写入随机 IV 与文件夹绑定 AAD 静态加密，仅管理员会话可按需复制或临时查看。",
     "foldersTitle": "文件夹",
     "newFolder": "新建文件夹",
     "allKeys": "全部密钥",
@@ -1061,7 +1061,7 @@
       "name": "密钥名称",
       "value": "密钥值",
       "valuePlaceholder": "粘贴密钥值",
-      "valueHelp": "仅可写入，页面只保留脱敏提示。",
+      "valueHelp": "使用 AES-256-GCM 静态加密，未复制或查看前仅展示脱敏提示。",
       "description": "备注（可选）",
       "descriptionPlaceholder": "简要说明该密钥用途",
       "provider": "服务提供商",
@@ -1076,6 +1076,17 @@
       "optionalForServiceToken": "使用服务令牌时可选",
       "baseUrl": "服务端点",
       "baseUrlOptional": "自定义 HTTPS 地址（可选）"
-    }
+    },
+    "copy": "复制",
+    "copied": "已复制",
+    "copyKeyAria": "复制密钥 {{name}} 的值",
+    "keyCopied": "已复制 {{name}} 到剪贴板。",
+    "copyKeyFailed": "无法复制密钥值。",
+    "reveal": "查看",
+    "hide": "隐藏",
+    "revealKeyAria": "查看密钥 {{name}} 的值",
+    "hideKeyAria": "隐藏密钥 {{name}} 的值",
+    "revealKeyFailed": "无法查看密钥值。",
+    "revealedAutoHideNote": "15 秒后自动隐藏"
   }
 }

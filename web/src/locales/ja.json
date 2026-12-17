@@ -975,7 +975,7 @@
     "encryptionRequiredDescription": "暗号化キーを保存する前に OOMOL_CONNECT_VAULT_MASTER_KEY または OOMOL_CONNECT_ENCRYPTION_KEY を設定してください。",
     "isolationNotice": "個人スコープと業務スコープは厳密に分離されます。",
     "keysTitle": "保存済みキー",
-    "keysDescription": "各書き込みでランダム IV とスコープ紐付け AAD により暗号化され、平文は表示されません。",
+    "keysDescription": "各書き込みでランダム IV とフォルダ紐付け AAD により暗号化されます。管理者セッションのみオンデマンドでコピー・表示できます。",
     "foldersTitle": "フォルダ",
     "newFolder": "新規フォルダ",
     "allKeys": "すべてのキー",
@@ -1061,7 +1061,7 @@
       "name": "キー名",
       "value": "シークレット値",
       "valuePlaceholder": "シークレット値を貼り付け",
-      "valueHelp": "書き込み専用です。表示用にマスク済みヒントのみ保持します。",
+      "valueHelp": "AES-256-GCM で暗号化保存されます。コピーまたは表示するまでマスクされたヒントのみ表示されます。",
       "description": "説明（任意）",
       "descriptionPlaceholder": "このキーの用途メモ",
       "provider": "プロバイダー",
@@ -1076,6 +1076,17 @@
       "optionalForServiceToken": "サービストークン使用時は任意",
       "baseUrl": "エンドポイント",
       "baseUrlOptional": "カスタム HTTPS ベース URL（任意）"
-    }
+    },
+    "copy": "コピー",
+    "copied": "コピー済み",
+    "copyKeyAria": "キー {{name}} の値をコピー",
+    "keyCopied": "{{name}} をクリップボードにコピーしました。",
+    "copyKeyFailed": "シークレット値をコピーできませんでした。",
+    "reveal": "表示",
+    "hide": "隠す",
+    "revealKeyAria": "キー {{name}} の値を表示",
+    "hideKeyAria": "キー {{name}} の値を隠す",
+    "revealKeyFailed": "シークレット値を表示できませんでした。",
+    "revealedAutoHideNote": "15秒後に自動で非表示"
   }
 }

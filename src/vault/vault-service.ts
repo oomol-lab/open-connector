@@ -60,6 +60,12 @@ export interface MoveVaultSecretInput {
   hasDescription?: boolean;
 }
 
+export interface RevealVaultSecretInput {
+  scope: string;
+  folder?: string;
+  name: string;
+}
+
 /**
  * Core Cloudflare-hosted Vault service with strict `personal` vs `work` isolation,
  * AES-256-GCM AAD-bound local storage, and optional per-scope Infisical / Doppler Cloud adapters.
@@ -220,6 +226,35 @@ export class VaultService {
       return false;
     }
     return this.store.deleteSecret(scope, name, existing.folder);
+  }
+
+  /**
+   * Admin on-demand decrypt of one built-in secret (`(scope, folder, name)`) for clipboard copy or brief reveal.
+   * Caller must already have passed admin authentication; never logs plaintext.
+   */
+  async revealAdminSecret(input: RevealVaultSecretInput): Promise<VaultSecretValue> {
+    const crypto = this.requireCrypto();
+    const scope = requireScope(input.scope);
+    const folder = requireFolder(input.folder);
+    const name = requireKeyName(input.name);
+    const record = await this.store.getSecret(scope, name, folder);
+    if (!record) {
+      throw new ExecutionError(
+        "vault_secret_not_found",
+        `Secret '${name}' was not found in folder '${formatFolderDisplay(folder)}' (scope '${scope}').`,
+        "not_found",
+      );
+    }
+    const plaintext = await decryptSecretRecord(crypto, record);
+    return {
+      name: record.name,
+      scope: record.scope,
+      folder: record.folder,
+      value: plaintext,
+      provider: "cloudflare_vault",
+      updated_at: record.updatedAt,
+      hint: record.hint,
+    };
   }
 
   /** Admin listing of configured external upstream adapters (never returns tokens). */

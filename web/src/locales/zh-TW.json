@@ -975,7 +975,7 @@
     "encryptionRequiredDescription": "儲存加密金鑰前，請先設定 OOMOL_CONNECT_VAULT_MASTER_KEY 或 OOMOL_CONNECT_ENCRYPTION_KEY。",
     "isolationNotice": "個人與工作作用域嚴格隔離。",
     "keysTitle": "已存金鑰",
-    "keysDescription": "金鑰採用每次寫入隨機 IV 與作用域綁定 AAD 靜態加密，此頁面永不顯示明文。",
+    "keysDescription": "金鑰採用每次寫入隨機 IV 與資料夾綁定 AAD 靜態加密，僅管理員工作階段可按需複製或暫時檢視。",
     "foldersTitle": "資料夾",
     "newFolder": "新增資料夾",
     "allKeys": "全部金鑰",
@@ -1061,7 +1061,7 @@
       "name": "金鑰名稱",
       "value": "金鑰值",
       "valuePlaceholder": "貼上金鑰值",
-      "valueHelp": "僅供寫入，介面只保留遮罩提示。",
+      "valueHelp": "使用 AES-256-GCM 靜態加密，未複製或檢視前僅顯示遮罩提示。",
       "description": "備註（選填）",
       "descriptionPlaceholder": "簡短說明此金鑰用途",
       "provider": "服務提供者",
@@ -1076,6 +1076,17 @@
       "optionalForServiceToken": "使用服務權杖時選填",
       "baseUrl": "服務端點",
       "baseUrlOptional": "自訂 HTTPS 網址（選填）"
-    }
+    },
+    "copy": "複製",
+    "copied": "已複製",
+    "copyKeyAria": "複製金鑰 {{name}} 的值",
+    "keyCopied": "已複製 {{name}} 至剪貼簿。",
+    "copyKeyFailed": "無法複製金鑰值。",
+    "reveal": "檢視",
+    "hide": "隱藏",
+    "revealKeyAria": "檢視金鑰 {{name}} 的值",
+    "hideKeyAria": "隱藏金鑰 {{name}} 的值",
+    "revealKeyFailed": "無法檢視金鑰值。",
+    "revealedAutoHideNote": "15 秒後自動隱藏"
   }
 }

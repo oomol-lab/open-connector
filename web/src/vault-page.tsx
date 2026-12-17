@@ -3,10 +3,12 @@ import type { ReactNode, SubmitEvent } from "react";
 import { useTranslate } from "@embra/i18n/react";
 import {
   Briefcase,
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
   Cloud,
+  Copy,
   Eye,
   EyeOff,
   Folder,
@@ -120,6 +122,41 @@ interface UpstreamDraft {
 
 const VAULT_SCOPES: readonly VaultScope[] = ["personal", "work"];
 const CUSTOM_FOLDERS_STORAGE_KEY = "oomol_vault_custom_folders_v1";
+const COPY_FEEDBACK_MS = 2_000;
+const REVEAL_AUTO_HIDE_MS = 15_000;
+
+/** Stable row identifier for a `(scope, folder, name)` key namespace entry. */
+export function vaultKeyRowId(item: Pick<VaultKeyMetadata, "scope" | "folder" | "name">): string {
+  return `${item.scope}\0${item.folder}\0${item.name}`;
+}
+
+async function writeTextWithFallback(text: string): Promise<void> {
+  if (typeof navigator.clipboard?.writeText === "function") {
+    try {
+      await navigator.clipboard.writeText(text);
+      return;
+    } catch {
+      // Fall through to execCommand fallback for browsers or contexts restricting async clipboard writes.
+    }
+  }
+  const textarea = document.createElement("textarea");
+  textarea.value = text;
+  textarea.setAttribute("readonly", "");
+  textarea.style.position = "fixed";
+  textarea.style.opacity = "0";
+  textarea.style.pointerEvents = "none";
+  document.body.appendChild(textarea);
+  try {
+    textarea.select();
+    const ok = document.execCommand("copy");
+    if (!ok) {
+      throw new Error("Clipboard write was blocked by the browser.");
+    }
+  } finally {
+    textarea.value = "";
+    textarea.remove();
+  }
+}
 
 /** Normalize a user-entered folder path into clean slash-delimited segments ("" = scope root). */
 export function normalizeFolderPath(raw: string): string {
@@ -337,6 +374,27 @@ export function VaultPage(): ReactNode {
   const [disconnecting, setDisconnecting] = useState(false);
   const [testingScope, setTestingScope] = useState<VaultScope | null>(null);
 
+  const [copyingId, setCopyingId] = useState<string | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [revealingId, setRevealingId] = useState<string | null>(null);
+  const [revealedSecret, setRevealedSecret] = useState<{ id: string; value: string } | null>(null);
+
+  useEffect(() => {
+    if (!copiedId) return;
+    const timer = window.setTimeout(() => setCopiedId(null), COPY_FEEDBACK_MS);
+    return () => window.clearTimeout(timer);
+  }, [copiedId]);
+
+  useEffect(() => {
+    if (!revealedSecret) return;
+    const timer = window.setTimeout(() => setRevealedSecret(null), REVEAL_AUTO_HIDE_MS);
+    return () => window.clearTimeout(timer);
+  }, [revealedSecret]);
+
+  useEffect(() => {
+    setRevealedSecret(null);
+  }, [selection, searchQuery]);
+
   useEffect(() => {
     if (typeof window === "undefined") return;
     try {
@@ -349,6 +407,7 @@ export function VaultPage(): ReactNode {
   const loadVault = useCallback(async () => {
     setLoading(true);
     setLoadError(null);
+    setRevealedSecret(null);
     try {
       const [nextStatus, keysResponse, upstreamsResponse] = await Promise.all([
         apiGet<VaultStatus>("/api/vault/status"),
@@ -563,6 +622,68 @@ export function VaultPage(): ReactNode {
       toast.error(error instanceof Error ? error.message : t("vault.deleteKeyFailed"));
     } finally {
       setDeleting(false);
+    }
+  }
+
+  async function copyKeyValue(item: VaultKeyMetadata): Promise<void> {
+    const id = vaultKeyRowId(item);
+    setCopyingId(id);
+    try {
+      // Trigger one reveal request up front and share its Promise across ClipboardItem & fallbacks.
+      const valuePromise = apiPost<{ item: { value: string } }>("/api/vault/keys/reveal", {
+        scope: item.scope,
+        folder: item.folder,
+        name: item.name,
+      }).then((response) => response.item.value);
+
+      // Safari requires ClipboardItem with a Promise created synchronously inside the click handler
+      // so the async reveal fetch does not lose user-gesture activation.
+      let copied = false;
+      if (typeof ClipboardItem !== "undefined" && typeof navigator.clipboard?.write === "function") {
+        try {
+          await navigator.clipboard.write([
+            new ClipboardItem({
+              "text/plain": valuePromise.then((value) => new Blob([value], { type: "text/plain" })),
+            }),
+          ]);
+          copied = true;
+        } catch {
+          copied = false;
+        }
+      }
+
+      if (!copied) {
+        const value = await valuePromise;
+        await writeTextWithFallback(value);
+      }
+
+      setCopiedId(id);
+      toast.success(t("vault.keyCopied", { name: item.name }));
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t("vault.copyKeyFailed"));
+    } finally {
+      setCopyingId((current) => (current === id ? null : current));
+    }
+  }
+
+  async function toggleRevealKey(item: VaultKeyMetadata): Promise<void> {
+    const id = vaultKeyRowId(item);
+    if (revealedSecret?.id === id) {
+      setRevealedSecret(null);
+      return;
+    }
+    setRevealingId(id);
+    try {
+      const response = await apiPost<{ item: { value: string } }>("/api/vault/keys/reveal", {
+        scope: item.scope,
+        folder: item.folder,
+        name: item.name,
+      });
+      setRevealedSecret({ id, value: response.item.value });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t("vault.revealKeyFailed"));
+    } finally {
+      setRevealingId((current) => (current === id ? null : current));
     }
   }
 
@@ -932,6 +1053,11 @@ export function VaultPage(): ReactNode {
           ) : (
             <div className="vault-key-list" role="list">
               {filteredKeys.map((item) => {
+                const rowId = vaultKeyRowId(item);
+                const isCopying = copyingId === rowId;
+                const isCopied = copiedId === rowId;
+                const isRevealing = revealingId === rowId;
+                const isRevealed = revealedSecret?.id === rowId;
                 const showFolderChip =
                   Boolean(item.folder) &&
                   (selection.kind === "all" || (selection.kind === "scope" && selection.folder !== item.folder));
@@ -971,6 +1097,44 @@ export function VaultPage(): ReactNode {
                       <Button
                         variant="outline"
                         size="sm"
+                        className={isCopied ? "vault-copy-btn copied" : "vault-copy-btn"}
+                        onClick={() => void copyKeyValue(item)}
+                        disabled={!encryptionReady || isCopying}
+                        aria-label={t("vault.copyKeyAria", { name: item.name })}
+                      >
+                        {isCopying ? (
+                          <Loader2 size={14} className="spin" />
+                        ) : isCopied ? (
+                          <Check size={14} />
+                        ) : (
+                          <Copy size={14} />
+                        )}
+                        {isCopied ? t("vault.copied") : t("vault.copy")}
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="icon-sm"
+                        onClick={() => void toggleRevealKey(item)}
+                        disabled={!encryptionReady || isRevealing}
+                        aria-label={
+                          isRevealed
+                            ? t("vault.hideKeyAria", { name: item.name })
+                            : t("vault.revealKeyAria", { name: item.name })
+                        }
+                        aria-pressed={isRevealed}
+                        title={isRevealed ? t("vault.hide") : t("vault.reveal")}
+                      >
+                        {isRevealing ? (
+                          <Loader2 size={14} className="spin" />
+                        ) : isRevealed ? (
+                          <EyeOff size={14} />
+                        ) : (
+                          <Eye size={14} />
+                        )}
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
                         onClick={() => openMoveDialog(item)}
                         aria-label={t("vault.moveKeyAria", { name: item.name })}
                       >
@@ -996,6 +1160,13 @@ export function VaultPage(): ReactNode {
                         {t("vault.delete")}
                       </Button>
                     </div>
+
+                    {isRevealed && revealedSecret ? (
+                      <div className="vault-revealed-box" role="region" aria-label={t("vault.fields.value")}>
+                        <code className="vault-revealed-value">{revealedSecret.value}</code>
+                        <span className="vault-revealed-timer">{t("vault.revealedAutoHideNote")}</span>
+                      </div>
+                    ) : null}
                   </div>
                 );
               })}

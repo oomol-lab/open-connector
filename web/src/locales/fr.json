@@ -975,7 +975,7 @@
     "encryptionRequiredDescription": "Définissez OOMOL_CONNECT_VAULT_MASTER_KEY ou OOMOL_CONNECT_ENCRYPTION_KEY avant d’enregistrer des clés chiffrées.",
     "isolationNotice": "Les périmètres personnel et professionnel sont strictement isolés.",
     "keysTitle": "Clés enregistrées",
-    "keysDescription": "Les clés sont chiffrées au repos avec un IV aléatoire par écriture et un AAD lié au périmètre. Aucun texte en clair n’est affiché.",
+    "keysDescription": "Les clés sont chiffrées au repos avec un IV aléatoire par écriture et un AAD lié au dossier. Copiez ou affichez à la demande (session admin uniquement).",
     "foldersTitle": "Dossiers",
     "newFolder": "Nouveau dossier",
     "allKeys": "Toutes les clés",
@@ -1061,7 +1061,7 @@
       "name": "Nom de la clé",
       "value": "Valeur secrète",
       "valuePlaceholder": "Coller la valeur secrète",
-      "valueHelp": "Écriture seule. Seul un indice masqué est conservé pour l’affichage.",
+      "valueHelp": "Chiffré au repos avec AES-256-GCM. Seul un aperçu masqué est affiché jusqu’à copie ou révélation.",
       "description": "Description (facultatif)",
       "descriptionPlaceholder": "Courte note sur l’usage de cette clé",
       "provider": "Fournisseur",
@@ -1076,6 +1076,17 @@
       "optionalForServiceToken": "Facultatif avec un jeton de service",
       "baseUrl": "Point de terminaison",
       "baseUrlOptional": "URL de base HTTPS personnalisée (facultatif)"
-    }
+    },
+    "copy": "Copier",
+    "copied": "Copié",
+    "copyKeyAria": "Copier la valeur de la clé {{name}}",
+    "keyCopied": "{{name}} copié dans le presse-papiers.",
+    "copyKeyFailed": "Impossible de copier la valeur secrète.",
+    "reveal": "Afficher",
+    "hide": "Masquer",
+    "revealKeyAria": "Afficher la valeur de la clé {{name}}",
+    "hideKeyAria": "Masquer la valeur de la clé {{name}}",
+    "revealKeyFailed": "Impossible d’afficher la valeur secrète.",
+    "revealedAutoHideNote": "Masquage auto dans 15 s"
   }
 }

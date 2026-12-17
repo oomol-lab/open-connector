@@ -10,6 +10,7 @@ import {
   filterVaultKeys,
   filterVaultKeysBySelection,
   listKnownFoldersForScope,
+  vaultKeyRowId,
   VaultPage,
 } from "./vault-page";
 
@@ -153,5 +154,11 @@ describe("VaultPage", () => {
     expect(markup).toContain("External vault adapters");
     expect(markup).toContain("Personal");
     expect(markup).toContain("Work");
+    expect(markup).toContain("Copy or reveal on demand (admin session only).");
+
+    // Row IDs cleanly distinguish identical names across folders & scopes.
+    expect(vaultKeyRowId({ scope: "personal", folder: "apps/eatwhat/dev", name: "DATABASE_URL" })).not.toBe(
+      vaultKeyRowId({ scope: "personal", folder: "apps/eatwhat/prod", name: "DATABASE_URL" }),
+    );
   });
 });

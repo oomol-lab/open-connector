@@ -396,9 +396,9 @@
 
 .vault-key-row {
   display: grid;
-  grid-template-columns: minmax(180px, 1.5fr) auto minmax(120px, 0.75fr) auto;
+  grid-template-columns: minmax(170px, 1.4fr) auto minmax(110px, 0.65fr) auto;
   align-items: center;
-  gap: 10px 14px;
+  gap: 10px 12px;
   padding: 12px 16px;
   min-width: 0;
 }
@@ -494,8 +494,46 @@
 
 .vault-key-actions {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
   gap: 6px;
+}
+
+.vault-copy-btn.copied {
+  border-color: color-mix(in oklab, #16a34a 55%, var(--border));
+  color: #16a34a;
+}
+
+.vault-revealed-box {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: color-mix(in oklab, var(--muted) 65%, var(--card));
+}
+
+.vault-revealed-value {
+  flex: 1 1 220px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--foreground);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.45;
+  user-select: all;
+}
+
+.vault-revealed-timer {
+  flex: 0 0 auto;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  white-space: nowrap;
 }
 
 .vault-upstream-grid {

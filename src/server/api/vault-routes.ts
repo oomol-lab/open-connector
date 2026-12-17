@@ -52,6 +52,15 @@ export function createVaultRoutes({ vault }: VaultRoutesOptions): Hono {
     return context.json({ item });
   });
 
+  app.post("/vault/keys/reveal", async (context) => {
+    const body = await readJsonBody(context, vaultRequestMaxBytes);
+    const scope = typeof body.scope === "string" ? body.scope : "";
+    const folder = typeof body.folder === "string" ? body.folder : undefined;
+    const name = typeof body.name === "string" ? body.name : "";
+    const item = await vault.revealAdminSecret({ scope, folder, name });
+    return context.json({ item });
+  });
+
   app.patch("/vault/keys/:scope/:name{.+}", async (context) => {
     const scope = context.req.param("scope");
     const name = context.req.param("name");

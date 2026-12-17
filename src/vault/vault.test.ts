@@ -865,4 +865,97 @@ describe("Cloudflare Vault + External Adapters (security & integration)", () => 
       h.db.close();
     }
   });
+
+  it("reveals decrypted secret on demand via admin-only POST /api/vault/keys/reveal with no-store, rejecting unauth & runtime tokens", async () => {
+    const h = createHarness();
+    const devSecret = "postgres://dev-admin-reveal-secret-1111";
+    const prodSecret = "postgres://prod-admin-reveal-secret-9999";
+    const infoSpy = vi.spyOn(console, "info").mockImplementation(() => {});
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    try {
+      const personalToken = await h.createScopedToken("personal-runtime", "personal");
+      const workToken = await h.createScopedToken("work-runtime", "work");
+
+      await h.adminRequest("/api/vault/keys", {
+        method: "PUT",
+        body: { scope: "personal", folder: "apps/eatwhat/dev", name: "DATABASE_URL", value: devSecret },
+      });
+      await h.adminRequest("/api/vault/keys", {
+        method: "PUT",
+        body: { scope: "personal", folder: "apps/eatwhat/prod", name: "DATABASE_URL", value: prodSecret },
+      });
+
+      // GET /api/vault/keys remains 100% metadata-only (zero plaintext).
+      const listText = await (await h.adminRequest("/api/vault/keys")).text();
+      expect(listText).not.toContain(devSecret);
+      expect(listText).not.toContain(prodSecret);
+
+      // Unauthenticated caller -> 401.
+      const unauthRes = await createCloudflareWorker().fetch(
+        new Request("https://vault-worker.example.com/api/vault/keys/reveal", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ scope: "personal", folder: "apps/eatwhat/prod", name: "DATABASE_URL" }),
+        }),
+        h.env,
+        createExecutionContext(),
+      );
+      expect(unauthRes.status).toBe(401);
+
+      // Runtime oct_ tokens (personal & work) -> rejected with 401 (strictly admin-only).
+      for (const runtimeToken of [personalToken, workToken]) {
+        const runtimeReveal = await h.runtimeRequest("/api/vault/keys/reveal", runtimeToken, {
+          body: { scope: "personal", folder: "apps/eatwhat/prod", name: "DATABASE_URL" },
+        });
+        expect(runtimeReveal.status).toBe(401);
+        expect(await runtimeReveal.text()).not.toContain(prodSecret);
+      }
+
+      // Admin caller reveals exact (scope, folder, name) with strict no-store headers.
+      const revealProd = await h.adminRequest("/api/vault/keys/reveal", {
+        method: "POST",
+        body: { scope: "personal", folder: "apps/eatwhat/prod", name: "DATABASE_URL" },
+      });
+      expect(revealProd.status).toBe(200);
+      expect(revealProd.headers.get("cache-control")).toBe("no-store");
+      expect(revealProd.headers.get("pragma")).toBe("no-cache");
+      expect(revealProd.headers.get("cloudflare-cdn-cache-control")).toBe("no-store");
+      expect((await revealProd.json()).item).toMatchObject({
+        scope: "personal",
+        folder: "apps/eatwhat/prod",
+        name: "DATABASE_URL",
+        value: prodSecret,
+        provider: "cloudflare_vault",
+      });
+
+      const revealDev = await h.adminRequest("/api/vault/keys/reveal", {
+        method: "POST",
+        body: { scope: "personal", folder: "apps/eatwhat/dev", name: "DATABASE_URL" },
+      });
+      expect(revealDev.status).toBe(200);
+      expect((await revealDev.json()).item.value).toBe(devSecret);
+
+      // Missing key -> 404.
+      const missingRes = await h.adminRequest("/api/vault/keys/reveal", {
+        method: "POST",
+        body: { scope: "personal", folder: "apps/eatwhat/staging", name: "DATABASE_URL" },
+      });
+      expect(missingRes.status).toBe(404);
+
+      // Zero secret bytes emitted to console logs.
+      const allLogs = [...infoSpy.mock.calls, ...warnSpy.mock.calls, ...errorSpy.mock.calls]
+        .flat()
+        .map((arg) => (typeof arg === "string" ? arg : JSON.stringify(arg)))
+        .join("\n");
+      expect(allLogs).not.toContain(devSecret);
+      expect(allLogs).not.toContain(prodSecret);
+    } finally {
+      infoSpy.mockRestore();
+      warnSpy.mockRestore();
+      errorSpy.mockRestore();
+      h.db.close();
+    }
+  });
 });

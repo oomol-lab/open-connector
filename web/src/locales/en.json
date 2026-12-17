@@ -975,7 +975,7 @@
     "encryptionRequiredDescription": "Set OOMOL_CONNECT_VAULT_MASTER_KEY or OOMOL_CONNECT_ENCRYPTION_KEY before storing encrypted keys.",
     "isolationNotice": "Personal and work scopes are strictly isolated.",
     "keysTitle": "Stored keys",
-    "keysDescription": "Keys are encrypted at rest with per-write random IVs and scope-bound AAD. Plaintext is never displayed here.",
+    "keysDescription": "Keys are encrypted at rest with per-write random IVs and folder-bound AAD. Copy or reveal on demand (admin session only).",
     "foldersTitle": "Folders",
     "newFolder": "New folder",
     "allKeys": "All keys",
@@ -1061,7 +1061,7 @@
       "name": "Key name",
       "value": "Secret value",
       "valuePlaceholder": "Paste secret value",
-      "valueHelp": "Write-only. Only a masked hint is kept for display.",
+      "valueHelp": "Encrypted at rest with AES-256-GCM. Only a masked hint is shown until copied or revealed.",
       "description": "Description (optional)",
       "descriptionPlaceholder": "Short note about what this key is for",
       "provider": "Provider",
@@ -1076,6 +1076,17 @@
       "optionalForServiceToken": "Optional with service token",
       "baseUrl": "Endpoint",
       "baseUrlOptional": "Custom HTTPS base URL (optional)"
-    }
+    },
+    "copy": "Copy",
+    "copied": "Copied",
+    "copyKeyAria": "Copy value for key {{name}}",
+    "keyCopied": "Copied {{name}} to clipboard.",
+    "copyKeyFailed": "Could not copy secret value.",
+    "reveal": "Reveal",
+    "hide": "Hide",
+    "revealKeyAria": "Reveal value for key {{name}}",
+    "hideKeyAria": "Hide value for key {{name}}",
+    "revealKeyFailed": "Could not reveal secret value.",
+    "revealedAutoHideNote": "Auto-hides in 15s"
   }
 }
