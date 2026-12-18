@@ -339,26 +339,23 @@ async function toRenderError(
 }
 
 async function readRenderErrorMessage(response: Response): Promise<string> {
-  let jsonParsed = false;
+  const rawText = (await response.text().catch(() => "")).trim();
+  if (!rawText) {
+    return `Render request failed with ${response.status}`;
+  }
   try {
-    const payload = (await response.json()) as Record<string, unknown>;
-    jsonParsed = true;
-    const message =
-      firstString(payload.message, payload.error, payload.detail, payload.title) ??
-      readErrorsArrayMessage(payload.errors);
+    const payload = optionalRecord(JSON.parse(rawText));
+    const message = payload
+      ? (firstString(payload.message, payload.error, payload.detail, payload.title) ??
+        readErrorsArrayMessage(payload.errors))
+      : undefined;
     if (message) {
       return message;
     }
-  } catch {}
-  if (!jsonParsed) {
-    try {
-      const text = await response.text();
-      if (text) {
-        return text;
-      }
-    } catch {}
+    return `Render request failed with ${response.status}`;
+  } catch {
+    return rawText;
   }
-  return `Render request failed with ${response.status}`;
 }
 
 function readErrorsArrayMessage(value: unknown): string | undefined {
