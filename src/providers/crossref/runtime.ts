@@ -461,9 +461,6 @@ async function readCrossrefResponseText(response: Response) {
 function createCrossrefError(status: number, payload: unknown, phase: "execute" | "validate", hasApiKey: boolean) {
   const message = extractCrossrefErrorMessage(payload) ?? `Crossref request failed with status ${status}`;
 
-  if (status === 429) {
-    return new ProviderRequestError(403, message, status);
-  }
   if (status === 403) {
     return new ProviderRequestError(
       403,
