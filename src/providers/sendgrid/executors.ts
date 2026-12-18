@@ -21,6 +21,7 @@ interface SendgridActionContext {
   apiKey: string;
   baseUrl: string;
   fetcher: typeof fetch;
+  signal?: AbortSignal;
 }
 
 interface SendgridValidationResult {
@@ -43,6 +44,7 @@ interface SendgridRequestOptions {
   method?: string;
   query?: Record<string, string | number | undefined>;
   body?: unknown;
+  signal?: AbortSignal;
 }
 
 interface SendgridErrorInfo {
@@ -90,6 +92,7 @@ export const executors: ProviderExecutors = defineProviderExecutors<SendgridActi
       apiKey: credential.apiKey,
       baseUrl: resolveSendgridBaseUrl(credential.values.baseUrl ?? credential.metadata.baseUrl),
       fetcher,
+      signal: context.signal,
     };
   },
 });
@@ -106,15 +109,15 @@ export const proxy: ProviderProxyExecutor = defineProviderProxy({
 });
 
 export const credentialValidators: CredentialValidators = {
-  async apiKey(input, { fetcher }) {
+  async apiKey(input, { fetcher, signal }) {
     const apiKey = input.apiKey;
     const baseUrl = resolveSendgridBaseUrl(input.values.baseUrl);
     const probes = [
-      () => probeSendgridScopes(apiKey, baseUrl, fetcher),
-      () => probeSendgridUserEmail(apiKey, baseUrl, fetcher),
-      () => probeSendgridAccountInfo(apiKey, baseUrl, fetcher),
-      () => probeSendgridTemplates(apiKey, baseUrl, fetcher),
-      () => probeSendgridMailSend(apiKey, baseUrl, fetcher),
+      () => probeSendgridScopes(apiKey, baseUrl, fetcher, signal),
+      () => probeSendgridUserEmail(apiKey, baseUrl, fetcher, signal),
+      () => probeSendgridAccountInfo(apiKey, baseUrl, fetcher, signal),
+      () => probeSendgridTemplates(apiKey, baseUrl, fetcher, signal),
+      () => probeSendgridMailSend(apiKey, baseUrl, fetcher, signal),
     ];
 
     for (const probe of probes) {
@@ -141,6 +144,7 @@ async function getAccountInfo(context: SendgridActionContext): Promise<unknown> 
     path: "/v3/user/account",
     fetcher: context.fetcher,
     mode: "execute",
+    signal: context.signal,
   });
 
   return {
@@ -156,6 +160,7 @@ async function getUserScopes(context: SendgridActionContext): Promise<unknown> {
     path: "/v3/scopes",
     fetcher: context.fetcher,
     mode: "execute",
+    signal: context.signal,
   });
 
   return {
@@ -178,6 +183,7 @@ async function listTransactionalTemplates(
     }),
     fetcher: context.fetcher,
     mode: "execute",
+    signal: context.signal,
   });
 
   const metadata = optionalRecord(payload._metadata);
@@ -202,6 +208,7 @@ async function sendEmail(input: Record<string, unknown>, context: SendgridAction
     body: buildSendgridMailSendBody(input),
     fetcher: context.fetcher,
     mode: "execute",
+    signal: context.signal,
   });
 
   if (response.status === 202) {
@@ -229,6 +236,7 @@ async function probeSendgridScopes(
   apiKey: string,
   baseUrl: string,
   fetcher: typeof fetch,
+  signal?: AbortSignal,
 ): Promise<ValidationProbeResult> {
   const response = await sendgridFetch({
     apiKey,
@@ -236,12 +244,13 @@ async function probeSendgridScopes(
     path: "/v3/scopes",
     fetcher,
     mode: "validate",
+    signal,
   });
 
   if (response.ok) {
     const objectPayload = await readSendgridJsonObject(response);
     const scopes = readStringArray(objectPayload.scopes);
-    const email = await tryLoadSendgridUserEmail(apiKey, baseUrl, fetcher);
+    const email = await tryLoadSendgridUserEmail(apiKey, baseUrl, fetcher, signal);
 
     return {
       status: "accepted",
@@ -265,6 +274,7 @@ async function probeSendgridUserEmail(
   apiKey: string,
   baseUrl: string,
   fetcher: typeof fetch,
+  signal?: AbortSignal,
 ): Promise<ValidationProbeResult> {
   const response = await sendgridFetch({
     apiKey,
@@ -272,6 +282,7 @@ async function probeSendgridUserEmail(
     path: "/v3/user/email",
     fetcher,
     mode: "validate",
+    signal,
   });
 
   if (response.ok) {
@@ -298,6 +309,7 @@ async function probeSendgridAccountInfo(
   apiKey: string,
   baseUrl: string,
   fetcher: typeof fetch,
+  signal?: AbortSignal,
 ): Promise<ValidationProbeResult> {
   const response = await sendgridFetch({
     apiKey,
@@ -305,6 +317,7 @@ async function probeSendgridAccountInfo(
     path: "/v3/user/account",
     fetcher,
     mode: "validate",
+    signal,
   });
 
   if (response.ok) {
@@ -328,6 +341,7 @@ async function probeSendgridTemplates(
   apiKey: string,
   baseUrl: string,
   fetcher: typeof fetch,
+  signal?: AbortSignal,
 ): Promise<ValidationProbeResult> {
   const response = await sendgridFetch({
     apiKey,
@@ -339,6 +353,7 @@ async function probeSendgridTemplates(
     },
     fetcher,
     mode: "validate",
+    signal,
   });
 
   if (response.ok) {
@@ -362,6 +377,7 @@ async function probeSendgridMailSend(
   apiKey: string,
   baseUrl: string,
   fetcher: typeof fetch,
+  signal?: AbortSignal,
 ): Promise<ValidationProbeResult> {
   const response = await sendgridFetch({
     apiKey,
@@ -371,6 +387,7 @@ async function probeSendgridMailSend(
     body: {},
     fetcher,
     mode: "validate",
+    signal,
   });
 
   if (response.status === 400 || response.ok) {
@@ -389,13 +406,14 @@ async function probeSendgridMailSend(
   return normalizeValidationFailure(response);
 }
 
-async function tryLoadSendgridUserEmail(apiKey: string, baseUrl: string, fetcher: typeof fetch) {
+async function tryLoadSendgridUserEmail(apiKey: string, baseUrl: string, fetcher: typeof fetch, signal?: AbortSignal) {
   const response = await sendgridFetch({
     apiKey,
     baseUrl,
     path: "/v3/user/email",
     fetcher,
     mode: "validate",
+    signal,
   });
 
   if (!response.ok) {
@@ -443,6 +461,7 @@ async function sendgridFetch(input: SendgridRequestOptions) {
       method: input.method ?? "GET",
       headers: sendgridHeaders(input.apiKey, input.body !== undefined),
       body: input.body === undefined ? undefined : JSON.stringify(input.body),
+      signal: input.signal,
     });
   } catch (error) {
     throw new ProviderRequestError(502, error instanceof Error ? error.message : "SendGrid request failed");
@@ -497,33 +516,41 @@ function mapSendgridError(status: number, message: string, mode: "validate" | "e
 }
 
 async function readSendgridError(response: Response): Promise<SendgridErrorInfo> {
-  try {
-    const payload = (await response.json()) as {
-      errors?: Array<{ message?: unknown }>;
-      error?: unknown;
-      message?: unknown;
-    };
-    const firstError = Array.isArray(payload.errors)
-      ? payload.errors.find(
-          (item): item is { message: string } => !!item && typeof item === "object" && typeof item.message === "string",
-        )
-      : null;
+  const rawText = await response.text().catch(() => "");
+  if (rawText) {
+    try {
+      const payload = JSON.parse(rawText) as {
+        errors?: Array<{ message?: unknown }>;
+        error?: unknown;
+        message?: unknown;
+      };
+      const firstError = Array.isArray(payload.errors)
+        ? payload.errors.find(
+            (item): item is { message: string } =>
+              !!item && typeof item === "object" && typeof item.message === "string",
+          )
+        : null;
 
-    return {
-      message:
-        firstError?.message ??
-        (typeof payload.message === "string"
-          ? payload.message
-          : typeof payload.error === "string"
-            ? payload.error
-            : `SendGrid request failed with status ${response.status}`),
-    };
-  } catch {
-    const text = (await response.text().catch(() => "")) || `SendGrid request failed with status ${response.status}`;
-    return {
-      message: text,
-    };
+      return {
+        message:
+          firstError?.message ??
+          (typeof payload.message === "string"
+            ? payload.message
+            : typeof payload.error === "string"
+              ? payload.error
+              : `SendGrid request failed with status ${response.status}`),
+      };
+    } catch {
+      const trimmed = rawText.trim();
+      if (trimmed) {
+        return { message: trimmed };
+      }
+    }
   }
+
+  return {
+    message: `SendGrid request failed with status ${response.status}`,
+  };
 }
 
 function buildSendgridMailSendBody(input: Record<string, unknown>) {
