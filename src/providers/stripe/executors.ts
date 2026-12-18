@@ -22,6 +22,7 @@ type StripeActionHandler = (input: Record<string, unknown>, context: StripeActio
 interface StripeRequestInput {
   apiKey: string;
   fetcher: typeof fetch;
+  signal?: AbortSignal;
   method: "GET" | "POST" | "DELETE";
   query?: Record<string, unknown>;
   body?: Record<string, unknown>;
@@ -131,8 +132,8 @@ export const proxy: ProviderProxyExecutor = defineProviderProxy({
 });
 
 export const credentialValidators: CredentialValidators = {
-  async apiKey(input, { fetcher }) {
-    const profile = await validateStripeCredential(input.apiKey, fetcher);
+  async apiKey(input, { fetcher, signal }) {
+    const profile = await validateStripeCredential(input.apiKey, fetcher, signal);
     return profile;
   },
 };
@@ -140,6 +141,7 @@ export const credentialValidators: CredentialValidators = {
 async function validateStripeCredential(
   apiKey: string,
   fetcher: typeof fetch,
+  signal?: AbortSignal,
 ): Promise<{
   profile: {
     accountId?: string;
@@ -151,6 +153,7 @@ async function validateStripeCredential(
     await stripeRequest(stripeAccountPath, {
       apiKey,
       fetcher,
+      signal,
       method: "GET",
     }),
     "stripe account response",
@@ -182,6 +185,7 @@ async function executeIdentifyAccount(context: StripeActionContext) {
     await stripeRequest(stripeAccountPath, {
       apiKey: context.apiKey,
       fetcher: context.fetcher,
+      signal: context.signal,
       method: "GET",
     }),
     "stripe account response",
@@ -200,6 +204,7 @@ async function executeCustomerMutation(path: string, input: Record<string, unkno
   const customer = await stripeRequest(path, {
     apiKey: context.apiKey,
     fetcher: context.fetcher,
+    signal: context.signal,
     method: "POST",
     body: input,
   });
@@ -210,6 +215,7 @@ async function executeCustomerRead(path: string, context: StripeActionContext) {
   const customer = await stripeRequest(path, {
     apiKey: context.apiKey,
     fetcher: context.fetcher,
+    signal: context.signal,
     method: "GET",
   });
   return { customer: optionalRecord(customer) ?? null };
@@ -219,6 +225,7 @@ async function executeProductMutation(path: string, input: Record<string, unknow
   const product = await stripeRequest(path, {
     apiKey: context.apiKey,
     fetcher: context.fetcher,
+    signal: context.signal,
     method: "POST",
     body: input,
   });
@@ -229,6 +236,7 @@ async function executeProductRead(path: string, context: StripeActionContext) {
   const product = await stripeRequest(path, {
     apiKey: context.apiKey,
     fetcher: context.fetcher,
+    signal: context.signal,
     method: "GET",
   });
   return { product: optionalRecord(product) ?? null };
@@ -238,6 +246,7 @@ async function executePriceMutation(path: string, input: Record<string, unknown>
   const price = await stripeRequest(path, {
     apiKey: context.apiKey,
     fetcher: context.fetcher,
+    signal: context.signal,
     method: "POST",
     body: input,
   });
@@ -248,6 +257,7 @@ async function executePriceRead(path: string, context: StripeActionContext) {
   const price = await stripeRequest(path, {
     apiKey: context.apiKey,
     fetcher: context.fetcher,
+    signal: context.signal,
     method: "GET",
   });
   return { price: optionalRecord(price) ?? null };
@@ -262,6 +272,7 @@ async function executeStripeList(
   const payload = await stripeRequest(path, {
     apiKey: context.apiKey,
     fetcher: context.fetcher,
+    signal: context.signal,
     method: "GET",
     query: input,
   });
@@ -273,6 +284,7 @@ async function executeStripeDelete(path: string, context: StripeActionContext) {
     await stripeRequest(path, {
       apiKey: context.apiKey,
       fetcher: context.fetcher,
+      signal: context.signal,
       method: "DELETE",
     }),
     "stripe delete response",
@@ -307,6 +319,7 @@ async function stripeRequest(path: string, input: StripeRequestInput): Promise<u
     method: input.method,
     headers,
     ...(body ? { body } : {}),
+    signal: input.signal,
   });
 
   if (!response.ok) {
@@ -359,19 +372,21 @@ function omitKeys(input: Record<string, unknown>, keys: string[]): Record<string
 }
 
 async function readStripeErrorMessage(response: Response): Promise<string> {
-  try {
-    const payload = optionalRecord(await response.json());
-    const error = optionalRecord(payload?.error);
-    const message = optionalString(error?.message);
-    if (message) {
-      return message;
+  const rawText = await response.text().catch(() => "");
+  if (rawText) {
+    try {
+      const payload = optionalRecord(JSON.parse(rawText));
+      const error = optionalRecord(payload?.error);
+      const message = optionalString(error?.message);
+      if (message) {
+        return message;
+      }
+    } catch {
+      // Stripe can return HTML or an empty body for edge errors.
     }
-  } catch {
-    // Stripe can return HTML or an empty body for edge errors.
   }
 
-  const text = await response.text().catch(() => "");
-  return text.trim() || `Stripe request failed with status ${response.status}`;
+  return rawText.trim() || `Stripe request failed with status ${response.status}`;
 }
 
 function mapStripeError(status: number, message: string): ProviderRequestError {
