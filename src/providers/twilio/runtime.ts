@@ -379,17 +379,23 @@ function appendTwilioBodyField(body: URLSearchParams, key: string, value: string
 }
 
 async function readTwilioError(response: Response): Promise<string> {
-  try {
-    const payload = (await response.json()) as { message?: unknown; detail?: unknown; code?: unknown };
-    const message =
-      optionalString(payload.message) ??
-      optionalString(payload.detail) ??
-      `Twilio request failed with ${response.status}`;
-    const code = optionalString(payload.code);
-    return code ? `${message} (${code})` : message;
-  } catch {
-    return (await response.text().catch(() => "")) || `Twilio request failed with ${response.status}`;
+  const rawText = await response.text().catch(() => "");
+  if (rawText) {
+    try {
+      const payload = JSON.parse(rawText) as { message?: unknown; detail?: unknown; code?: unknown };
+      if (payload && typeof payload === "object") {
+        const message =
+          optionalString(payload.message) ??
+          optionalString(payload.detail) ??
+          `Twilio request failed with ${response.status}`;
+        const code = optionalString(payload.code);
+        return code ? `${message} (${code})` : message;
+      }
+    } catch {
+      return rawText.trim() || `Twilio request failed with ${response.status}`;
+    }
   }
+  return rawText.trim() || `Twilio request failed with ${response.status}`;
 }
 
 export function buildTwilioAuthorizationHeader(accountSid: string, authToken: string): string {
