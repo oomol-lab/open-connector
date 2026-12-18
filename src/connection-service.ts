@@ -188,7 +188,11 @@ export class ConnectionService {
 
   /** `within` limits every lookup to one scope; omit it only for operator views. */
   async listConnections(services?: ReadonlySet<string>, within?: ScopeFilter): Promise<ConnectionSummary[]> {
-    const configured = await this.store.list(within);
+    // Both reads are independent; one round trip instead of two matters when the database is far from the runtime.
+    const [configured, preferences] = await Promise.all([
+      this.store.list(within),
+      within?.scope === undefined ? this.loadProviderPreferences() : new Map<string, boolean>(),
+    ]);
     const configuredByService = new Map<string, StoredConnection[]>();
     for (const connection of configured) {
       if (services && !services.has(connection.service)) continue;
@@ -197,7 +201,6 @@ export class ConnectionService {
       configuredByService.set(connection.service, serviceConnections);
     }
 
-    const preferences = within?.scope === undefined ? await this.loadProviderPreferences() : new Map<string, boolean>();
     return this.catalog.providers.flatMap((provider) =>
       !services || services.has(provider.service)
         ? this.summarizeProviderConnections(provider, configuredByService.get(provider.service) ?? [], preferences)
@@ -207,8 +210,11 @@ export class ConnectionService {
 
   async listConnectionsByService(service: string, within?: ScopeFilter): Promise<ConnectionSummary[]> {
     const provider = this.getProvider(service);
-    const connections = (await this.store.list(within)).filter((connection) => connection.service === service);
-    const preferences = within?.scope === undefined ? await this.loadProviderPreferences() : new Map<string, boolean>();
+    const [stored, preferences] = await Promise.all([
+      this.store.list(within),
+      within?.scope === undefined ? this.loadProviderPreferences() : new Map<string, boolean>(),
+    ]);
+    const connections = stored.filter((connection) => connection.service === service);
     return this.summarizeProviderConnections(provider, connections, preferences);
   }
 

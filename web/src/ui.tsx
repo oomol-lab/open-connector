@@ -33,9 +33,10 @@ import {
 } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link, Navigate, NavLink, Route, Routes, useLocation } from "react-router";
-import { ApiError, apiGet, apiPost } from "./api";
+import { ApiError, apiGet, apiGetIfChanged, apiPost } from "./api";
 import oomolConnectLogoUrl from "./assets/oomol-connect-logo.png";
 import { normalizeGatewayUrl } from "./client-onboarding";
+import { clearConsoleSnapshot, readConsoleSnapshot, writeConsoleCatalog, writeConsoleState } from "./console-snapshot";
 import { persistLang, supportedLangs } from "./i18n-runtime";
 import { emptyData } from "./model";
 import { InlineError, StatusDot } from "./shared-ui";
@@ -199,12 +200,19 @@ export interface CachedProviderCatalog {
   locale: AppLang;
   mode?: Exclude<CatalogLoadMode, "none">;
   providers: ProviderDefinition[];
+  /** Validator the server sent with this copy; lets a revalidation come back as an empty 304. */
+  etag?: string;
+  /** Restored from the browser snapshot and not yet confirmed against the server in this page load. */
+  stale?: boolean;
 }
 
 export interface RuntimeLoadResult {
   authSession: AuthSession;
   data: AppData;
   catalogMode?: Exclude<CatalogLoadMode, "none">;
+  catalogEtag?: string;
+  /** The catalog body was downloaded in this load rather than reused, so it is worth storing again. */
+  catalogChanged?: boolean;
 }
 
 interface BootstrapResponse {
@@ -249,16 +257,35 @@ function catalogSatisfies(
   return required === "summary" || cachedMode === "full";
 }
 
+interface FetchedCatalog {
+  providers: ProviderDefinition[];
+  etag?: string;
+  changed: boolean;
+}
+
+/** Fetch one catalog view. A `known` copy of the same view and language is revalidated instead of re-downloaded. */
 async function fetchProviderCatalog(
   locale: AppLang,
   mode: Exclude<CatalogLoadMode, "none">,
-): Promise<ProviderDefinition[]> {
+  known?: CachedProviderCatalog,
+): Promise<FetchedCatalog> {
   const query =
     mode === "summary"
       ? `/api/providers?locale=${encodeURIComponent(locale)}&view=summary`
       : `/api/providers?locale=${encodeURIComponent(locale)}`;
-  const providers = await apiGet<(ProviderDefinition & { setup: ProviderDefinition["auth"] })[]>(query);
-  return providers.map(({ setup, ...provider }) => ({ ...provider, auth: setup }));
+  const reusable = known && known.locale === locale && (known.mode ?? "full") === mode ? known : undefined;
+  const result = await apiGetIfChanged<(ProviderDefinition & { setup: ProviderDefinition["auth"] })[]>(
+    query,
+    reusable?.etag,
+  );
+  if (!result) {
+    return { providers: reusable?.providers ?? [], etag: reusable?.etag, changed: false };
+  }
+  return {
+    providers: result.value.map(({ setup, ...provider }) => ({ ...provider, auth: setup })),
+    etag: result.etag,
+    changed: true,
+  };
 }
 
 /**
@@ -272,18 +299,23 @@ export async function loadConsoleBootstrap(
   locale: AppLang,
   catalogMode: CatalogLoadMode,
 ): Promise<RuntimeLoadResult> {
-  const needsCatalog = !catalogSatisfies(cachedCatalog, locale, catalogMode);
-  const targetMode: Exclude<CatalogLoadMode, "none"> | undefined = catalogMode === "none" ? undefined : catalogMode;
   const reuseCached = cachedCatalog && cachedCatalog.locale === locale ? cachedCatalog : undefined;
+  const satisfied = catalogSatisfies(cachedCatalog, locale, catalogMode);
+  // A copy restored from the browser snapshot is good enough to paint, but is confirmed once per page load.
+  const needsCatalog = !satisfied || (catalogMode !== "none" && reuseCached?.stale === true);
+  const targetMode: Exclude<CatalogLoadMode, "none"> | undefined =
+    catalogMode === "none" ? undefined : satisfied ? (reuseCached?.mode ?? "full") : catalogMode;
 
   let bootstrap: BootstrapResponse;
   let providers: ProviderDefinition[] = reuseCached?.providers ?? [];
   let resolvedMode = reuseCached ? (reuseCached.mode ?? "full") : undefined;
+  let catalogEtag = reuseCached?.etag;
+  let catalogChanged = false;
 
   if (!unlockToken.trim() && needsCatalog && targetMode) {
     // Overlap bootstrap + route-scoped catalog fetch in one network wave;
     // ignore an unauthenticated catalog 401 when the console is locked.
-    const catalogPromise = fetchProviderCatalog(locale, targetMode).then(
+    const catalogPromise = fetchProviderCatalog(locale, targetMode, reuseCached).then(
       (value) => ({ ok: true as const, value }),
       (error: unknown) => ({ ok: false as const, error }),
     );
@@ -295,7 +327,7 @@ export async function loadConsoleBootstrap(
     if (!catalogResult.ok) {
       throw catalogResult.error;
     }
-    providers = catalogResult.value;
+    ({ providers, etag: catalogEtag, changed: catalogChanged } = catalogResult.value);
     resolvedMode = targetMode;
   } else {
     bootstrap = await apiGet<BootstrapResponse>("/api/bootstrap", unlockToken);
@@ -303,7 +335,11 @@ export async function loadConsoleBootstrap(
       return { authSession: bootstrap.authSession, data: emptyData };
     }
     if (needsCatalog && targetMode) {
-      providers = await fetchProviderCatalog(locale, targetMode);
+      ({
+        providers,
+        etag: catalogEtag,
+        changed: catalogChanged,
+      } = await fetchProviderCatalog(locale, targetMode, reuseCached));
       resolvedMode = targetMode;
     }
   }
@@ -311,6 +347,8 @@ export async function loadConsoleBootstrap(
   return {
     authSession: bootstrap.authSession,
     catalogMode: resolvedMode,
+    catalogEtag,
+    catalogChanged,
     data: {
       providers,
       connections: bootstrap.connections ?? [],
@@ -343,7 +381,9 @@ export async function loadRuntimeData(
   }
 
   const catalogRequest =
-    cachedCatalog?.locale === locale ? Promise.resolve(cachedCatalog.providers) : fetchProviderCatalog(locale, "full");
+    cachedCatalog?.locale === locale
+      ? Promise.resolve(cachedCatalog.providers)
+      : fetchProviderCatalog(locale, "full").then((catalog) => catalog.providers);
 
   const [
     providers,
@@ -403,6 +443,8 @@ export function App(): ReactNode {
   const routeCatalogMode = requiredCatalogMode(location.pathname, location.search);
   const initialRouteModeRef = useRef<CatalogLoadMode>(routeCatalogMode);
   initialRouteModeRef.current = routeCatalogMode;
+  // The browser snapshot is consulted once, for the first load of the page.
+  const snapshotConsulted = useRef(false);
 
   useEffect(
     () =>
@@ -420,16 +462,41 @@ export function App(): ReactNode {
     let cancelled = false;
     const requestUnlockToken = pendingUnlockToken.current;
     setLoading(true);
+    const routeChunk = preloadRouteChunk(location.pathname).catch(() => undefined);
+    // Paint the last known console state at once, then let the network load below replace it.
+    const restored =
+      snapshotConsulted.current || requestUnlockToken.trim()
+        ? Promise.resolve()
+        : readConsoleSnapshot(locale, initialRouteModeRef.current).then((snapshot) => {
+            if (cancelled || !snapshot) return;
+            const catalog: CachedProviderCatalog | undefined = snapshot.catalog && { ...snapshot.catalog, stale: true };
+            if (!catalogSatisfies(catalog, locale, initialRouteModeRef.current)) return;
+            cachedProviders.current = catalog;
+            setData({ ...snapshot.data, providers: catalog?.providers ?? [] });
+            setAuthSession(snapshot.authSession);
+            setRuntimeChecked(true);
+          });
+    snapshotConsulted.current = true;
     Promise.all([
-      loadConsoleBootstrap(requestUnlockToken, cachedProviders.current, locale, initialRouteModeRef.current),
-      preloadRouteChunk(location.pathname).catch(() => undefined),
+      restored.then(() =>
+        loadConsoleBootstrap(requestUnlockToken, cachedProviders.current, locale, initialRouteModeRef.current),
+      ),
+      routeChunk,
     ])
-      .then(([{ authSession: session, data: nextData, catalogMode }]) => {
+      .then(([{ authSession: session, data: nextData, catalogMode, catalogEtag, catalogChanged }]) => {
         if (!cancelled) {
           cachedProviders.current =
             session.authenticated && catalogMode
-              ? { locale, mode: catalogMode, providers: nextData.providers }
+              ? { locale, mode: catalogMode, providers: nextData.providers, etag: catalogEtag }
               : undefined;
+          if (session.authenticated) {
+            writeConsoleState(session, nextData);
+            if (catalogMode && catalogChanged) {
+              writeConsoleCatalog({ locale, mode: catalogMode, etag: catalogEtag, providers: nextData.providers });
+            }
+          } else {
+            void clearConsoleSnapshot();
+          }
           const nextAuth = nextAuthLoadState(
             {
               pendingUnlockToken: pendingUnlockToken.current,
@@ -450,6 +517,7 @@ export function App(): ReactNode {
           return;
         }
         if (caught instanceof ApiError && caught.status === 401) {
+          void clearConsoleSnapshot();
           pendingUnlockToken.current = "";
           cachedProviders.current = undefined;
           setData(emptyData);
@@ -478,20 +546,28 @@ export function App(): ReactNode {
     if (!runtimeChecked || locked || loading || routeCatalogMode === "none") {
       return;
     }
-    if (catalogSatisfies(cachedProviders.current, locale, routeCatalogMode)) {
+    const known = cachedProviders.current;
+    const satisfied = catalogSatisfies(known, locale, routeCatalogMode);
+    if (satisfied && !known?.stale) {
       return;
     }
+    // A snapshot copy that already covers this route is only revalidated, in the view it was stored in.
+    const mode = satisfied ? (known?.mode ?? "full") : routeCatalogMode;
     let cancelled = false;
     setCatalogLoading(true);
-    fetchProviderCatalog(locale, routeCatalogMode)
-      .then((providers) => {
+    fetchProviderCatalog(locale, mode, known)
+      .then(({ providers, etag, changed }) => {
         if (cancelled) return;
-        cachedProviders.current = { locale, mode: routeCatalogMode, providers };
-        setData((current) => ({ ...current, providers }));
+        cachedProviders.current = { locale, mode, providers, etag };
+        if (changed) {
+          writeConsoleCatalog({ locale, mode, etag, providers });
+          setData((current) => ({ ...current, providers }));
+        }
       })
       .catch((caught: unknown) => {
         if (cancelled) return;
         if (caught instanceof ApiError && caught.status === 401) {
+          void clearConsoleSnapshot();
           cachedProviders.current = undefined;
           setData(emptyData);
           setAuthSession({ adminAuthConfigured: true, authenticated: false });
@@ -521,6 +597,7 @@ export function App(): ReactNode {
   }
 
   function logout(): void {
+    void clearConsoleSnapshot();
     void apiPost("/api/auth/logout", {})
       .then(() => {
         cachedProviders.current = undefined;

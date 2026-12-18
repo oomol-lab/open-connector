@@ -414,4 +414,49 @@ describe("loadConsoleBootstrap", () => {
     expect(result.catalogMode).toBe("summary");
     expect(result.data.providers).toHaveLength(1);
   });
+
+  it("revalidates a catalog restored from the browser snapshot and keeps it on 304", async () => {
+    const requests: { path: string; etag: string | null }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (path: RequestInfo | URL, init?: RequestInit) => {
+        requests.push({ path: String(path), etag: new Headers(init?.headers).get("if-none-match") });
+        if (String(path).startsWith("/api/providers")) {
+          return new Response(null, { status: 304 });
+        }
+        return Response.json({ authSession: { adminAuthConfigured: true, authenticated: true } });
+      }),
+    );
+    const providers = [{ service: "github", displayName: "GitHub", auth: [], actions: [] }] as never;
+
+    const result = await loadConsoleBootstrap(
+      "",
+      { locale: "en", mode: "summary", etag: 'W/"v1"', stale: true, providers },
+      "en",
+      "summary",
+    );
+
+    expect(requests).toEqual([
+      { path: "/api/providers?locale=en&view=summary", etag: 'W/"v1"' },
+      { path: "/api/bootstrap", etag: null },
+    ]);
+    expect(result.data.providers).toBe(providers);
+    expect(result.catalogChanged).toBe(false);
+    expect(result.catalogEtag).toBe('W/"v1"');
+  });
+
+  it("does not ask for a catalog already confirmed in this page load", async () => {
+    const calls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (path: RequestInfo | URL) => {
+        calls.push(String(path));
+        return Response.json({ authSession: { adminAuthConfigured: true, authenticated: true } });
+      }),
+    );
+
+    await loadConsoleBootstrap("", { locale: "en", mode: "summary", providers: [] }, "en", "summary");
+
+    expect(calls).toEqual(["/api/bootstrap"]);
+  });
 });

@@ -15,6 +15,24 @@ export async function apiGet<T>(path: string, bearerToken?: string): Promise<T> 
   return request<T>(path, { headers: token ? { authorization: `Bearer ${token}` } : undefined });
 }
 
+export interface ConditionalResult<T> {
+  value: T;
+  etag?: string;
+}
+
+/**
+ * GET that revalidates a copy the caller already holds. Resolves to `undefined` when the server
+ * answers 304 for `etag`, so the caller keeps its copy and no body is downloaded or parsed.
+ */
+export async function apiGetIfChanged<T>(path: string, etag?: string): Promise<ConditionalResult<T> | undefined> {
+  const response = await fetch(path, {
+    credentials: "same-origin",
+    headers: etag ? { "if-none-match": etag } : undefined,
+  });
+  if (response.status === 304) return undefined;
+  return { value: await readJson<T>(response), etag: response.headers.get("etag") ?? undefined };
+}
+
 export function apiPost<T = unknown>(path: string, body: unknown, headers?: Record<string, string>): Promise<T> {
   return send<T>("POST", path, body, headers);
 }

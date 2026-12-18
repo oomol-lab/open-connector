@@ -76,9 +76,24 @@ export class CustomMcpCatalog implements CatalogStore {
     return this.scope.run(snapshot, run);
   }
 
+  /**
+   * `withSnapshot` for a read that is safe to repeat. `run` starts against the snapshot already held while the
+   * version check is in flight, and is repeated only when that check finds a newer one. The check is one database
+   * round trip, so a read that would wait for it and then query the database again pays for it once, not twice.
+   */
+  async withRevalidatedSnapshot<T>(run: () => Promise<T>): Promise<T> {
+    const held = this.snapshot;
+    const speculative = this.scope.run(held, run);
+    // A failure against a snapshot that turns out to be outdated is discarded with its result.
+    speculative.catch(() => undefined);
+    const snapshot = await this.refresh();
+    return snapshot === held ? speculative : this.scope.run(snapshot, run);
+  }
+
   async refresh(): Promise<CatalogSnapshot> {
-    const version = await this.store.version();
-    if (version === this.snapshot.version) return this.snapshot;
+    // A stored version is never empty, so an empty one means nothing was loaded yet: the first refresh
+    // skips the version round trip and reads the records directly.
+    if (this.snapshot.version !== "" && (await this.store.version()) === this.snapshot.version) return this.snapshot;
     const stored = await this.store.list();
     // A stored record never shadows a provider of the base catalog, which may have gained that service id later.
     const baseServices = new Set(this.base.providers.map((provider) => provider.service));

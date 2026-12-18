@@ -337,32 +337,36 @@ export class ConnectServer {
         return context.json({ authSession });
       }
       const includeOAuthConfigs = context.req.query("oauthConfigs") !== "0";
-      const [connections, oauthConfigList, saasSources, runtimeTokens, policySnapshot, runPage, providerPreferences] =
-        await Promise.all([
-          this.options.connections.listConnections(),
-          includeOAuthConfigs ? this.options.oauthClientConfigs.listConfigs() : Promise.resolve(undefined),
-          includeOAuthConfigs ? this.options.saasProject?.listSources() : Promise.resolve(undefined),
-          this.options.runtimeTokens.listTokens(),
-          this.getPolicySnapshot(context),
-          this.options.actions.listRuns({ limit: 50 }),
-          this.options.marketplace ? this.options.marketplace.listProviderPreferences() : Promise.resolve([]),
-        ]);
-      const oauthConfigs = oauthConfigList?.map((config) => ({
-        ...config,
-        oauthSource: saasSources?.get(config.service) ?? { mode: "local" as const },
-        customClientAvailable: saasSources?.has(config.service) ? false : config.customClientAvailable,
-      }));
-      return context.json({
-        authSession,
-        connections,
-        oauthConfigs: oauthConfigs ?? [],
-        runtimeTokens,
-        runtimePolicy: policySnapshot.state,
-        runs: runPage.items,
-        runsNextCursor: runPage.nextCursor,
-        marketplace: this.options.marketplace?.getState(),
-        providerPreferences,
-      });
+      const readState = async () => {
+        const [connections, oauthConfigList, saasSources, runtimeTokens, policySnapshot, runPage, providerPreferences] =
+          await Promise.all([
+            this.options.connections.listConnections(),
+            includeOAuthConfigs ? this.options.oauthClientConfigs.listConfigs() : Promise.resolve(undefined),
+            includeOAuthConfigs ? this.options.saasProject?.listSources() : Promise.resolve(undefined),
+            this.options.runtimeTokens.listTokens(),
+            this.getPolicySnapshot(context),
+            this.options.actions.listRuns({ limit: 50 }),
+            this.options.marketplace ? this.options.marketplace.listProviderPreferences() : Promise.resolve([]),
+          ]);
+        const oauthConfigs = oauthConfigList?.map((config) => ({
+          ...config,
+          oauthSource: saasSources?.get(config.service) ?? { mode: "local" as const },
+          customClientAvailable: saasSources?.has(config.service) ? false : config.customClientAvailable,
+        }));
+        return {
+          authSession,
+          connections,
+          oauthConfigs: oauthConfigs ?? [],
+          runtimeTokens,
+          runtimePolicy: policySnapshot.state,
+          runs: runPage.items,
+          runsNextCursor: runPage.nextCursor,
+          marketplace: this.options.marketplace?.getState(),
+          providerPreferences,
+        };
+      };
+      // This route is left out of the snapshot middleware so the catalog version check overlaps these reads.
+      return context.json(customMcp ? await customMcp.catalog.withRevalidatedSnapshot(readState) : await readState());
     });
     app.post("/api/auth/logout", (context) => {
       clearLocalAuthCookie(context);
@@ -557,6 +561,8 @@ function skipsCustomMcpCatalogSnapshot(path: string): boolean {
     path.startsWith("/assets/") ||
     isConsoleShellPath(path) ||
     path.startsWith("/api/auth/") ||
+    // Takes its snapshot inside the handler, overlapped with its own reads.
+    path === "/api/bootstrap" ||
     path === "/api/vault" ||
     path.startsWith("/api/vault/") ||
     path === "/api/runs" ||
