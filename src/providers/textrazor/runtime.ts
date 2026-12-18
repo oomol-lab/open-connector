@@ -449,21 +449,29 @@ async function readTextrazorJson(response: Response) {
 }
 
 async function readTextrazorError(response: Response) {
-  try {
-    const payload = (await response.json()) as Record<string, unknown>;
-    return {
-      message:
-        optionalString(payload.error) ??
-        optionalString(payload.message) ??
-        optionalString(payload.detail) ??
-        `textrazor request failed with ${response.status}`,
-      raw: payload,
-    };
-  } catch {
-    const text =
-      optionalString(await response.text().catch(() => "")) ?? `textrazor request failed with ${response.status}`;
-    return { message: text, raw: text };
+  const fallback = `textrazor request failed with ${response.status}`;
+  const rawText = await response.text().catch(() => "");
+
+  if (rawText) {
+    try {
+      const payload = optionalRecord(JSON.parse(rawText));
+      if (payload) {
+        return {
+          message:
+            optionalString(payload.error) ??
+            optionalString(payload.message) ??
+            optionalString(payload.detail) ??
+            fallback,
+          raw: payload,
+        };
+      }
+    } catch {
+      // Fall through to plain-text handling below.
+    }
   }
+
+  const text = optionalString(rawText) ?? fallback;
+  return { message: text, raw: text };
 }
 
 function readRequiredInputString(value: unknown, fieldName: string) {
