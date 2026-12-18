@@ -310,4 +310,32 @@ describe("fal_ai.cancel_queue_request", () => {
       error: { code: "invalid_input", message: expect.stringContaining("ALREADY_COMPLETED") },
     });
   });
+
+  it("preserves non-JSON error response bodies instead of falling back to the generic status message", async () => {
+    stubFetch(() => new Response("  upstream gateway timeout  ", { status: 502 }));
+
+    const result = await executors["fal_ai.cancel_queue_request"]!(
+      { cancelUrl: "https://queue.fal.run/fal-ai/flux/requests/req-1/cancel" },
+      context,
+    );
+
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: "provider_error", message: "upstream gateway timeout" },
+    });
+  });
+
+  it("falls back to the generic status message when an error response body is empty", async () => {
+    stubFetch(() => new Response("", { status: 503 }));
+
+    const result = await executors["fal_ai.cancel_queue_request"]!(
+      { cancelUrl: "https://queue.fal.run/fal-ai/flux/requests/req-1/cancel" },
+      context,
+    );
+
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: "provider_error", message: "fal_ai request failed with 503" },
+    });
+  });
 });

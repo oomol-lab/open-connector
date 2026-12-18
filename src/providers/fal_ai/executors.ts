@@ -604,40 +604,40 @@ async function assertFalAiResponse(response: Response, mode: FalAiRequestMode): 
 }
 
 async function readFalAiError(response: Response): Promise<{ detail: string | undefined; message: string }> {
-  try {
-    const payload = (await response.json()) as {
-      detail?: unknown;
-      message?: unknown;
-      error?: unknown;
-      status?: unknown;
-    };
+  const rawText = await response.text().catch(() => "");
+  if (rawText) {
+    try {
+      const payload = optionalRecord(JSON.parse(rawText));
+      if (payload) {
+        const detail =
+          typeof payload.detail === "string"
+            ? payload.detail
+            : payload.detail && typeof payload.detail === "object"
+              ? JSON.stringify(payload.detail)
+              : undefined;
+        // Queue cancellation failures carry no message at all, only a status such
+        // as `{ "status": "ALREADY_COMPLETED" }`.
+        const message =
+          optionalString(payload.message) ??
+          optionalString(payload.error) ??
+          detail ??
+          optionalString(payload.status) ??
+          `fal_ai request failed with ${response.status}`;
 
-    const detail =
-      typeof payload.detail === "string"
-        ? payload.detail
-        : payload.detail && typeof payload.detail === "object"
-          ? JSON.stringify(payload.detail)
-          : undefined;
-    // Queue cancellation failures carry no message at all, only a status such
-    // as `{ "status": "ALREADY_COMPLETED" }`.
-    const message =
-      optionalString(payload.message) ??
-      optionalString(payload.error) ??
-      detail ??
-      optionalString(payload.status) ??
-      `fal_ai request failed with ${response.status}`;
-
-    return {
-      detail,
-      message,
-    };
-  } catch {
-    const message = (await response.text().catch(() => "")) || `fal_ai request failed with ${response.status}`;
-    return {
-      detail: undefined,
-      message,
-    };
+        return {
+          detail,
+          message,
+        };
+      }
+    } catch {
+      // Non-JSON error bodies (e.g. proxy or gateway errors) fall through to rawText.
+    }
   }
+
+  return {
+    detail: undefined,
+    message: rawText.trim() || `fal_ai request failed with ${response.status}`,
+  };
 }
 
 export const proxy: ProviderProxyExecutor = defineProviderProxy({
