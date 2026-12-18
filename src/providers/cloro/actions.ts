@@ -146,7 +146,7 @@ const endpoints: CloroEndpoint[] = [
   ...engines.map((engine) =>
     endpoint(
       `monitor_${engine.name.replaceAll(/[/-]/g, "_")}`,
-      `Retrieve ${engine.label} results synchronously. For long-running or bulk work, use create_task or create_batch_tasks. Sync calls include a credit surcharge; Google product tokens expire after five minutes.`,
+      `Retrieve ${engine.label} results synchronously. For long-running or bulk work, use create_task or create_batch_tasks. A sync call costs the same credits as the async task; Google product tokens expire after five minutes.`,
       `/v1/monitor/${engine.name}`,
       "POST",
       engine.schema,
