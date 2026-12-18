@@ -3,6 +3,7 @@ import type { ExecutionContext, ResolvedCredential } from "../../core/types.ts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setDefaultGuardedFetchDnsLookup } from "../../core/guarded-fetch.ts";
 import { credentialValidators, executors } from "./executors.ts";
+import { imagineartActions } from "./actions.ts";
 
 const credential: Extract<ResolvedCredential, { authType: "api_key" }> = {
   authType: "api_key",
@@ -26,6 +27,13 @@ afterEach(() => {
 });
 
 describe("imagineart", () => {
+  it("links generation actions to the polling action", () => {
+    for (const name of ["generate_image", "generate_video"]) {
+      const action = imagineartActions.find((candidate) => candidate.name === name);
+      expect(action?.followUpActions).toEqual(["imagineart.get_generation_status"]);
+    }
+  });
+
   it("validates the API key with a model-list request", async () => {
     const fetcher = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
       expect(url.toString()).toBe("https://api.imagine.art/v1/models");

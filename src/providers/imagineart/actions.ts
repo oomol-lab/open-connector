@@ -45,6 +45,7 @@ function generateAction(name: "generate_image" | "generate_video", kind: "image"
       { required: ["model", "input"] },
     ),
     outputSchema: generationOutputSchema,
+    followUpActions: [`${service}.get_generation_status`],
     asyncLifecycle: {
       startActionId: `${service}.${name}`,
       statusActionId: `${service}.get_generation_status`,
