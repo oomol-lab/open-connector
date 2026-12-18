@@ -315,20 +315,27 @@ async function readTinypngJson<T>(response: Response, actionName: TinypngActionN
 }
 
 async function readTinypngError(response: Response) {
-  try {
-    const payload = (await response.json()) as {
-      error?: unknown;
-      message?: unknown;
-    };
-    return {
-      error: typeof payload.error === "string" ? payload.error : "provider_error",
-      message: typeof payload.message === "string" ? payload.message : `tinypng request failed with ${response.status}`,
-    };
-  } catch {
-    const message = (await response.text().catch(() => "")) || `tinypng request failed with ${response.status}`;
-    return {
-      error: "provider_error",
-      message,
-    };
+  const rawText = await response.text().catch(() => "");
+  if (rawText) {
+    try {
+      const payload = JSON.parse(rawText) as {
+        error?: unknown;
+        message?: unknown;
+      };
+      if (payload && typeof payload === "object") {
+        return {
+          error: typeof payload.error === "string" ? payload.error : "provider_error",
+          message:
+            typeof payload.message === "string" ? payload.message : `tinypng request failed with ${response.status}`,
+        };
+      }
+    } catch {
+      // Fall through to return the raw non-JSON response text.
+    }
   }
+
+  return {
+    error: "provider_error",
+    message: rawText.trim() || `tinypng request failed with ${response.status}`,
+  };
 }
