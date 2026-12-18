@@ -302,6 +302,24 @@ export function createOpenApiDocument(options: OpenApiDocumentOptions = {}): Ope
     "/api/auth/session": getOperation("System", "Read local admin auth session state.", {
       $ref: "#/components/schemas/LocalAuthSession",
     }),
+    "/api/bootstrap": getOperation(
+      "System",
+      "Read local admin auth session state and initial console runtime state in one request.",
+      jsonSchema.object(
+        {
+          authSession: { $ref: "#/components/schemas/LocalAuthSession" },
+          connections: jsonSchema.array({ type: "object" }),
+          oauthConfigs: jsonSchema.array({ type: "object" }),
+          runtimeTokens: jsonSchema.array({ type: "object" }),
+          runtimePolicy: { type: "object" },
+          runs: jsonSchema.array({ type: "object" }),
+          runsNextCursor: jsonSchema.string(),
+          marketplace: { type: "object" },
+          providerPreferences: jsonSchema.array({ type: "object" }),
+        },
+        { required: ["authSession"], description: "Console bootstrap payload." },
+      ),
+    ),
     "/api/auth/logout": {
       post: {
         tags: ["System"],

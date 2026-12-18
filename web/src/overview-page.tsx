@@ -5,13 +5,17 @@ import type { ReactNode } from "react";
 
 import { useTranslate } from "@embra/i18n/react";
 import { Activity, ArrowRight, ArrowUpRight, Cable, RefreshCw, TerminalSquare } from "lucide-react";
+import { lazy, Suspense } from "react";
 import { Link } from "react-router";
-import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import { createOverviewSummary, sortProviders } from "./model";
-import { EmptyState, ProviderIcon } from "./shared-ui";
+import { ProviderIcon } from "./provider-icon";
+import { EmptyState } from "./shared-ui";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
+
+const OverviewCallTrendChart = lazy(() =>
+  import("./overview-call-trend-chart").then((module) => ({ default: module.OverviewCallTrendChart })),
+);
 
 interface OverviewPageProps {
   data: AppData;
@@ -134,40 +138,9 @@ export function OverviewPage(props: OverviewPageProps): ReactNode {
             />
           ) : (
             <div className="overview-call-trend-body">
-              <ChartContainer config={callTrend.config} className="overview-call-trend-chart">
-                <BarChart data={callTrend.days} margin={{ top: 12, right: 8, left: -8, bottom: 0 }}>
-                  <CartesianGrid vertical={false} />
-                  <XAxis dataKey="tick" axisLine={false} tickLine={false} tickMargin={10} minTickGap={18} />
-                  <YAxis allowDecimals={false} axisLine={false} tickLine={false} tickMargin={10} width={32} />
-                  <ChartTooltip
-                    cursor={{ fill: "color-mix(in oklab, var(--muted) 56%, transparent)" }}
-                    isAnimationActive={false}
-                    useTranslate3d
-                    content={
-                      <ChartTooltipContent
-                        hideZero
-                        valueFormatter={(value) => {
-                          const count = Number(value);
-                          return count === 1
-                            ? t("overview.callCountOne", { count })
-                            : t("overview.callCountMany", { count });
-                        }}
-                      />
-                    }
-                  />
-                  {callTrend.series.map((series) => (
-                    <Bar
-                      key={series.service}
-                      dataKey={series.dataKey}
-                      barSize={12}
-                      fill={`var(--color-${series.dataKey})`}
-                      activeBar={{ fillOpacity: 0.78 }}
-                      isAnimationActive={false}
-                      stackId="calls"
-                    />
-                  ))}
-                </BarChart>
-              </ChartContainer>
+              <Suspense fallback={<div className="overview-call-trend-chart" aria-hidden="true" />}>
+                <OverviewCallTrendChart days={callTrend.days} series={callTrend.series} config={callTrend.config} />
+              </Suspense>
               <div className="overview-call-trend-legend" aria-label={t("overview.callTrendLegend")}>
                 {callTrend.series.map((series) => (
                   <div key={series.service} className="overview-call-trend-legend-row">

@@ -1,7 +1,7 @@
 import type { ProviderDefinition } from "./model";
 
 import { describe, expect, it } from "vitest";
-import { providerIconSource } from "./shared-ui";
+import { providerIconSource } from "./provider-icon";
 
 function provider(options: Partial<ProviderDefinition> & Pick<ProviderDefinition, "service">): ProviderDefinition {
   return {

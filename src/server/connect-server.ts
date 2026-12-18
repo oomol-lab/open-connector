@@ -46,6 +46,7 @@ import { getResponseCachePolicy } from "./api/cache-policy.ts";
 import { createConnectionRoutes } from "./api/connection-routes.ts";
 import { createConsoleCatalogRoutes } from "./api/console-catalog-routes.ts";
 import { createConsoleOAuthRoutes } from "./api/console-oauth-routes.ts";
+import { isConsoleShellPath } from "./api/console-paths.ts";
 import { createCustomMcpRoutes } from "./api/custom-mcp-routes.ts";
 import { createDocsRoutes, loadDocsHandler } from "./api/docs-routes.ts";
 import { createEventVerificationRoutes } from "./api/event-verification-routes.ts";
@@ -227,7 +228,13 @@ export class ConnectServer {
     app.use("*", createLocalAuthMiddleware(auth));
     const customMcp = this.options.customMcp;
     if (customMcp) {
-      app.use("*", async (_context, next) => customMcp.catalog.withSnapshot(next));
+      app.use("*", async (context, next) => {
+        if (skipsCustomMcpCatalogSnapshot(context.req.path)) {
+          await next();
+          return;
+        }
+        await customMcp.catalog.withSnapshot(next);
+      });
       app.route(
         "/api/custom-mcp",
         createCustomMcpRoutes({
@@ -324,6 +331,39 @@ export class ConnectServer {
       }),
     );
     app.get("/api/auth/session", async (context) => context.json(await readLocalAuthSession(context, auth)));
+    app.get("/api/bootstrap", async (context) => {
+      const authSession = await readLocalAuthSession(context, auth);
+      if (!authSession.authenticated) {
+        return context.json({ authSession });
+      }
+      const includeOAuthConfigs = context.req.query("oauthConfigs") !== "0";
+      const [connections, oauthConfigList, saasSources, runtimeTokens, policySnapshot, runPage, providerPreferences] =
+        await Promise.all([
+          this.options.connections.listConnections(),
+          includeOAuthConfigs ? this.options.oauthClientConfigs.listConfigs() : Promise.resolve(undefined),
+          includeOAuthConfigs ? this.options.saasProject?.listSources() : Promise.resolve(undefined),
+          this.options.runtimeTokens.listTokens(),
+          this.getPolicySnapshot(context),
+          this.options.actions.listRuns({ limit: 50 }),
+          this.options.marketplace ? this.options.marketplace.listProviderPreferences() : Promise.resolve([]),
+        ]);
+      const oauthConfigs = oauthConfigList?.map((config) => ({
+        ...config,
+        oauthSource: saasSources?.get(config.service) ?? { mode: "local" as const },
+        customClientAvailable: saasSources?.has(config.service) ? false : config.customClientAvailable,
+      }));
+      return context.json({
+        authSession,
+        connections,
+        oauthConfigs: oauthConfigs ?? [],
+        runtimeTokens,
+        runtimePolicy: policySnapshot.state,
+        runs: runPage.items,
+        runsNextCursor: runPage.nextCursor,
+        marketplace: this.options.marketplace?.getState(),
+        providerPreferences,
+      });
+    });
     app.post("/api/auth/logout", (context) => {
       clearLocalAuthCookie(context);
       clearVaultUnlockCookie(context);
@@ -502,4 +542,34 @@ export class ConnectServer {
 
 function loggableRequestPath(path: string): string {
   return path.startsWith("/api/files/") ? "/api/files/:fileId" : path;
+}
+
+/**
+ * Routes that never inspect the merged provider/custom-MCP catalog. Skipping
+ * `customMcp.catalog.withSnapshot()` here avoids a wasted SQL/D1 query on every
+ * auth check, Vault operation, run-log query, or static asset request.
+ */
+function skipsCustomMcpCatalogSnapshot(path: string): boolean {
+  return (
+    path === "/health" ||
+    path === "/v1/health" ||
+    path === "/favicon.png" ||
+    path.startsWith("/assets/") ||
+    isConsoleShellPath(path) ||
+    path.startsWith("/api/auth/") ||
+    path === "/api/vault" ||
+    path.startsWith("/api/vault/") ||
+    path === "/api/runs" ||
+    path.startsWith("/api/runs/") ||
+    path === "/api/runtime-tokens" ||
+    path.startsWith("/api/runtime-tokens/") ||
+    path === "/api/runtime-policy" ||
+    path === "/api/marketplace" ||
+    path.startsWith("/api/marketplace/") ||
+    path === "/api/provider-preferences" ||
+    path.startsWith("/api/provider-preferences/") ||
+    path === "/api/oauth-clients" ||
+    path.startsWith("/api/oauth-clients/") ||
+    path.startsWith("/api/files/")
+  );
 }

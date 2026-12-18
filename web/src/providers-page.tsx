@@ -10,7 +10,7 @@ import type {
 } from "./model";
 import type { CSSProperties, ComponentType, ReactNode, SubmitEvent } from "react";
 
-import { useTranslate } from "@embra/i18n/react";
+import { useLang, useTranslate } from "@embra/i18n/react";
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -39,7 +39,7 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } f
 import { Link, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { defaultMarketplaceDiscoveryUrl, isDefaultMarketplace } from "../../src/marketplace/default-marketplace";
-import { apiDelete, apiPost, apiPut } from "./api";
+import { apiDelete, apiGet, apiPost, apiPut } from "./api";
 import { CredentialInput } from "./credential-input";
 import { AddCustomMcp, CustomMcpSettings } from "./custom-mcp";
 import { DefaultMarketplaceCatalog } from "./default-marketplace-catalog";
@@ -51,6 +51,7 @@ import {
   filterProvidersByCategory,
   providerCategoryCounts,
   resolveProviderConnectionStatus,
+  resolveProviderConnectionStatuses,
   sortProviders,
   usableConnectionsForService,
 } from "./model";
@@ -65,6 +66,7 @@ import { OAuthScopeEditor, useOAuthScopeSelection } from "./oauth-scope-editor";
 import { normalizeOAuthScopes } from "./oauth-scopes";
 import { OneKeyProviderOption } from "./onekey-provider-option";
 import { isOneKeyPromotionHidden, setOneKeyPromotionHidden } from "./onekey-visibility";
+import { ProviderIcon } from "./provider-icon";
 import {
   featuredProvidersForScenario,
   filterProvidersByScenario,
@@ -72,7 +74,7 @@ import {
   providerScenarioCounts,
   providerScenarioOptions,
 } from "./provider-scenarios";
-import { Badge, EmptyState, FormStatus, ProviderIcon, TagList } from "./shared-ui";
+import { Badge, EmptyState, FormStatus, TagList } from "./shared-ui";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -305,10 +307,20 @@ function ProviderBrowser(props: ProviderBrowserProps): ReactNode {
     void loadDefaultMarketplaceCatalog(controller.signal).then(
       (catalog) => {
         const actions = new Set(catalog.actions);
+        const actionServices = new Set(
+          catalog.actions.map((actionId) => {
+            const dot = actionId.indexOf(".");
+            return dot > 0 ? actionId.slice(0, dot) : actionId;
+          }),
+        );
         setOneKeyServices(
           new Set(
             props.data.providers
-              .filter((provider) => provider.actions.some((action) => actions.has(action.id)))
+              .filter((provider) =>
+                provider.actions.length > 0
+                  ? provider.actions.some((action) => actions.has(action.id))
+                  : actionServices.has(provider.service),
+              )
               .map((provider) => provider.service),
           ),
         );
@@ -328,13 +340,7 @@ function ProviderBrowser(props: ProviderBrowserProps): ReactNode {
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const resetKey = providerBrowserResetKey(deferredQuery, statusFilter, categoryFilter, scenarioFilter, view);
   const statusByService = useMemo(
-    () =>
-      new Map(
-        props.data.providers.map((provider) => [
-          provider.service,
-          resolveProviderConnectionStatus(provider, props.data.connections, props.data.oauthConfigs),
-        ]),
-      ),
+    () => resolveProviderConnectionStatuses(props.data.providers, props.data.connections, props.data.oauthConfigs),
     [props.data.connections, props.data.oauthConfigs, props.data.providers],
   );
   const credentialConnectionsByService = useMemo(
@@ -1080,6 +1086,35 @@ function ProviderNotFound(props: { service: string }): ReactNode {
 
 function ProviderDetail(props: ProviderDetailProps): ReactNode {
   const t = useTranslate();
+  const locale = useLang();
+  const [loadedDetailActions, setLoadedDetailActions] = useState<{
+    service: string;
+    locale: string;
+    actions: ProviderDefinition["actions"];
+  } | null>(null);
+  const needsDetailActions = props.provider.actions.length === 0 && (props.provider.execution?.actionCount ?? 0) > 0;
+  useEffect(() => {
+    if (!needsDetailActions) return;
+    let cancelled = false;
+    void apiGet<ProviderDefinition>(
+      `/api/providers/${encodeURIComponent(props.provider.service)}?locale=${encodeURIComponent(locale)}`,
+    )
+      .then((detail) => {
+        if (!cancelled && Array.isArray(detail.actions)) {
+          setLoadedDetailActions({ service: props.provider.service, locale, actions: detail.actions });
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [locale, needsDetailActions, props.provider.service]);
+  const providerActions =
+    props.provider.actions.length > 0
+      ? props.provider.actions
+      : loadedDetailActions?.service === props.provider.service && loadedDetailActions.locale === locale
+        ? loadedDetailActions.actions
+        : props.provider.actions;
   const [selectedConnectionName, setSelectedConnectionName] = useState<string>();
   const [creatingConnection, setCreatingConnection] = useState(props.connections.length === 0);
   const [newConnectionName, setNewConnectionName] = useState(
@@ -1368,7 +1403,7 @@ function ProviderDetail(props: ProviderDetailProps): ReactNode {
             </div>
           </div>
           <TagList
-            values={[...new Set(props.provider.actions.flatMap((action) => action.requiredScopes))]}
+            values={[...new Set(providerActions.flatMap((action) => action.requiredScopes))]}
             empty={t("providers.noScopes")}
           />
         </section>
@@ -1377,14 +1412,18 @@ function ProviderDetail(props: ProviderDetailProps): ReactNode {
           <div className="provider-panel-title-row">
             <div>
               <h3>{t("providers.actions")}</h3>
-              <p>{t("providers.actionsDescription", { count: props.provider.actions.length })}</p>
+              <p>
+                {t("providers.actionsDescription", {
+                  count: providerActions.length || (props.provider.execution?.actionCount ?? 0),
+                })}
+              </p>
             </div>
           </div>
-          {props.provider.actions.length === 0 ? (
+          {providerActions.length === 0 ? (
             <p className="muted-copy">{t("providers.noActions")}</p>
           ) : (
             <div className="linked-list">
-              {props.provider.actions.map((action) => (
+              {providerActions.map((action) => (
                 <Link key={action.id} className="linked-row" to={`/actions/${action.id}`}>
                   <span>
                     <strong>{action.name}</strong>
@@ -1416,6 +1455,9 @@ function ProviderDetail(props: ProviderDetailProps): ReactNode {
 }
 
 export function isProviderLocallyAvailable(provider: ProviderDefinition): boolean {
+  if (provider.actions.length === 0 && provider.execution) {
+    return provider.execution.actionCount === 0 || provider.execution.locallyExecutableActionCount > 0;
+  }
   return provider.actions.length === 0 || provider.actions.some((action) => action.execution.locallyExecutable);
 }
 

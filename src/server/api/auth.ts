@@ -183,6 +183,7 @@ function isPublicPath(path: string, method: string): boolean {
     path === "/oauth/callback" ||
     path.startsWith("/oauth/callback/") ||
     (method === "GET" && path === "/api/auth/session") ||
+    (method === "GET" && path === "/api/bootstrap") ||
     (method === "POST" && path === "/api/auth/logout") ||
     (method === "GET" && path.startsWith("/api/files/")) ||
     // Channel verify routes perform their own dedicated bearer check; the global
@@ -301,8 +302,25 @@ async function createAuthCookieValue(token: string): Promise<string> {
   return `${payload}.${await signAuthCookiePayload(payload, token)}`;
 }
 
+const hmacKeyCache = new Map<string, Promise<CryptoKey>>();
+
+function getAuthCookieSigningKey(token: string): Promise<CryptoKey> {
+  let keyPromise = hmacKeyCache.get(token);
+  if (!keyPromise) {
+    keyPromise = crypto.subtle.importKey("raw", utf8(token), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    if (hmacKeyCache.size >= 16) {
+      hmacKeyCache.delete(hmacKeyCache.keys().next().value!);
+    }
+    hmacKeyCache.set(token, keyPromise);
+    void keyPromise.catch(() => {
+      if (hmacKeyCache.get(token) === keyPromise) hmacKeyCache.delete(token);
+    });
+  }
+  return keyPromise;
+}
+
 async function signAuthCookiePayload(payload: string, token: string): Promise<string> {
-  const key = await crypto.subtle.importKey("raw", utf8(token), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const key = await getAuthCookieSigningKey(token);
   return base64Url(await crypto.subtle.sign("HMAC", key, utf8(payload)));
 }
 

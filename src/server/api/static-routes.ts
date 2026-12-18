@@ -44,6 +44,12 @@ export function registerStaticRoutes(app: Hono, options: StaticRoutesOptions = {
     if (options.embedded) {
       registerEmbeddedFiles(app, readEmbeddedFiles(root));
     } else {
+      app.use("/assets/*", async (context, next) => {
+        await next();
+        if (context.res.status === 200) {
+          context.header("Cache-Control", "public, max-age=31536000, immutable");
+        }
+      });
       app.use(
         "*",
         serveStatic({

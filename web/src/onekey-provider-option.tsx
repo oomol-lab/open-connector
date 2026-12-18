@@ -25,7 +25,12 @@ export function OneKeyProviderOption({ marketplace, provider, connected }: OneKe
     if (!officialMarketplace || connected || (isOneKeyPromotionHidden() && !marketplace?.configured)) return;
     const controller = new AbortController();
     void loadDefaultMarketplaceCatalog(controller.signal).then(
-      (catalog) => setSupported(provider.actions.some((action) => catalog.actions.includes(action.id))),
+      (catalog) =>
+        setSupported(
+          provider.actions.length > 0
+            ? provider.actions.some((action) => catalog.actions.includes(action.id))
+            : catalog.actions.some((actionId) => actionId.startsWith(`${provider.service}.`)),
+        ),
       () => setSupported(false),
     );
     return () => controller.abort();

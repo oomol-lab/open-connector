@@ -56,8 +56,11 @@ export type ProviderSummaryDefinition = Omit<RuntimeProviderDefinition, "actions
 
 export interface ProviderDisplayCatalog {
   providers: (RuntimeProviderDefinition & { categoryDisplayNames?: Record<string, string> })[];
-  providerSummariesJson: Uint8Array<ArrayBuffer>;
-  providerSummariesEtag: string;
+  readonly providerSummariesJson: Uint8Array<ArrayBuffer>;
+  readonly providerSummariesEtag: string;
+  /** Compact provider summaries without the 23k+ action list, for fast list/overview rendering. */
+  readonly providerBriefsJson: Uint8Array<ArrayBuffer>;
+  readonly providerBriefsEtag: string;
 }
 
 /**
@@ -163,14 +166,52 @@ export function createCatalogFromMetadata(
     };
   });
   const actions = runtimeProviders.flatMap((provider) => provider.actions);
-  const providerSummaries = runtimeProviders.map((provider) => toProviderSummary(provider));
-  const providerSummariesJson = JSON.stringify(providerSummaries);
 
-  const englishDisplay: ProviderDisplayCatalog = {
-    providers: runtimeProviders,
-    providerSummariesJson: new TextEncoder().encode(providerSummariesJson),
-    providerSummariesEtag: weakEtag(providerSummariesJson),
+  const createDisplay = (
+    displayProviders: (RuntimeProviderDefinition & { categoryDisplayNames?: Record<string, string> })[],
+    locale: CatalogLocale,
+  ): ProviderDisplayCatalog => {
+    let summaries: { json: Uint8Array<ArrayBuffer>; etag: string } | undefined;
+    let briefs: { json: Uint8Array<ArrayBuffer>; etag: string } | undefined;
+    const ensureSummaries = () => {
+      if (!summaries) {
+        const json = JSON.stringify(displayProviders.map((provider) => toProviderSummary(provider, locale)));
+        // TextEncoder rather than Buffer: the Cloudflare Workers build shares this function.
+        summaries = {
+          json: new TextEncoder().encode(json),
+          etag: weakEtag(json),
+        };
+      }
+      return summaries;
+    };
+    const ensureBriefs = () => {
+      if (!briefs) {
+        const json = JSON.stringify(displayProviders.map((provider) => toProviderBrief(provider, locale)));
+        briefs = {
+          json: new TextEncoder().encode(json),
+          etag: weakEtag(json),
+        };
+      }
+      return briefs;
+    };
+    return {
+      providers: displayProviders,
+      get providerSummariesJson() {
+        return ensureSummaries().json;
+      },
+      get providerSummariesEtag() {
+        return ensureSummaries().etag;
+      },
+      get providerBriefsJson() {
+        return ensureBriefs().json;
+      },
+      get providerBriefsEtag() {
+        return ensureBriefs().etag;
+      },
+    };
   };
+
+  const englishDisplay = createDisplay(runtimeProviders, "en");
   const displays = new Map<CatalogLocale, ProviderDisplayCatalog>([["en", englishDisplay]]);
 
   const actionsById = new Map(actions.map((action) => [action.id, action]));
@@ -178,19 +219,17 @@ export function createCatalogFromMetadata(
   const definitions = new WeakMap<ActionDefinition, RuntimeActionDefinition>();
   return {
     providers: runtimeProviders,
-    // TextEncoder rather than Buffer: the Cloudflare Workers build shares this function.
-    providerSummariesJson: englishDisplay.providerSummariesJson,
-    providerSummariesEtag: englishDisplay.providerSummariesEtag,
+    get providerSummariesJson() {
+      return englishDisplay.providerSummariesJson;
+    },
+    get providerSummariesEtag() {
+      return englishDisplay.providerSummariesEtag;
+    },
     getProviderDisplay(locale) {
       const existing = displays.get(locale);
       if (existing) return existing;
       const providers = runtimeProviders.map((provider) => localizeProvider(provider, locale));
-      const json = JSON.stringify(providers.map((provider) => toProviderSummary(provider, locale)));
-      const display = {
-        providers,
-        providerSummariesJson: new TextEncoder().encode(json),
-        providerSummariesEtag: weakEtag(json),
-      };
+      const display = createDisplay(providers, locale);
       displays.set(locale, display);
       return display;
     },
@@ -237,6 +276,22 @@ function toProviderSummary(
     ...provider,
     actions: provider.actions,
     setup: provider.auth.map((auth) => describeProviderAuth(auth, catalogSetupLabels[locale])),
+  };
+}
+
+/**
+ * Compact provider entry for `/api/providers?view=summary`: omits the 23k+ action list
+ * (counts remain in `execution`) and the redundant raw `auth` field superseded by `setup`.
+ */
+function toProviderBrief(
+  provider: RuntimeProviderDefinition,
+  locale: CatalogLocale = "en",
+): Omit<ProviderSummaryDefinition, "auth"> {
+  const { auth, actions: _actions, ...rest } = provider;
+  return {
+    ...rest,
+    actions: [],
+    setup: auth.map((entry) => describeProviderAuth(entry, catalogSetupLabels[locale])),
   };
 }
 

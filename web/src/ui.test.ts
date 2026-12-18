@@ -8,9 +8,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAppI18n } from "./i18n";
 import {
   App,
+  loadConsoleBootstrap,
   loadRuntimeData,
   nextAuthLoadState,
   nextLogoutState,
+  requiredCatalogMode,
   subscribeToOAuthCompletions,
   UnlockView,
 } from "./ui";
@@ -339,5 +341,77 @@ describe("loadRuntimeData", () => {
         auth: [{ type: "api_key", fields: [{ key: "apiKey", label: "Provider token" }] }],
       },
     ]);
+  });
+});
+
+describe("requiredCatalogMode", () => {
+  it("skips the provider catalog on catalog-independent routes", () => {
+    expect(requiredCatalogMode("/vault")).toBe("none");
+    expect(requiredCatalogMode("/runs")).toBe("none");
+    expect(requiredCatalogMode("/oauth-clients")).toBe("none");
+    expect(requiredCatalogMode("/resources")).toBe("none");
+  });
+
+  it("uses summary mode on overview, providers, and oauth-apps and full mode on actions/access/onekey", () => {
+    expect(requiredCatalogMode("/overview")).toBe("summary");
+    expect(requiredCatalogMode("/providers")).toBe("summary");
+    expect(requiredCatalogMode("/providers/github")).toBe("summary");
+    expect(requiredCatalogMode("/oauth-apps")).toBe("summary");
+    expect(requiredCatalogMode("/providers", "?onekey=1")).toBe("full");
+    expect(requiredCatalogMode("/actions")).toBe("full");
+    expect(requiredCatalogMode("/access")).toBe("full");
+  });
+});
+
+describe("loadConsoleBootstrap", () => {
+  it("loads /api/bootstrap alone without touching /api/providers when catalogMode is none", async () => {
+    const calls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (path: RequestInfo | URL) => {
+        calls.push(String(path));
+        return Response.json({
+          authSession: { adminAuthConfigured: false, authenticated: true },
+          connections: [],
+          oauthConfigs: [],
+          runtimeTokens: [],
+          runs: [],
+          providerPreferences: [],
+        });
+      }),
+    );
+
+    const result = await loadConsoleBootstrap("", undefined, "en", "none");
+
+    expect(calls).toEqual(["/api/bootstrap"]);
+    expect(result.authSession.authenticated).toBe(true);
+    expect(result.data.providers).toEqual([]);
+  });
+
+  it("overlaps /api/bootstrap and /api/providers?view=summary in parallel", async () => {
+    const calls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (path: RequestInfo | URL) => {
+        calls.push(String(path));
+        if (String(path).startsWith("/api/providers")) {
+          return Response.json([{ service: "github", displayName: "GitHub", setup: [], actions: [] }]);
+        }
+        return Response.json({
+          authSession: { adminAuthConfigured: false, authenticated: true },
+          connections: [],
+          oauthConfigs: [],
+          runtimeTokens: [],
+          runs: [],
+          providerPreferences: [],
+        });
+      }),
+    );
+
+    const result = await loadConsoleBootstrap("", undefined, "en", "summary");
+
+    expect(calls).toEqual(["/api/providers?locale=en&view=summary", "/api/bootstrap"]);
+    expect(result.catalogMode).toBe("summary");
+    expect(result.data.providers).toHaveLength(1);
   });
 });

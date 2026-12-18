@@ -23,9 +23,11 @@ describe("copyCatalogAssets", () => {
     const index = await copyCatalogAssets({ sourceDir, targetDir, maxChunkBytes: 45 });
 
     expect(index).toEqual({
-      version: 1,
+      version: 2,
       providerCount: 2,
       chunks: ["apps-0000.json", "apps-0001.json"],
+      chunkCounts: [1, 1],
+      summaryChunks: ["summary-0000.json", "summary-0001.json"],
     });
     expect(JSON.parse(await readFile(join(targetDir, "index.json"), "utf8"))).toEqual(index);
     expect(JSON.parse(await readFile(join(targetDir, "apps-0000.json"), "utf8"))).toEqual([
@@ -37,7 +39,13 @@ describe("copyCatalogAssets", () => {
     for (const chunk of index.chunks) {
       expect(Buffer.byteLength(await readFile(join(targetDir, chunk), "utf8"))).toBeLessThanOrEqual(45);
     }
-    expect((await readdir(targetDir)).sort()).toEqual(["apps-0000.json", "apps-0001.json", "index.json"]);
+    expect((await readdir(targetDir)).sort()).toEqual([
+      "apps-0000.json",
+      "apps-0001.json",
+      "index.json",
+      "summary-0000.json",
+      "summary-0001.json",
+    ]);
   });
 
   // Production chunks hold ~170 providers each, so the greedy fill and its separator accounting —
@@ -67,7 +75,7 @@ describe("copyCatalogAssets", () => {
 
     await copyCatalogAssets({ sourceDir, targetDir });
 
-    expect((await readdir(targetDir)).sort()).toEqual(["apps-0000.json", "index.json"]);
+    expect((await readdir(targetDir)).sort()).toEqual(["apps-0000.json", "index.json", "summary-0000.json"]);
   });
 
   it("accounts for UTF-8 bytes when rejecting an oversized provider", async () => {
@@ -94,7 +102,7 @@ describe("copyCatalogAssets", () => {
 
     const index = await copyCatalogAssets({ sourceDir, targetDir });
 
-    expect(index).toEqual({ version: 1, providerCount: 0, chunks: [] });
+    expect(index).toEqual({ version: 2, providerCount: 0, chunks: [], chunkCounts: [], summaryChunks: [] });
     expect(await readdir(targetDir)).toEqual(["index.json"]);
   });
 
@@ -123,7 +131,13 @@ describe("copyCatalogAssets with a provider allowlist", () => {
 
     const index = await copyCatalogAssets({ sourceDir, targetDir, providers: ["alpha", "charlie"] });
 
-    expect(index).toEqual({ version: 1, providerCount: 2, chunks: ["apps-0000.json"] });
+    expect(index).toEqual({
+      version: 2,
+      providerCount: 2,
+      chunks: ["apps-0000.json"],
+      chunkCounts: [2],
+      summaryChunks: ["summary-0000.json"],
+    });
     const catalog = await loadCatalogFromAssets(directoryAssets(targetDir), {
       executableServices: ["alpha", "charlie"],
     });

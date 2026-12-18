@@ -48,6 +48,18 @@ describe("getResponseCachePolicy", () => {
     });
   });
 
+  it("allows private ETag revalidation for /api/providers when the catalog is dynamic", () => {
+    expect(getResponseCachePolicy("GET", "/api/providers", 200, true, true)).toEqual({
+      cacheControl: "private, no-cache",
+      cloudflareCdnCacheControl: "no-store",
+      vary: "Authorization, Cookie, Accept-Encoding, Accept-Language",
+    });
+    expect(getResponseCachePolicy("GET", "/api/providers/example", 200, true, true)).toEqual({
+      cacheControl: "private, no-store",
+      cloudflareCdnCacheControl: "no-store",
+    });
+  });
+
   it("leaves non-runtime paths untouched", () => {
     expect(getResponseCachePolicy("GET", "/assets/app.js", 200)).toBeUndefined();
   });

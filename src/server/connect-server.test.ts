@@ -1200,7 +1200,7 @@ describe("ConnectServer", () => {
     expect(chinese.status).toBe(200);
     expect(chinese.headers.get("content-language")).toBe("zh-CN");
     expect(chinese.headers.get("cloudflare-cdn-cache-control")).toBe("no-store");
-    expect(chinese.headers.get("cache-control")).toBe("private, no-store");
+    expect(chinese.headers.get("cache-control")).toBe("private, no-cache");
     expect(english.headers.get("content-language")).toBe("en");
     expect(englishBody[0].displayName).toBe("Tencent Meeting MCP");
     await expect(chinese.json()).resolves.toMatchObject([
@@ -1261,6 +1261,54 @@ describe("ConnectServer", () => {
       headers: { "if-none-match": 'W/"deadbeef"' },
     });
     expect(stale.status).toBe(200);
+  });
+
+  it("serves compact /api/providers?view=summary with independent ETag revalidation", async () => {
+    const app = createTestServer([apiKeyProvider]).createApp();
+
+    const summary = await app.request("/api/providers?view=summary");
+    expect(summary.status).toBe(200);
+    const etag = summary.headers.get("etag");
+    expect(etag).toMatch(/^W\//);
+    const body = (await summary.json()) as Array<{
+      service: string;
+      actions: unknown[];
+      execution: { actionCount: number };
+      setup: unknown[];
+    }>;
+    expect(body[0]?.service).toBe("example");
+    expect(body[0]?.actions).toEqual([]);
+    expect(body[0]?.execution.actionCount).toBe(apiKeyProvider.actions.length);
+    expect(body[0]?.setup.length).toBeGreaterThan(0);
+
+    const revalidated = await app.request("/api/providers?view=summary", {
+      headers: { "if-none-match": etag ?? "" },
+    });
+    expect(revalidated.status).toBe(304);
+  });
+
+  it("returns auth session and runtime state together from /api/bootstrap", async () => {
+    const app = createTestServer([apiKeyProvider], { auth: { adminToken: "secret-admin" } }).createApp();
+
+    const locked = await app.request("/api/bootstrap");
+    expect(locked.status).toBe(200);
+    await expect(locked.json()).resolves.toEqual({
+      authSession: { adminAuthConfigured: true, authenticated: false },
+    });
+
+    const unlocked = await app.request("/api/bootstrap", {
+      headers: { authorization: "Bearer secret-admin" },
+    });
+    expect(unlocked.status).toBe(200);
+    expect(unlocked.headers.get("set-cookie")).toContain("oomol_connect_admin_session=");
+    await expect(unlocked.json()).resolves.toMatchObject({
+      authSession: { adminAuthConfigured: true, authenticated: true },
+      connections: [],
+      oauthConfigs: [],
+      runtimeTokens: [],
+      runs: [],
+      providerPreferences: [],
+    });
   });
 
   // Runtimes that compress on egress themselves opt out via compressApiResponses

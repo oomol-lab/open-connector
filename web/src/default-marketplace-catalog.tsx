@@ -9,7 +9,8 @@ import { Link } from "react-router";
 import { Button } from "./components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "./components/ui/dialog";
 import { loadDefaultMarketplaceCatalog } from "./default-marketplace-discovery";
-import { Badge, EmptyState, ProviderIcon } from "./shared-ui";
+import { ProviderIcon } from "./provider-icon";
+import { Badge, EmptyState } from "./shared-ui";
 
 interface DefaultMarketplaceCatalogProps {
   providers: ProviderDefinition[];

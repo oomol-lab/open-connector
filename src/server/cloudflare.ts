@@ -95,21 +95,24 @@ export function createCloudflareWorker(options: CloudflareWorkerOptions = {}): C
     }
     // The Node server defers the MCP and docs modules to their first request so its startup graph stays small.
     // Workers keep paying their evaluation here, at app creation, so the first /mcp or /docs request of an isolate
-    // is served the same way as every later one.
-    await preloadOptionalServerModules();
-    const secretCodec = await createSecretCodec(env.OOMOL_CONNECT_ENCRYPTION_KEY);
+    // is served the same way as every later one. Run all independent cold-start tasks in parallel.
     const { masterKey: vaultMasterKey, keySource: vaultKeySource } = resolveVaultMasterKey({
       vaultMasterKey: env.OOMOL_CONNECT_VAULT_MASTER_KEY,
       encryptionKey: env.OOMOL_CONNECT_ENCRYPTION_KEY,
     });
-    const vaultCrypto = vaultMasterKey ? await createCachedVaultCrypto(vaultMasterKey) : undefined;
+    const [, secretCodec, vaultCrypto, catalog] = await Promise.all([
+      preloadOptionalServerModules(),
+      createSecretCodec(env.OOMOL_CONNECT_ENCRYPTION_KEY),
+      vaultMasterKey ? createCachedVaultCrypto(vaultMasterKey) : Promise.resolve(undefined),
+      loadCatalogOnce(assets),
+    ]);
     return await createConnectApp({
       customProviderServices: customProviders.map((provider) => provider.definition.service),
       network: {
         allowPrivateNetwork: parsePrivateNetworkAccessFlag(env.OOMOL_CONNECT_ALLOW_PRIVATE_NETWORK),
         trustedHosts: parseEgressTrustedHosts(env.OOMOL_CONNECT_EGRESS_TRUSTED_HOSTS),
       },
-      catalog: await loadCatalogOnce(assets),
+      catalog,
       providerLoader: new ProviderLoader(modules),
       runtimeDatabase: new D1RuntimeDatabase(env.DB, {
         secretCodec,

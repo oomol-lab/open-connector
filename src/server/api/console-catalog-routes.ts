@@ -61,12 +61,15 @@ export function createConsoleCatalogRoutes({
     });
 
   app.get("/providers", (context) => {
-    const { providerSummariesJson, providerSummariesEtag } = catalog.getProviderDisplay(catalogLocale(context));
-    context.header("ETag", providerSummariesEtag);
-    if (requestMatchesEtag(context.req.header("If-None-Match"), providerSummariesEtag)) {
+    const display = catalog.getProviderDisplay(catalogLocale(context));
+    const summaryView = context.req.query("view") === "summary";
+    const body = summaryView ? display.providerBriefsJson : display.providerSummariesJson;
+    const etag = summaryView ? display.providerBriefsEtag : display.providerSummariesEtag;
+    context.header("ETag", etag);
+    if (requestMatchesEtag(context.req.header("If-None-Match"), etag)) {
       return context.body(null, 304);
     }
-    return context.body(providerSummariesJson, 200, { "Content-Type": "application/json" });
+    return context.body(body, 200, { "Content-Type": "application/json" });
   });
 
   app.get("/providers/:service", async (context) => {

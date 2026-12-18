@@ -107,14 +107,58 @@ describe("loadCatalogFromAssets", () => {
     ).rejects.toThrow("index contains an invalid chunk name");
   });
 
+  it("loads version 2 summary chunks eagerly and fetches full action schemas lazily on demand", async () => {
+    const requestedPaths: string[] = [];
+    const assets: AssetsBinding = {
+      async fetch(request) {
+        const pathname = new URL(request.url).pathname;
+        requestedPaths.push(pathname);
+        if (pathname === "/catalog/index.json") {
+          return Response.json({
+            version: 2,
+            providerCount: 1,
+            chunks: ["apps-0000.json"],
+            chunkCounts: [1],
+            summaryChunks: ["summary-0000.json"],
+          });
+        }
+        if (pathname === "/catalog/summary-0000.json") {
+          return Response.json([
+            {
+              ...provider,
+              actions: provider.actions.map(({ inputSchema: _i, outputSchema: _o, ...meta }) => meta),
+            },
+          ]);
+        }
+        if (pathname === "/catalog/apps-0000.json") {
+          return Response.json([provider]);
+        }
+        return new Response("not found", { status: 404 });
+      },
+    };
+
+    const catalog = await loadCatalogFromAssets(assets, { executableServices: ["example"] });
+    expect(requestedPaths).toEqual(["/catalog/index.json", "/catalog/summary-0000.json"]);
+    expect(catalog.providers).toHaveLength(1);
+    expect(catalog.actionsById.get("example.ping")?.execution.locallyExecutable).toBe(true);
+
+    const detail = await catalog.getAction("example.ping");
+    expect(detail?.inputSchema).toEqual({});
+    expect(requestedPaths).toEqual(["/catalog/index.json", "/catalog/summary-0000.json", "/catalog/apps-0000.json"]);
+
+    // Subsequent reads reuse the cached chunk without refetching ASSETS.
+    await catalog.getAction("example.ping");
+    expect(requestedPaths).toHaveLength(3);
+  });
+
   it("rejects unsupported catalog index versions", async () => {
     await expect(
       loadCatalogFromAssets(
         memoryAssets({
-          "/catalog/index.json": { version: 2, providerCount: 0, chunks: [] },
+          "/catalog/index.json": { version: 3, providerCount: 0, chunks: [] },
         }),
       ),
-    ).rejects.toThrow("Unsupported Cloudflare asset catalog index version: 2");
+    ).rejects.toThrow("Unsupported Cloudflare asset catalog index version: 3");
   });
 
   it("rejects catalog chunks that are not arrays", async () => {

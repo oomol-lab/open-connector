@@ -237,8 +237,7 @@ export function createConsoleOAuthRoutes({
   });
 
   app.get("/api/oauth/configs", async (context) => {
-    const configs = await oauthClientConfigs.listConfigs();
-    const sources = await saasProject?.listSources();
+    const [configs, sources] = await Promise.all([oauthClientConfigs.listConfigs(), saasProject?.listSources()]);
     return context.json(
       configs.map((config) => ({
         ...config,

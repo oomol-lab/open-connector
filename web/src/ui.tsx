@@ -1,4 +1,4 @@
-import type { AppLang } from "./i18n";
+import type { AppLang } from "./i18n-runtime";
 import type {
   MarketplaceState,
   ProviderPreference,
@@ -11,7 +11,7 @@ import type {
   RuntimeTokenSummary,
 } from "./model";
 import type { ThemeMode } from "./theme";
-import type { ReactNode, SubmitEvent } from "react";
+import type { ComponentType, ReactNode, SubmitEvent } from "react";
 
 import { useI18n, useLang, useTranslate } from "@embra/i18n/react";
 import {
@@ -31,30 +31,86 @@ import {
   Sun,
   TerminalSquare,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link, Navigate, NavLink, Route, Routes, useLocation } from "react-router";
-import { AccessPage } from "./access-page";
-import { ActionsPage } from "./actions-page";
 import { ApiError, apiGet, apiPost } from "./api";
 import oomolConnectLogoUrl from "./assets/oomol-connect-logo.png";
 import { normalizeGatewayUrl } from "./client-onboarding";
-import { persistLang, supportedLangs } from "./i18n";
+import { persistLang, supportedLangs } from "./i18n-runtime";
 import { emptyData } from "./model";
-import { OAuthAppsPage } from "./oauth-apps-page";
-import { OAuthClientsPage } from "./oauth-clients-page";
-import { OverviewPage } from "./overview-page";
-import { ProvidersPage } from "./providers-page";
-import { ResourcesPage } from "./resources-page";
-import { RunsPage } from "./runs-page";
 import { InlineError, StatusDot } from "./shared-ui";
 import { useThemeMode } from "./theme";
-import { VaultPage } from "./vault-page";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Toaster } from "@/components/ui/sonner";
+
+interface LazyRoute<P> {
+  Component: ComponentType<P>;
+  preload(): Promise<void>;
+}
+
+/**
+ * Code-split route wrapper that renders synchronously once preloaded, avoiding
+ * React 19's 300ms Suspense fallback throttle when a route chunk finished
+ * loading alongside `/api/bootstrap`.
+ */
+function createLazyRoute<P extends object>(loader: () => Promise<ComponentType<P>>): LazyRoute<P> {
+  let resolved: ComponentType<P> | undefined;
+  let pending: Promise<{ default: ComponentType<P> }> | undefined;
+  const load = (): Promise<{ default: ComponentType<P> }> => {
+    pending ??= loader().then((component) => {
+      resolved = component;
+      return { default: component };
+    });
+    return pending;
+  };
+  const Lazy = lazy(load);
+  const Component = (props: P): ReactNode => {
+    if (resolved) {
+      const Resolved = resolved;
+      return <Resolved {...props} />;
+    }
+    return <Lazy {...props} />;
+  };
+  return {
+    Component,
+    preload: () => load().then(() => undefined),
+  };
+}
+
+const routeModules = {
+  "access": createLazyRoute(() => import("./access-page").then((module) => module.AccessPage)),
+  "actions": createLazyRoute(() => import("./actions-page").then((module) => module.ActionsPage)),
+  "oauth-apps": createLazyRoute(() => import("./oauth-apps-page").then((module) => module.OAuthAppsPage)),
+  "oauth-clients": createLazyRoute(() => import("./oauth-clients-page").then((module) => module.OAuthClientsPage)),
+  "overview": createLazyRoute(() => import("./overview-page").then((module) => module.OverviewPage)),
+  "providers": createLazyRoute(() => import("./providers-page").then((module) => module.ProvidersPage)),
+  "resources": createLazyRoute(() => import("./resources-page").then((module) => module.ResourcesPage)),
+  "runs": createLazyRoute(() => import("./runs-page").then((module) => module.RunsPage)),
+  "vault": createLazyRoute(() => import("./vault-page").then((module) => module.VaultPage)),
+} as const;
+
+const AccessPage = routeModules.access.Component;
+const ActionsPage = routeModules.actions.Component;
+const OAuthAppsPage = routeModules["oauth-apps"].Component;
+const OAuthClientsPage = routeModules["oauth-clients"].Component;
+const OverviewPage = routeModules.overview.Component;
+const ProvidersPage = routeModules.providers.Component;
+const ResourcesPage = routeModules.resources.Component;
+const RunsPage = routeModules.runs.Component;
+const VaultPage = routeModules.vault.Component;
+
+function preloadRouteChunk(pathname: string): Promise<void> {
+  const section = pathname.split("/").filter(Boolean)[0] ?? "overview";
+  const key = section === "marketplace" ? "providers" : section;
+  if (key in routeModules) {
+    return routeModules[key as keyof typeof routeModules].preload();
+  }
+  return routeModules.overview.preload();
+}
 
 const navItems = [
   { path: "/overview", labelKey: "nav.overview", icon: Home },
@@ -137,14 +193,136 @@ export function nextAuthLoadState(state: AuthLoadState, session: AuthSession): A
   };
 }
 
+export type CatalogLoadMode = "none" | "summary" | "full";
+
 export interface CachedProviderCatalog {
   locale: AppLang;
+  mode?: Exclude<CatalogLoadMode, "none">;
   providers: ProviderDefinition[];
 }
 
 export interface RuntimeLoadResult {
   authSession: AuthSession;
   data: AppData;
+  catalogMode?: Exclude<CatalogLoadMode, "none">;
+}
+
+interface BootstrapResponse {
+  authSession: AuthSession;
+  connections?: ConnectionRecord[];
+  oauthConfigs?: OAuthConfig[];
+  runtimeTokens?: RuntimeTokenSummary[];
+  runtimePolicy?: RuntimePolicyState;
+  runs?: AppData["runs"];
+  runsNextCursor?: string;
+  marketplace?: MarketplaceState;
+  providerPreferences?: ProviderPreference[];
+}
+
+/** Determine the minimum provider catalog granularity needed by the active route. */
+export function requiredCatalogMode(pathname: string, search = ""): CatalogLoadMode {
+  const section = pathname.split("/").filter(Boolean)[0] ?? "overview";
+  if (section === "vault" || section === "runs" || section === "oauth-clients" || section === "resources") {
+    return "none";
+  }
+  if (section === "actions" || section === "access" || section === "marketplace") {
+    return "full";
+  }
+  if (section === "providers") {
+    const params = new URLSearchParams(search);
+    if (params.get("onekey") || params.get("features") === "1") {
+      return "full";
+    }
+    return "summary";
+  }
+  return "summary";
+}
+
+function catalogSatisfies(
+  cached: CachedProviderCatalog | undefined,
+  locale: AppLang,
+  required: CatalogLoadMode,
+): boolean {
+  if (required === "none") return true;
+  if (!cached || cached.locale !== locale) return false;
+  const cachedMode = cached.mode ?? "full";
+  return required === "summary" || cachedMode === "full";
+}
+
+async function fetchProviderCatalog(
+  locale: AppLang,
+  mode: Exclude<CatalogLoadMode, "none">,
+): Promise<ProviderDefinition[]> {
+  const query =
+    mode === "summary"
+      ? `/api/providers?locale=${encodeURIComponent(locale)}&view=summary`
+      : `/api/providers?locale=${encodeURIComponent(locale)}`;
+  const providers = await apiGet<(ProviderDefinition & { setup: ProviderDefinition["auth"] })[]>(query);
+  return providers.map(({ setup, ...provider }) => ({ ...provider, auth: setup }));
+}
+
+/**
+ * Fast console startup loader: fetches auth session + all mutable state in a
+ * single `/api/bootstrap` round-trip and overlaps only the catalog view needed
+ * by the active route (skipping the catalog entirely on `/vault`, `/runs`, etc.).
+ */
+export async function loadConsoleBootstrap(
+  unlockToken: string,
+  cachedCatalog: CachedProviderCatalog | undefined,
+  locale: AppLang,
+  catalogMode: CatalogLoadMode,
+): Promise<RuntimeLoadResult> {
+  const needsCatalog = !catalogSatisfies(cachedCatalog, locale, catalogMode);
+  const targetMode: Exclude<CatalogLoadMode, "none"> | undefined = catalogMode === "none" ? undefined : catalogMode;
+  const reuseCached = cachedCatalog && cachedCatalog.locale === locale ? cachedCatalog : undefined;
+
+  let bootstrap: BootstrapResponse;
+  let providers: ProviderDefinition[] = reuseCached?.providers ?? [];
+  let resolvedMode = reuseCached ? (reuseCached.mode ?? "full") : undefined;
+
+  if (!unlockToken.trim() && needsCatalog && targetMode) {
+    // Overlap bootstrap + route-scoped catalog fetch in one network wave;
+    // ignore an unauthenticated catalog 401 when the console is locked.
+    const catalogPromise = fetchProviderCatalog(locale, targetMode).then(
+      (value) => ({ ok: true as const, value }),
+      (error: unknown) => ({ ok: false as const, error }),
+    );
+    bootstrap = await apiGet<BootstrapResponse>("/api/bootstrap");
+    if (!bootstrap.authSession.authenticated) {
+      return { authSession: bootstrap.authSession, data: emptyData };
+    }
+    const catalogResult = await catalogPromise;
+    if (!catalogResult.ok) {
+      throw catalogResult.error;
+    }
+    providers = catalogResult.value;
+    resolvedMode = targetMode;
+  } else {
+    bootstrap = await apiGet<BootstrapResponse>("/api/bootstrap", unlockToken);
+    if (!bootstrap.authSession.authenticated) {
+      return { authSession: bootstrap.authSession, data: emptyData };
+    }
+    if (needsCatalog && targetMode) {
+      providers = await fetchProviderCatalog(locale, targetMode);
+      resolvedMode = targetMode;
+    }
+  }
+
+  return {
+    authSession: bootstrap.authSession,
+    catalogMode: resolvedMode,
+    data: {
+      providers,
+      connections: bootstrap.connections ?? [],
+      oauthConfigs: bootstrap.oauthConfigs ?? [],
+      runtimeTokens: bootstrap.runtimeTokens ?? [],
+      runtimePolicy: bootstrap.runtimePolicy ?? emptyData.runtimePolicy,
+      runs: bootstrap.runs ?? [],
+      runsNextCursor: bootstrap.runsNextCursor,
+      marketplace: bootstrap.marketplace,
+      providerPreferences: bootstrap.providerPreferences ?? [],
+    },
+  };
 }
 
 /**
@@ -165,11 +343,7 @@ export async function loadRuntimeData(
   }
 
   const catalogRequest =
-    cachedCatalog?.locale === locale
-      ? Promise.resolve(cachedCatalog.providers)
-      : apiGet<(ProviderDefinition & { setup: ProviderDefinition["auth"] })[]>(
-          `/api/providers?locale=${encodeURIComponent(locale)}`,
-        ).then((providers) => providers.map(({ setup, ...provider }) => ({ ...provider, auth: setup })));
+    cachedCatalog?.locale === locale ? Promise.resolve(cachedCatalog.providers) : fetchProviderCatalog(locale, "full");
 
   const [
     providers,
@@ -210,6 +384,7 @@ export async function loadRuntimeData(
 export function App(): ReactNode {
   const t = useTranslate();
   const locale = useLang() as AppLang;
+  const location = useLocation();
   const { theme, setTheme } = useThemeMode();
   const [data, setData] = useState<AppData>(emptyData);
   const [authSession, setAuthSession] = useState<AuthSession>({
@@ -221,9 +396,13 @@ export function App(): ReactNode {
   const cachedProviders = useRef<CachedProviderCatalog | undefined>(undefined);
   const [locked, setLocked] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [catalogLoading, setCatalogLoading] = useState(false);
   const [runtimeChecked, setRuntimeChecked] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [refreshToken, setRefreshToken] = useState(0);
+  const routeCatalogMode = requiredCatalogMode(location.pathname, location.search);
+  const initialRouteModeRef = useRef<CatalogLoadMode>(routeCatalogMode);
+  initialRouteModeRef.current = routeCatalogMode;
 
   useEffect(
     () =>
@@ -234,13 +413,23 @@ export function App(): ReactNode {
   );
 
   useEffect(() => {
+    void preloadRouteChunk(location.pathname);
+  }, [location.pathname]);
+
+  useEffect(() => {
     let cancelled = false;
     const requestUnlockToken = pendingUnlockToken.current;
     setLoading(true);
-    loadRuntimeData(requestUnlockToken, cachedProviders.current, locale)
-      .then(({ authSession: session, data: nextData }) => {
+    Promise.all([
+      loadConsoleBootstrap(requestUnlockToken, cachedProviders.current, locale, initialRouteModeRef.current),
+      preloadRouteChunk(location.pathname).catch(() => undefined),
+    ])
+      .then(([{ authSession: session, data: nextData, catalogMode }]) => {
         if (!cancelled) {
-          cachedProviders.current = session.authenticated ? { locale, providers: nextData.providers } : undefined;
+          cachedProviders.current =
+            session.authenticated && catalogMode
+              ? { locale, mode: catalogMode, providers: nextData.providers }
+              : undefined;
           const nextAuth = nextAuthLoadState(
             {
               pendingUnlockToken: pendingUnlockToken.current,
@@ -283,6 +472,44 @@ export function App(): ReactNode {
     };
   }, [refreshToken, t, locale]);
 
+  // Upgrade the cached catalog on demand when navigating from a catalog-free route
+  // (e.g. /vault) to a summary route (/providers) or full-action route (/actions).
+  useEffect(() => {
+    if (!runtimeChecked || locked || loading || routeCatalogMode === "none") {
+      return;
+    }
+    if (catalogSatisfies(cachedProviders.current, locale, routeCatalogMode)) {
+      return;
+    }
+    let cancelled = false;
+    setCatalogLoading(true);
+    fetchProviderCatalog(locale, routeCatalogMode)
+      .then((providers) => {
+        if (cancelled) return;
+        cachedProviders.current = { locale, mode: routeCatalogMode, providers };
+        setData((current) => ({ ...current, providers }));
+      })
+      .catch((caught: unknown) => {
+        if (cancelled) return;
+        if (caught instanceof ApiError && caught.status === 401) {
+          cachedProviders.current = undefined;
+          setData(emptyData);
+          setAuthSession({ adminAuthConfigured: true, authenticated: false });
+          setLocked(true);
+          return;
+        }
+        setError(caught instanceof Error ? caught.message : t("shell.loadRuntimeFailed"));
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setCatalogLoading(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [runtimeChecked, locked, loading, locale, routeCatalogMode, t]);
+
   function refresh(): void {
     setRefreshToken((value) => value + 1);
   }
@@ -296,6 +523,8 @@ export function App(): ReactNode {
   function logout(): void {
     void apiPost("/api/auth/logout", {})
       .then(() => {
+        cachedProviders.current = undefined;
+        setData(emptyData);
         const next = nextLogoutState({ authSession }, true);
         setAuthSession(next.authSession);
         setError(null);
@@ -318,7 +547,7 @@ export function App(): ReactNode {
     <AppShell
       data={data}
       showLogout={authSession.adminAuthConfigured && authSession.authenticated}
-      loading={loading}
+      loading={loading || catalogLoading}
       error={error}
       theme={theme}
       onRefresh={refresh}
@@ -475,48 +704,57 @@ function AppShell(props: {
         <main className={mainClassName}>
           {props.error ? <InlineError message={props.error} /> : null}
 
-          <Routes>
-            <Route index element={<Navigate to="/overview" replace />} />
-            <Route path="/overview" element={<OverviewPage data={props.data} onRefresh={props.onRefresh} />} />
-            <Route path="/providers" element={<ProvidersPage data={props.data} onRefresh={props.onRefresh} />} />
-            <Route path="/marketplace" element={<Navigate to="/providers?onekey=1" replace />} />
-            <Route
-              path="/providers/:service"
-              element={<ProvidersPage data={props.data} onRefresh={props.onRefresh} />}
-            />
-            <Route path="/oauth-apps" element={<OAuthAppsPage data={props.data} onRefresh={props.onRefresh} />} />
-            <Route path="/oauth-clients" element={<OAuthClientsPage />} />
-            <Route
-              path="/actions"
-              element={<ActionsPage data={props.data} gatewayUrl={clientBaseUrl} onRefresh={props.onRefresh} />}
-            />
-            <Route
-              path="/actions/:actionId"
-              element={<ActionsPage data={props.data} gatewayUrl={clientBaseUrl} onRefresh={props.onRefresh} />}
-            />
-            <Route
-              path="/runs"
-              element={<RunsPage initialRuns={props.data.runs} nextCursor={props.data.runsNextCursor} />}
-            />
-            <Route
-              path="/access"
-              element={
-                <AccessPage
-                  providers={props.data.providers}
-                  connections={props.data.connections}
-                  tokens={props.data.runtimeTokens}
-                  policy={props.data.runtimePolicy ?? emptyData.runtimePolicy!}
-                  onRefresh={props.onRefresh}
-                />
-              }
-            />
-            <Route path="/vault" element={<VaultPage />} />
-            <Route
-              path="/resources"
-              element={<ResourcesPage gatewayUrl={clientGatewayUrl} onGatewayUrlChange={setClientGatewayUrl} />}
-            />
-            <Route path="*" element={<Navigate to="/overview" replace />} />
-          </Routes>
+          <Suspense
+            fallback={
+              <div className="loading-panel page-loading">
+                <Loader2 className="spin" size={16} />
+                {t("common.loadingRuntimeData")}
+              </div>
+            }
+          >
+            <Routes>
+              <Route index element={<Navigate to="/overview" replace />} />
+              <Route path="/overview" element={<OverviewPage data={props.data} onRefresh={props.onRefresh} />} />
+              <Route path="/providers" element={<ProvidersPage data={props.data} onRefresh={props.onRefresh} />} />
+              <Route path="/marketplace" element={<Navigate to="/providers?onekey=1" replace />} />
+              <Route
+                path="/providers/:service"
+                element={<ProvidersPage data={props.data} onRefresh={props.onRefresh} />}
+              />
+              <Route path="/oauth-apps" element={<OAuthAppsPage data={props.data} onRefresh={props.onRefresh} />} />
+              <Route path="/oauth-clients" element={<OAuthClientsPage />} />
+              <Route
+                path="/actions"
+                element={<ActionsPage data={props.data} gatewayUrl={clientBaseUrl} onRefresh={props.onRefresh} />}
+              />
+              <Route
+                path="/actions/:actionId"
+                element={<ActionsPage data={props.data} gatewayUrl={clientBaseUrl} onRefresh={props.onRefresh} />}
+              />
+              <Route
+                path="/runs"
+                element={<RunsPage initialRuns={props.data.runs} nextCursor={props.data.runsNextCursor} />}
+              />
+              <Route
+                path="/access"
+                element={
+                  <AccessPage
+                    providers={props.data.providers}
+                    connections={props.data.connections}
+                    tokens={props.data.runtimeTokens}
+                    policy={props.data.runtimePolicy ?? emptyData.runtimePolicy!}
+                    onRefresh={props.onRefresh}
+                  />
+                }
+              />
+              <Route path="/vault" element={<VaultPage />} />
+              <Route
+                path="/resources"
+                element={<ResourcesPage gatewayUrl={clientGatewayUrl} onGatewayUrlChange={setClientGatewayUrl} />}
+              />
+              <Route path="*" element={<Navigate to="/overview" replace />} />
+            </Routes>
+          </Suspense>
         </main>
       </div>
       <Toaster

@@ -19,9 +19,11 @@ export interface CopyCatalogAssetsOptions {
 }
 
 export interface CatalogAssetIndex {
-  version: 1;
+  version: 2;
   providerCount: number;
   chunks: string[];
+  chunkCounts: number[];
+  summaryChunks: string[];
 }
 
 /** Copy generated provider definitions into deterministic, size-bounded static asset chunks. */
@@ -41,30 +43,41 @@ export async function copyCatalogAssets(options: CopyCatalogAssetsOptions): Prom
     entries.map(async (entry) => {
       const content = await readFile(join(options.sourceDir, entry.name), "utf8");
       try {
+        const parsed = JSON.parse(content) as unknown;
         return {
           filename: entry.name,
-          json: JSON.stringify(JSON.parse(content) as unknown),
+          parsed,
+          json: JSON.stringify(parsed),
         };
       } catch (cause) {
         throw new Error(`Failed to parse catalog provider file: ${entry.name}`, { cause });
       }
     }),
   );
-  const chunks = createChunks(providers, maxChunkBytes);
+  const packedChunks = createIndexedChunks(providers, maxChunkBytes);
+  const summaryEntries: SerializedProvider[] = providers.map((provider) => ({
+    filename: provider.filename,
+    json: JSON.stringify(stripActionSchemas(provider.parsed)),
+  }));
+  const summaryChunks = createChunks(summaryEntries, maxChunkBytes);
 
   await rm(options.targetDir, { recursive: true, force: true });
   await mkdir(options.targetDir, { recursive: true });
 
-  const chunkNames = chunks.map((_, index) => `apps-${index.toString().padStart(4, "0")}.json`);
+  const chunkNames = packedChunks.chunks.map((_, index) => `apps-${index.toString().padStart(4, "0")}.json`);
+  const summaryChunkNames = summaryChunks.map((_, index) => `summary-${index.toString().padStart(4, "0")}.json`);
   const index: CatalogAssetIndex = {
-    version: 1,
+    version: 2,
     providerCount: providers.length,
     chunks: chunkNames,
+    chunkCounts: packedChunks.chunkCounts,
+    summaryChunks: summaryChunkNames,
   };
 
   await Promise.all([
     writeFile(join(options.targetDir, "index.json"), `${JSON.stringify(index)}\n`),
-    ...chunks.map((chunk, index) => writeFile(join(options.targetDir, chunkNames[index]!), chunk)),
+    ...packedChunks.chunks.map((chunk, index) => writeFile(join(options.targetDir, chunkNames[index]!), chunk)),
+    ...summaryChunks.map((chunk, index) => writeFile(join(options.targetDir, summaryChunkNames[index]!), chunk)),
   ]);
 
   return index;
@@ -99,8 +112,14 @@ interface SerializedProvider {
   json: string;
 }
 
-function createChunks(providers: SerializedProvider[], maxChunkBytes: number): string[] {
+interface IndexedChunks {
+  chunks: string[];
+  chunkCounts: number[];
+}
+
+function createIndexedChunks(providers: SerializedProvider[], maxChunkBytes: number): IndexedChunks {
   const chunks: string[] = [];
+  const chunkCounts: number[] = [];
   let entries: string[] = [];
   let chunkBytes = 3; // Opening and closing brackets plus the trailing newline.
 
@@ -115,6 +134,7 @@ function createChunks(providers: SerializedProvider[], maxChunkBytes: number): s
 
     if (entries.length > 0 && chunkBytes + addedBytes > maxChunkBytes) {
       chunks.push(`[${entries.join(",")}]\n`);
+      chunkCounts.push(entries.length);
       entries = [];
       chunkBytes = 3;
     }
@@ -125,9 +145,34 @@ function createChunks(providers: SerializedProvider[], maxChunkBytes: number): s
 
   if (entries.length > 0) {
     chunks.push(`[${entries.join(",")}]\n`);
+    chunkCounts.push(entries.length);
   }
 
-  return chunks;
+  return { chunks, chunkCounts };
+}
+
+function createChunks(providers: SerializedProvider[], maxChunkBytes: number): string[] {
+  return createIndexedChunks(providers, maxChunkBytes).chunks;
+}
+
+function stripActionSchemas(value: unknown): unknown {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return value;
+  }
+  const provider = value as Record<string, unknown>;
+  if (!Array.isArray(provider.actions)) {
+    return provider;
+  }
+  return {
+    ...provider,
+    actions: provider.actions.map((action) => {
+      if (typeof action !== "object" || action === null || Array.isArray(action)) {
+        return action;
+      }
+      const { inputSchema: _input, outputSchema: _output, ...metadata } = action as Record<string, unknown>;
+      return metadata;
+    }),
+  };
 }
 
 if (import.meta.main) {

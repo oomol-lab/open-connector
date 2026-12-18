@@ -5,8 +5,9 @@ import { useTranslate } from "@embra/i18n/react";
 import { Fingerprint, Search, Settings } from "lucide-react";
 import { useMemo, useState } from "react";
 import { OAuthAppDialog } from "./oauth-app-form";
+import { ProviderIcon } from "./provider-icon";
 import { SaasProjectSettings } from "./saas-project-settings";
-import { Badge, EmptyState, ProviderIcon } from "./shared-ui";
+import { Badge, EmptyState } from "./shared-ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 

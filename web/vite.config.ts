@@ -30,12 +30,15 @@ export default defineConfig(({ mode }) => {
     build: {
       outDir: "../dist/web",
       emptyOutDir: true,
-      rollupOptions: {
+      rolldownOptions: {
         output: {
-          manualChunks(id) {
-            if (id.includes("/node_modules/recharts/")) {
-              return "charts";
-            }
+          codeSplitting: {
+            groups: [
+              {
+                name: "icons",
+                test: /\/node_modules\/lucide-react\//,
+              },
+            ],
           },
         },
       },

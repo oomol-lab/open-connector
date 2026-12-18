@@ -63,6 +63,7 @@ export function createVaultRoutes({ vault, publicOrigin, unlockSigningSecret }: 
 
   const readUnlockState = async (
     context: Context,
+    knownCredentials?: readonly { credentialId: string }[],
   ): Promise<{ unlocked: boolean; unlockedUntil?: string; credentialId?: string }> => {
     const cookieValue = getCookie(context, VAULT_UNLOCK_COOKIE_NAME);
     const verified = await verifyVaultUnlockToken(cookieValue, resolveSigningSecret());
@@ -70,7 +71,7 @@ export function createVaultRoutes({ vault, publicOrigin, unlockSigningSecret }: 
       return { unlocked: false };
     }
     // Ensure the credential that created the unlock session is still registered.
-    const credentials = await vault.listWebAuthnCredentials();
+    const credentials = knownCredentials ?? (await vault.listWebAuthnCredentials());
     if (!credentials.some((cred) => cred.credentialId === verified.credentialId)) {
       clearVaultUnlockCookie(context);
       return { unlocked: false };
@@ -211,7 +212,8 @@ export function createVaultRoutes({ vault, publicOrigin, unlockSigningSecret }: 
   });
 
   app.get("/vault/webauthn/status", async (context) => {
-    const [credentials, unlockState] = await Promise.all([vault.listWebAuthnCredentials(), readUnlockState(context)]);
+    const credentials = await vault.listWebAuthnCredentials();
+    const unlockState = await readUnlockState(context, credentials);
     return context.json({
       configured: credentials.length > 0,
       unlocked: unlockState.unlocked,

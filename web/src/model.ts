@@ -83,6 +83,12 @@ export interface FullActionDefinition extends ActionDefinition {
   outputSchema: JsonSchema;
 }
 
+export interface ProviderExecutionSummary {
+  actionCount: number;
+  locallyExecutableActionCount: number;
+  catalogOnlyActionCount: number;
+}
+
 export interface ProviderDefinition {
   service: string;
   displayName: string;
@@ -94,6 +100,7 @@ export interface ProviderDefinition {
   auth: AuthDefinition[];
   homepageUrl?: string;
   iconUrl?: string;
+  execution?: ProviderExecutionSummary;
   actions: ActionDefinition[];
 }
 
@@ -365,17 +372,72 @@ function emptyPolicyRules(): PolicyRules {
 }
 
 export function createOverviewSummary(data: AppData): OverviewSummary {
-  const actions = data.providers.flatMap((provider) => provider.actions);
+  let actionCount = 0;
+  let locallyExecutableActionCount = 0;
+  for (const provider of data.providers) {
+    if (provider.execution && provider.actions.length === 0) {
+      actionCount += provider.execution.actionCount;
+      locallyExecutableActionCount += provider.execution.locallyExecutableActionCount;
+    } else {
+      actionCount += provider.actions.length;
+      for (const action of provider.actions) {
+        if (action.execution.locallyExecutable) {
+          locallyExecutableActionCount += 1;
+        }
+      }
+    }
+  }
   const failedRuns = data.runs.filter((run) => !run.ok);
   return {
     providerCount: data.providers.length,
-    actionCount: actions.length,
-    locallyExecutableActionCount: actions.filter((action) => action.execution.locallyExecutable).length,
+    actionCount,
+    locallyExecutableActionCount,
     connectedCount: data.connections.filter(isUsableCredentialConnection).length,
     activeTokenCount: data.runtimeTokens.length,
     failedRunCount: failedRuns.length,
     failedRuns: failedRuns.slice(0, 5),
   };
+}
+
+/**
+ * Batch version of {@link resolveProviderConnectionStatus} that indexes
+ * connections and OAuth configs once in O(P + C + O) instead of O(P * (C + O)).
+ */
+export function resolveProviderConnectionStatuses(
+  providers: readonly ProviderDefinition[],
+  connections: readonly ConnectionRecord[],
+  oauthConfigs: readonly OAuthConfig[],
+): Map<string, ProviderConnectionStatus> {
+  const usableByService = new Map<string, ConnectionRecord[]>();
+  for (const connection of connections) {
+    if (!isUsableCredentialConnection(connection)) continue;
+    const list = usableByService.get(connection.service);
+    if (list) list.push(connection);
+    else usableByService.set(connection.service, [connection]);
+  }
+  const configuredOAuthServices = new Set<string>();
+  for (const config of oauthConfigs) {
+    if (config.configured || config.oauthSource?.mode === "saas") {
+      configuredOAuthServices.add(config.service);
+    }
+  }
+  const result = new Map<string, ProviderConnectionStatus>();
+  for (const provider of providers) {
+    const noSetupRequired = isNoAuthOnlyProvider(provider);
+    const serviceConnections = noSetupRequired ? [] : (usableByService.get(provider.service) ?? []);
+    const connection = serviceConnections.find((item) => item.default) ?? serviceConnections[0];
+    const marketplaceConnection = serviceConnections.find((item) => item.authType === "marketplace");
+    result.set(provider.service, {
+      noSetupRequired,
+      connected: connection != null,
+      oauthClientRequired:
+        connection == null && providerRequiresOAuth(provider) && !configuredOAuthServices.has(provider.service),
+      connections: serviceConnections,
+      connection,
+      marketplaceConnection,
+    });
+  }
+  return result;
 }
 
 export function resolveProviderConnectionStatus(

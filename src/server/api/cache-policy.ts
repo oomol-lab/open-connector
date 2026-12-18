@@ -15,7 +15,19 @@ export function getResponseCachePolicy(
   dynamicCatalog = false,
 ): ResponseCachePolicy | undefined {
   if (isCatalogResponse(method, path) && ((status >= 200 && status < 300) || status === 304)) {
-    if (dynamicCatalog) return { cacheControl: "private, no-store", cloudflareCdnCacheControl: "no-store" };
+    if (dynamicCatalog) {
+      if (path === "/api/providers") {
+        // `/api/providers` emits a content-hashed ETag that changes immediately whenever custom MCP
+        // providers change. `private, no-cache` keeps CDNs/proxies from caching while allowing the
+        // browser to revalidate privately with `If-None-Match` and receive a 0-byte `304`.
+        return {
+          cacheControl: "private, no-cache",
+          cloudflareCdnCacheControl: "no-store",
+          vary: "Authorization, Cookie, Accept-Encoding, Accept-Language",
+        };
+      }
+      return { cacheControl: "private, no-store", cloudflareCdnCacheControl: "no-store" };
+    }
     return {
       cacheControl: catalogBrowserCacheControl,
       cloudflareCdnCacheControl: isProviderCatalog(path) && !explicitLocale ? "no-store" : catalogEdgeCacheControl,
