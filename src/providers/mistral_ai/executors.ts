@@ -619,21 +619,31 @@ async function assertMistralResponse(response: Response, phase: MistralRequestPh
 }
 
 async function readMistralError(response: Response): Promise<{ type: string; message: string }> {
-  try {
-    const payload = optionalRecord(await response.json());
-    const message =
-      optionalString(payload?.detail) ??
-      optionalString(payload?.message) ??
-      optionalString(payload?.error) ??
-      `mistral_ai request failed with ${response.status}`;
-    return {
-      type: optionalString(payload?.type) ?? "provider_error",
-      message,
-    };
-  } catch {
-    return {
-      type: "provider_error",
-      message: (await response.text().catch(() => "")) || `mistral_ai request failed with ${response.status}`,
-    };
+  const rawText = await response.text().catch(() => "");
+  const fallbackMessage = `mistral_ai request failed with ${response.status}`;
+
+  if (rawText.trim()) {
+    try {
+      const payload = optionalRecord(JSON.parse(rawText));
+      const message =
+        optionalString(payload?.detail) ??
+        optionalString(payload?.message) ??
+        optionalString(payload?.error) ??
+        fallbackMessage;
+      return {
+        type: optionalString(payload?.type) ?? "provider_error",
+        message,
+      };
+    } catch {
+      return {
+        type: "provider_error",
+        message: rawText.trim(),
+      };
+    }
   }
+
+  return {
+    type: "provider_error",
+    message: fallbackMessage,
+  };
 }
