@@ -12,7 +12,7 @@ import {
   requiredString,
 } from "../../core/cast.ts";
 import { assertPublicHttpUrl, storeResponseInTransit } from "../../core/request.ts";
-import { ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
+import { ProviderRequestError, providerUserAgent, readProviderErrorTextBody } from "../provider-runtime.ts";
 
 export const tinypngApiBaseUrl: string = "https://api.tinify.com";
 const tinypngShrinkUrl = `${tinypngApiBaseUrl}/shrink`;
@@ -315,20 +315,21 @@ async function readTinypngJson<T>(response: Response, actionName: TinypngActionN
 }
 
 async function readTinypngError(response: Response) {
+  const fallback = `tinypng request failed with ${response.status}`;
+  const rawText = (await readProviderErrorTextBody(response, "tinypng error response")).trim();
+  if (!rawText) {
+    return { error: "provider_error", message: fallback };
+  }
   try {
-    const payload = (await response.json()) as {
-      error?: unknown;
-      message?: unknown;
-    };
+    const payload = optionalRecord(JSON.parse(rawText));
+    if (!payload) {
+      return { error: "provider_error", message: fallback };
+    }
     return {
       error: typeof payload.error === "string" ? payload.error : "provider_error",
-      message: typeof payload.message === "string" ? payload.message : `tinypng request failed with ${response.status}`,
+      message: typeof payload.message === "string" ? payload.message : fallback,
     };
   } catch {
-    const message = (await response.text().catch(() => "")) || `tinypng request failed with ${response.status}`;
-    return {
-      error: "provider_error",
-      message,
-    };
+    return { error: "provider_error", message: rawText };
   }
 }
