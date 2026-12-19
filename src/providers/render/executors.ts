@@ -4,7 +4,12 @@ import type { ProviderActionHandlers, ApiKeyProviderContext } from "../provider-
 import { compactObject, optionalBoolean, optionalInteger, optionalRecord, optionalString } from "../../core/cast.ts";
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
-import { providerUserAgent, ProviderRequestError, providerInputError } from "../provider-runtime.ts";
+import {
+  providerUserAgent,
+  ProviderRequestError,
+  providerInputError,
+  readProviderErrorTextBody,
+} from "../provider-runtime.ts";
 
 const service = "render";
 const renderApiBaseUrl = "https://api.render.com/v1";
@@ -339,7 +344,7 @@ async function toRenderError(
 }
 
 async function readRenderErrorMessage(response: Response): Promise<string> {
-  const rawText = (await response.text().catch(() => "")).trim();
+  const rawText = (await readProviderErrorTextBody(response, "Render error response")).trim();
   if (!rawText) {
     return `Render request failed with ${response.status}`;
   }
