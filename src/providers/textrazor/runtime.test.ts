@@ -51,4 +51,19 @@ describe("textrazor runtime error handling", () => {
       details: "textrazor request failed with 503",
     });
   });
+
+  it("falls back to status message for non-object JSON error payloads", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response("null", {
+        status: 500,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+
+    await expect(textrazorActionHandlers.account_info({}, { apiKey: "tr-test-key", fetcher })).rejects.toMatchObject({
+      status: 500,
+      message: "textrazor request failed with 500",
+      details: "textrazor request failed with 500",
+    });
+  });
 });
