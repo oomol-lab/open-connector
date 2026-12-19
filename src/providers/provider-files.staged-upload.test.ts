@@ -342,33 +342,51 @@ describe("provider file streaming helpers", () => {
       async (source) => source.size,
     );
     expect(staged).toBe(0);
-  });
 
-  it("reopens stream bodies across 307 redirects and strips unsafe cross-origin headers", async () => {
-    const seen: Array<{ url: string; auth: string | null; body: string }> = [];
-    const fetcher = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
-      const headers = new Headers(init?.headers);
-      const body = init?.body ? await new Response(init.body as BodyInit).text() : "";
-      seen.push({ url: String(url), auth: headers.get("authorization"), body });
-      if (seen.length === 1) {
-        return new Response(null, { status: 307, headers: { location: "https://other.example/upload" } });
-      }
-      return new Response("ok", { status: 200 });
-    });
-
-    const response = await fetchUploadWithRedirects(
-      fetcher as unknown as typeof fetch,
-      "https://first.example/upload",
-      { method: "PUT", headers: { "authorization": "Bearer secret", "content-type": "text/plain" } },
-      async () => new Response("replayed-stream").body!,
-      15,
-      new Response("replayed-stream").body!,
+    const stagedNoContent = await withStagedUploadSource(
+      { url: "https://8.8.8.8/empty-204", fieldName: "sourceUrl", maximumBytes: 16, allowEmpty: true },
+      { fetcher: async () => new Response(null, { status: 204 }), transitFiles: f.store },
+      async (source) => source.size,
     );
+    expect(stagedNoContent).toBe(0);
 
-    expect(response.status).toBe(200);
-    expect(seen).toEqual([
-      { url: "https://first.example/upload", auth: "Bearer secret", body: "replayed-stream" },
-      { url: "https://other.example/upload", auth: null, body: "replayed-stream" },
-    ]);
+    await expect(
+      withStagedUploadSource(
+        { url: "https://8.8.8.8/empty-204", fieldName: "sourceUrl", maximumBytes: 16 },
+        { fetcher: async () => new Response(null, { status: 204 }), transitFiles: f.store },
+        vi.fn(),
+      ),
+    ).rejects.toThrow("sourceUrl download failed with HTTP 204");
   });
+
+  it.each([301, 302, 307, 308])(
+    "reopens stream bodies across %i PUT redirects and strips unsafe cross-origin headers",
+    async (status) => {
+      const seen: Array<{ url: string; auth: string | null; body: string }> = [];
+      const fetcher = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+        const headers = new Headers(init?.headers);
+        const body = init?.body ? await new Response(init.body as BodyInit).text() : "";
+        seen.push({ url: String(url), auth: headers.get("authorization"), body });
+        if (seen.length === 1) {
+          return new Response(null, { status, headers: { location: "https://other.example/upload" } });
+        }
+        return new Response("ok", { status: 200 });
+      });
+
+      const response = await fetchUploadWithRedirects(
+        fetcher as unknown as typeof fetch,
+        "https://first.example/upload",
+        { method: "PUT", headers: { "authorization": "Bearer secret", "content-type": "text/plain" } },
+        async () => new Response("replayed-stream").body!,
+        15,
+        new Response("replayed-stream").body!,
+      );
+
+      expect(response.status).toBe(200);
+      expect(seen).toEqual([
+        { url: "https://first.example/upload", auth: "Bearer secret", body: "replayed-stream" },
+        { url: "https://other.example/upload", auth: null, body: "replayed-stream" },
+      ]);
+    },
+  );
 });

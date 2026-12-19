@@ -214,7 +214,7 @@ export async function withStagedUploadSource<T>(
   let contentType: string | undefined;
   try {
     const response = await createProviderFetch({ fetch: context.fetcher })(input.url, { signal: downloadSignal });
-    if (!response.ok || !response.body) {
+    if (!response.ok || (!response.body && !input.allowEmpty)) {
       await response.body?.cancel();
       throw providerInputError(`${input.fieldName} download failed with HTTP ${response.status}`);
     }
@@ -282,10 +282,11 @@ interface UploadSourceWithFallbackInput {
 const maxUploadRedirects = 5;
 
 /**
- * Send a measured byte or stream upload while following 307/308 redirects by
- * reopening the body stream for each hop. Every hop still goes through the
- * supplied guarded fetcher with `redirect: "manual"` and strips non-safe
- * headers on cross-origin redirects.
+ * Send a measured byte or stream upload while following replayable redirects
+ * (307/308, plus 301/302 for non-POST methods such as PUT) by reopening the
+ * body stream for each hop. Every hop still goes through the supplied guarded
+ * fetcher with `redirect: "manual"` and strips non-safe headers on cross-origin
+ * redirects.
  */
 export async function fetchUploadWithRedirects(
   fetcher: typeof fetch,
@@ -296,6 +297,7 @@ export async function fetchUploadWithRedirects(
   initialBody?: ReadableStream<Uint8Array> | Uint8Array<ArrayBuffer>,
 ): Promise<Response> {
   let currentUrl = new URL(url);
+  const method = (init.method ?? "GET").toUpperCase();
   const headers = new Headers(init.headers);
   for (let redirects = 0; ; redirects++) {
     const body = redirects === 0 && initialBody !== undefined ? initialBody : await openBody();
@@ -303,7 +305,11 @@ export async function fetchUploadWithRedirects(
       currentUrl.toString(),
       createUploadRequestInit({ ...init, headers: new Headers(headers), redirect: "manual" }, body, sizeBytes),
     );
-    if ((response.status !== 307 && response.status !== 308) || !response.headers.get("location")) {
+    const replaysBody =
+      response.status === 307 ||
+      response.status === 308 ||
+      ((response.status === 301 || response.status === 302) && method !== "POST");
+    if (!replaysBody || !response.headers.get("location")) {
       return response;
     }
     await response.body?.cancel().catch(() => undefined);
