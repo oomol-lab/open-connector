@@ -4,7 +4,7 @@ import type { ProviderActionHandlers, ApiKeyProviderContext } from "../provider-
 import { compactObject, optionalRecord, optionalString } from "../../core/cast.ts";
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
-import { ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
+import { ProviderRequestError, providerUserAgent, runProviderRequest } from "../provider-runtime.ts";
 
 const service = "cohere";
 const cohereApiBaseUrl = "https://api.cohere.com";
@@ -55,19 +55,21 @@ async function coherePost(
   input: Record<string, unknown>,
   mode: "validate" | "execute" = "execute",
 ): Promise<unknown> {
-  const response = await context.fetcher(`${cohereApiBaseUrl}${path}`, {
-    method: "POST",
-    headers: cohereHeaders(context.apiKey),
-    body: JSON.stringify(compactObject(input)),
-    signal: context.signal,
-  });
+  return runProviderRequest({ label: "Cohere", signal: context.signal }, async (signal) => {
+    const response = await context.fetcher(`${cohereApiBaseUrl}${path}`, {
+      method: "POST",
+      headers: cohereHeaders(context.apiKey),
+      body: JSON.stringify(compactObject(input)),
+      signal,
+    });
 
-  await assertCohereResponse(response, mode);
-  try {
-    return await response.json();
-  } catch {
-    throw new ProviderRequestError(502, "cohere returned an invalid JSON response");
-  }
+    await assertCohereResponse(response, mode);
+    try {
+      return await response.json();
+    } catch {
+      throw new ProviderRequestError(502, "cohere returned an invalid JSON response");
+    }
+  });
 }
 
 async function cohereGet(
@@ -75,18 +77,20 @@ async function cohereGet(
   path: string,
   mode: "validate" | "execute" = "execute",
 ): Promise<unknown> {
-  const response = await context.fetcher(`${cohereApiBaseUrl}${path}`, {
-    method: "GET",
-    headers: cohereHeaders(context.apiKey, false),
-    signal: context.signal,
-  });
+  return runProviderRequest({ label: "Cohere", signal: context.signal }, async (signal) => {
+    const response = await context.fetcher(`${cohereApiBaseUrl}${path}`, {
+      method: "GET",
+      headers: cohereHeaders(context.apiKey, false),
+      signal,
+    });
 
-  await assertCohereResponse(response, mode);
-  try {
-    return await response.json();
-  } catch {
-    throw new ProviderRequestError(502, "cohere returned an invalid JSON response");
-  }
+    await assertCohereResponse(response, mode);
+    try {
+      return await response.json();
+    } catch {
+      throw new ProviderRequestError(502, "cohere returned an invalid JSON response");
+    }
+  });
 }
 
 function cohereHeaders(apiKey: string, hasJsonBody = true): Record<string, string> {

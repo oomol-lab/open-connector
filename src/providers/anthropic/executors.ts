@@ -10,6 +10,7 @@ import {
   providerInputError,
   ProviderRequestError,
   providerUserAgent,
+  runProviderRequest,
 } from "../provider-runtime.ts";
 
 const service = "anthropic";
@@ -141,19 +142,21 @@ async function anthropicRequest(
   fetcher: typeof fetch,
   signal?: AbortSignal,
 ) {
-  const response = await fetcher(`${anthropicApiBaseUrl}${request.path}`, {
-    method: request.method ?? "GET",
-    headers: anthropicHeaders(apiKey),
-    body: request.body ? JSON.stringify(request.body) : undefined,
-    signal,
-  });
+  return runProviderRequest({ label: "Anthropic", signal }, async (requestSignal) => {
+    const response = await fetcher(`${anthropicApiBaseUrl}${request.path}`, {
+      method: request.method ?? "GET",
+      headers: anthropicHeaders(apiKey),
+      body: request.body ? JSON.stringify(request.body) : undefined,
+      signal: requestSignal,
+    });
 
-  await assertAnthropicResponse(response, request.mode ?? "execute");
-  try {
-    return await response.json();
-  } catch {
-    throw new ProviderRequestError(502, "anthropic returned malformed JSON");
-  }
+    await assertAnthropicResponse(response, request.mode ?? "execute");
+    try {
+      return await response.json();
+    } catch {
+      throw new ProviderRequestError(502, "anthropic returned malformed JSON");
+    }
+  });
 }
 
 function anthropicHeaders(apiKey: string) {
