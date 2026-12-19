@@ -372,28 +372,19 @@ async function normalizeGiphyError(response: Response, mode: "validate" | "execu
 }
 
 async function readGiphyError(response: Response): Promise<{ message: string; responseId?: string }> {
+  const text = (await response.text().catch(() => "")).trim();
+  const fallback = `giphy request failed with ${response.status}`;
   try {
-    const payload = (await response.json()) as {
-      message?: unknown;
-      meta?: {
-        msg?: unknown;
-        response_id?: unknown;
-      };
-    };
+    const payload = optionalRecord(JSON.parse(text));
+    const meta = optionalRecord(payload?.meta);
 
     return {
-      message:
-        typeof payload.message === "string"
-          ? payload.message
-          : typeof payload.meta?.msg === "string"
-            ? payload.meta.msg
-            : `giphy request failed with ${response.status}`,
-      responseId: typeof payload.meta?.response_id === "string" ? payload.meta.response_id : undefined,
+      message: optionalString(payload?.message) ?? optionalString(meta?.msg) ?? fallback,
+      responseId: optionalString(meta?.response_id),
     };
   } catch {
-    const message = (await response.text().catch(() => "")) || `giphy request failed with ${response.status}`;
     return {
-      message,
+      message: text || fallback,
     };
   }
 }
