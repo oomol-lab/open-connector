@@ -37,4 +37,16 @@ describe("tinypng error handling", () => {
       new ProviderRequestError(503, "tinypng request failed with 503"),
     );
   });
+
+  it("falls back to status message for non-object JSON error bodies", async () => {
+    const fetcher: typeof fetch = async () =>
+      new Response('"Rate limited"', {
+        status: 429,
+        headers: { "content-type": "application/json" },
+      });
+
+    await expect(validateTinypngCredential({ apiKey: "test-key" }, fetcher)).rejects.toThrowError(
+      new ProviderRequestError(429, "tinypng request failed with 429"),
+    );
+  });
 });

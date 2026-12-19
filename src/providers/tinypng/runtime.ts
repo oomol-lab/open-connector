@@ -12,7 +12,7 @@ import {
   requiredString,
 } from "../../core/cast.ts";
 import { assertPublicHttpUrl, storeResponseInTransit } from "../../core/request.ts";
-import { ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
+import { ProviderRequestError, providerUserAgent, readProviderErrorTextBody } from "../provider-runtime.ts";
 
 export const tinypngApiBaseUrl: string = "https://api.tinify.com";
 const tinypngShrinkUrl = `${tinypngApiBaseUrl}/shrink`;
@@ -315,27 +315,21 @@ async function readTinypngJson<T>(response: Response, actionName: TinypngActionN
 }
 
 async function readTinypngError(response: Response) {
-  const rawText = await response.text().catch(() => "");
-  if (rawText) {
-    try {
-      const payload = JSON.parse(rawText) as {
-        error?: unknown;
-        message?: unknown;
-      };
-      if (payload && typeof payload === "object") {
-        return {
-          error: typeof payload.error === "string" ? payload.error : "provider_error",
-          message:
-            typeof payload.message === "string" ? payload.message : `tinypng request failed with ${response.status}`,
-        };
-      }
-    } catch {
-      // Fall through to return the raw non-JSON response text.
-    }
+  const fallback = `tinypng request failed with ${response.status}`;
+  const rawText = (await readProviderErrorTextBody(response, "tinypng error response")).trim();
+  if (!rawText) {
+    return { error: "provider_error", message: fallback };
   }
-
-  return {
-    error: "provider_error",
-    message: rawText.trim() || `tinypng request failed with ${response.status}`,
-  };
+  try {
+    const payload = optionalRecord(JSON.parse(rawText));
+    if (!payload) {
+      return { error: "provider_error", message: fallback };
+    }
+    return {
+      error: typeof payload.error === "string" ? payload.error : "provider_error",
+      message: typeof payload.message === "string" ? payload.message : fallback,
+    };
+  } catch {
+    return { error: "provider_error", message: rawText };
+  }
 }
