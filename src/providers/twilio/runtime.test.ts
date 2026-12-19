@@ -111,4 +111,65 @@ describe("Twilio call actions", () => {
       twilioActionHandlers.create_call({ to: "+14155551212", from: "+14155550100" }, { ...context, fetcher }),
     ).rejects.toMatchObject({ status: 400 });
   });
+
+  it("preserves non-JSON error response bodies", async () => {
+    const fetcher: ProviderFetch = async () =>
+      new Response("upstream gateway timeout", {
+        status: 504,
+        headers: { "content-type": "text/plain" },
+      });
+
+    await expect(twilioActionHandlers.get_account({}, { ...context, fetcher })).rejects.toMatchObject({
+      status: 504,
+      message: "upstream gateway timeout",
+    });
+  });
+
+  it("extracts structured JSON error messages and codes", async () => {
+    const fetcher: ProviderFetch = async () =>
+      new Response(JSON.stringify({ message: "Authenticate", code: "20003" }), {
+        status: 401,
+        headers: { "content-type": "application/json" },
+      });
+
+    await expect(twilioActionHandlers.get_account({}, { ...context, fetcher })).rejects.toMatchObject({
+      status: 401,
+      message: "Authenticate (20003)",
+    });
+  });
+
+  it("falls back to status message when error response body is empty", async () => {
+    const fetcher: ProviderFetch = async () => new Response("", { status: 503 });
+
+    await expect(twilioActionHandlers.get_account({}, { ...context, fetcher })).rejects.toMatchObject({
+      status: 503,
+      message: "Twilio request failed with 503",
+    });
+  });
+
+  it("preserves numeric Twilio error codes and falls back for non-object JSON bodies", async () => {
+    const numericCodeFetcher: ProviderFetch = async () =>
+      new Response(JSON.stringify({ message: "Authenticate", code: 20003 }), {
+        status: 401,
+        headers: { "content-type": "application/json" },
+      });
+
+    await expect(
+      twilioActionHandlers.get_account({}, { ...context, fetcher: numericCodeFetcher }),
+    ).rejects.toMatchObject({
+      status: 401,
+      message: "Authenticate (20003)",
+    });
+
+    const nullJsonFetcher: ProviderFetch = async () =>
+      new Response("null", {
+        status: 500,
+        headers: { "content-type": "application/json" },
+      });
+
+    await expect(twilioActionHandlers.get_account({}, { ...context, fetcher: nullJsonFetcher })).rejects.toMatchObject({
+      status: 500,
+      message: "Twilio request failed with 500",
+    });
+  });
 });
