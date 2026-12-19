@@ -383,10 +383,14 @@ export function createStreamingMultipartBody(
     const fileBody = firstOpen ? filePart.body : await filePart.openBody();
     firstOpen = false;
     let fileReader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+    let cancelled = false;
     let index = 0;
 
-    return new ReadableStream<Uint8Array>({
+    const stream = new ReadableStream<Uint8Array>({
       async pull(controller) {
+        if (cancelled) {
+          return;
+        }
         if (index < encodedFields.length) {
           controller.enqueue(encodedFields[index++]!);
           return;
@@ -408,9 +412,14 @@ export function createStreamingMultipartBody(
           fileReader = reader;
           try {
             const { done, value } = await reader.read();
+            if (cancelled) {
+              reader.releaseLock();
+              if (fileReader === reader) fileReader = undefined;
+              return;
+            }
             if (done) {
               reader.releaseLock();
-              fileReader = undefined;
+              if (fileReader === reader) fileReader = undefined;
               index += 1;
               controller.enqueue(trailer);
               controller.close();
@@ -422,7 +431,7 @@ export function createStreamingMultipartBody(
             return;
           } catch (error) {
             reader.releaseLock();
-            fileReader = undefined;
+            if (fileReader === reader) fileReader = undefined;
             throw error;
           }
         }
@@ -430,15 +439,29 @@ export function createStreamingMultipartBody(
         controller.close();
       },
       async cancel(reason) {
+        cancelled = true;
         if (fileReader) {
-          await fileReader.cancel(reason).catch(() => undefined);
-          fileReader.releaseLock();
-          fileReader = undefined;
+          const reader = fileReader;
+          await reader.cancel(reason).catch(() => undefined);
+          reader.releaseLock();
+          if (fileReader === reader) fileReader = undefined;
         } else if (fileBody instanceof ReadableStream && !fileBody.locked) {
           await fileBody.cancel(reason).catch(() => undefined);
         }
       },
     });
+
+    // Cloudflare Workers ignores a manual Content-Length on an ordinary ReadableStream;
+    // wrap with FixedLengthStream when available so Workers sends fixed-length framing.
+    const FixedLengthStreamCtor = (
+      globalThis as { FixedLengthStream?: new (expectedLength: number) => TransformStream<Uint8Array, Uint8Array> }
+    ).FixedLengthStream;
+    if (FixedLengthStreamCtor) {
+      const fixed = new FixedLengthStreamCtor(contentLength);
+      void stream.pipeTo(fixed.writable).catch(() => undefined);
+      return fixed.readable;
+    }
+    return stream;
   };
 
   return {

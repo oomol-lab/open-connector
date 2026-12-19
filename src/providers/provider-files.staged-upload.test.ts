@@ -427,4 +427,61 @@ describe("provider file streaming helpers", () => {
     }).formData();
     expect(await (secondForm.get("file") as File).text()).toBe("file-bytes");
   });
+
+  it("cancels cleanly during a pending multipart file read", async () => {
+    let cancelInner: (() => void) | undefined;
+    const pendingFile = new ReadableStream<Uint8Array>({
+      pull() {
+        return new Promise<void>(() => {});
+      },
+      cancel() {
+        cancelInner?.();
+      },
+    });
+    const cancelled = new Promise<void>((resolve) => {
+      cancelInner = resolve;
+    });
+    const multipart = createStreamingMultipartBody({
+      name: "file",
+      fileName: "slow.txt",
+      contentType: "text/plain",
+      body: pendingFile,
+      openBody: async () => pendingFile,
+      size: 5,
+    });
+
+    const reader = (await multipart.openBody()).getReader();
+    // Drain the preamble so the next pull awaits the inner pending read.
+    await reader.read();
+    const pendingRead = reader.read();
+    await expect(reader.cancel("aborted")).resolves.toBeUndefined();
+    await cancelled;
+    await expect(pendingRead).resolves.toEqual({ done: true, value: undefined });
+  });
+
+  it("wraps multipart streams in FixedLengthStream when the runtime provides it", async () => {
+    const expectedLengths: number[] = [];
+    class FakeFixedLengthStream extends TransformStream<Uint8Array, Uint8Array> {
+      constructor(length: number) {
+        super();
+        expectedLengths.push(length);
+      }
+    }
+    vi.stubGlobal("FixedLengthStream", FakeFixedLengthStream);
+    try {
+      const multipart = createStreamingMultipartBody({
+        name: "file",
+        fileName: "a.txt",
+        contentType: "text/plain",
+        body: new Response("abc").body!,
+        openBody: async () => new Response("abc").body!,
+        size: 3,
+      });
+      const bytes = new Uint8Array(await new Response(await multipart.openBody()).arrayBuffer());
+      expect(expectedLengths).toEqual([multipart.contentLength]);
+      expect(bytes.byteLength).toBe(multipart.contentLength);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
