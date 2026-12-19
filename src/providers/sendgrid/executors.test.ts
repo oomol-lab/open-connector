@@ -142,4 +142,56 @@ describe("sendgrid provider executors", () => {
     expect(fetcher.mock.calls[0]?.[1]?.signal).toBe(controller.signal);
     expect(fetcher.mock.calls[1]?.[1]?.signal).toBe(controller.signal);
   });
+
+  it("maps aborted requests to 504 timeouts instead of 502 errors", async () => {
+    const controller = new AbortController();
+    controller.abort(new DOMException("The operation was aborted.", "AbortError"));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+        if (init?.signal?.aborted) {
+          throw init.signal.reason;
+        }
+        return new Response("{}", { status: 200 });
+      }),
+    );
+
+    const result = await executors["sendgrid.get_account_info"]!({}, createContext(controller.signal));
+    expect(result).toMatchObject({
+      ok: false,
+      error: {
+        message: "SendGrid request timed out",
+      },
+    });
+
+    await expect(
+      credentialValidators.apiKey!(
+        { apiKey: "SG.test_key_123", values: {} },
+        {
+          fetcher: (async (_url: string | URL | Request, init?: RequestInit) => {
+            if (init?.signal?.aborted) {
+              throw init.signal.reason;
+            }
+            return new Response("{}", { status: 200 });
+          }) as unknown as typeof fetch,
+          signal: controller.signal,
+        },
+      ),
+    ).rejects.toMatchObject({ status: 504, message: "SendGrid request timed out" });
+  });
+
+  it("falls back to status message for non-object JSON error payloads", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("null", { status: 500, headers: { "content-type": "application/json" } })),
+    );
+
+    const result = await executors["sendgrid.get_account_info"]!({}, createContext());
+    expect(result).toMatchObject({
+      ok: false,
+      error: {
+        message: "SendGrid request failed with status 500",
+      },
+    });
+  });
 });

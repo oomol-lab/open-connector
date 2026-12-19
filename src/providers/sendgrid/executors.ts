@@ -6,10 +6,12 @@ import { requireApiKeyCredential } from "../provider-credentials.ts";
 import { defineProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
 import {
+  isAbortLikeError,
   providerUserAgent,
   ProviderRequestError,
   providerInputError,
   providerResponseError,
+  readProviderErrorTextBody,
 } from "../provider-runtime.ts";
 
 const sendgridDefaultBaseUrl = "https://api.sendgrid.com";
@@ -218,18 +220,18 @@ async function sendEmail(input: Record<string, unknown>, context: SendgridAction
     };
   }
 
-  const error = await readSendgridError(response);
+  const error = await readSendgridError(response, context.signal);
   throw mapSendgridError(response.status, error.message, "execute");
 }
 
 async function requestSendgridJson(input: SendgridRequestOptions) {
   const response = await sendgridFetch(input);
   if (!response.ok) {
-    const error = await readSendgridError(response);
+    const error = await readSendgridError(response, input.signal);
     throw mapSendgridError(response.status, error.message, input.mode);
   }
 
-  return readSendgridJsonObject(response);
+  return readSendgridJsonObject(response, input.signal);
 }
 
 async function probeSendgridScopes(
@@ -248,7 +250,7 @@ async function probeSendgridScopes(
   });
 
   if (response.ok) {
-    const objectPayload = await readSendgridJsonObject(response);
+    const objectPayload = await readSendgridJsonObject(response, signal);
     const scopes = readStringArray(objectPayload.scopes);
     const email = await tryLoadSendgridUserEmail(apiKey, baseUrl, fetcher, signal);
 
@@ -267,7 +269,7 @@ async function probeSendgridScopes(
     };
   }
 
-  return normalizeValidationFailure(response);
+  return normalizeValidationFailure(response, signal);
 }
 
 async function probeSendgridUserEmail(
@@ -286,7 +288,7 @@ async function probeSendgridUserEmail(
   });
 
   if (response.ok) {
-    const objectPayload = await readSendgridJsonObject(response);
+    const objectPayload = await readSendgridJsonObject(response, signal);
     const email = optionalRawString(objectPayload?.email);
     return {
       status: "accepted",
@@ -302,7 +304,7 @@ async function probeSendgridUserEmail(
     };
   }
 
-  return normalizeValidationFailure(response);
+  return normalizeValidationFailure(response, signal);
 }
 
 async function probeSendgridAccountInfo(
@@ -321,7 +323,7 @@ async function probeSendgridAccountInfo(
   });
 
   if (response.ok) {
-    await readSendgridJsonObject(response);
+    await readSendgridJsonObject(response, signal);
     return {
       status: "accepted",
       result: {
@@ -334,7 +336,7 @@ async function probeSendgridAccountInfo(
     };
   }
 
-  return normalizeValidationFailure(response);
+  return normalizeValidationFailure(response, signal);
 }
 
 async function probeSendgridTemplates(
@@ -357,7 +359,7 @@ async function probeSendgridTemplates(
   });
 
   if (response.ok) {
-    await readSendgridJsonObject(response);
+    await readSendgridJsonObject(response, signal);
     return {
       status: "accepted",
       result: {
@@ -370,7 +372,7 @@ async function probeSendgridTemplates(
     };
   }
 
-  return normalizeValidationFailure(response);
+  return normalizeValidationFailure(response, signal);
 }
 
 async function probeSendgridMailSend(
@@ -403,7 +405,7 @@ async function probeSendgridMailSend(
     };
   }
 
-  return normalizeValidationFailure(response);
+  return normalizeValidationFailure(response, signal);
 }
 
 async function tryLoadSendgridUserEmail(apiKey: string, baseUrl: string, fetcher: typeof fetch, signal?: AbortSignal) {
@@ -420,12 +422,12 @@ async function tryLoadSendgridUserEmail(apiKey: string, baseUrl: string, fetcher
     return null;
   }
 
-  const objectPayload = await readSendgridJsonObject(response);
+  const objectPayload = await readSendgridJsonObject(response, signal);
   return optionalRawString(objectPayload?.email) ?? null;
 }
 
-async function normalizeValidationFailure(response: Response): Promise<ValidationProbeResult> {
-  const error = await readSendgridError(response);
+async function normalizeValidationFailure(response: Response, signal?: AbortSignal): Promise<ValidationProbeResult> {
+  const error = await readSendgridError(response, signal);
   if (response.status === 401 || response.status === 403) {
     return { status: "continue" };
   }
@@ -464,11 +466,14 @@ async function sendgridFetch(input: SendgridRequestOptions) {
       signal: input.signal,
     });
   } catch (error) {
+    if (input.signal?.aborted || isAbortLikeError(error)) {
+      throw new ProviderRequestError(504, "SendGrid request timed out");
+    }
     throw new ProviderRequestError(502, error instanceof Error ? error.message : "SendGrid request failed");
   }
 }
 
-async function readSendgridJsonObject(response: Response) {
+async function readSendgridJsonObject(response: Response, signal?: AbortSignal) {
   try {
     const payload = (await response.json()) as unknown;
     const objectPayload = optionalRecord(payload);
@@ -479,6 +484,9 @@ async function readSendgridJsonObject(response: Response) {
   } catch (error) {
     if (error instanceof ProviderRequestError) {
       throw error;
+    }
+    if (signal?.aborted || isAbortLikeError(error)) {
+      throw new ProviderRequestError(504, "SendGrid request timed out");
     }
     throw new ProviderRequestError(502, "SendGrid returned invalid JSON");
   }
@@ -515,42 +523,35 @@ function mapSendgridError(status: number, message: string, mode: "validate" | "e
   return providerResponseError(message);
 }
 
-async function readSendgridError(response: Response): Promise<SendgridErrorInfo> {
-  const rawText = await response.text().catch(() => "");
-  if (rawText) {
-    try {
-      const payload = JSON.parse(rawText) as {
-        errors?: Array<{ message?: unknown }>;
-        error?: unknown;
-        message?: unknown;
-      };
-      const firstError = Array.isArray(payload.errors)
-        ? payload.errors.find(
-            (item): item is { message: string } =>
-              !!item && typeof item === "object" && typeof item.message === "string",
-          )
-        : null;
-
-      return {
-        message:
-          firstError?.message ??
-          (typeof payload.message === "string"
-            ? payload.message
-            : typeof payload.error === "string"
-              ? payload.error
-              : `SendGrid request failed with status ${response.status}`),
-      };
-    } catch {
-      const trimmed = rawText.trim();
-      if (trimmed) {
-        return { message: trimmed };
-      }
-    }
+async function readSendgridError(response: Response, signal?: AbortSignal): Promise<SendgridErrorInfo> {
+  const fallback = `SendGrid request failed with status ${response.status}`;
+  const rawText = (await readProviderErrorTextBody(response, "SendGrid error response", signal)).trim();
+  if (!rawText) {
+    return { message: fallback };
   }
+  try {
+    const payload = optionalRecord(JSON.parse(rawText));
+    if (!payload) {
+      return { message: fallback };
+    }
+    const firstError = Array.isArray(payload.errors)
+      ? payload.errors.find(
+          (item): item is { message: string } => !!item && typeof item === "object" && typeof item.message === "string",
+        )
+      : null;
 
-  return {
-    message: `SendGrid request failed with status ${response.status}`,
-  };
+    return {
+      message:
+        firstError?.message ??
+        (typeof payload.message === "string"
+          ? payload.message
+          : typeof payload.error === "string"
+            ? payload.error
+            : fallback),
+    };
+  } catch {
+    return { message: rawText };
+  }
 }
 
 function buildSendgridMailSendBody(input: Record<string, unknown>) {
