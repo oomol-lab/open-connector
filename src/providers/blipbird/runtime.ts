@@ -246,24 +246,34 @@ async function readBlipbird(
       },
     });
     const result = requiredResponseRecord(payload, "Blipbird response");
-    // A missing profile is reported in the response body even with HTTP 200.
-    if (result.status === "error" || result.status === "failed") {
-      const message = optionalString(result.msg) ?? optionalString(result.message) ?? "Blipbird lookup failed";
+    // Some lookups report errors in a successful HTTP response.
+    const error = optionalString(result.error);
+    if (result.status === "error" || result.status === "failed" || (result.status == null && error)) {
+      const message = optionalString(result.msg) ?? optionalString(result.message) ?? error ?? "Blipbird lookup failed";
       const status = Number(result.code);
       if ([400, 401, 402, 403, 404, 422, 429, 500, 502, 503, 504].includes(status)) {
         throw createJsonRequestError("Blipbird", status, { message }, phase);
       }
-      const reason = `${result.code ?? ""} ${message}`.replace(/[_-]/g, " ");
-      if (/rate limit|too many requests/i.test(reason)) {
+      // An upstream diagnostic may mention a limit or balance without reporting one.
+      const reasons = [optionalString(result.code), error, message].map((value) => value?.replace(/[_-]/g, " ") ?? "");
+      if (reasons.some((text) => /^(?:rate limit(?:ed| exceeded)?|too many requests)\b/i.test(text))) {
         throw new ProviderRequestError(429, message);
       }
-      if (/insufficient (credits?|balance)|out of credits|credits? (exhausted|is not enough)/i.test(reason)) {
+      if (
+        reasons.some((text) =>
+          /^(?:insufficient (?:credits?|balance)|out of credits|credits? (?:exhausted|is not enough))\b/i.test(text),
+        )
+      ) {
         throw new ProviderRequestError(402, message);
       }
-      if (/invalid api ?key|api ?key (invalid|revoked|expired)|unauthorized|forbidden/i.test(reason)) {
+      if (
+        reasons.some((text) =>
+          /^(?:invalid api ?key|api ?key (?:is )?(?:invalid|revoked|expired)|unauthorized|forbidden)\b/i.test(text),
+        )
+      ) {
         throw createJsonRequestError("Blipbird", 401, { message }, phase);
       }
-      if (/invalid|not found/i.test(reason)) {
+      if (reasons.some((text) => /^(?:invalid\b|(?:user |tweet |profile )?not found\b)/i.test(text))) {
         throw new ProviderRequestError(400, message);
       }
       throw new ProviderRequestError(500, message);

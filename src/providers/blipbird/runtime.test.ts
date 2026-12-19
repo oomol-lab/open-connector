@@ -44,10 +44,21 @@ describe("Blipbird reads", () => {
     ],
     [{ status: "error", code: 503, msg: "Invalid upstream response" }, { status: 503 }],
     [{ status: "error", msg: "Upstream failed" }, { status: 500 }],
+    [{ status: "error", msg: "Could not load rate limit configuration" }, { status: 500 }],
+    [{ status: "error", msg: 'Could not load the "Insufficient credits" template' }, { status: 500 }],
+    [{ error: "Too Many Requests", message: "Please retry later" }, { status: 429 }],
+    [{ error: "Unauthorized", message: "Insufficient credits" }, { status: 402 }],
   ])("preserves the failure category for HTTP 200 %o", async (body, expected) => {
     await expect(blipbirdHandlers.get_user({ userName: "test" }, contextFor(body).context)).rejects.toMatchObject(
       expected,
     );
+  });
+  it("allows a successful page with an empty error field", async () => {
+    const page = { status: "success", tweets: [], error: null };
+    const { context } = contextFor(page);
+    await expect(
+      blipbirdHandlers.advanced_search_tweets({ query: "test", queryType: "Latest" }, context),
+    ).resolves.toEqual(page);
   });
   it("round-trips search operators and opaque cursors", async () => {
     const page = { tweets: [], has_next_page: true, next_cursor: "next==" };
