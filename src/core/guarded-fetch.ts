@@ -397,10 +397,12 @@ export function createGuardedFetch(options: GuardedFetchOptions = {}): typeof fe
         for (const name of bodyHeaders) {
           headers.delete(name);
         }
-      } else if (replayableBody) {
-        body = await replayableBody.openBody();
-      } else if (body !== undefined && body !== null && !isReplayableBody(body)) {
-        throw createError("redirect cannot be followed because the request body is not replayable");
+      } else if (body !== undefined && body !== null) {
+        if (replayableBody) {
+          body = await replayableBody.openBody();
+        } else if (!isReplayableBody(body)) {
+          throw createError("redirect cannot be followed because the request body is not replayable");
+        }
       }
       if (guardedNext.origin !== url.origin) {
         for (const name of [...headers.keys()]) {

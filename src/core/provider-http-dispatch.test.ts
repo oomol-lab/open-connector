@@ -677,4 +677,37 @@ describe("provider HTTP dispatch", () => {
       { url: "https://target.example/upload", auth: null, body: "streamed-upload", contentLength: "15" },
     ]);
   });
+
+  it("does not reopen a replayable body after a 303 rewrites POST to GET", async () => {
+    const openBody = vi.fn(async () => new Response("unused").body);
+    const seen: Array<{ url: string; method: string; hasBody: boolean }> = [];
+    const transport = vi.fn<typeof fetch>().mockImplementation(async (url, init) => {
+      seen.push({
+        url: String(url),
+        method: (init?.method ?? "GET").toUpperCase(),
+        hasBody: init?.body !== undefined && init?.body !== null,
+      });
+      if (seen.length === 1) {
+        return new Response(null, { status: 303, headers: { location: "https://origin.example/step-2" } });
+      }
+      if (seen.length === 2) {
+        return new Response(null, { status: 302, headers: { location: "https://origin.example/done" } });
+      }
+      return new Response("ok", { status: 200 });
+    });
+    const fetcher = createGuardedFetch({ fetch: transport, lookup: null });
+    const response = await fetchWithReplayableBody(
+      fetcher,
+      "https://origin.example/upload",
+      { method: "POST", headers: { "content-length": "7", "content-type": "text/plain" } },
+      { initialBody: new Response("payload").body, openBody },
+    );
+    expect(response.status).toBe(200);
+    expect(openBody).not.toHaveBeenCalled();
+    expect(seen).toEqual([
+      { url: "https://origin.example/upload", method: "POST", hasBody: true },
+      { url: "https://origin.example/step-2", method: "GET", hasBody: false },
+      { url: "https://origin.example/done", method: "GET", hasBody: false },
+    ]);
+  });
 });
