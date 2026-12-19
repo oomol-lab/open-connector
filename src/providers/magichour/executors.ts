@@ -3,7 +3,7 @@ import type { ApiKeyProviderContext } from "../provider-executors.ts";
 
 import { optionalRecord, optionalString, looseArray } from "../../core/cast.ts";
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
-import { withUploadSource } from "../provider-files.ts";
+import { createUploadRequestInit, withUploadSource } from "../provider-files.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
 import { createProviderFetch } from "../provider-runtime.ts";
 import {
@@ -91,19 +91,18 @@ async function uploadAsset(values: Record<string, unknown>, context: ApiKeyProvi
           if (!uploadUrl || !filePath)
             throw providerResponseError("Magic Hour upload response is missing upload_url or file_path");
           const uploadFetch = createProviderFetch({ fetch: fetcher });
-          const init: RequestInit & { duplex?: "half" } = {
-            method: "PUT",
-            headers: {
-              "content-type": source.contentType ?? "application/octet-stream",
-              "content-length": String(source.size),
-            },
-            body: source.body,
-            signal,
-          };
-          if (source.body instanceof ReadableStream) {
-            init.duplex = "half";
-          }
-          const response = await uploadFetch(uploadUrl, init);
+          const response = await uploadFetch(
+            uploadUrl,
+            createUploadRequestInit(
+              {
+                method: "PUT",
+                headers: { "content-type": source.contentType ?? "application/octet-stream" },
+                signal,
+              },
+              source.body,
+              source.size,
+            ),
+          );
           await response.body?.cancel();
           if (!response.ok)
             throw new ProviderRequestError(

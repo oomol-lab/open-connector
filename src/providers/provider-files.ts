@@ -6,6 +6,7 @@ import { readBoundedResponseBytes, storeResponseInTransit } from "../core/reques
 import {
   ProviderRequestError,
   createProviderFetch,
+  createProviderTimeout,
   isAbortLikeError,
   isAbortSignalError,
   providerInputError,
@@ -185,6 +186,7 @@ interface StagedUploadSourceInput {
   url: string;
   fieldName: string;
   maximumBytes: number;
+  timeoutMs?: number;
 }
 
 interface StagedUploadSource {
@@ -201,20 +203,35 @@ export async function withStagedUploadSource<T>(
 ): Promise<T> {
   const store = context.transitFiles;
   if (!store) throw providerInputError("This upload requires transit file storage.");
-  const response = await createProviderFetch({ fetch: context.fetcher })(input.url, { signal: context.signal });
-  if (!response.ok || !response.body) {
-    await response.body?.cancel();
-    throw providerInputError(`${input.fieldName} download failed with HTTP ${response.status}`);
+  // Only wrap with a local timeout when explicitly requested so callers that already
+  // run inside runProviderRequest keep receiving their exact signal and abort reason.
+  const timeout = input.timeoutMs !== undefined ? createProviderTimeout(context.signal, input.timeoutMs) : undefined;
+  const downloadSignal = timeout ? timeout.signal : context.signal;
+  let staged: Awaited<ReturnType<typeof storeResponseInTransit>>;
+  let contentType: string | undefined;
+  try {
+    const response = await createProviderFetch({ fetch: context.fetcher })(input.url, { signal: downloadSignal });
+    if (!response.ok || !response.body) {
+      await response.body?.cancel();
+      throw providerInputError(`${input.fieldName} download failed with HTTP ${response.status}`);
+    }
+    staged = await storeResponseInTransit(response, store, {
+      maxBytes: input.maximumBytes,
+      name: "provider-upload",
+      mimeType: "application/octet-stream",
+      fieldName: input.fieldName,
+      createError: providerInputError,
+      signal: downloadSignal,
+    });
+    contentType = response.headers.get("content-type") ?? undefined;
+  } catch (error) {
+    if (timeout?.didTimeout()) {
+      throw new ProviderRequestError(504, `${input.fieldName} request timed out`);
+    }
+    throw error;
+  } finally {
+    timeout?.cleanup();
   }
-
-  const staged = await storeResponseInTransit(response, store, {
-    maxBytes: input.maximumBytes,
-    name: "provider-upload",
-    mimeType: "application/octet-stream",
-    fieldName: input.fieldName,
-    createError: providerInputError,
-    signal: context.signal,
-  });
 
   let body: ReadableStream<Uint8Array> | null = null;
   try {
@@ -226,7 +243,7 @@ export async function withStagedUploadSource<T>(
     return await upload({
       body,
       size: staged.sizeBytes,
-      contentType: response.headers.get("content-type") ?? undefined,
+      contentType,
     });
   } finally {
     if (body && !body.locked) await body.cancel().catch(() => undefined);
@@ -234,7 +251,7 @@ export async function withStagedUploadSource<T>(
   }
 }
 
-export interface PreparedUploadSource {
+interface PreparedUploadSource {
   contentType?: string;
   body: ReadableStream<Uint8Array> | Uint8Array<ArrayBuffer>;
   size: number;
@@ -248,20 +265,46 @@ interface UploadSourceWithFallbackInput {
 }
 
 /**
- * Stream an upload source through scoped transit storage when available,
- * falling back to bounded in-memory buffering otherwise.
+ * Build a fetch `RequestInit` for a measured byte or stream upload body.
+ * Sets `content-length` when absent and enables `duplex: "half"` for streams.
+ */
+export function createUploadRequestInit(
+  init: Omit<RequestInit, "body"> & { headers?: HeadersInit },
+  body: ReadableStream<Uint8Array> | Uint8Array<ArrayBuffer>,
+  sizeBytes: number,
+): RequestInit & { duplex?: "half" } {
+  const headers = new Headers(init.headers);
+  if (!headers.has("content-length")) {
+    headers.set("content-length", String(sizeBytes));
+  }
+  const requestInit: RequestInit & { duplex?: "half" } = {
+    ...init,
+    headers,
+    body,
+  };
+  if (body instanceof ReadableStream) {
+    requestInit.duplex = "half";
+  }
+  return requestInit;
+}
+
+/**
+ * Stream an upload source through scoped transit storage only when the backend
+ * supports `createFromStream`, falling back to bounded in-memory buffering otherwise.
  */
 export async function withUploadSource<T>(
   input: UploadSourceWithFallbackInput,
   context: FileTransferContext,
   upload: (source: PreparedUploadSource) => Promise<T>,
 ): Promise<T> {
-  if (context.transitFiles) {
+  const store = context.transitFiles;
+  if (store?.createFromStream) {
     return withStagedUploadSource(
       {
         url: input.url,
         fieldName: input.fieldName,
-        maximumBytes: input.maximumBytes ?? context.transitFiles.maxBytes,
+        maximumBytes: input.maximumBytes ?? Math.min(store.maxBytes, defaultUploadSourceMaxBytes),
+        timeoutMs: input.timeoutMs ?? 15_000,
       },
       context,
       upload,
@@ -275,6 +318,9 @@ export async function withUploadSource<T>(
     timeoutMs: input.timeoutMs,
     signal: context.signal,
   });
+  if (source.bytes.byteLength === 0) {
+    throw providerInputError(`${input.fieldName} returned an empty file`);
+  }
   return upload({
     body: source.bytes as Uint8Array<ArrayBuffer>,
     size: source.bytes.byteLength,

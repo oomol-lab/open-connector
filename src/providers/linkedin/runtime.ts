@@ -3,7 +3,7 @@ import type { OAuthProviderContext } from "../provider-executors.ts";
 
 import { compactObject, optionalBoolean, optionalRecord, optionalString } from "../../core/cast.ts";
 import { readOAuthScopes } from "../../oauth/oauth-scopes.ts";
-import { withUploadSource } from "../provider-files.ts";
+import { createUploadRequestInit, withUploadSource } from "../provider-files.ts";
 import {
   createProviderFetch,
   providerInputError,
@@ -117,21 +117,22 @@ async function uploadLinkedinImage(
         ) {
           throw providerResponseError("LinkedIn returned an unsupported image upload URL");
         }
-        const init: RequestInit & { duplex?: "half" } = {
-          method: "PUT",
-          headers: {
-            "authorization": `Bearer ${context.accessToken}`,
-            "content-type": "application/octet-stream",
-            "content-length": String(source.size),
-          },
-          body: source.body,
-          redirect: "manual",
-          signal,
-        };
-        if (source.body instanceof ReadableStream) {
-          init.duplex = "half";
-        }
-        const upload = await createProviderFetch({ fetch: context.fetcher })(target.toString(), init);
+        const upload = await createProviderFetch({ fetch: context.fetcher })(
+          target.toString(),
+          createUploadRequestInit(
+            {
+              method: "PUT",
+              headers: {
+                "authorization": `Bearer ${context.accessToken}`,
+                "content-type": "application/octet-stream",
+              },
+              redirect: "manual",
+              signal,
+            },
+            source.body,
+            source.size,
+          ),
+        );
         if (upload.status >= 300 && upload.status < 400) {
           await upload.body?.cancel();
           throw providerResponseError("LinkedIn image upload returned an unexpected redirect");

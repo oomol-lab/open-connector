@@ -12,7 +12,7 @@ import {
 } from "../../core/cast.ts";
 import { assertPublicHttpUrl, encodePathSegment, storeResponseInTransit } from "../../core/request.ts";
 import { normalizeNeonArray, normalizeNeonObject, requestNeonJson } from "../neon/runtime.ts";
-import { readTransitFileInput, withUploadSource } from "../provider-files.ts";
+import { createUploadRequestInit, readTransitFileInput, withUploadSource } from "../provider-files.ts";
 import {
   providerInputError,
   ProviderRequestError,
@@ -240,20 +240,18 @@ async function putObject(input: Record<string, unknown>, context: ApiKeyProvider
     });
 
     return runProviderRequest({ label: "Neon Object Storage upload", signal: context.signal }, async (signal) => {
-      const headers = new Headers(presigned.headers);
-      if (!headers.has("content-length")) {
-        headers.set("content-length", String(content.sizeBytes));
-      }
-      const init: RequestInit & { duplex?: "half" } = {
-        method: presigned.method,
-        headers,
-        body: content.body,
-        signal,
-      };
-      if (content.body instanceof ReadableStream) {
-        init.duplex = "half";
-      }
-      const response = await context.fetcher(presigned.url, init);
+      const response = await context.fetcher(
+        presigned.url,
+        createUploadRequestInit(
+          {
+            method: presigned.method,
+            headers: presigned.headers,
+            signal,
+          },
+          content.body,
+          content.sizeBytes,
+        ),
+      );
       if (!response.ok) {
         throw await storageResponseError(response, objectKey, signal);
       }

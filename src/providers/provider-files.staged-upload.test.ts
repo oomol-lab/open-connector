@@ -240,11 +240,34 @@ describe("provider file streaming helpers", () => {
     expect(await input.file.text()).toBe("hello");
   });
 
-  it("streams withUploadSource when transitFiles is present and falls back otherwise", async () => {
-    const f = fixture();
+  it("streams withUploadSource only when transitFiles implements createFromStream", async () => {
+    const streamedFiles = new Map<string, File>();
+    const streamingStore: TransitFileStore = {
+      maxBytes: 100 * 1024 * 1024,
+      create: vi.fn(async () => {
+        throw new Error("should not buffer when createFromStream exists");
+      }),
+      createFromStream: vi.fn(async (file: { body: ReadableStream<Uint8Array>; name: string; mimeType: string }) => {
+        const bytes = new Uint8Array(await new Response(file.body).arrayBuffer());
+        const stored = new File([bytes], file.name, { type: file.mimeType });
+        streamedFiles.set("staged", stored);
+        return {
+          fileId: "staged",
+          downloadUrl: "https://example.com/staged",
+          sizeBytes: stored.size,
+          name: stored.name,
+          mimeType: stored.type,
+        };
+      }),
+      read: async (id) => {
+        const file = streamedFiles.get(id)!;
+        return { file, sizeBytes: file.size, name: file.name, mimeType: file.type };
+      },
+      delete: async (id) => streamedFiles.delete(id),
+    };
     const streamed = await withUploadSource(
       { url: "https://8.8.8.8/file", fieldName: "fileUrl" },
-      { fetcher: async () => new Response("streamed-body"), transitFiles: f.store },
+      { fetcher: async () => new Response("streamed-body"), transitFiles: streamingStore },
       async (source) => {
         expect(source.body).toBeInstanceOf(ReadableStream);
         expect(source.size).toBe(13);
@@ -252,17 +275,54 @@ describe("provider file streaming helpers", () => {
       },
     );
     expect(streamed).toBe("streamed-body");
-    expect(f.files.size).toBe(0);
+    expect(streamingStore.createFromStream).toHaveBeenCalledOnce();
+    expect(streamedFiles.size).toBe(0);
 
-    const buffered = await withUploadSource(
+    const nonStreamingStore: TransitFileStore = {
+      maxBytes: 100 * 1024 * 1024,
+      create: vi.fn(async () => {
+        throw new Error("should not stage onto non-streaming backend");
+      }),
+      read: async () => {
+        throw new Error("unused");
+      },
+      delete: async () => false,
+    };
+    const nonStreamingFallback = await withUploadSource(
       { url: "https://8.8.8.8/file", fieldName: "fileUrl" },
-      { fetcher: async () => new Response("buffered-body") },
+      { fetcher: async () => new Response("direct-buffer"), transitFiles: nonStreamingStore },
       async (source) => {
         expect(source.body).toBeInstanceOf(Uint8Array);
         expect(source.size).toBe(13);
         return new TextDecoder().decode(source.body as Uint8Array);
       },
     );
-    expect(buffered).toBe("buffered-body");
+    expect(nonStreamingFallback).toBe("direct-buffer");
+    expect(nonStreamingStore.create).not.toHaveBeenCalled();
+
+    await expect(
+      withUploadSource(
+        { url: "https://8.8.8.8/empty", fieldName: "fileUrl" },
+        { fetcher: async () => new Response("") },
+        vi.fn(),
+      ),
+    ).rejects.toThrow("fileUrl returned an empty file");
+  });
+
+  it("times out stalled staged source downloads", async () => {
+    const f = fixture();
+    await expect(
+      withStagedUploadSource(
+        { url: "https://8.8.8.8/slow", fieldName: "fileUrl", maximumBytes: 16, timeoutMs: 25 },
+        {
+          transitFiles: f.store,
+          fetcher: (_url, init) =>
+            new Promise<Response>((_resolve, reject) => {
+              init?.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true });
+            }),
+        },
+        vi.fn(),
+      ),
+    ).rejects.toMatchObject({ status: 504, message: "fileUrl request timed out" });
   });
 });
