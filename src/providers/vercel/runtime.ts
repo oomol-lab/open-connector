@@ -22,6 +22,7 @@ import {
   runProviderRequest,
   ProviderRequestError,
   providerUserAgent,
+  readProviderErrorTextBody,
   requiredResponseRecord,
 } from "../provider-runtime.ts";
 
@@ -1039,37 +1040,36 @@ async function readVercelError(response: Response): Promise<{
   code: string;
   message: string;
 }> {
-  try {
-    const payload = (await response.json()) as {
-      error?: {
-        code?: unknown;
-        message?: unknown;
-      };
-      message?: unknown;
-      code?: unknown;
-    };
-
-    return {
-      code:
-        typeof payload.error?.code === "string"
-          ? payload.error.code
-          : typeof payload.code === "string"
-            ? payload.code
-            : "provider_error",
-      message:
-        typeof payload.error?.message === "string"
-          ? payload.error.message
-          : typeof payload.message === "string"
-            ? payload.message
-            : `vercel request failed with ${response.status}`,
-    };
-  } catch {
-    const message = (await response.text().catch(() => "")) || `vercel request failed with ${response.status}`;
-    return {
-      code: "provider_error",
-      message,
-    };
+  const rawText = (await readProviderErrorTextBody(response, "vercel error response")).trim();
+  if (rawText) {
+    try {
+      const payload = optionalRecord(JSON.parse(rawText));
+      if (payload) {
+        const nestedError = optionalRecord(payload.error);
+        return {
+          code:
+            typeof nestedError?.code === "string"
+              ? nestedError.code
+              : typeof payload.code === "string"
+                ? payload.code
+                : "provider_error",
+          message:
+            typeof nestedError?.message === "string"
+              ? nestedError.message
+              : typeof payload.message === "string"
+                ? payload.message
+                : `vercel request failed with ${response.status}`,
+        };
+      }
+    } catch {
+      // Fall through to plain-text error handling below.
+    }
   }
+
+  return {
+    code: "provider_error",
+    message: rawText || `vercel request failed with ${response.status}`,
+  };
 }
 
 function normalizeVercelUser(payload: VercelUserResponse): VercelUser {

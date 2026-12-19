@@ -796,3 +796,71 @@ describe("Vercel webhook actions", () => {
     ).rejects.toMatchObject({ status: 502, message: "vercel returned an empty response" });
   });
 });
+
+describe("Vercel error response parsing", () => {
+  it("preserves non-JSON error response bodies instead of failing on a consumed stream", async () => {
+    await expect(
+      vercelActionHandlers.list_projects(
+        {},
+        actionContext(
+          async () =>
+            new Response("  upstream gateway timeout  ", {
+              status: 504,
+              headers: { "content-type": "text/plain" },
+            }),
+        ),
+      ),
+    ).rejects.toMatchObject({
+      status: 504,
+      message: "upstream gateway timeout",
+      details: { code: "provider_error", message: "upstream gateway timeout" },
+    });
+  });
+
+  it("handles non-object JSON error payloads without losing the body", async () => {
+    await expect(
+      vercelActionHandlers.list_projects(
+        {},
+        actionContext(
+          async () =>
+            new Response("null", {
+              status: 500,
+              headers: { "content-type": "application/json" },
+            }),
+        ),
+      ),
+    ).rejects.toMatchObject({
+      status: 500,
+      message: "null",
+      details: { code: "provider_error", message: "null" },
+    });
+  });
+
+  it("extracts structured JSON error code and message", async () => {
+    await expect(
+      vercelActionHandlers.list_projects(
+        {},
+        actionContext(async () =>
+          Response.json({ error: { code: "forbidden", message: "Missing team scope" } }, { status: 403 }),
+        ),
+      ),
+    ).rejects.toMatchObject({
+      status: 403,
+      message: "Missing team scope",
+      details: { code: "forbidden", message: "Missing team scope" },
+    });
+  });
+
+  it("falls back to status text when the error body is empty", async () => {
+    await expect(
+      vercelActionHandlers.list_projects(
+        {},
+        actionContext(async () => new Response("   ", { status: 502 })),
+      ),
+    ).rejects.toMatchObject({
+      status: 502,
+      message: "vercel request failed with 502",
+      details: { code: "provider_error", message: "vercel request failed with 502" },
+    });
+  });
+});
