@@ -16,6 +16,7 @@ import {
   ProviderRequestError,
   providerResponseError,
   providerUserAgent,
+  readProviderErrorTextBody,
   readProviderJsonBody,
 } from "../provider-runtime.ts";
 
@@ -604,14 +605,16 @@ async function assertFalAiResponse(response: Response, mode: FalAiRequestMode): 
 }
 
 async function readFalAiError(response: Response): Promise<{ detail: string | undefined; message: string }> {
+  const fallback = `fal_ai request failed with ${response.status}`;
+  const rawText = (await readProviderErrorTextBody(response, "fal_ai error response")).trim();
+  if (!rawText) {
+    return { detail: undefined, message: fallback };
+  }
   try {
-    const payload = (await response.json()) as {
-      detail?: unknown;
-      message?: unknown;
-      error?: unknown;
-      status?: unknown;
-    };
-
+    const payload = optionalRecord(JSON.parse(rawText));
+    if (!payload) {
+      return { detail: undefined, message: fallback };
+    }
     const detail =
       typeof payload.detail === "string"
         ? payload.detail
@@ -625,18 +628,12 @@ async function readFalAiError(response: Response): Promise<{ detail: string | un
       optionalString(payload.error) ??
       detail ??
       optionalString(payload.status) ??
-      `fal_ai request failed with ${response.status}`;
+      fallback;
 
-    return {
-      detail,
-      message,
-    };
+    return { detail, message };
   } catch {
-    const message = (await response.text().catch(() => "")) || `fal_ai request failed with ${response.status}`;
-    return {
-      detail: undefined,
-      message,
-    };
+    // Non-JSON error bodies (e.g. proxy or gateway errors) fall through to rawText.
+    return { detail: undefined, message: rawText };
   }
 }
 
