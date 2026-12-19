@@ -74,7 +74,6 @@
       "src/providers/rocket_reach/executors.ts": 1,
       "src/providers/saucelabs/runtime.ts": 1,
       "src/providers/scrape_do/executors.ts": 2,
-      "src/providers/scrape_graph_ai/executors.ts": 2,
       "src/providers/scrapfly/executors.ts": 2,
       "src/providers/scrapingant/executors.ts": 2,
       "src/providers/scrapingdog/executors.ts": 2,
