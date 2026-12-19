@@ -6,6 +6,7 @@ import { readBoundedResponseBytes, storeResponseInTransit } from "../core/reques
 import {
   ProviderRequestError,
   createProviderFetch,
+  defaultProviderJsonMaxResponseBytes,
   isAbortLikeError,
   isAbortSignalError,
   providerInputError,
@@ -57,7 +58,7 @@ export async function downloadUploadSource(
         throw providerInputError(`${input.fieldName} download failed with HTTP ${response.status}`);
       }
       const bytes = await readBoundedResponseBytes(response, {
-        maxBytes: input.maximumBytes ?? 20 * 1024 * 1024,
+        maxBytes: input.maximumBytes ?? defaultProviderJsonMaxResponseBytes,
         fieldName: input.fieldName,
         createError: providerInputError,
         signal,
@@ -127,21 +128,21 @@ export async function uploadProviderUrlToTransitFile(
   }
 
   const mimeType = response.headers.get("content-type") ?? "application/octet-stream";
-  const bytes = await readTransitBody(() =>
-    readBoundedResponseBytes(response, {
-      maxBytes: transitFiles.maxBytes,
+  const upload = await readTransitBody(() =>
+    storeResponseInTransit(response, transitFiles, {
+      name: input.name,
+      mimeType,
       fieldName: input.name,
       createError: (message) => new ProviderRequestError(413, message),
       signal: context.signal,
     }),
   );
-  const upload = await transitFiles.create(new File([Uint8Array.from(bytes)], input.name, { type: mimeType }));
   return {
     fileId: upload.fileId,
     downloadUrl: upload.downloadUrl,
     sizeBytes: upload.sizeBytes,
     name: input.name,
-    mimeType,
+    mimeType: upload.mimeType,
   };
 }
 
@@ -168,7 +169,7 @@ export async function readTransitFileInput(
   const file =
     name === stored.file.name && mimeType === stored.file.type
       ? stored.file
-      : new File([await stored.file.arrayBuffer()], name, { type: mimeType });
+      : new File([stored.file], name, { type: mimeType });
 
   return {
     fileId,
@@ -230,4 +231,52 @@ export async function withStagedUploadSource<T>(
     if (body && !body.locked) await body.cancel().catch(() => undefined);
     await store.delete(staged.fileId).catch(() => undefined);
   }
+}
+
+export interface PreparedUploadSource {
+  contentType?: string;
+  body: ReadableStream<Uint8Array> | Uint8Array<ArrayBuffer>;
+  size: number;
+}
+
+interface UploadSourceWithFallbackInput {
+  url: string;
+  fieldName: string;
+  maximumBytes?: number;
+  timeoutMs?: number;
+}
+
+/**
+ * Stream an upload source through scoped transit storage when available,
+ * falling back to bounded in-memory buffering otherwise.
+ */
+export async function withUploadSource<T>(
+  input: UploadSourceWithFallbackInput,
+  context: FileTransferContext,
+  upload: (source: PreparedUploadSource) => Promise<T>,
+): Promise<T> {
+  if (context.transitFiles) {
+    return withStagedUploadSource(
+      {
+        url: input.url,
+        fieldName: input.fieldName,
+        maximumBytes: input.maximumBytes ?? context.transitFiles.maxBytes,
+      },
+      context,
+      upload,
+    );
+  }
+  const source = await downloadUploadSource({
+    url: input.url,
+    fieldName: input.fieldName,
+    fetcher: context.fetcher,
+    maximumBytes: input.maximumBytes ?? defaultProviderJsonMaxResponseBytes,
+    timeoutMs: input.timeoutMs,
+    signal: context.signal,
+  });
+  return upload({
+    body: source.bytes as Uint8Array<ArrayBuffer>,
+    size: source.bytes.byteLength,
+    contentType: source.contentType,
+  });
 }

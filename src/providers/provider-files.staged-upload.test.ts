@@ -1,7 +1,12 @@
 import type { TransitFileStore } from "../core/types.ts";
 
 import { describe, expect, it, vi } from "vitest";
-import { withStagedUploadSource } from "./provider-files.ts";
+import {
+  readTransitFileInput,
+  uploadProviderUrlToTransitFile,
+  withStagedUploadSource,
+  withUploadSource,
+} from "./provider-files.ts";
 
 function fixture() {
   const files = new Map<string, File>();
@@ -161,4 +166,103 @@ it.each([false, true])("preserves the upload outcome when cleanup fails (upload 
   if (fails) await expect(result).rejects.toBe(failure);
   else await expect(result).resolves.toBe("uploaded");
   expect(f.remove).toHaveBeenCalledOnce();
+});
+
+describe("provider file streaming helpers", () => {
+  it("streams uploadProviderUrlToTransitFile through createFromStream when supported", async () => {
+    const create = vi.fn();
+    const createFromStream = vi.fn(
+      async (file: { body: ReadableStream<Uint8Array>; name: string; mimeType: string }) => {
+        const text = await new Response(file.body).text();
+        return {
+          fileId: "streamed",
+          downloadUrl: "https://example.com/streamed",
+          sizeBytes: text.length,
+          name: file.name,
+          mimeType: file.mimeType,
+        };
+      },
+    );
+    const store: TransitFileStore = {
+      maxBytes: 64,
+      create,
+      createFromStream,
+      read: async () => {
+        throw new Error("unused");
+      },
+      delete: async () => false,
+    };
+
+    const result = await uploadProviderUrlToTransitFile(
+      { url: "https://8.8.8.8/report.pdf", name: "report.pdf", source: "Test" },
+      {
+        fetcher: async () => new Response("hello stream", { headers: { "content-type": "Application/PDF" } }),
+        transitFiles: store,
+      },
+    );
+
+    expect(createFromStream).toHaveBeenCalledOnce();
+    expect(create).not.toHaveBeenCalled();
+    expect(result).toEqual({
+      fileId: "streamed",
+      downloadUrl: "https://example.com/streamed",
+      sizeBytes: 12,
+      name: "report.pdf",
+      mimeType: "application/pdf",
+    });
+  });
+
+  it("wraps stored transit files lazily when name or mimeType is overridden", async () => {
+    const storedFile = new File(["hello"], "original.bin", { type: "application/octet-stream" });
+    const arrayBufferSpy = vi.spyOn(storedFile, "arrayBuffer");
+    const store: TransitFileStore = {
+      maxBytes: 64,
+      create: async () => {
+        throw new Error("unused");
+      },
+      read: async () => ({
+        file: storedFile,
+        sizeBytes: storedFile.size,
+        name: storedFile.name,
+        mimeType: storedFile.type,
+      }),
+      delete: async () => false,
+    };
+
+    const input = await readTransitFileInput(
+      { fileId: "f1", name: "renamed.txt", mimeType: "text/plain" },
+      { transitFiles: store },
+    );
+
+    expect(arrayBufferSpy).not.toHaveBeenCalled();
+    expect(input.file.name).toBe("renamed.txt");
+    expect(input.file.type).toBe("text/plain");
+    expect(await input.file.text()).toBe("hello");
+  });
+
+  it("streams withUploadSource when transitFiles is present and falls back otherwise", async () => {
+    const f = fixture();
+    const streamed = await withUploadSource(
+      { url: "https://8.8.8.8/file", fieldName: "fileUrl" },
+      { fetcher: async () => new Response("streamed-body"), transitFiles: f.store },
+      async (source) => {
+        expect(source.body).toBeInstanceOf(ReadableStream);
+        expect(source.size).toBe(13);
+        return await new Response(source.body).text();
+      },
+    );
+    expect(streamed).toBe("streamed-body");
+    expect(f.files.size).toBe(0);
+
+    const buffered = await withUploadSource(
+      { url: "https://8.8.8.8/file", fieldName: "fileUrl" },
+      { fetcher: async () => new Response("buffered-body") },
+      async (source) => {
+        expect(source.body).toBeInstanceOf(Uint8Array);
+        expect(source.size).toBe(13);
+        return new TextDecoder().decode(source.body as Uint8Array);
+      },
+    );
+    expect(buffered).toBe("buffered-body");
+  });
 });
