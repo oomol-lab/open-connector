@@ -338,4 +338,18 @@ describe("fal_ai.cancel_queue_request", () => {
       error: { code: "provider_error", message: "fal_ai request failed with 503" },
     });
   });
+
+  it("falls back to the generic status message for non-object JSON error payloads", async () => {
+    stubFetch(() => new Response("null", { status: 500, headers: { "content-type": "application/json" } }));
+
+    const result = await executors["fal_ai.cancel_queue_request"]!(
+      { cancelUrl: "https://queue.fal.run/fal-ai/flux/requests/req-1/cancel" },
+      context,
+    );
+
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: "provider_error", message: "fal_ai request failed with 500" },
+    });
+  });
 });
