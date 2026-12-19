@@ -179,7 +179,6 @@ function fileNameFromUrl(url: URL): string {
   return url.pathname.split("/").pop() || "emails.csv";
 }
 
-/** Read the file to verify from a transit file reference or a public URL. */
 const handlers: ProviderActionHandlers<typeof service, BillionVerifyHandler> = {
   verify_email(input, context) {
     return requestBillionVerify(context, {

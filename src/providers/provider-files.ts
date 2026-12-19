@@ -323,7 +323,7 @@ export function createUploadRequestInit(
   return requestInit;
 }
 
-export interface StreamingMultipartFilePart {
+interface StreamingMultipartFilePart {
   name: string;
   fileName: string;
   contentType: string;
@@ -332,7 +332,7 @@ export interface StreamingMultipartFilePart {
   size: number;
 }
 
-export interface StreamingMultipartField {
+interface StreamingMultipartField {
   name: string;
   value: string;
 }

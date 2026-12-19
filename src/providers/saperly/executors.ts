@@ -90,11 +90,11 @@ async function request(
       name: key,
       value: requiredInputString(input[key], key),
     }));
-    const fileName = optionalString(input.fileName) ?? new URL(audioUrl).pathname.split("/").pop() ?? "sample";
     return withUploadSource(
       { url: audioUrl, fieldName: "audioUrl" },
       { fetcher, signal: parentSignal, transitFiles },
       (source) => {
+        const fileName = optionalString(input.fileName) ?? new URL(audioUrl).pathname.split("/").pop() ?? "sample";
         const multipart = createStreamingMultipartBody(
           {
             name: "audio",
