@@ -5,7 +5,7 @@ import type { ApiKeyProviderContext } from "../provider-executors.ts";
 import { compactObject, optionalRecord, optionalString } from "../../core/cast.ts";
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
-import { ProviderRequestError, providerUserAgent, providerInputError } from "../provider-runtime.ts";
+import { isAbortLikeError, ProviderRequestError, providerUserAgent, providerInputError } from "../provider-runtime.ts";
 
 const service = "paddle";
 const paddleApiBaseUrl = "https://api.paddle.com";
@@ -66,13 +66,14 @@ export const proxy: ProviderProxyExecutor = defineProviderProxy({
 });
 
 export const credentialValidators: CredentialValidators = {
-  async apiKey(input, { fetcher }) {
+  async apiKey(input, { fetcher, signal }) {
     await paddleRequest(paddleValidationPath, {
       apiKey: input.apiKey,
       fetcher,
       method: "GET",
       phase: "validate",
       searchParams: new URLSearchParams([["per_page", "1"]]),
+      signal,
     });
 
     return {
@@ -127,7 +128,7 @@ async function executeList(
   path: string,
   searchParams: URLSearchParams,
   input: Record<string, unknown>,
-  context: { apiKey: string; fetcher: typeof fetch },
+  context: { apiKey: string; fetcher: typeof fetch; signal?: AbortSignal },
 ) {
   const payload = await paddleRequest(path, {
     apiKey: context.apiKey,
@@ -136,6 +137,7 @@ async function executeList(
     phase: "execute",
     searchParams,
     skipCount: input.skipCount === true,
+    signal: context.signal,
   });
 
   return {
@@ -147,13 +149,14 @@ async function executeList(
 async function executeGetEntity(
   outputKey: "product" | "price" | "customer",
   path: string,
-  context: { apiKey: string; fetcher: typeof fetch },
+  context: { apiKey: string; fetcher: typeof fetch; signal?: AbortSignal },
 ) {
   const payload = await paddleRequest(path, {
     apiKey: context.apiKey,
     fetcher: context.fetcher,
     method: "GET",
     phase: "execute",
+    signal: context.signal,
   });
 
   return {
@@ -167,7 +170,7 @@ async function executeWriteEntity(
   path: string,
   method: "POST" | "PATCH",
   input: Record<string, unknown>,
-  context: { apiKey: string; fetcher: typeof fetch },
+  context: { apiKey: string; fetcher: typeof fetch; signal?: AbortSignal },
 ) {
   const payload = await paddleRequest(path, {
     apiKey: context.apiKey,
@@ -175,6 +178,7 @@ async function executeWriteEntity(
     method,
     phase: "execute",
     body: actionBody(input),
+    signal: context.signal,
   });
 
   return {
@@ -193,6 +197,7 @@ async function paddleRequest(
     searchParams?: URLSearchParams;
     body?: Record<string, unknown>;
     skipCount?: boolean;
+    signal?: AbortSignal;
   },
 ) {
   const url = new URL(path, paddleApiBaseUrl);
@@ -209,11 +214,15 @@ async function paddleRequest(
       method: input.method,
       headers: paddleHeaders(input.apiKey, input.body !== undefined, input.skipCount === true),
       body: input.body === undefined ? undefined : JSON.stringify(input.body),
+      signal: input.signal,
     });
-    payload = await readPaddlePayload(response);
+    payload = await readPaddlePayload(response, input.signal);
   } catch (error) {
     if (error instanceof ProviderRequestError) {
       throw error;
+    }
+    if (input.signal?.aborted || isAbortLikeError(error)) {
+      throw new ProviderRequestError(504, "Paddle request timed out");
     }
 
     throw new ProviderRequestError(
@@ -244,8 +253,13 @@ function paddleHeaders(apiKey: string, hasBody: boolean, skipCount: boolean) {
   return headers;
 }
 
-async function readPaddlePayload(response: Response) {
-  const text = await response.text().catch(() => "");
+async function readPaddlePayload(response: Response, signal?: AbortSignal) {
+  const text = await response.text().catch((error) => {
+    if (signal?.aborted || isAbortLikeError(error)) {
+      throw error;
+    }
+    return "";
+  });
   if (!text.trim()) {
     return null;
   }
