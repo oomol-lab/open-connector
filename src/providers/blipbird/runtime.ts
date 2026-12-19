@@ -231,10 +231,18 @@ async function readBlipbird(
     const result = requiredResponseRecord(payload, "Blipbird response");
     // A missing profile is reported in the response body even with HTTP 200.
     if (result.status === "error" || result.status === "failed") {
-      throw new ProviderRequestError(
-        400,
-        optionalString(result.msg) ?? optionalString(result.message) ?? "Blipbird lookup failed",
-      );
+      const message = optionalString(result.msg) ?? optionalString(result.message) ?? "Blipbird lookup failed";
+      const reason = `${result.code ?? ""} ${message}`.replace(/[_-]/g, " ");
+      if (/rate limit|too many requests|^429\b/i.test(reason)) {
+        throw new ProviderRequestError(429, message);
+      }
+      if (/insufficient (credits?|balance)|out of credits|credits? (exhausted|is not enough)|^402\b/i.test(reason)) {
+        throw new ProviderRequestError(402, message);
+      }
+      if (/invalid|not found|api ?key|unauthorized|forbidden|^40[0134]\b/i.test(reason)) {
+        throw new ProviderRequestError(400, message);
+      }
+      throw new ProviderRequestError(500, message);
     }
     return result;
   }).catch((error: unknown) => {

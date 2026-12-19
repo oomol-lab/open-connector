@@ -29,6 +29,20 @@ describe("Blipbird reads", () => {
     const { context } = contextFor({ status: "error", msg: "user not found" });
     await expect(blipbirdHandlers.get_user({ userName: "missing" }, context)).rejects.toThrow("user not found");
   });
+  it.each([
+    [{ status: "error", msg: "Too many requests" }, { status: 429 }],
+    [{ status: "failed", code: "rate_limit_exceeded" }, { status: 429 }],
+    [
+      { status: "error", message: "Insufficient credits" },
+      { status: 402, code: "insufficient_credit" },
+    ],
+    [{ status: "failed", msg: "Invalid API key" }, { status: 400 }],
+    [{ status: "error", msg: "Upstream failed" }, { status: 500 }],
+  ])("preserves the failure category for HTTP 200 %o", async (body, expected) => {
+    await expect(blipbirdHandlers.get_user({ userName: "test" }, contextFor(body).context)).rejects.toMatchObject(
+      expected,
+    );
+  });
   it("round-trips search operators and opaque cursors", async () => {
     const page = { tweets: [], has_next_page: true, next_cursor: "next==" };
     const { context, requests } = contextFor(page);
