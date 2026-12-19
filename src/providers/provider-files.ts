@@ -2,6 +2,7 @@ import type { TransitFileWriter } from "../core/types.ts";
 import type { ProviderRequestContext } from "./provider-runtime.ts";
 
 import { optionalRecord, optionalString, requiredString } from "../core/cast.ts";
+import { crossOriginSafeHeaders } from "../core/guarded-fetch.ts";
 import { readBoundedResponseBytes, storeResponseInTransit } from "../core/request.ts";
 import {
   ProviderRequestError,
@@ -187,11 +188,13 @@ interface StagedUploadSourceInput {
   fieldName: string;
   maximumBytes: number;
   timeoutMs?: number;
+  allowEmpty?: boolean;
 }
 
 interface StagedUploadSource {
   contentType?: string;
   body: ReadableStream<Uint8Array>;
+  openBody: () => Promise<ReadableStream<Uint8Array>>;
   size: number;
 }
 
@@ -233,20 +236,30 @@ export async function withStagedUploadSource<T>(
     timeout?.cleanup();
   }
 
-  let body: ReadableStream<Uint8Array> | null = null;
-  try {
-    if (!staged.sizeBytes) throw providerInputError(`${input.fieldName} returned an empty file`);
-    body = store.response
+  const openedBodies: ReadableStream<Uint8Array>[] = [];
+  const openBody = async (): Promise<ReadableStream<Uint8Array>> => {
+    const stream = store.response
       ? (await store.response(staged.fileId)).body
       : (await store.read(staged.fileId)).file.stream();
-    if (!body) throw providerResponseError("Staged upload is missing its body.");
+    if (!stream) throw providerResponseError("Staged upload is missing its body.");
+    openedBodies.push(stream);
+    return stream;
+  };
+  try {
+    if (!input.allowEmpty && !staged.sizeBytes) {
+      throw providerInputError(`${input.fieldName} returned an empty file`);
+    }
+    const body = await openBody();
     return await upload({
       body,
+      openBody,
       size: staged.sizeBytes,
       contentType,
     });
   } finally {
-    if (body && !body.locked) await body.cancel().catch(() => undefined);
+    for (const stream of openedBodies) {
+      if (!stream.locked) await stream.cancel().catch(() => undefined);
+    }
     await store.delete(staged.fileId).catch(() => undefined);
   }
 }
@@ -254,6 +267,7 @@ export async function withStagedUploadSource<T>(
 interface PreparedUploadSource {
   contentType?: string;
   body: ReadableStream<Uint8Array> | Uint8Array<ArrayBuffer>;
+  openBody: () => Promise<ReadableStream<Uint8Array> | Uint8Array<ArrayBuffer>>;
   size: number;
 }
 
@@ -262,6 +276,50 @@ interface UploadSourceWithFallbackInput {
   fieldName: string;
   maximumBytes?: number;
   timeoutMs?: number;
+  allowEmpty?: boolean;
+}
+
+const maxUploadRedirects = 5;
+
+/**
+ * Send a measured byte or stream upload while following 307/308 redirects by
+ * reopening the body stream for each hop. Every hop still goes through the
+ * supplied guarded fetcher with `redirect: "manual"` and strips non-safe
+ * headers on cross-origin redirects.
+ */
+export async function fetchUploadWithRedirects(
+  fetcher: typeof fetch,
+  url: string,
+  init: Omit<RequestInit, "body" | "redirect"> & { headers?: HeadersInit },
+  openBody: () => Promise<ReadableStream<Uint8Array> | Uint8Array<ArrayBuffer>>,
+  sizeBytes: number,
+  initialBody?: ReadableStream<Uint8Array> | Uint8Array<ArrayBuffer>,
+): Promise<Response> {
+  let currentUrl = new URL(url);
+  const headers = new Headers(init.headers);
+  for (let redirects = 0; ; redirects++) {
+    const body = redirects === 0 && initialBody !== undefined ? initialBody : await openBody();
+    const response = await fetcher(
+      currentUrl.toString(),
+      createUploadRequestInit({ ...init, headers: new Headers(headers), redirect: "manual" }, body, sizeBytes),
+    );
+    if ((response.status !== 307 && response.status !== 308) || !response.headers.get("location")) {
+      return response;
+    }
+    await response.body?.cancel().catch(() => undefined);
+    if (redirects >= maxUploadRedirects) {
+      throw providerResponseError("request was redirected too many times");
+    }
+    const nextUrl = new URL(response.headers.get("location")!, currentUrl);
+    if (nextUrl.origin !== currentUrl.origin) {
+      for (const name of [...headers.keys()]) {
+        if (!crossOriginSafeHeaders.has(name)) {
+          headers.delete(name);
+        }
+      }
+    }
+    currentUrl = nextUrl;
+  }
 }
 
 /**
@@ -305,6 +363,7 @@ export async function withUploadSource<T>(
         fieldName: input.fieldName,
         maximumBytes: input.maximumBytes ?? Math.min(store.maxBytes, defaultUploadSourceMaxBytes),
         timeoutMs: input.timeoutMs ?? 15_000,
+        allowEmpty: input.allowEmpty,
       },
       context,
       upload,
@@ -318,12 +377,14 @@ export async function withUploadSource<T>(
     timeoutMs: input.timeoutMs,
     signal: context.signal,
   });
-  if (source.bytes.byteLength === 0) {
+  if (!input.allowEmpty && source.bytes.byteLength === 0) {
     throw providerInputError(`${input.fieldName} returned an empty file`);
   }
+  const bytes = source.bytes as Uint8Array<ArrayBuffer>;
   return upload({
-    body: source.bytes as Uint8Array<ArrayBuffer>,
-    size: source.bytes.byteLength,
+    body: bytes,
+    openBody: async () => bytes,
+    size: bytes.byteLength,
     contentType: source.contentType,
   });
 }

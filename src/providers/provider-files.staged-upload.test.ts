@@ -2,6 +2,7 @@ import type { TransitFileStore } from "../core/types.ts";
 
 import { describe, expect, it, vi } from "vitest";
 import {
+  fetchUploadWithRedirects,
   readTransitFileInput,
   uploadProviderUrlToTransitFile,
   withStagedUploadSource,
@@ -324,5 +325,50 @@ describe("provider file streaming helpers", () => {
         vi.fn(),
       ),
     ).rejects.toMatchObject({ status: 504, message: "fileUrl request timed out" });
+  });
+
+  it("allows empty sources when allowEmpty is enabled", async () => {
+    const f = fixture();
+    const res = await withUploadSource(
+      { url: "https://8.8.8.8/empty", fieldName: "sourceUrl", allowEmpty: true },
+      { fetcher: async () => new Response("") },
+      async (source) => source.size,
+    );
+    expect(res).toBe(0);
+
+    const staged = await withStagedUploadSource(
+      { url: "https://8.8.8.8/empty", fieldName: "sourceUrl", maximumBytes: 16, allowEmpty: true },
+      { fetcher: async () => new Response(""), transitFiles: f.store },
+      async (source) => source.size,
+    );
+    expect(staged).toBe(0);
+  });
+
+  it("reopens stream bodies across 307 redirects and strips unsafe cross-origin headers", async () => {
+    const seen: Array<{ url: string; auth: string | null; body: string }> = [];
+    const fetcher = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      const headers = new Headers(init?.headers);
+      const body = init?.body ? await new Response(init.body as BodyInit).text() : "";
+      seen.push({ url: String(url), auth: headers.get("authorization"), body });
+      if (seen.length === 1) {
+        return new Response(null, { status: 307, headers: { location: "https://other.example/upload" } });
+      }
+      return new Response("ok", { status: 200 });
+    });
+
+    const response = await fetchUploadWithRedirects(
+      fetcher as unknown as typeof fetch,
+      "https://first.example/upload",
+      { method: "PUT", headers: { "authorization": "Bearer secret", "content-type": "text/plain" } },
+      async () => new Response("replayed-stream").body!,
+      15,
+      new Response("replayed-stream").body!,
+    );
+
+    expect(response.status).toBe(200);
+    expect(seen).toEqual([
+      { url: "https://first.example/upload", auth: "Bearer secret", body: "replayed-stream" },
+      { url: "https://other.example/upload", auth: null, body: "replayed-stream" },
+    ]);
   });
 });

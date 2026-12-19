@@ -12,7 +12,7 @@ import {
 } from "../../core/cast.ts";
 import { assertPublicHttpUrl, encodePathSegment, storeResponseInTransit } from "../../core/request.ts";
 import { normalizeNeonArray, normalizeNeonObject, requestNeonJson } from "../neon/runtime.ts";
-import { createUploadRequestInit, readTransitFileInput, withUploadSource } from "../provider-files.ts";
+import { fetchUploadWithRedirects, readTransitFileInput, withUploadSource } from "../provider-files.ts";
 import {
   providerInputError,
   ProviderRequestError,
@@ -41,6 +41,7 @@ interface NeonPresignInput {
 
 interface NeonUploadContent {
   body: ReadableStream<Uint8Array> | Uint8Array<ArrayBuffer>;
+  openBody: () => Promise<ReadableStream<Uint8Array> | Uint8Array<ArrayBuffer>>;
   sizeBytes: number;
   contentType: string;
 }
@@ -240,17 +241,17 @@ async function putObject(input: Record<string, unknown>, context: ApiKeyProvider
     });
 
     return runProviderRequest({ label: "Neon Object Storage upload", signal: context.signal }, async (signal) => {
-      const response = await context.fetcher(
+      const response = await fetchUploadWithRedirects(
+        context.fetcher,
         presigned.url,
-        createUploadRequestInit(
-          {
-            method: presigned.method,
-            headers: presigned.headers,
-            signal,
-          },
-          content.body,
-          content.sizeBytes,
-        ),
+        {
+          method: presigned.method,
+          headers: presigned.headers,
+          signal,
+        },
+        content.openBody,
+        content.sizeBytes,
+        content.body,
       );
       if (!response.ok) {
         throw await storageResponseError(response, objectKey, signal);
@@ -273,12 +274,16 @@ async function putObject(input: Record<string, unknown>, context: ApiKeyProvider
       fieldName: "sourceUrl",
       createError: providerInputError,
     });
-    return withUploadSource({ url: sourceUrl.toString(), fieldName: "sourceUrl" }, context, (source) =>
-      uploadContent({
-        body: source.body,
-        sizeBytes: source.size,
-        contentType: explicitType ?? source.contentType ?? "application/octet-stream",
-      }),
+    return withUploadSource(
+      { url: sourceUrl.toString(), fieldName: "sourceUrl", allowEmpty: true },
+      context,
+      (source) =>
+        uploadContent({
+          body: source.body,
+          openBody: source.openBody,
+          sizeBytes: source.size,
+          contentType: explicitType ?? source.contentType ?? "application/octet-stream",
+        }),
     );
   }
 
@@ -391,6 +396,7 @@ async function readUploadContent(
     const file = await readTransitFileInput(input.file, context);
     return {
       body: file.file.stream(),
+      openBody: async () => file.file.stream(),
       sizeBytes: file.sizeBytes,
       contentType: explicitType ?? (file.mimeType || "application/octet-stream"),
     };
@@ -399,6 +405,7 @@ async function readUploadContent(
     const bytes = base64Bytes(input.contentBase64, "contentBase64", providerInputError);
     return {
       body: bytes,
+      openBody: async () => bytes,
       sizeBytes: bytes.byteLength,
       contentType: explicitType ?? "application/octet-stream",
     };
@@ -407,6 +414,7 @@ async function readUploadContent(
     const bytes = new Uint8Array(Buffer.from(input.contentText, "utf8"));
     return {
       body: bytes,
+      openBody: async () => bytes,
       sizeBytes: bytes.byteLength,
       contentType: explicitType ?? "text/plain; charset=utf-8",
     };

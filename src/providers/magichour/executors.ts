@@ -3,7 +3,7 @@ import type { ApiKeyProviderContext } from "../provider-executors.ts";
 
 import { optionalRecord, optionalString, looseArray } from "../../core/cast.ts";
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
-import { createUploadRequestInit, withUploadSource } from "../provider-files.ts";
+import { fetchUploadWithRedirects, withUploadSource } from "../provider-files.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
 import { createProviderFetch } from "../provider-runtime.ts";
 import {
@@ -91,17 +91,17 @@ async function uploadAsset(values: Record<string, unknown>, context: ApiKeyProvi
           if (!uploadUrl || !filePath)
             throw providerResponseError("Magic Hour upload response is missing upload_url or file_path");
           const uploadFetch = createProviderFetch({ fetch: fetcher });
-          const response = await uploadFetch(
+          const response = await fetchUploadWithRedirects(
+            uploadFetch,
             uploadUrl,
-            createUploadRequestInit(
-              {
-                method: "PUT",
-                headers: { "content-type": source.contentType ?? "application/octet-stream" },
-                signal,
-              },
-              source.body,
-              source.size,
-            ),
+            {
+              method: "PUT",
+              headers: { "content-type": source.contentType ?? "application/octet-stream" },
+              signal,
+            },
+            source.openBody,
+            source.size,
+            source.body,
           );
           await response.body?.cancel();
           if (!response.ok)
