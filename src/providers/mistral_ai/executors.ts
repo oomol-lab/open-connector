@@ -22,7 +22,12 @@ import {
 import { defineApiKeyProviderExecutors, mapProviderActionSources } from "../provider-executors.ts";
 import { readTransitFileInput } from "../provider-files.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
-import { providerInputError, ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
+import {
+  providerInputError,
+  ProviderRequestError,
+  providerUserAgent,
+  readProviderErrorTextBody,
+} from "../provider-runtime.ts";
 
 const service = "mistral_ai";
 const mistralApiBaseUrl = "https://api.mistral.ai";
@@ -619,21 +624,37 @@ async function assertMistralResponse(response: Response, phase: MistralRequestPh
 }
 
 async function readMistralError(response: Response): Promise<{ type: string; message: string }> {
+  const rawText = (await readProviderErrorTextBody(response, "mistral_ai error response")).trim();
+  const fallbackMessage = `mistral_ai request failed with ${response.status}`;
+
+  if (!rawText) {
+    return {
+      type: "provider_error",
+      message: fallbackMessage,
+    };
+  }
   try {
-    const payload = optionalRecord(await response.json());
+    const payload = optionalRecord(JSON.parse(rawText));
+    const nestedError = optionalRecord(payload?.error);
+    const detailItems = Array.isArray(payload?.detail) ? payload.detail : [];
+    const detailMessage = detailItems
+      .map((item) => optionalString(optionalRecord(item)?.msg))
+      .find((msg): msg is string => msg !== undefined);
     const message =
       optionalString(payload?.detail) ??
+      detailMessage ??
       optionalString(payload?.message) ??
       optionalString(payload?.error) ??
-      `mistral_ai request failed with ${response.status}`;
+      optionalString(nestedError?.message) ??
+      fallbackMessage;
     return {
-      type: optionalString(payload?.type) ?? "provider_error",
+      type: optionalString(payload?.type) ?? optionalString(nestedError?.type) ?? "provider_error",
       message,
     };
   } catch {
     return {
       type: "provider_error",
-      message: (await response.text().catch(() => "")) || `mistral_ai request failed with ${response.status}`,
+      message: rawText,
     };
   }
 }
