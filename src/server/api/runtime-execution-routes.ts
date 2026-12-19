@@ -110,7 +110,21 @@ export function createRuntimeExecutionRoutes({
       return writeRuntimeFailure(context, unknownActionFailure(actionId));
     }
 
-    const body = await readJsonBody(context, executionMaxJsonBodyBytes);
+    let body: Record<string, unknown>;
+    try {
+      body = await readJsonBody(context, executionMaxJsonBodyBytes);
+    } catch (error) {
+      if (error instanceof HttpRequestError && error.status === 413) {
+        return writeRuntimeFailure(context, {
+          status: error.status,
+          errorCode: error.code,
+          message: error.message,
+          meta: { actionId },
+        });
+      }
+
+      throw error;
+    }
     const input = body.input ?? {};
     // The list stays outside `input`: the provider never sees it and the idempotency fingerprint ignores it.
     const redactInputPaths = readRedactInputPaths(body.redactInputPaths);

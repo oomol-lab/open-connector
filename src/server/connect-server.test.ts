@@ -5621,3 +5621,26 @@ it.each(["static", "jwt", "stored"])(
     expect(await session.json()).toEqual({ adminAuthConfigured: false, authenticated: false });
   },
 );
+
+it("includes actionId metadata when an action request body exceeds the size limit", async () => {
+  const app = createTestServer([
+    {
+      ...apiKeyProvider,
+      actions: [echoAction],
+    },
+  ]).createApp();
+  const response = await app.request("/v1/actions/example.echo", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "content-length": String(11 * 1024 * 1024),
+    },
+    body: JSON.stringify({ input: {} }),
+  });
+  expect(response.status).toBe(413);
+  await expect(response.json()).resolves.toMatchObject({
+    success: false,
+    errorCode: "payload_too_large",
+    meta: { actionId: "example.echo" },
+  });
+});
