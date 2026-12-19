@@ -18,6 +18,7 @@ import {
 } from "./provider-credentials.ts";
 import {
   createProviderFetch,
+  defaultProviderJsonMaxResponseBytes,
   providerUserAgent,
   ProviderRequestError,
   basicAuthorizationHeader,
@@ -130,8 +131,6 @@ const blockedProxyRequestHeaders = new Set([
   "transfer-encoding",
 ]);
 
-const defaultProviderProxyMaxResponseBytes = 20 * 1024 * 1024;
-
 export function createProviderProxyUrl(
   baseUrl: string,
   endpointInput: unknown,
@@ -229,7 +228,7 @@ export async function readProviderProxyResponse(
 ): Promise<ProxyResponse> {
   const headers = readProviderProxyResponseHeaders(response);
   const bytes = await readBoundedResponseBytes(response, {
-    maxBytes: options.maxBytes ?? defaultProviderProxyMaxResponseBytes,
+    maxBytes: options.maxBytes ?? defaultProviderJsonMaxResponseBytes,
     fieldName: "proxy response",
     createError: (message) => new ProviderRequestError(413, message),
   });

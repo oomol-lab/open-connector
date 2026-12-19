@@ -132,7 +132,9 @@ export async function readBoundedResponseBytes(
     void reader.cancel().catch(() => undefined);
   };
   options.signal?.addEventListener("abort", abort, { once: true });
-  const chunks: Uint8Array[] = [];
+  // Preallocate once when Content-Length is valid to avoid holding both chunks and a merged copy.
+  let preallocated = contentLength !== undefined && contentLength > 0 ? new Uint8Array(contentLength) : undefined;
+  let chunks: Uint8Array<ArrayBuffer>[] | undefined = preallocated ? undefined : [];
   let totalBytes = 0;
   try {
     while (true) {
@@ -141,21 +143,42 @@ export async function readBoundedResponseBytes(
       if (done) {
         break;
       }
-      totalBytes += value.byteLength;
-      if (totalBytes > options.maxBytes) {
+      const nextTotal = totalBytes + value.byteLength;
+      if (nextTotal > options.maxBytes) {
         void reader.cancel().catch(() => undefined);
         throw options.createError(`${options.fieldName} exceeds ${options.maxBytes} bytes`);
       }
-      chunks.push(value);
+      if (preallocated) {
+        if (nextTotal <= preallocated.byteLength) {
+          preallocated.set(value, totalBytes);
+        } else {
+          // Upstream sent more bytes than declared in Content-Length; switch to chunked growth.
+          chunks = [preallocated.subarray(0, totalBytes), value];
+          preallocated = undefined;
+        }
+      } else {
+        chunks!.push(value);
+      }
+      totalBytes = nextTotal;
     }
   } finally {
     options.signal?.removeEventListener("abort", abort);
     reader.releaseLock();
   }
 
+  if (preallocated) {
+    return totalBytes === preallocated.byteLength ? preallocated : preallocated.subarray(0, totalBytes);
+  }
+  const chunkList = chunks!;
+  if (chunkList.length === 0) {
+    return new Uint8Array(0);
+  }
+  if (chunkList.length === 1) {
+    return chunkList[0]!;
+  }
   const bytes = new Uint8Array(totalBytes);
   let offset = 0;
-  for (const chunk of chunks) {
+  for (const chunk of chunkList) {
     bytes.set(chunk, offset);
     offset += chunk.byteLength;
   }

@@ -6,6 +6,7 @@ import { readBoundedResponseBytes, storeResponseInTransit } from "../core/reques
 import {
   ProviderRequestError,
   createProviderFetch,
+  defaultProviderJsonMaxResponseBytes,
   isAbortLikeError,
   isAbortSignalError,
   providerInputError,
@@ -57,7 +58,7 @@ export async function downloadUploadSource(
         throw providerInputError(`${input.fieldName} download failed with HTTP ${response.status}`);
       }
       const bytes = await readBoundedResponseBytes(response, {
-        maxBytes: input.maximumBytes ?? 20 * 1024 * 1024,
+        maxBytes: input.maximumBytes ?? defaultProviderJsonMaxResponseBytes,
         fieldName: input.fieldName,
         createError: providerInputError,
         signal,

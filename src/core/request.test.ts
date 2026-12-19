@@ -43,6 +43,86 @@ it.each([undefined, "2"])(
   1000,
 );
 
+describe("readBoundedResponseBytes", () => {
+  it("reads multi-chunk bodies with an exact Content-Length into a preallocated buffer", async () => {
+    const response = new Response(
+      new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new Uint8Array([1, 2]));
+          controller.enqueue(new Uint8Array([3, 4, 5]));
+          controller.close();
+        },
+      }),
+      { headers: { "content-length": "5" } },
+    );
+
+    const bytes = await readBoundedResponseBytes(response, {
+      maxBytes: 10,
+      fieldName: "response",
+      createError: (message) => new Error(message),
+    });
+    expect(Array.from(bytes)).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it("truncates to actual length when upstream ends before the declared Content-Length", async () => {
+    const response = new Response(
+      new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new Uint8Array([7, 8]));
+          controller.close();
+        },
+      }),
+      { headers: { "content-length": "10" } },
+    );
+
+    const bytes = await readBoundedResponseBytes(response, {
+      maxBytes: 10,
+      fieldName: "response",
+      createError: (message) => new Error(message),
+    });
+    expect(Array.from(bytes)).toEqual([7, 8]);
+  });
+
+  it("falls back to chunked growth when upstream exceeds Content-Length within maxBytes", async () => {
+    const response = new Response(
+      new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new Uint8Array([1, 2]));
+          controller.enqueue(new Uint8Array([3, 4]));
+          controller.close();
+        },
+      }),
+      { headers: { "content-length": "2" } },
+    );
+
+    const bytes = await readBoundedResponseBytes(response, {
+      maxBytes: 10,
+      fieldName: "response",
+      createError: (message) => new Error(message),
+    });
+    expect(Array.from(bytes)).toEqual([1, 2, 3, 4]);
+  });
+
+  it("returns a single chunk without copying when Content-Length is absent", async () => {
+    const chunk = new Uint8Array([9, 10, 11]);
+    const response = new Response(
+      new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(chunk);
+          controller.close();
+        },
+      }),
+    );
+
+    const bytes = await readBoundedResponseBytes(response, {
+      maxBytes: 10,
+      fieldName: "response",
+      createError: (message) => new Error(message),
+    });
+    expect(bytes).toBe(chunk);
+  });
+});
+
 describe("assertPublicHttpUrl", () => {
   it("canonicalizes public hostnames with trailing dots", () => {
     expect(readPublicUrl("https://example.com./path").host).toBe("example.com");
