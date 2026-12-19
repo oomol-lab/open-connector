@@ -81,6 +81,28 @@ describe("readBoundedResponseBytes", () => {
       createError: (message) => new Error(message),
     });
     expect(Array.from(bytes)).toEqual([7, 8]);
+    expect(bytes.buffer.byteLength).toBe(2);
+  });
+
+  it("does not preallocate oversized Content-Length buffers above the threshold", async () => {
+    const chunk = new Uint8Array([4, 5]);
+    const response = new Response(
+      new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(chunk);
+          controller.close();
+        },
+      }),
+      { headers: { "content-length": String(2 * 1024 * 1024) } },
+    );
+
+    const bytes = await readBoundedResponseBytes(response, {
+      maxBytes: 4 * 1024 * 1024,
+      fieldName: "response",
+      createError: (message) => new Error(message),
+    });
+    expect(bytes).toBe(chunk);
+    expect(bytes.buffer.byteLength).toBe(2);
   });
 
   it("falls back to chunked growth when upstream exceeds Content-Length within maxBytes", async () => {

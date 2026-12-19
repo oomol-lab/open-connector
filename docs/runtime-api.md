@@ -466,6 +466,10 @@ JSON execution response, including errors, is limited to **64 MiB**. This accomm
 10 MiB text payload even when JSON escaping expands it to about 60 MiB; it does not promise
 unlimited provider output. Management and discovery responses retain their 4 MiB limit.
 
+Inbound JSON request bodies are bounded by default to **1 MiB** on control-plane routes, and to
+**10 MiB** on Node.js (**4 MiB** on Cloudflare Workers) on `POST /v1/actions/:actionId` and
+`POST /v1/proxy/:service`. Oversized bodies fail with HTTP 413 (`payload_too_large`).
+
 Business errors such as `invalid_input`, `scope_missing`, `credential_expired`,
 `insufficient_credit` and `rate_limited` keep distinct codes with sanitized messages.
 Rejected project keys use `oauth_source_unauthorized`; incompatible responses use

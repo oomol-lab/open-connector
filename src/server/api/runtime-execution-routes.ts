@@ -22,8 +22,6 @@ import {
 import { readRedactInputPaths } from "../actions/run-log-summary.ts";
 import { readRuntimeGrant } from "./auth.ts";
 import { HttpRequestError, readConnectionName, readJsonBody } from "./http-utils.ts";
-
-const executionMaxJsonBodyBytes = (isCloudflareWorkerRuntime() ? 4 : 10) * 1024 * 1024;
 import {
   mapConnectionErrorStatus,
   serializeProxyFailure,
@@ -34,6 +32,8 @@ import {
   writeRuntimeFailure,
   writeRuntimeSuccess,
 } from "./runtime-api.ts";
+
+const executionMaxJsonBodyBytes = (isCloudflareWorkerRuntime() ? 4 : 10) * 1024 * 1024;
 
 interface RuntimeExecutionRoutesOptions {
   catalog: CatalogStore;
