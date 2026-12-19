@@ -1,7 +1,7 @@
 import type { ApiKeyProviderContext } from "../provider-executors.ts";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { generateGeminiContent } from "./runtime.ts";
+import { generateGeminiContent, waitForGeminiVideo } from "./runtime.ts";
 
 function delayedContext(delayMs: number): ApiKeyProviderContext {
   const fetcher = (_url: string | URL | Request, init?: RequestInit) =>
@@ -64,5 +64,79 @@ describe("Gemini generate_content timeout", () => {
       message: "timeout must not exceed 300 seconds",
     });
     expect(fetcher).not.toHaveBeenCalled();
+  });
+});
+
+describe("Gemini waitForGeminiVideo RAI filtering", () => {
+  function videoContext(payload: Record<string, unknown>) {
+    return {
+      apiKey: "test-key",
+      fetcher: vi.fn(async () => Response.json(payload)),
+      sleep: vi.fn(async () => {}),
+      now: () => 0,
+      pollIntervalMs: 10,
+      maxWaitMs: 1000,
+    };
+  }
+
+  it("throws 502 when done without video URLs and without RAI filtering", async () => {
+    const context = videoContext({ done: true, response: {} });
+    await expect(waitForGeminiVideo({ operation_name: "operations/123" }, context)).rejects.toMatchObject({
+      status: 502,
+      message: "gemini response did not include a usable video file",
+    });
+  });
+
+  it("throws 502 when done without video URLs and raiMediaFilteredCount is 0", async () => {
+    const context = videoContext({
+      done: true,
+      metadata: { raiMediaFilteredCount: 0 },
+      response: {},
+    });
+    await expect(waitForGeminiVideo({ operation_name: "operations/123" }, context)).rejects.toMatchObject({
+      status: 502,
+      message: "gemini response did not include a usable video file",
+    });
+  });
+
+  it("returns rai_filtering when RAI filter reasons are present", async () => {
+    const context = videoContext({
+      done: true,
+      response: {
+        generateVideoResponse: {
+          raiMediaFilteredReasons: ["SAFETY"],
+          raiMediaFilteredCount: 1,
+        },
+      },
+    });
+    await expect(waitForGeminiVideo({ operation_name: "operations/123" }, context)).resolves.toEqual({
+      success: false,
+      rai_filtering: {
+        filtered: true,
+        filtered_count: 1,
+        filter_reasons: ["SAFETY"],
+        message: "Gemini blocked video generation: SAFETY",
+      },
+    });
+  });
+
+  it("returns rai_filtering when positive raiMediaFilteredCount is present without reasons", async () => {
+    const context = videoContext({
+      done: true,
+      response: {
+        generateVideoResponse: {
+          raiMediaFilteredCount: 2,
+        },
+      },
+    });
+    await expect(waitForGeminiVideo({ operation_name: "operations/123" }, context)).resolves.toEqual({
+      success: false,
+      rai_filtering: {
+        filtered: true,
+        filtered_count: 2,
+        filter_reasons: [],
+        message: "Gemini blocked video generation due to RAI filtering.",
+      },
+    });
   });
 });
