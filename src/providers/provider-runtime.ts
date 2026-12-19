@@ -19,6 +19,7 @@ import {
   runWithProviderHttpDispatch,
 } from "../core/provider-http-dispatch.ts";
 import { encodePathSegment, readBoundedResponseBytes } from "../core/request.ts";
+import { isCloudflareWorkerRuntime } from "../core/runtime-execution.ts";
 
 /**
  * Fetch-compatible function accepted by provider runtime helpers and tests.
@@ -194,7 +195,8 @@ interface ProviderTimeout {
   cleanup(): void;
 }
 
-export const defaultProviderJsonMaxResponseBytes: number = 20 * 1024 * 1024;
+// Cloudflare Workers isolates have much tighter memory headroom than Node.js.
+export const defaultProviderJsonMaxResponseBytes: number = (isCloudflareWorkerRuntime() ? 4 : 20) * 1024 * 1024;
 
 const defaultProviderErrorMaxResponseBytes = 64 * 1024;
 

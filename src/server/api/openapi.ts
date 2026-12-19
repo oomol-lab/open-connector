@@ -2249,7 +2249,10 @@ function actionRunResponses(output: JsonSchema): Record<string, unknown> {
     403: jsonResponse(failure, "authorization_failed."),
     404: jsonResponse(failure, "unknown_action or connection_not_found."),
     409: jsonResponse(failure, idempotencyConflictDescription),
-    413: jsonResponse(failure, "The provider response exceeded the runtime size limit, or the upstream answered 413."),
+    413: jsonResponse(
+      failure,
+      "The JSON request body or provider response exceeded the runtime size limit, or the upstream answered 413.",
+    ),
     429: jsonResponse(failure),
     500: jsonResponse(failure),
     501: jsonResponse(failure),

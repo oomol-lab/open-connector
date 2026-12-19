@@ -1,7 +1,7 @@
 import type { Context } from "hono";
 
 import { describe, expect, it } from "vitest";
-import { HttpRequestError, readJsonBody } from "./http-utils.ts";
+import { defaultMaxJsonBodyBytes, HttpRequestError, readJsonBody } from "./http-utils.ts";
 
 describe("readJsonBody", () => {
   it("decodes a multibyte JSON body split across chunks at the size limit", async () => {
@@ -23,6 +23,42 @@ describe("readJsonBody", () => {
       code: "payload_too_large",
       status: 413,
     } satisfies Partial<HttpRequestError>);
+    expect(cancelled).toBe(true);
+  });
+
+  it("enforces the default body limit when maxBytes is omitted", async () => {
+    const oversized = new TextEncoder().encode(JSON.stringify({ data: "a".repeat(defaultMaxJsonBodyBytes) }));
+    let cancelled = false;
+    const request = jsonStreamRequest([oversized], false, () => {
+      cancelled = true;
+    });
+
+    await expect(readJsonBody(contextFor(request))).rejects.toMatchObject({
+      code: "payload_too_large",
+      status: 413,
+    } satisfies Partial<HttpRequestError>);
+    expect(cancelled).toBe(true);
+  });
+
+  it("cancels reading and propagates the abort reason when the request signal aborts", async () => {
+    const controller = new AbortController();
+    let cancelled = false;
+    const request = new Request("http://localhost/", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      signal: controller.signal,
+      body: new ReadableStream({
+        start() {
+          queueMicrotask(() => controller.abort(new DOMException("aborted", "AbortError")));
+        },
+        cancel() {
+          cancelled = true;
+        },
+      }),
+      duplex: "half",
+    } as RequestInit & { duplex: "half" });
+
+    await expect(readJsonBody(contextFor(request))).rejects.toMatchObject({ name: "AbortError" });
     expect(cancelled).toBe(true);
   });
 });

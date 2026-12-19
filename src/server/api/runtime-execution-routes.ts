@@ -11,6 +11,7 @@ import { Hono } from "hono";
 import { ConnectionError } from "../../connection-error.ts";
 import { defaultConnectionName } from "../../connection-service.ts";
 import { optionalString } from "../../core/cast.ts";
+import { isCloudflareWorkerRuntime } from "../../core/runtime-execution.ts";
 import {
   ActionInputDepthError,
   createIdempotencyExpiry,
@@ -31,6 +32,8 @@ import {
   writeRuntimeFailure,
   writeRuntimeSuccess,
 } from "./runtime-api.ts";
+
+const executionMaxJsonBodyBytes = (isCloudflareWorkerRuntime() ? 4 : 10) * 1024 * 1024;
 
 interface RuntimeExecutionRoutesOptions {
   catalog: CatalogStore;
@@ -107,7 +110,7 @@ export function createRuntimeExecutionRoutes({
       return writeRuntimeFailure(context, unknownActionFailure(actionId));
     }
 
-    const body = await readJsonBody(context);
+    const body = await readJsonBody(context, executionMaxJsonBodyBytes);
     const input = body.input ?? {};
     // The list stays outside `input`: the provider never sees it and the idempotency fingerprint ignores it.
     const redactInputPaths = readRedactInputPaths(body.redactInputPaths);
@@ -253,7 +256,7 @@ export function createRuntimeExecutionRoutes({
     const service = context.req.param("service");
     let body: Record<string, unknown>;
     try {
-      body = await readJsonBody(context);
+      body = await readJsonBody(context, executionMaxJsonBodyBytes);
     } catch (error) {
       if (error instanceof HttpRequestError) {
         return writeRuntimeFailure(context, {

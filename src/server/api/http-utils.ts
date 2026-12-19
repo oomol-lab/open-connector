@@ -3,6 +3,9 @@ import type { Context } from "hono";
 
 import { optionalString } from "../../core/cast.ts";
 
+/** Default JSON request body limit applied when a route does not specify one. */
+export const defaultMaxJsonBodyBytes: number = 1024 * 1024;
+
 /**
  * Loose JSON body shape accepted by local HTTP handlers.
  */
@@ -23,42 +26,55 @@ export type JsonRequestBody = {
  * JSON is rejected before route handlers can accidentally execute actions with
  * a damaged request body.
  */
-export async function readJsonBody(context: Context, maxBytes?: number): Promise<JsonRequestBody> {
+export async function readJsonBody(
+  context: Context,
+  maxBytes: number = defaultMaxJsonBodyBytes,
+): Promise<JsonRequestBody> {
   const contentType = context.req.header("content-type") ?? "";
   if (!contentType.toLowerCase().includes("application/json")) {
     return {};
   }
 
+  const signal = context.req.raw.signal;
+  signal?.throwIfAborted();
   try {
-    const contentLength = Number(context.req.header("content-length"));
-    if (maxBytes !== undefined && Number.isFinite(contentLength) && contentLength > maxBytes) {
-      throw new HttpRequestError("payload_too_large", `Request body must not exceed ${maxBytes} bytes.`, 413);
+    const contentLengthHeader = context.req.header("content-length");
+    if (contentLengthHeader !== undefined) {
+      const contentLength = Number(contentLengthHeader);
+      if (Number.isFinite(contentLength) && contentLength >= 0 && contentLength > maxBytes) {
+        void context.req.raw.body?.cancel().catch(() => undefined);
+        throw new HttpRequestError("payload_too_large", `Request body must not exceed ${maxBytes} bytes.`, 413);
+      }
     }
     let text: string;
-    if (maxBytes === undefined) {
-      text = await context.req.raw.text();
-    } else if (!context.req.raw.body) {
+    if (!context.req.raw.body) {
       text = "";
     } else {
       const reader = context.req.raw.body.getReader();
+      const abort = (): void => {
+        void reader.cancel().catch(() => undefined);
+      };
+      signal?.addEventListener("abort", abort, { once: true });
       const decoder = new TextDecoder();
       let byteLength = 0;
       text = "";
       try {
         while (true) {
           const { done, value } = await reader.read();
+          signal?.throwIfAborted();
           if (done) {
             break;
           }
           byteLength += value.byteLength;
           if (byteLength > maxBytes) {
-            await reader.cancel().catch(() => undefined);
+            void reader.cancel().catch(() => undefined);
             throw new HttpRequestError("payload_too_large", `Request body must not exceed ${maxBytes} bytes.`, 413);
           }
           text += decoder.decode(value, { stream: true });
         }
         text += decoder.decode();
       } finally {
+        signal?.removeEventListener("abort", abort);
         reader.releaseLock();
       }
     }
@@ -70,6 +86,9 @@ export async function readJsonBody(context: Context, maxBytes?: number): Promise
   } catch (error) {
     if (error instanceof HttpRequestError) {
       throw error;
+    }
+    if (signal?.aborted) {
+      throw signal.reason ?? error;
     }
     throw new HttpRequestError("invalid_json", "Request body must be valid JSON.");
   }
