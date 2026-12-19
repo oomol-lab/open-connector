@@ -94,5 +94,31 @@ describe("mistral_ai provider executors", () => {
         message: "mistral_ai request failed with 500",
       },
     });
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json({ error: { message: "Nested error message", type: "auth_error" } }, { status: 401 }),
+      ),
+    );
+    const nestedResult = await executors["mistral_ai.list_models"]!({}, createContext());
+    expect(nestedResult).toMatchObject({
+      ok: false,
+      error: {
+        message: "Nested error message",
+      },
+    });
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ detail: [{ msg: "Invalid model name" }] }, { status: 422 })),
+    );
+    const validationResult = await executors["mistral_ai.list_models"]!({}, createContext());
+    expect(validationResult).toMatchObject({
+      ok: false,
+      error: {
+        message: "Invalid model name",
+      },
+    });
   });
 });
