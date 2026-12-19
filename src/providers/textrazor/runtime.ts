@@ -1,7 +1,7 @@
 import type { ProviderActionHandlers, ApiKeyProviderContext } from "../provider-executors.ts";
 
 import { compactObject, optionalInteger, optionalRecord, optionalString } from "../../core/cast.ts";
-import { providerUserAgent, ProviderRequestError } from "../provider-runtime.ts";
+import { providerUserAgent, ProviderRequestError, readProviderErrorTextBody } from "../provider-runtime.ts";
 
 export const textrazorApiBaseUrl: string = "https://api.textrazor.com";
 const defaultAnalyzeExtractors = [
@@ -449,20 +449,24 @@ async function readTextrazorJson(response: Response) {
 }
 
 async function readTextrazorError(response: Response) {
+  const fallback = `textrazor request failed with ${response.status}`;
+  const rawText = (await readProviderErrorTextBody(response, "textrazor error response")).trim();
+
+  if (!rawText) {
+    return { message: fallback, raw: fallback };
+  }
   try {
-    const payload = (await response.json()) as Record<string, unknown>;
+    const payload = optionalRecord(JSON.parse(rawText));
+    if (!payload) {
+      return { message: fallback, raw: fallback };
+    }
     return {
       message:
-        optionalString(payload.error) ??
-        optionalString(payload.message) ??
-        optionalString(payload.detail) ??
-        `textrazor request failed with ${response.status}`,
+        optionalString(payload.error) ?? optionalString(payload.message) ?? optionalString(payload.detail) ?? fallback,
       raw: payload,
     };
   } catch {
-    const text =
-      optionalString(await response.text().catch(() => "")) ?? `textrazor request failed with ${response.status}`;
-    return { message: text, raw: text };
+    return { message: rawText, raw: rawText };
   }
 }
 
