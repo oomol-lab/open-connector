@@ -3,20 +3,14 @@ import type { ContaAzulActionHandler } from "./runtime.ts";
 
 import { optionalRawString, optionalRecord } from "../../core/cast.ts";
 import { readBoundedResponseBytes } from "../../core/request.ts";
-import { downloadUploadSource } from "../provider-files.ts";
+import { createStreamingMultipartBody, fetchUploadWithRedirects, withUploadSource } from "../provider-files.ts";
 import {
   ProviderRequestError,
   requiredInputString,
   requiredResponseRecord,
   runProviderRequest,
 } from "../provider-runtime.ts";
-import {
-  contaAzulApiBaseUrl,
-  encodeContaAzulId,
-  readContaAzulResponse,
-  requestBusinessApi,
-  requestContaAzul,
-} from "./runtime.ts";
+import { contaAzulApiBaseUrl, encodeContaAzulId, readContaAzulResponse, requestBusinessApi } from "./runtime.ts";
 export const documentHandlers: Record<string, ContaAzulActionHandler> = {
   download_sale_pdf: (input, context) =>
     downloadDocument(`/v1/venda/${encodeContaAzulId(input.id, "id")}/imprimir`, "sale", context),
@@ -37,27 +31,47 @@ export const documentHandlers: Record<string, ContaAzulActionHandler> = {
     const mimeType = mimeTypes[extension ?? ""];
     if (!mimeType)
       throw new ProviderRequestError(400, "Document must be a PDF, JPEG, PNG, or BMP", undefined, "invalid_input");
-    const { bytes } = await downloadUploadSource({
-      url: requiredInputString(input.fileUrl, "fileUrl"),
-      fieldName: "fileUrl",
-      fetcher: context.fetcher,
-      maximumBytes: 10 * 1024 * 1024,
-      signal: context.signal,
-    });
-    if (!bytes.length) throw new ProviderRequestError(400, "Document is empty", undefined, "invalid_input");
-    const body = new FormData();
-    body.set("arquivo", new Blob([Uint8Array.from(bytes)], { type: mimeType }), fileName);
     const description = optionalRawString(input.descricao);
-    if (description !== undefined) body.set("descricao", description);
+    const fields = description !== undefined ? [{ name: "descricao", value: description }] : [];
     const result = requiredResponseRecord(
-      await requestContaAzul(
-        "/v1/captura/documentos",
+      await withUploadSource(
         {
-          method: "POST",
-          headers: { authorization: `Bearer ${context.accessToken}`, accept: "application/json" },
-          body,
+          url: requiredInputString(input.fileUrl, "fileUrl"),
+          fieldName: "fileUrl",
+          maximumBytes: 10 * 1024 * 1024,
         },
-        context.fetcher,
+        context,
+        (source) => {
+          const multipart = createStreamingMultipartBody(
+            {
+              name: "arquivo",
+              fileName,
+              contentType: mimeType,
+              body: source.body,
+              openBody: source.openBody,
+              size: source.size,
+            },
+            fields,
+          );
+          return runProviderRequest({ label: "Conta Azul", signal: context.signal }, async (signal) => {
+            const response = await fetchUploadWithRedirects(
+              context.fetcher,
+              `${contaAzulApiBaseUrl}/v1/captura/documentos`,
+              {
+                method: "POST",
+                headers: {
+                  "authorization": `Bearer ${context.accessToken}`,
+                  "accept": "application/json",
+                  "content-type": multipart.contentType,
+                },
+                signal,
+              },
+              multipart.openBody,
+              multipart.contentLength,
+            );
+            return readContaAzulResponse(response);
+          });
+        },
       ),
       "Conta Azul document",
     );

@@ -2,6 +2,7 @@ import type { TransitFileStore } from "../core/types.ts";
 
 import { describe, expect, it, vi } from "vitest";
 import {
+  createStreamingMultipartBody,
   fetchUploadWithRedirects,
   readTransitFileInput,
   uploadProviderUrlToTransitFile,
@@ -389,4 +390,41 @@ describe("provider file streaming helpers", () => {
       ]);
     },
   );
+
+  it("streams exact-length multipart bodies and reopens file streams on replay", async () => {
+    const openBody = vi.fn(async () => new Response("file-bytes").body!);
+    const multipart = createStreamingMultipartBody(
+      {
+        name: "file",
+        fileName: 'report "1"\r\n.txt',
+        contentType: "text/plain\r\nX-Injected: bad",
+        body: new Response("file-bytes").body!,
+        openBody,
+        size: 10,
+      },
+      [
+        { name: "note", value: "hello" },
+        { name: "tags", value: "a,b" },
+      ],
+    );
+
+    const firstBytes = new Uint8Array(await new Response(await multipart.openBody()).arrayBuffer());
+    expect(firstBytes.byteLength).toBe(multipart.contentLength);
+    expect(openBody).not.toHaveBeenCalled();
+    const firstForm = await new Response(firstBytes, { headers: { "content-type": multipart.contentType } }).formData();
+    expect(firstForm.get("note")).toBe("hello");
+    expect(firstForm.get("tags")).toBe("a,b");
+    const uploaded = firstForm.get("file") as File;
+    expect(uploaded.name).toBe('report "1"\r\n.txt');
+    expect(uploaded.type).toBe("text/plain");
+    expect(await uploaded.text()).toBe("file-bytes");
+
+    const secondBytes = new Uint8Array(await new Response(await multipart.openBody()).arrayBuffer());
+    expect(secondBytes.byteLength).toBe(multipart.contentLength);
+    expect(openBody).toHaveBeenCalledOnce();
+    const secondForm = await new Response(secondBytes, {
+      headers: { "content-type": multipart.contentType },
+    }).formData();
+    expect(await (secondForm.get("file") as File).text()).toBe("file-bytes");
+  });
 });
