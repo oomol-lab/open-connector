@@ -90,7 +90,6 @@
       "src/providers/slickdeals/runtime.ts": 2,
       "src/providers/smartsuite/runtime.ts": 1,
       "src/providers/snipcart/runtime.ts": 2,
-      "src/providers/spyfu/runtime.ts": 2,
       "src/providers/stormglass_io/executors.ts": 2,
       "src/providers/taxjar/runtime.ts": 2,
       "src/providers/unthread/runtime.ts": 1,

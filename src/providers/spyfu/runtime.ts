@@ -11,7 +11,8 @@ import {
   ProviderRequestError,
   providerUserAgent,
   providerInputError,
-  defaultProviderRequestTimeoutMs,
+  readProviderErrorTextBody,
+  runProviderRequest,
 } from "../provider-runtime.ts";
 
 function requiredApiKey(input: { apiKey?: string }): string {
@@ -25,15 +26,21 @@ export const spyfuProxyBaseUrl: string = `${spyfuApiBaseUrl}/apis`;
 type SpyfuRequestPhase = "validate" | "execute";
 type SpyfuRequestMethod = "GET" | "POST";
 type SpyfuQuery = Record<string, string | number | boolean | undefined>;
-type SpyfuActionHandler = (input: Record<string, unknown>, fetcher: typeof fetch, apiKey: string) => Promise<unknown>;
+type SpyfuActionHandler = (
+  input: Record<string, unknown>,
+  fetcher: typeof fetch,
+  apiKey: string,
+  signal?: AbortSignal,
+) => Promise<unknown>;
 
 export const spyfuActionHandlers: ProviderActionHandlers<"spyfu", SpyfuActionHandler> = {
-  async get_monthly_usage(input, fetcher, apiKey) {
+  async get_monthly_usage(input, fetcher, apiKey, signal) {
     const usageMonth = readUsageMonth(input.usageMonth);
     const payload = await requestSpyfuJson({
       apiKey,
       path: `/apis/accounts_api/v2/usage/month/${usageMonth}`,
       fetcher,
+      signal,
       phase: "execute",
     });
 
@@ -42,13 +49,14 @@ export const spyfuActionHandlers: ProviderActionHandlers<"spyfu", SpyfuActionHan
       usage: parseUsageRows(payload),
     };
   },
-  async get_usage_breakdown(input, fetcher, apiKey) {
+  async get_usage_breakdown(input, fetcher, apiKey, signal) {
     const usageMonth = readUsageMonth(input.usageMonth);
     const breakdownType = readUsageBreakdownType(input.breakdownType);
     const payload = await requestSpyfuJson({
       apiKey,
       path: `/apis/accounts_api/v2/usage/month/${usageMonth}/${breakdownType}`,
       fetcher,
+      signal,
       phase: "execute",
     });
 
@@ -58,7 +66,7 @@ export const spyfuActionHandlers: ProviderActionHandlers<"spyfu", SpyfuActionHan
       usage: parseUsageRows(payload),
     };
   },
-  async get_latest_domain_stats(input, fetcher, apiKey) {
+  async get_latest_domain_stats(input, fetcher, apiKey, signal) {
     const domain = readRequiredString(input.domain, "domain");
     const payload = await requestSpyfuJson({
       apiKey,
@@ -69,6 +77,7 @@ export const spyfuActionHandlers: ProviderActionHandlers<"spyfu", SpyfuActionHan
         pastNMonths: asOptionalInteger(input.pastNMonths),
       },
       fetcher,
+      signal,
       phase: "execute",
     });
 
@@ -77,7 +86,7 @@ export const spyfuActionHandlers: ProviderActionHandlers<"spyfu", SpyfuActionHan
       domain: readOptionalString(record.domain) ?? domain,
     });
   },
-  async get_bulk_domain_stats(input, fetcher, apiKey) {
+  async get_bulk_domain_stats(input, fetcher, apiKey, signal) {
     if (input.showOnlyLatest === false && Array.isArray(input.domains) && input.domains.length > 10) {
       throw new ProviderRequestError(
         400,
@@ -94,12 +103,13 @@ export const spyfuActionHandlers: ProviderActionHandlers<"spyfu", SpyfuActionHan
         countryCode: readOptionalString(input.countryCode),
       },
       fetcher,
+      signal,
       phase: "execute",
     });
 
     return normalizeResults(readResultRecord(payload));
   },
-  async find_matching_domains(input, fetcher, apiKey) {
+  async find_matching_domains(input, fetcher, apiKey, signal) {
     validateOptionalRange(input, "minMonthlyBudget", "maxMonthlyBudget");
     validateOptionalRange(input, "minMonthlyOrganicClicks", "maxMonthlyOrganicClicks");
     validateOptionalRange(input, "minMonthlyOrganicValue", "maxMonthlyOrganicValue");
@@ -136,12 +146,13 @@ export const spyfuActionHandlers: ProviderActionHandlers<"spyfu", SpyfuActionHan
         "startingRow": asOptionalInteger(input.startingRow),
       },
       fetcher,
+      signal,
       phase: "execute",
     });
 
     return normalizeResults(readResultRecord(payload));
   },
-  async get_seo_keywords(input, fetcher, apiKey) {
+  async get_seo_keywords(input, fetcher, apiKey, signal) {
     const searchType = readRequiredString(input.searchType, "searchType");
     const payload = await requestSpyfuJson({
       apiKey,
@@ -155,12 +166,13 @@ export const spyfuActionHandlers: ProviderActionHandlers<"spyfu", SpyfuActionHan
         ...buildSharedKeywordQuery(input),
       },
       fetcher,
+      signal,
       phase: "execute",
     });
 
     return normalizeResults(readResultRecord(payload), { searchType });
   },
-  async get_top_pages(input, fetcher, apiKey) {
+  async get_top_pages(input, fetcher, apiKey, signal) {
     validateOptionalRange(input, "minSeoClicks", "maxSeoClicks");
     const searchType = readRequiredString(input.searchType, "searchType");
     const payload = await requestSpyfuJson({
@@ -178,12 +190,13 @@ export const spyfuActionHandlers: ProviderActionHandlers<"spyfu", SpyfuActionHan
         "sortOrder": readOptionalString(input.sortOrder),
       },
       fetcher,
+      signal,
       phase: "execute",
     });
 
     return normalizeResults(readResultRecord(payload), { searchType });
   },
-  async get_serp_analysis(input, fetcher, apiKey) {
+  async get_serp_analysis(input, fetcher, apiKey, signal) {
     const payload = await requestSpyfuJson({
       apiKey,
       path: "/apis/serp_api/v2/seo/getSerpAnalysisKeywords",
@@ -193,12 +206,13 @@ export const spyfuActionHandlers: ProviderActionHandlers<"spyfu", SpyfuActionHan
         pageSize: asOptionalInteger(input.pageSize) ?? 10,
       },
       fetcher,
+      signal,
       phase: "execute",
     });
 
     return normalizeResults(readResultRecord(payload));
   },
-  async get_live_seo_stats(input, fetcher, apiKey) {
+  async get_live_seo_stats(input, fetcher, apiKey, signal) {
     const payload = await requestSpyfuJson({
       apiKey,
       path: "/apis/serp_api/v2/seo/getLiveSeoStats",
@@ -207,12 +221,13 @@ export const spyfuActionHandlers: ProviderActionHandlers<"spyfu", SpyfuActionHan
         countryCode: readOptionalString(input.countryCode),
       },
       fetcher,
+      signal,
       phase: "execute",
     });
 
     return normalizeLiveSeoStats(readResultRecord(payload));
   },
-  async get_domain_ranking_history(input, fetcher, apiKey) {
+  async get_domain_ranking_history(input, fetcher, apiKey, signal) {
     const { startMonth, endMonth } = readMonthRange(input);
 
     const payload = await requestSpyfuJson({
@@ -233,12 +248,13 @@ export const spyfuActionHandlers: ProviderActionHandlers<"spyfu", SpyfuActionHan
         startingRow: asOptionalInteger(input.startingRow),
       },
       fetcher,
+      signal,
       phase: "execute",
     });
 
     return normalizeRankingHistory(readResultRecord(payload));
   },
-  async get_keyword_domain_rankings(input, fetcher, apiKey) {
+  async get_keyword_domain_rankings(input, fetcher, apiKey, signal) {
     const { startMonth, endMonth } = readMonthRange(input);
     const payload = await requestSpyfuJson({
       apiKey,
@@ -251,12 +267,13 @@ export const spyfuActionHandlers: ProviderActionHandlers<"spyfu", SpyfuActionHan
         countryCode: readOptionalString(input.countryCode),
       },
       fetcher,
+      signal,
       phase: "execute",
     });
 
     return normalizeResults(readResultRecord(payload));
   },
-  async get_domain_keyword_rankings(input, fetcher, apiKey) {
+  async get_domain_keyword_rankings(input, fetcher, apiKey, signal) {
     const { startMonth, endMonth } = readMonthRange(input);
     const payload = await requestSpyfuJson({
       apiKey,
@@ -269,12 +286,13 @@ export const spyfuActionHandlers: ProviderActionHandlers<"spyfu", SpyfuActionHan
         countryCode: readOptionalString(input.countryCode),
       },
       fetcher,
+      signal,
       phase: "execute",
     });
 
     return normalizeResults(readResultRecord(payload));
   },
-  async get_competitors(input, fetcher, apiKey) {
+  async get_competitors(input, fetcher, apiKey, signal) {
     const competitorType = readCompetitorType(input.competitorType);
     const competitorPath =
       competitorType === "combined"
@@ -292,6 +310,7 @@ export const spyfuActionHandlers: ProviderActionHandlers<"spyfu", SpyfuActionHan
         sortOrder: readOptionalString(input.sortOrder),
       },
       fetcher,
+      signal,
       phase: "execute",
     });
 
@@ -311,7 +330,7 @@ export const spyfuActionHandlers: ProviderActionHandlers<"spyfu", SpyfuActionHan
       seoResults: readOptionalResultRows(record.seoCompetitors),
     };
   },
-  async get_competing_keywords(input, fetcher, apiKey) {
+  async get_competing_keywords(input, fetcher, apiKey, signal) {
     const keywordType = readKeywordType(input.keywordType);
     const payload = await requestSpyfuJson({
       apiKey,
@@ -327,12 +346,13 @@ export const spyfuActionHandlers: ProviderActionHandlers<"spyfu", SpyfuActionHan
         adultFilter: optionalBoolean(input.adultFilter),
       },
       fetcher,
+      signal,
       phase: "execute",
     });
 
     return normalizeResults(readResultRecord(payload), { keywordType });
   },
-  async get_keyword_information(input, fetcher, apiKey) {
+  async get_keyword_information(input, fetcher, apiKey, signal) {
     const payload = await requestSpyfuJson({
       apiKey,
       method: "POST",
@@ -350,12 +370,13 @@ export const spyfuActionHandlers: ProviderActionHandlers<"spyfu", SpyfuActionHan
           : { onlyAdultKeywords: optionalBoolean(input.onlyAdultKeywords) }),
       },
       fetcher,
+      signal,
       phase: "execute",
     });
 
     return normalizeResults(readResultRecord(payload));
   },
-  async get_keyword_expansions(input, fetcher, apiKey) {
+  async get_keyword_expansions(input, fetcher, apiKey, signal) {
     const keywordSearchType = readRequiredString(input.keywordSearchType, "keywordSearchType");
     const payload = await requestSpyfuJson({
       apiKey,
@@ -366,12 +387,13 @@ export const spyfuActionHandlers: ProviderActionHandlers<"spyfu", SpyfuActionHan
         ...buildSharedKeywordQuery(input),
       },
       fetcher,
+      signal,
       phase: "execute",
     });
 
     return normalizeResults(readResultRecord(payload), { keywordSearchType });
   },
-  async get_ppc_keywords(input, fetcher, apiKey) {
+  async get_ppc_keywords(input, fetcher, apiKey, signal) {
     const searchType = readPpcSearchType(input.searchType);
     const excludeDomain = readOptionalString(input.excludeDomain);
     if (searchType === "current_ads" && excludeDomain !== undefined) {
@@ -388,12 +410,13 @@ export const spyfuActionHandlers: ProviderActionHandlers<"spyfu", SpyfuActionHan
         ...buildSharedKeywordQuery(input),
       },
       fetcher,
+      signal,
       phase: "execute",
     });
 
     return normalizeResults(readResultRecord(payload), { searchType });
   },
-  async get_domain_ad_history(input, fetcher, apiKey) {
+  async get_domain_ad_history(input, fetcher, apiKey, signal) {
     const minSearchDateId = readOptionalDateId(input.minSearchDateId, "minSearchDateId");
     const maxSearchDateId = readOptionalDateId(input.maxSearchDateId, "maxSearchDateId");
     if (minSearchDateId !== undefined && maxSearchDateId !== undefined && minSearchDateId > maxSearchDateId) {
@@ -413,12 +436,13 @@ export const spyfuActionHandlers: ProviderActionHandlers<"spyfu", SpyfuActionHan
         startingRow: asOptionalInteger(input.startingRow),
       },
       fetcher,
+      signal,
       phase: "execute",
     });
 
     return normalizeDomainAdHistory(readResultRecord(payload));
   },
-  async get_keyword_ad_history(input, fetcher, apiKey) {
+  async get_keyword_ad_history(input, fetcher, apiKey, signal) {
     const payload = await requestSpyfuJson({
       apiKey,
       path: "/apis/cloud_ad_history_api/v2/term/getTermAdHistory",
@@ -429,12 +453,13 @@ export const spyfuActionHandlers: ProviderActionHandlers<"spyfu", SpyfuActionHan
         startingRow: asOptionalInteger(input.startingRow),
       },
       fetcher,
+      signal,
       phase: "execute",
     });
 
     return normalizeResults(readResultRecord(payload));
   },
-  async get_keyword_ad_history_with_stats(input, fetcher, apiKey) {
+  async get_keyword_ad_history_with_stats(input, fetcher, apiKey, signal) {
     const payload = await requestSpyfuJson({
       apiKey,
       path: "/apis/cloud_ad_history_api/v2/term/getTermAdHistoryWithStats",
@@ -445,6 +470,7 @@ export const spyfuActionHandlers: ProviderActionHandlers<"spyfu", SpyfuActionHan
         startingRow: asOptionalInteger(input.startingRow),
       },
       fetcher,
+      signal,
       phase: "execute",
     });
 
@@ -467,6 +493,7 @@ const ppcRouteBySearchType = {
 export async function validateSpyfuCredential(
   input: Record<string, string>,
   fetcher: typeof fetch,
+  signal?: AbortSignal,
 ): Promise<{
   accountLabel: string;
   providerScopes: string[];
@@ -477,6 +504,7 @@ export async function validateSpyfuCredential(
     apiKey: requiredApiKey(input),
     path: `/apis/accounts_api/v2/usage/month/${usageMonth}`,
     fetcher,
+    signal,
     phase: "validate",
   });
   const usage = parseUsageRows(payload);
@@ -514,9 +542,9 @@ async function requestSpyfuJson(input: {
   query?: SpyfuQuery;
   body?: Record<string, unknown>;
   fetcher: typeof fetch;
+  signal?: AbortSignal;
   phase: SpyfuRequestPhase;
 }) {
-  const timeoutSignal = AbortSignal.timeout(defaultProviderRequestTimeoutMs);
   const method = input.method ?? "GET";
   const url = new URL(input.path, spyfuApiBaseUrl);
   url.searchParams.set("api_key", input.apiKey);
@@ -534,31 +562,31 @@ async function requestSpyfuJson(input: {
     headers["content-type"] = "application/json";
   }
 
-  try {
+  return await runProviderRequest({ label: "SpyFu", signal: input.signal }, async (signal) => {
     const response = await input.fetcher(url, {
       method,
       headers,
       ...(input.body === undefined ? {} : { body: JSON.stringify(input.body) }),
-      signal: timeoutSignal,
+      signal,
     });
-    const payload = await readSpyfuPayload(response);
     if (!response.ok) {
+      const payload = await readSpyfuErrorPayload(response, signal);
       throw createSpyfuError(response, payload, input.phase);
     }
-    return payload;
-  } catch (error) {
-    if (error instanceof ProviderRequestError) {
-      throw error;
-    }
+    return await readSpyfuPayload(response);
+  });
+}
 
-    if (timeoutSignal.aborted || isAbortError(error)) {
-      throw new ProviderRequestError(504, "SpyFu request timed out");
-    }
+async function readSpyfuErrorPayload(response: Response, signal: AbortSignal) {
+  const text = (await readProviderErrorTextBody(response, "SpyFu error response", signal)).trim();
+  if (text === "") {
+    return null;
+  }
 
-    throw new ProviderRequestError(
-      502,
-      error instanceof Error ? `SpyFu request failed: ${error.message}` : "SpyFu request failed",
-    );
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return text;
   }
 }
 
@@ -895,8 +923,4 @@ function readYearMonth(value: unknown, fieldName: string) {
 function currentUsageMonth() {
   const now = new Date();
   return `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
-}
-
-function isAbortError(error: unknown) {
-  return error instanceof Error && error.name === "AbortError";
 }
