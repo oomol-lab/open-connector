@@ -22,6 +22,7 @@ import {
   runProviderRequest,
   ProviderRequestError,
   providerUserAgent,
+  readProviderErrorTextBody,
   requiredResponseRecord,
 } from "../provider-runtime.ts";
 
@@ -1039,30 +1040,22 @@ async function readVercelError(response: Response): Promise<{
   code: string;
   message: string;
 }> {
-  const rawText = (await response.text().catch(() => "")).trim();
+  const rawText = (await readProviderErrorTextBody(response, "vercel error response")).trim();
   if (rawText) {
     try {
-      const parsed: unknown = JSON.parse(rawText);
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-        const payload = parsed as {
-          error?: {
-            code?: unknown;
-            message?: unknown;
-          };
-          message?: unknown;
-          code?: unknown;
-        };
-
+      const payload = optionalRecord(JSON.parse(rawText));
+      if (payload) {
+        const nestedError = optionalRecord(payload.error);
         return {
           code:
-            typeof payload.error?.code === "string"
-              ? payload.error.code
+            typeof nestedError?.code === "string"
+              ? nestedError.code
               : typeof payload.code === "string"
                 ? payload.code
                 : "provider_error",
           message:
-            typeof payload.error?.message === "string"
-              ? payload.error.message
+            typeof nestedError?.message === "string"
+              ? nestedError.message
               : typeof payload.message === "string"
                 ? payload.message
                 : `vercel request failed with ${response.status}`,
