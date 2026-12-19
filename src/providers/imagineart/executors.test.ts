@@ -2,8 +2,8 @@ import type { ExecutionContext, ResolvedCredential } from "../../core/types.ts";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setDefaultGuardedFetchDnsLookup } from "../../core/guarded-fetch.ts";
-import { credentialValidators, executors } from "./executors.ts";
 import { imagineartActions } from "./actions.ts";
+import { credentialValidators, executors } from "./executors.ts";
 
 const credential: Extract<ResolvedCredential, { authType: "api_key" }> = {
   authType: "api_key",
