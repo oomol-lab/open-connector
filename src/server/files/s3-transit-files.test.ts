@@ -1,4 +1,7 @@
 import {
+  AbortMultipartUploadCommand,
+  CompleteMultipartUploadCommand,
+  CreateMultipartUploadCommand,
   DeleteObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
@@ -6,6 +9,7 @@ import {
   PutObjectCommand,
   S3Client,
   S3ServiceException,
+  UploadPartCommand,
 } from "@aws-sdk/client-s3";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -120,6 +124,68 @@ describe("S3TransitFileService", () => {
     await expect(service.delete("transit/evil")).rejects.toMatchObject({ status: 404, code: "file_not_found" });
     expect(storage.send).not.toHaveBeenCalled();
   });
+
+  it("streams small files with PutObject and large files with multipart upload", async () => {
+    const storage = new MemoryS3();
+    const service = createService(storage.client, { maxBytes: 10 * 1024 * 1024 });
+
+    const small = await service.createFromStream({
+      body: new Blob(["small stream"]).stream(),
+      name: "small.txt",
+      mimeType: "text/plain",
+    });
+    expect(storage.send.mock.calls.some(([command]) => command instanceof CreateMultipartUploadCommand)).toBe(false);
+    await expect(service.read(small.fileId).then((stored) => stored.file.text())).resolves.toBe("small stream");
+
+    const largeBytes = new Uint8Array(5 * 1024 * 1024 + 21);
+    largeBytes.fill(7);
+    const large = await service.createFromStream({
+      body: new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(largeBytes.subarray(0, 3 * 1024 * 1024));
+          controller.enqueue(largeBytes.subarray(3 * 1024 * 1024));
+          controller.close();
+        },
+      }),
+      name: "大文件.bin",
+      mimeType: "application/octet-stream",
+      scope: "tenant-a",
+    });
+    expect(storage.send.mock.calls.filter(([command]) => command instanceof CreateMultipartUploadCommand)).toHaveLength(
+      1,
+    );
+    expect(storage.send.mock.calls.filter(([command]) => command instanceof UploadPartCommand)).toHaveLength(2);
+    expect(
+      storage.send.mock.calls.filter(([command]) => command instanceof CompleteMultipartUploadCommand),
+    ).toHaveLength(1);
+    expect(large.sizeBytes).toBe(largeBytes.byteLength);
+    const stored = await service.read(large.fileId, { scope: "tenant-a" });
+    expect(stored.name).toBe("大文件.bin");
+    expect(Buffer.from(await stored.file.arrayBuffer()).equals(largeBytes)).toBe(true);
+  });
+
+  it("aborts an in-flight S3 multipart upload when a stream exceeds maxBytes", async () => {
+    const storage = new MemoryS3();
+    const service = createService(storage.client, { maxBytes: 6 * 1024 * 1024 });
+
+    await expect(
+      service.createFromStream({
+        body: new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(new Uint8Array(5 * 1024 * 1024 + 1));
+            controller.enqueue(new Uint8Array(2 * 1024 * 1024));
+            controller.close();
+          },
+        }),
+        name: "too-big.bin",
+        mimeType: "application/octet-stream",
+      }),
+    ).rejects.toMatchObject({ status: 413, code: "file_too_large" });
+    expect(storage.send.mock.calls.filter(([command]) => command instanceof AbortMultipartUploadCommand)).toHaveLength(
+      1,
+    );
+    expect(storage.objects.size).toBe(0);
+  });
 });
 
 describe("createS3TransitClient", () => {
@@ -174,6 +240,11 @@ function createService(
 
 class MemoryS3 {
   readonly objects = new Map<string, MemoryS3Object>();
+  private readonly multiparts = new Map<
+    string,
+    { key: string; contentType?: string; metadata?: Record<string, string>; parts: Map<number, Uint8Array> }
+  >();
+  private nextUploadId = 1;
   readonly client = new S3Client({
     region: "us-east-1",
     credentials: { accessKeyId: "test", secretAccessKey: "test" },
@@ -186,6 +257,44 @@ class MemoryS3 {
         metadata: command.input.Metadata,
         lastModified: new Date(),
       });
+      return {};
+    }
+    if (command instanceof CreateMultipartUploadCommand) {
+      const uploadId = `upload-${this.nextUploadId++}`;
+      this.multiparts.set(uploadId, {
+        key: command.input.Key!,
+        contentType: command.input.ContentType,
+        metadata: command.input.Metadata,
+        parts: new Map(),
+      });
+      return { UploadId: uploadId };
+    }
+    if (command instanceof UploadPartCommand) {
+      const multipart = this.multiparts.get(command.input.UploadId!)!;
+      multipart.parts.set(command.input.PartNumber!, await bytes(command.input.Body));
+      return { ETag: `"etag-${command.input.PartNumber}"` };
+    }
+    if (command instanceof CompleteMultipartUploadCommand) {
+      const multipart = this.multiparts.get(command.input.UploadId!)!;
+      const chunks = (command.input.MultipartUpload?.Parts ?? []).map((part) => multipart.parts.get(part.PartNumber!)!);
+      const size = chunks.reduce((total, chunk) => total + chunk.byteLength, 0);
+      const merged = new Uint8Array(size);
+      let offset = 0;
+      for (const chunk of chunks) {
+        merged.set(chunk, offset);
+        offset += chunk.byteLength;
+      }
+      this.objects.set(multipart.key, {
+        bytes: merged,
+        contentType: multipart.contentType,
+        metadata: multipart.metadata,
+        lastModified: new Date(),
+      });
+      this.multiparts.delete(command.input.UploadId!);
+      return {};
+    }
+    if (command instanceof AbortMultipartUploadCommand) {
+      this.multiparts.delete(command.input.UploadId!);
       return {};
     }
     if (command instanceof GetObjectCommand) {

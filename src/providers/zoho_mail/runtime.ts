@@ -4,7 +4,7 @@ import type { OAuthProviderContext } from "../provider-executors.ts";
 import { optionalNumber, optionalRecord, optionalString } from "../../core/cast.ts";
 import { storeResponseInTransit } from "../../core/request.ts";
 import { defineOAuthProviderExecutors } from "../provider-executors.ts";
-import { downloadUploadSource } from "../provider-files.ts";
+import { fetchUploadWithRedirects, withUploadSource } from "../provider-files.ts";
 import {
   requiredInputString,
   requiredResponseRecord,
@@ -84,20 +84,21 @@ async function writeMessage(
       const fileName = requiredInputString(attachment.fileName, "fileName");
       if (fileName.includes("/") || fileName.includes("\\"))
         throw new ProviderRequestError(400, "fileName must not contain a directory path");
-      const source = await downloadUploadSource({
-        url: requiredInputString(attachment.fileUrl, "fileUrl"),
-        fetcher: context.fetcher,
-        fieldName: "attachments.fileUrl",
-        maximumBytes: attachmentMaximumBytes,
-        signal: context.signal,
-      });
-      const uploaded = await request(
+      const uploaded = await withUploadSource(
+        {
+          url: requiredInputString(attachment.fileUrl, "fileUrl"),
+          fieldName: "attachments.fileUrl",
+          maximumBytes: attachmentMaximumBytes,
+        },
         context,
-        `${base}/messages/attachments`,
-        "POST",
-        source.bytes,
-        { fileName, isInline: false },
-        source.contentType ?? "application/octet-stream",
+        (source) =>
+          uploadAttachment(
+            context,
+            `${base}/messages/attachments`,
+            source,
+            { fileName, isInline: false },
+            source.contentType ?? "application/octet-stream",
+          ),
       );
       const resource = requiredResponseRecord(uploaded.data, "Zoho Mail uploaded attachment");
       const result: Record<string, unknown> = {};
@@ -167,11 +168,43 @@ function requireItems(payload: Record<string, unknown>): Record<string, unknown>
   if (!Array.isArray(payload.data)) throw new ProviderRequestError(502, "Zoho Mail response data must be an array");
   return payload.data.map((item) => requiredResponseRecord(item, "Zoho Mail resource"));
 }
+async function uploadAttachment(
+  context: Context,
+  pathname: string,
+  source: {
+    body: ReadableStream<Uint8Array> | Uint8Array<ArrayBuffer>;
+    openBody: () => Promise<ReadableStream<Uint8Array> | Uint8Array<ArrayBuffer>>;
+    size: number;
+  },
+  query: Record<string, unknown>,
+  contentType: string,
+) {
+  return runProviderRequest({ label: "Zoho Mail", signal: context.signal }, async (signal) => {
+    const url = new URL(pathname, context.origin ?? zohoMailOrigin(context.providerSecret?.dataCenter));
+    for (const [key, value] of Object.entries(query)) if (value != null) url.searchParams.set(key, String(value));
+    const response = await fetchUploadWithRedirects(
+      context.fetcher,
+      url.toString(),
+      {
+        method: "POST",
+        signal,
+        headers: {
+          ...headers(context.accessToken),
+          "content-type": contentType,
+        },
+      },
+      source.openBody,
+      source.size,
+      source.body,
+    );
+    return parseResponse(response);
+  });
+}
 async function request(
   context: Context,
   pathname: string,
   method = "GET",
-  body?: Record<string, unknown> | Uint8Array,
+  body?: Record<string, unknown>,
   query?: Record<string, unknown>,
   contentType?: string,
   numericIds = false,
@@ -186,7 +219,7 @@ async function request(
         ...headers(context.accessToken),
         "content-type": contentType ?? "application/json",
       },
-      body: body instanceof Uint8Array ? new Uint8Array(body) : body == null ? undefined : serialize(body, numericIds),
+      body: body == null ? undefined : serialize(body, numericIds),
     });
     return parseResponse(response);
   });

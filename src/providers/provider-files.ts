@@ -2,7 +2,7 @@ import type { TransitFileWriter } from "../core/types.ts";
 import type { ProviderRequestContext } from "./provider-runtime.ts";
 
 import { optionalRecord, optionalString, requiredString } from "../core/cast.ts";
-import { crossOriginSafeHeaders } from "../core/guarded-fetch.ts";
+import { fetchWithReplayableBody } from "../core/guarded-fetch.ts";
 import { readBoundedResponseBytes, storeResponseInTransit } from "../core/request.ts";
 import {
   ProviderRequestError,
@@ -279,14 +279,10 @@ interface UploadSourceWithFallbackInput {
   allowEmpty?: boolean;
 }
 
-const maxUploadRedirects = 5;
-
 /**
  * Send a measured byte or stream upload while following replayable redirects
- * (307/308, plus 301/302 for non-POST methods such as PUT) by reopening the
- * body stream for each hop. Every hop still goes through the supplied guarded
- * fetcher with `redirect: "manual"` and strips non-safe headers on cross-origin
- * redirects.
+ * through {@link fetchWithReplayableBody}, preserving `requestId`,
+ * `redirectHop`, DNS checks, and cross-origin header stripping across hops.
  */
 export async function fetchUploadWithRedirects(
   fetcher: typeof fetch,
@@ -296,36 +292,11 @@ export async function fetchUploadWithRedirects(
   sizeBytes: number,
   initialBody?: ReadableStream<Uint8Array> | Uint8Array<ArrayBuffer>,
 ): Promise<Response> {
-  let currentUrl = new URL(url);
-  const method = (init.method ?? "GET").toUpperCase();
   const headers = new Headers(init.headers);
-  for (let redirects = 0; ; redirects++) {
-    const body = redirects === 0 && initialBody !== undefined ? initialBody : await openBody();
-    const response = await fetcher(
-      currentUrl.toString(),
-      createUploadRequestInit({ ...init, headers: new Headers(headers), redirect: "manual" }, body, sizeBytes),
-    );
-    const replaysBody =
-      response.status === 307 ||
-      response.status === 308 ||
-      ((response.status === 301 || response.status === 302) && method !== "POST");
-    if (!replaysBody || !response.headers.get("location")) {
-      return response;
-    }
-    await response.body?.cancel().catch(() => undefined);
-    if (redirects >= maxUploadRedirects) {
-      throw providerResponseError("request was redirected too many times");
-    }
-    const nextUrl = new URL(response.headers.get("location")!, currentUrl);
-    if (nextUrl.origin !== currentUrl.origin) {
-      for (const name of [...headers.keys()]) {
-        if (!crossOriginSafeHeaders.has(name)) {
-          headers.delete(name);
-        }
-      }
-    }
-    currentUrl = nextUrl;
+  if (!headers.has("content-length")) {
+    headers.set("content-length", String(sizeBytes));
   }
+  return fetchWithReplayableBody(fetcher, url, { ...init, headers }, { openBody, initialBody });
 }
 
 /**

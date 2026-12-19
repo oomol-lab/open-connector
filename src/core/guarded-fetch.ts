@@ -144,12 +144,33 @@ export const crossOriginSafeHeaders: ReadonlySet<string> = new Set([
 /** Body-describing headers dropped when a redirect rewrites the method to GET, mirroring the fetch spec. */
 const bodyHeaders = ["content-encoding", "content-language", "content-length", "content-location", "content-type"];
 
+/**
+ * Replayable body source supplied to {@link fetchWithReplayableBody} so
+ * streamed bodies can be reopened on redirects that preserve the request body.
+ */
+export interface ReplayableBodySource {
+  /** Open a fresh body for the current attempt or redirect hop. */
+  openBody: () => Promise<BodyInit | null | undefined>;
+  /** Optional body already opened for the initial attempt (hop 0). */
+  initialBody?: BodyInit | null | undefined;
+}
+
+type GuardedFetchRunner = (
+  input: RequestInfo | URL,
+  init?: RequestInit,
+  replayableBody?: ReplayableBodySource,
+) => Promise<Response>;
+
+type HopRequestInit = RequestInit & { duplex?: "half" };
+
 /** Base transport behind each guarded fetch (undefined = global fetch) so re-wrapping never stacks guards. */
 const guardedFetchBases = new WeakMap<typeof fetch, typeof fetch | undefined>();
 /** Preserve an explicitly bound runtime policy when a provider rewraps its transport. */
 const guardedFetchPolicies = new WeakMap<typeof fetch, ProviderNetworkPolicy>();
 /** Retain admission when a caller replaces the egress policy without stacking guards. */
 const guardedFetchDispatchers = new WeakMap<typeof fetch, GuardedHttpDispatcher | undefined>();
+/** Internal runner hook letting {@link fetchWithReplayableBody} share the exact hop/dispatch loop. */
+const guardedFetchRunners = new WeakMap<typeof fetch, GuardedFetchRunner>();
 
 let defaultLookupOverridden = false;
 let defaultLookupOverride: GuardedFetchDnsLookup | null = null;
@@ -225,13 +246,17 @@ export function createGuardedFetch(options: GuardedFetchOptions = {}): typeof fe
   const dispatchAttempt = options.dispatchAttempt ?? (options.fetch && guardedFetchDispatchers.get(options.fetch));
   const createError = options.createError ?? ((message: string) => new TypeError(message));
   const maxRedirects = options.maxRedirects ?? defaultMaxRedirects;
-  const performFetch = (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+  const execute: GuardedFetchRunner = async (
+    input: RequestInfo | URL,
+    init?: RequestInit,
+    replayableBody?: ReplayableBodySource,
+  ): Promise<Response> => {
     const transport = baseFetch ?? globalThis.fetch;
     const requestId = dispatchAttempt ? crypto.randomUUID() : "";
     let redirectHop = 0;
     const fetchTransport = async (
       transportInput: RequestInfo | URL,
-      transportInit?: RequestInit,
+      transportInit?: HopRequestInit,
     ): Promise<Response> => {
       const send = async (): Promise<Response> => {
         try {
@@ -279,7 +304,7 @@ export function createGuardedFetch(options: GuardedFetchOptions = {}): typeof fe
     const request = input instanceof Request ? input : undefined;
     let url = await guardHop(request?.url ?? (input instanceof URL ? input.href : String(input)), "request URL");
 
-    const redirectMode = init?.redirect ?? request?.redirect ?? "follow";
+    const redirectMode = replayableBody ? "follow" : (init?.redirect ?? request?.redirect ?? "follow");
     if (redirectMode !== "follow") {
       // Keep the screened URL and method stable while admission is queued. A
       // caller may otherwise mutate a URL or RequestInit before transport runs.
@@ -290,26 +315,59 @@ export function createGuardedFetch(options: GuardedFetchOptions = {}): typeof fe
 
     let method = (init?.method ?? request?.method ?? "GET").toUpperCase();
     const headers = new Headers(init?.headers ?? request?.headers);
-    let body: BodyInit | null | undefined = init?.body !== undefined ? init.body : request?.body;
+    let body: BodyInit | null | undefined = replayableBody
+      ? replayableBody.initialBody !== undefined
+        ? replayableBody.initialBody
+        : await replayableBody.openBody()
+      : init?.body !== undefined
+        ? init.body
+        : request?.body;
+
+    const withHopDuplex = (hopInit: HopRequestInit, hopBody: BodyInit | null | undefined): HopRequestInit =>
+      hopBody instanceof ReadableStream ? { ...hopInit, duplex: "half" } : hopInit;
 
     for (let redirects = 0; ; redirects++) {
       redirectHop = redirects;
       const response =
         redirects === 0
           ? request
-            ? await fetchTransport(new Request(request, { ...init, redirect: "manual" }))
-            : await fetchTransport(url.toString(), { ...init, redirect: "manual" })
-          : await fetchTransport(url.toString(), {
-              ...init,
-              method,
-              // Clone per hop: later hops mutate `headers`, and a transport that
-              // captures the reference (rather than snapshotting) must not see
-              // those later edits on an already-issued request.
-              headers: new Headers(headers),
-              body: body ?? undefined,
-              redirect: "manual",
-              signal: init?.signal ?? request?.signal ?? null,
-            });
+            ? await fetchTransport(
+                new Request(
+                  request,
+                  withHopDuplex(
+                    replayableBody
+                      ? { ...init, body: body ?? undefined, redirect: "manual" }
+                      : { ...init, redirect: "manual" },
+                    body,
+                  ),
+                ),
+              )
+            : await fetchTransport(
+                url.toString(),
+                withHopDuplex(
+                  replayableBody
+                    ? { ...init, body: body ?? undefined, redirect: "manual" }
+                    : { ...init, redirect: "manual" },
+                  body,
+                ),
+              )
+          : await fetchTransport(
+              url.toString(),
+              withHopDuplex(
+                {
+                  ...init,
+                  method,
+                  // Clone per hop: later hops mutate `headers`, and a transport that
+                  // captures the reference (rather than snapshotting) must not see
+                  // those later edits on an already-issued request.
+                  headers: new Headers(headers),
+                  body: body ?? undefined,
+                  redirect: "manual",
+                  signal: init?.signal ?? request?.signal ?? null,
+                },
+                body,
+              ),
+            );
 
       if (!redirectStatuses.has(response.status)) {
         return response;
@@ -339,8 +397,12 @@ export function createGuardedFetch(options: GuardedFetchOptions = {}): typeof fe
         for (const name of bodyHeaders) {
           headers.delete(name);
         }
-      } else if (body !== undefined && body !== null && !isReplayableBody(body)) {
-        throw createError("redirect cannot be followed because the request body is not replayable");
+      } else if (body !== undefined && body !== null) {
+        if (replayableBody) {
+          body = await replayableBody.openBody();
+        } else if (!isReplayableBody(body)) {
+          throw createError("redirect cannot be followed because the request body is not replayable");
+        }
       }
       if (guardedNext.origin !== url.origin) {
         for (const name of [...headers.keys()]) {
@@ -351,15 +413,36 @@ export function createGuardedFetch(options: GuardedFetchOptions = {}): typeof fe
       }
       url = guardedNext;
     }
-  }) as typeof fetch;
+  };
 
-  const guardedFetch = (
-    network ? (input, init) => withProviderNetworkPolicy(network, () => performFetch(input, init)) : performFetch
-  ) as typeof fetch;
+  const runner: GuardedFetchRunner = network
+    ? (input, init, replayableBody) => withProviderNetworkPolicy(network, () => execute(input, init, replayableBody))
+    : execute;
+  const guardedFetch = ((input, init) => runner(input, init)) as typeof fetch;
   if (network) guardedFetchPolicies.set(guardedFetch, network);
   guardedFetchBases.set(guardedFetch, baseFetch);
   guardedFetchDispatchers.set(guardedFetch, dispatchAttempt);
+  guardedFetchRunners.set(guardedFetch, runner);
   return guardedFetch;
+}
+
+/**
+ * Execute a request with a replayable body factory through the guarded fetch
+ * redirect loop, preserving `requestId`, `redirectHop`, DNS checks, and
+ * cross-origin header stripping across every hop.
+ */
+export async function fetchWithReplayableBody(
+  fetcher: typeof fetch,
+  input: RequestInfo | URL,
+  init: Omit<RequestInit, "body" | "redirect"> | undefined,
+  source: ReplayableBodySource,
+): Promise<Response> {
+  const runner = guardedFetchRunners.get(fetcher);
+  if (runner) {
+    return runner(input, init, source);
+  }
+  const guarded = createGuardedFetch({ fetch: fetcher });
+  return guardedFetchRunners.get(guarded)!(input, init, source);
 }
 
 export interface GuardedEgressUrlOptions {

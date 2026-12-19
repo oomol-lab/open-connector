@@ -8,7 +8,7 @@ import {
   toProviderExecutionError,
   withProviderHttpDispatchResult,
 } from "../providers/provider-runtime.ts";
-import { createGuardedFetch } from "./guarded-fetch.ts";
+import { createGuardedFetch, fetchWithReplayableBody } from "./guarded-fetch.ts";
 import { dispatchProviderHttpAttempt, withProviderHttpDispatch } from "./provider-http-dispatch.ts";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -626,5 +626,88 @@ describe("provider HTTP dispatch", () => {
     expect(attempts.map((attempt) => attempt.context.connectionId)).toEqual(["second", "first", "connection-1"]);
     await fetcher("https://example.com");
     expect(attempts).toHaveLength(3);
+  });
+
+  it("preserves requestId and advances redirectHop when replaying a streamed body", async () => {
+    const attempts: Array<{ requestId: string; redirectHop: number; origin: string; method: string }> = [];
+    const seen: Array<{ url: string; auth: string | null; body: string; contentLength: string | null }> = [];
+    const transport = vi.fn<typeof fetch>().mockImplementation(async (url, init) => {
+      const headers = new Headers(init?.headers);
+      const body = init?.body ? await new Response(init.body as BodyInit).text() : "";
+      seen.push({
+        url: String(url),
+        auth: headers.get("authorization"),
+        body,
+        contentLength: headers.get("content-length"),
+      });
+      if (seen.length === 1) {
+        return new Response(null, { status: 307, headers: { location: "https://target.example/upload" } });
+      }
+      return new Response("ok", { status: 200 });
+    });
+    const fetcher = createGuardedFetch({
+      fetch: transport,
+      lookup: null,
+      dispatchAttempt: async (target, _signal, send) => {
+        attempts.push({ ...target });
+        return send();
+      },
+    });
+    const response = await fetchWithReplayableBody(
+      fetcher,
+      "https://origin.example/upload",
+      {
+        method: "PUT",
+        headers: { "authorization": "Bearer secret", "content-length": "15", "content-type": "text/plain" },
+      },
+      {
+        initialBody: new Response("streamed-upload").body,
+        openBody: async () => new Response("streamed-upload").body,
+      },
+    );
+    expect(response.status).toBe(200);
+    expect(attempts).toHaveLength(2);
+    expect(attempts[0]?.redirectHop).toBe(0);
+    expect(attempts[1]?.redirectHop).toBe(1);
+    expect(attempts[1]?.requestId).toBe(attempts[0]?.requestId);
+    expect(attempts[0]?.origin).toBe("https://origin.example");
+    expect(attempts[1]?.origin).toBe("https://target.example");
+    expect(seen).toEqual([
+      { url: "https://origin.example/upload", auth: "Bearer secret", body: "streamed-upload", contentLength: "15" },
+      { url: "https://target.example/upload", auth: null, body: "streamed-upload", contentLength: "15" },
+    ]);
+  });
+
+  it("does not reopen a replayable body after a 303 rewrites POST to GET", async () => {
+    const openBody = vi.fn(async () => new Response("unused").body);
+    const seen: Array<{ url: string; method: string; hasBody: boolean }> = [];
+    const transport = vi.fn<typeof fetch>().mockImplementation(async (url, init) => {
+      seen.push({
+        url: String(url),
+        method: (init?.method ?? "GET").toUpperCase(),
+        hasBody: init?.body !== undefined && init?.body !== null,
+      });
+      if (seen.length === 1) {
+        return new Response(null, { status: 303, headers: { location: "https://origin.example/step-2" } });
+      }
+      if (seen.length === 2) {
+        return new Response(null, { status: 302, headers: { location: "https://origin.example/done" } });
+      }
+      return new Response("ok", { status: 200 });
+    });
+    const fetcher = createGuardedFetch({ fetch: transport, lookup: null });
+    const response = await fetchWithReplayableBody(
+      fetcher,
+      "https://origin.example/upload",
+      { method: "POST", headers: { "content-length": "7", "content-type": "text/plain" } },
+      { initialBody: new Response("payload").body, openBody },
+    );
+    expect(response.status).toBe(200);
+    expect(openBody).not.toHaveBeenCalled();
+    expect(seen).toEqual([
+      { url: "https://origin.example/upload", method: "POST", hasBody: true },
+      { url: "https://origin.example/step-2", method: "GET", hasBody: false },
+      { url: "https://origin.example/done", method: "GET", hasBody: false },
+    ]);
   });
 });
