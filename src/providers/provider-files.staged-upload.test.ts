@@ -2,6 +2,7 @@ import type { TransitFileStore } from "../core/types.ts";
 
 import { describe, expect, it, vi } from "vitest";
 import {
+  createStreamingMultipartBody,
   fetchUploadWithRedirects,
   readTransitFileInput,
   uploadProviderUrlToTransitFile,
@@ -389,4 +390,98 @@ describe("provider file streaming helpers", () => {
       ]);
     },
   );
+
+  it("streams exact-length multipart bodies and reopens file streams on replay", async () => {
+    const openBody = vi.fn(async () => new Response("file-bytes").body!);
+    const multipart = createStreamingMultipartBody(
+      {
+        name: "file",
+        fileName: 'report "1"\r\n.txt',
+        contentType: "text/plain\r\nX-Injected: bad",
+        body: new Response("file-bytes").body!,
+        openBody,
+        size: 10,
+      },
+      [
+        { name: "note", value: "hello" },
+        { name: "tags", value: "a,b" },
+      ],
+    );
+
+    const firstBytes = new Uint8Array(await new Response(await multipart.openBody()).arrayBuffer());
+    expect(firstBytes.byteLength).toBe(multipart.contentLength);
+    expect(openBody).not.toHaveBeenCalled();
+    const firstForm = await new Response(firstBytes, { headers: { "content-type": multipart.contentType } }).formData();
+    expect(firstForm.get("note")).toBe("hello");
+    expect(firstForm.get("tags")).toBe("a,b");
+    const uploaded = firstForm.get("file") as File;
+    expect(uploaded.name).toBe('report "1"\r\n.txt');
+    expect(uploaded.type).toBe("text/plain");
+    expect(await uploaded.text()).toBe("file-bytes");
+
+    const secondBytes = new Uint8Array(await new Response(await multipart.openBody()).arrayBuffer());
+    expect(secondBytes.byteLength).toBe(multipart.contentLength);
+    expect(openBody).toHaveBeenCalledOnce();
+    const secondForm = await new Response(secondBytes, {
+      headers: { "content-type": multipart.contentType },
+    }).formData();
+    expect(await (secondForm.get("file") as File).text()).toBe("file-bytes");
+  });
+
+  it("cancels cleanly during a pending multipart file read", async () => {
+    let cancelInner: (() => void) | undefined;
+    const pendingFile = new ReadableStream<Uint8Array>({
+      pull() {
+        return new Promise<void>(() => {});
+      },
+      cancel() {
+        cancelInner?.();
+      },
+    });
+    const cancelled = new Promise<void>((resolve) => {
+      cancelInner = resolve;
+    });
+    const multipart = createStreamingMultipartBody({
+      name: "file",
+      fileName: "slow.txt",
+      contentType: "text/plain",
+      body: pendingFile,
+      openBody: async () => pendingFile,
+      size: 5,
+    });
+
+    const reader = (await multipart.openBody()).getReader();
+    // Drain the preamble so the next pull awaits the inner pending read.
+    await reader.read();
+    const pendingRead = reader.read();
+    await expect(reader.cancel("aborted")).resolves.toBeUndefined();
+    await cancelled;
+    await expect(pendingRead).resolves.toEqual({ done: true, value: undefined });
+  });
+
+  it("wraps multipart streams in FixedLengthStream when the runtime provides it", async () => {
+    const expectedLengths: number[] = [];
+    class FakeFixedLengthStream extends TransformStream<Uint8Array, Uint8Array> {
+      constructor(length: number) {
+        super();
+        expectedLengths.push(length);
+      }
+    }
+    vi.stubGlobal("FixedLengthStream", FakeFixedLengthStream);
+    try {
+      const multipart = createStreamingMultipartBody({
+        name: "file",
+        fileName: "a.txt",
+        contentType: "text/plain",
+        body: new Response("abc").body!,
+        openBody: async () => new Response("abc").body!,
+        size: 3,
+      });
+      const bytes = new Uint8Array(await new Response(await multipart.openBody()).arrayBuffer());
+      expect(expectedLengths).toEqual([multipart.contentLength]);
+      expect(bytes.byteLength).toBe(multipart.contentLength);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

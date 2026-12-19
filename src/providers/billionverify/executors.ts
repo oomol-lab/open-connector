@@ -1,6 +1,7 @@
 import type { CredentialValidators, ProviderExecutors, ProviderProxyExecutor } from "../../core/types.ts";
 import type { ProviderRequestPhase } from "../http-json-runtime.ts";
 import type { ApiKeyProviderContext, ProviderActionHandlers, ProviderRuntimeHandler } from "../provider-executors.ts";
+import type { StreamingMultipartBody } from "../provider-files.ts";
 
 import { sha256Hex } from "../../core/aws-sigv4.ts";
 import {
@@ -13,7 +14,12 @@ import {
 import { assertPublicHttpUrl, storeResponseInTransit } from "../../core/request.ts";
 import { createJsonRequestError } from "../http-json-runtime.ts";
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
-import { downloadUploadSource, readTransitFileInput } from "../provider-files.ts";
+import {
+  createStreamingMultipartBody,
+  createUploadRequestInit,
+  readTransitFileInput,
+  withUploadSource,
+} from "../provider-files.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
 import {
   ProviderRequestError,
@@ -49,6 +55,7 @@ interface BillionVerifyRequest {
   query?: Record<string, string | undefined>;
   json?: Record<string, unknown>;
   form?: FormData;
+  multipart?: StreamingMultipartBody;
   phase?: ProviderRequestPhase;
   timeoutMs?: number;
 }
@@ -77,14 +84,32 @@ function requestBillionVerify(
   return runProviderRequest(
     { label: providerName, signal: context.signal, timeoutMs: request.timeoutMs },
     async (signal) => {
-      const response = await context.fetcher(buildApiUrl(request.path, request.query), {
-        method: request.method ?? "GET",
-        headers: apiHeaders(context.apiKey, request.json !== undefined),
-        body: request.json !== undefined ? JSON.stringify(request.json) : request.form,
-        // Every endpoint is on the fixed API origin; a redirect must never replay the key elsewhere.
-        redirect: "manual",
-        signal,
-      });
+      const headers = apiHeaders(context.apiKey, request.json !== undefined);
+      let init: RequestInit;
+      if (request.multipart) {
+        headers.set("content-type", request.multipart.contentType);
+        init = createUploadRequestInit(
+          {
+            method: request.method ?? "GET",
+            headers,
+            // Every endpoint is on the fixed API origin; a redirect must never replay the key elsewhere.
+            redirect: "manual",
+            signal,
+          },
+          await request.multipart.openBody(),
+          request.multipart.contentLength,
+        );
+      } else {
+        init = {
+          method: request.method ?? "GET",
+          headers,
+          body: request.json !== undefined ? JSON.stringify(request.json) : request.form,
+          // Every endpoint is on the fixed API origin; a redirect must never replay the key elsewhere.
+          redirect: "manual",
+          signal,
+        };
+      }
+      const response = await context.fetcher(buildApiUrl(request.path, request.query), init);
       if (!response.ok) throw await readBillionVerifyError(response, request.phase ?? "execute", signal);
       const payload = requiredResponseRecord(
         await readProviderJsonBody(response, {
@@ -154,28 +179,6 @@ function fileNameFromUrl(url: URL): string {
   return url.pathname.split("/").pop() || "emails.csv";
 }
 
-/** Read the file to verify from a transit file reference or a public URL. */
-async function readUploadFile(input: Record<string, unknown>, context: ApiKeyProviderContext): Promise<File> {
-  const reference = optionalRecord(input.file);
-  const fileUrl = optionalString(input.file_url);
-  if (Boolean(reference) === Boolean(fileUrl)) throw providerInputError("Provide exactly one of file or file_url.");
-  if (reference) {
-    const file = await readTransitFileInput(reference, context);
-    return new File([file.file], file.name, { type: file.mimeType });
-  }
-  const url = assertPublicHttpUrl(fileUrl!, { fieldName: "file_url", createError: providerInputError });
-  // A caller-supplied URL is fetched with public-only egress, never the API's own fetcher.
-  const source = await downloadUploadSource({
-    url: url.toString(),
-    fetcher: providerFetch,
-    fieldName: "file_url",
-    signal: context.signal,
-  });
-  return new File([Uint8Array.from(source.bytes)], optionalString(input.file_name) ?? fileNameFromUrl(url), {
-    type: source.contentType ?? "application/octet-stream",
-  });
-}
-
 const handlers: ProviderActionHandlers<typeof service, BillionVerifyHandler> = {
   verify_email(input, context) {
     return requestBillionVerify(context, {
@@ -192,20 +195,51 @@ const handlers: ProviderActionHandlers<typeof service, BillionVerifyHandler> = {
     });
   },
   async verify_email_file(input, context) {
-    const form = new FormData();
-    form.append("file", await readUploadFile(input, context));
+    const reference = optionalRecord(input.file);
+    const fileUrl = optionalString(input.file_url);
+    if (Boolean(reference) === Boolean(fileUrl)) throw providerInputError("Provide exactly one of file or file_url.");
+    const fields: Array<{ name: string; value: string }> = [];
     const emailColumn = optionalString(input.email_column);
-    if (emailColumn) form.append("email_column", emailColumn);
+    if (emailColumn) fields.push({ name: "email_column", value: emailColumn });
     const preserveOriginal = optionalBoolean(input.preserve_original);
-    if (preserveOriginal !== undefined) form.append("preserve_original", String(preserveOriginal));
+    if (preserveOriginal !== undefined) fields.push({ name: "preserve_original", value: String(preserveOriginal) });
     const checkSmtp = optionalBoolean(input.check_smtp);
-    if (checkSmtp !== undefined) form.append("check_smtp", String(checkSmtp));
-    return requestBillionVerify(context, {
-      method: "POST",
-      path: "/v1/verify/file",
-      form,
-      timeoutMs: fileTransferTimeoutMs,
-    });
+    if (checkSmtp !== undefined) fields.push({ name: "check_smtp", value: String(checkSmtp) });
+    if (reference) {
+      const file = await readTransitFileInput(reference, context);
+      const form = new FormData();
+      form.append("file", new File([file.file], file.name, { type: file.mimeType }));
+      for (const field of fields) form.append(field.name, field.value);
+      return requestBillionVerify(context, {
+        method: "POST",
+        path: "/v1/verify/file",
+        form,
+        timeoutMs: fileTransferTimeoutMs,
+      });
+    }
+    const url = assertPublicHttpUrl(fileUrl!, { fieldName: "file_url", createError: providerInputError });
+    // A caller-supplied URL is fetched with public-only egress, never the API's own fetcher.
+    return withUploadSource(
+      { url: url.toString(), fieldName: "file_url" },
+      { ...context, fetcher: providerFetch },
+      (source) =>
+        requestBillionVerify(context, {
+          method: "POST",
+          path: "/v1/verify/file",
+          multipart: createStreamingMultipartBody(
+            {
+              name: "file",
+              fileName: optionalString(input.file_name) ?? fileNameFromUrl(url),
+              contentType: source.contentType ?? "application/octet-stream",
+              body: source.body,
+              openBody: source.openBody,
+              size: source.size,
+            },
+            fields,
+          ),
+          timeoutMs: fileTransferTimeoutMs,
+        }),
+    );
   },
   get_file_verification(input, context) {
     const waitSeconds = optionalInteger(input.wait_seconds);

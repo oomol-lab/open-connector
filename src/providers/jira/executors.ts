@@ -22,7 +22,12 @@ import {
   storeResponseInTransit,
 } from "../../core/request.ts";
 import { defineProviderExecutors } from "../provider-executors.ts";
-import { downloadUploadSource, readTransitFileInput } from "../provider-files.ts";
+import {
+  createStreamingMultipartBody,
+  fetchUploadWithRedirects,
+  readTransitFileInput,
+  withUploadSource,
+} from "../provider-files.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
 import {
   createProviderFetch,
@@ -612,44 +617,30 @@ async function uploadAttachment(input: Record<string, unknown>, context: JiraAct
   }
 
   let uploadFile: File;
-  let fileName = asOptionalString(input.fileName);
+  const url = buildJiraUrl(context.providerMetadata, `/issue/${encodeURIComponent(issueIdOrKey)}/attachments`);
+  const fileName = asOptionalString(input.fileName);
+  const uploadHeaders = {
+    "authorization": `Bearer ${context.accessToken}`,
+    "accept": "application/json",
+    "x-atlassian-token": "no-check",
+    "user-agent": providerUserAgent,
+  };
+
+  let payload: unknown;
   if (hasFile) {
     const inputFile = await readTransitFileInput(input.file, context);
     const resolvedName = fileName ?? inputFile.name;
     const resolvedMimeType = asOptionalString(input.mimeType) ?? inputFile.mimeType;
-    fileName = resolvedName;
     uploadFile =
       resolvedName === inputFile.file.name && resolvedMimeType === inputFile.file.type
         ? inputFile.file
         : new File([inputFile.file], resolvedName, { type: resolvedMimeType });
-  } else {
-    const downloaded = await downloadUploadSource({
-      url: fileUrl!,
-      fetcher: context.fetcher,
-      fieldName: "fileUrl",
-      signal: context.signal,
-    });
-    const resolvedName = fileName ?? deriveFilenameFromUrl(fileUrl!) ?? "attachment";
-    const resolvedMimeType = asOptionalString(input.mimeType) ?? downloaded.contentType ?? "application/octet-stream";
-    fileName = resolvedName;
-    uploadFile = new File([Uint8Array.from(downloaded.bytes)], resolvedName, { type: resolvedMimeType });
-  }
-
-  const form = new FormData();
-  form.append("file", uploadFile, fileName);
-  const url = buildJiraUrl(context.providerMetadata, `/issue/${encodeURIComponent(issueIdOrKey)}/attachments`);
-
-  const payload = await runProviderRequest(
-    { label: "jira attachment upload", signal: context.signal },
-    async (signal) => {
+    const form = new FormData();
+    form.append("file", uploadFile, resolvedName);
+    payload = await runProviderRequest({ label: "jira attachment upload", signal: context.signal }, async (signal) => {
       const response = await context.fetcher(url, {
         method: "POST",
-        headers: {
-          "authorization": `Bearer ${context.accessToken}`,
-          "accept": "application/json",
-          "x-atlassian-token": "no-check",
-          "user-agent": providerUserAgent,
-        },
+        headers: uploadHeaders,
         body: form,
         signal,
       });
@@ -658,8 +649,39 @@ async function uploadAttachment(input: Record<string, unknown>, context: JiraAct
         throw mapJiraResponseError(response.status, data, "execute", true);
       }
       return data;
-    },
-  );
+    });
+  } else {
+    const resolvedName = fileName ?? deriveFilenameFromUrl(fileUrl!) ?? "attachment";
+    payload = await withUploadSource({ url: fileUrl!, fieldName: "fileUrl" }, context, async (downloaded) => {
+      const resolvedMimeType = asOptionalString(input.mimeType) ?? downloaded.contentType ?? "application/octet-stream";
+      const multipart = createStreamingMultipartBody({
+        name: "file",
+        fileName: resolvedName,
+        contentType: resolvedMimeType,
+        body: downloaded.body,
+        openBody: downloaded.openBody,
+        size: downloaded.size,
+      });
+      return runProviderRequest({ label: "jira attachment upload", signal: context.signal }, async (signal) => {
+        const response = await fetchUploadWithRedirects(
+          context.fetcher,
+          url,
+          {
+            method: "POST",
+            headers: { ...uploadHeaders, "content-type": multipart.contentType },
+            signal,
+          },
+          multipart.openBody,
+          multipart.contentLength,
+        );
+        const data = await readJsonValue(response);
+        if (!response.ok) {
+          throw mapJiraResponseError(response.status, data, "execute", true);
+        }
+        return data;
+      });
+    });
+  }
 
   const attachments = readRecordArray(payload).map((item) => normalizeAttachment(item));
   return { attachments };

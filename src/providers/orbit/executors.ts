@@ -1,9 +1,14 @@
-import type { CredentialValidators, ProviderExecutors, ProviderProxyExecutor } from "../../core/types.ts";
+import type {
+  CredentialValidators,
+  ProviderExecutors,
+  ProviderProxyExecutor,
+  TransitFileWriter,
+} from "../../core/types.ts";
 import type { ApiKeyProviderContext } from "../provider-executors.ts";
 
 import { optionalRecord, optionalString, looseArray } from "../../core/cast.ts";
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
-import { downloadUploadSource } from "../provider-files.ts";
+import { createStreamingMultipartBody, fetchUploadWithRedirects, withUploadSource } from "../provider-files.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
 import {
   requiredResponseRecord,
@@ -22,6 +27,7 @@ async function request(
   input: Record<string, unknown>,
   fetcher: typeof fetch,
   parentSignal?: AbortSignal,
+  transitFiles?: TransitFileWriter,
 ): Promise<Record<string, unknown>> {
   const route = orbitRoutes[name]!;
   let path = route.path;
@@ -37,31 +43,7 @@ async function request(
   }
   const idempotencyKey = optionalString(data.idempotencyKey);
   delete data.idempotencyKey;
-  let body: BodyInit | undefined = route.body ? JSON.stringify(data) : undefined;
-  if (name === "detect_faces") {
-    const file = await downloadUploadSource({
-      url: String(data.imageUrl),
-      fieldName: "imageUrl",
-      fetcher,
-      maximumBytes: 25 * 1024 * 1024,
-      signal: parentSignal,
-    });
-    const mime = file.contentType?.split(";")[0]?.trim().toLowerCase();
-    if (!mime || !["image/jpeg", "image/png", "image/webp"].includes(mime))
-      throw providerInputError("imageUrl must return a JPG, PNG or WebP image");
-    const form = new FormData();
-    form.append(
-      "image",
-      new Blob([new Uint8Array(file.bytes)], { type: mime }),
-      `image.${mime === "image/jpeg" ? "jpg" : mime.split("/")[1]}`,
-    );
-    body = form;
-  }
-  return runProviderRequest({ label: "Orbit", signal: parentSignal }, async (signal) => {
-    const headers = new Headers({ authorization: `Bearer ${apiKey}`, accept: "application/json" });
-    if (body !== undefined && !(body instanceof FormData)) headers.set("content-type", "application/json");
-    if (idempotencyKey !== undefined) headers.set("Idempotency-Key", idempotencyKey);
-    const response = await fetcher(url, { method: route.method, headers, body, signal });
+  const parseOrbitResponse = async (response: Response): Promise<Record<string, unknown>> => {
     const payload: unknown = await response.json().catch((error: unknown) => {
       if (isAbortLikeError(error)) throw error;
       return undefined;
@@ -83,6 +65,53 @@ async function request(
       );
     }
     return requiredResponseRecord(payload, "Orbit response");
+  };
+  if (name === "detect_faces") {
+    return withUploadSource(
+      {
+        url: String(data.imageUrl),
+        fieldName: "imageUrl",
+        maximumBytes: 25 * 1024 * 1024,
+      },
+      { fetcher, signal: parentSignal, transitFiles },
+      (file) => {
+        const mime = file.contentType?.split(";")[0]?.trim().toLowerCase();
+        if (!mime || !["image/jpeg", "image/png", "image/webp"].includes(mime))
+          throw providerInputError("imageUrl must return a JPG, PNG or WebP image");
+        const multipart = createStreamingMultipartBody({
+          name: "image",
+          fileName: `image.${mime === "image/jpeg" ? "jpg" : mime.split("/")[1]}`,
+          contentType: mime,
+          body: file.body,
+          openBody: file.openBody,
+          size: file.size,
+        });
+        return runProviderRequest({ label: "Orbit", signal: parentSignal }, async (signal) => {
+          const headers = new Headers({
+            "authorization": `Bearer ${apiKey}`,
+            "accept": "application/json",
+            "content-type": multipart.contentType,
+          });
+          if (idempotencyKey !== undefined) headers.set("Idempotency-Key", idempotencyKey);
+          const response = await fetchUploadWithRedirects(
+            fetcher,
+            url.toString(),
+            { method: route.method, headers, signal },
+            multipart.openBody,
+            multipart.contentLength,
+          );
+          return parseOrbitResponse(response);
+        });
+      },
+    );
+  }
+  const body: BodyInit | undefined = route.body ? JSON.stringify(data) : undefined;
+  return runProviderRequest({ label: "Orbit", signal: parentSignal }, async (signal) => {
+    const headers = new Headers({ authorization: `Bearer ${apiKey}`, accept: "application/json" });
+    if (body !== undefined) headers.set("content-type", "application/json");
+    if (idempotencyKey !== undefined) headers.set("Idempotency-Key", idempotencyKey);
+    const response = await fetcher(url, { method: route.method, headers, body, signal });
+    return parseOrbitResponse(response);
   });
 }
 async function execute(
@@ -104,7 +133,7 @@ async function execute(
         : "completed";
     return { status, results };
   }
-  const result = await request(apiKey, actionName, data, fetcher, context.signal);
+  const result = await request(apiKey, actionName, data, fetcher, context.signal, context.transitFiles);
   if (actionName === "batch_enrich") {
     const children = looseArray(result.results);
     const requestIds = children.map((child) => optionalString(optionalRecord(child)?.request_id));

@@ -2,7 +2,7 @@ import type { OAuthProviderContext } from "../provider-executors.ts";
 
 import { looseArray, optionalNumber, optionalRawString, optionalRecord } from "../../core/cast.ts";
 import { createLinkedinError, readLinkedinResponse } from "../linkedin/shared/runtime.ts";
-import { downloadUploadSource, withStagedUploadSource, withUploadSource } from "../provider-files.ts";
+import { createStreamingMultipartBody, withStagedUploadSource, withUploadSource } from "../provider-files.ts";
 import {
   createProviderFetch,
   ProviderRequestError,
@@ -155,7 +155,8 @@ async function upload(
   options: MediaUploadOptions = {},
 ) {
   const headers = new Headers(options.headers);
-  if (!(body instanceof FormData)) headers.set("content-type", "application/octet-stream");
+  if (!(body instanceof FormData) && !headers.has("content-type"))
+    headers.set("content-type", "application/octet-stream");
   if (options.bearer) headers.set("authorization", `Bearer ${context.accessToken}`);
 
   const init: MediaUploadRequestInit = {
@@ -237,26 +238,34 @@ export async function uploadMedia(
             const uploadedPartIds = await uploadVideoParts(uploadContext, file.body, parts);
 
             if (captionUrl) {
-              const captions = await downloadUploadSource({
-                url: captionUrl,
-                fieldName: "captionsUrl",
-                fetcher: context.fetcher,
-                signal,
-              });
-              const form = new FormData();
-              form.set(
-                "metadata",
-                JSON.stringify(
-                  optionalRecord(input.captionMetadata) ?? {
-                    format: "SRT",
-                    source: "USER_PROVIDED",
-                    locale: { variant: "AMERICAN", country: "US", language: "EN" },
-                    transcriptType: "CLOSED_CAPTION",
-                  },
-                ),
+              const metadata = JSON.stringify(
+                optionalRecord(input.captionMetadata) ?? {
+                  format: "SRT",
+                  source: "USER_PROVIDED",
+                  locale: { variant: "AMERICAN", country: "US", language: "EN" },
+                  transcriptType: "CLOSED_CAPTION",
+                },
               );
-              form.set("file", new Blob([new Uint8Array(captions.bytes)], { type: "text/plain" }), "captions.srt");
-              await upload(uploadContext, value.captionsUploadUrl, form, { method: "POST" });
+              await withUploadSource({ url: captionUrl, fieldName: "captionsUrl" }, uploadContext, async (captions) => {
+                const multipart = createStreamingMultipartBody(
+                  {
+                    name: "file",
+                    fileName: "captions.srt",
+                    contentType: "text/plain",
+                    body: captions.body,
+                    openBody: captions.openBody,
+                    size: captions.size,
+                  },
+                  [{ name: "metadata", value: metadata }],
+                );
+                await upload(uploadContext, value.captionsUploadUrl, await multipart.openBody(), {
+                  method: "POST",
+                  headers: {
+                    "content-type": multipart.contentType,
+                    "content-length": String(multipart.contentLength),
+                  },
+                });
+              });
             }
 
             if (thumbnailUrl) {

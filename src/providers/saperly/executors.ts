@@ -1,10 +1,15 @@
-import type { CredentialValidators, ProviderExecutors, ProviderProxyExecutor } from "../../core/types.ts";
+import type {
+  CredentialValidators,
+  ProviderExecutors,
+  ProviderProxyExecutor,
+  TransitFileWriter,
+} from "../../core/types.ts";
 import type { ApiKeyProviderContext } from "../provider-executors.ts";
 import type { SaperlyEndpoint } from "./actions.ts";
 
 import { optionalRecord, optionalString } from "../../core/cast.ts";
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
-import { downloadUploadSource } from "../provider-files.ts";
+import { createStreamingMultipartBody, fetchUploadWithRedirects, withUploadSource } from "../provider-files.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
 import {
   requiredResponseRecord,
@@ -24,6 +29,7 @@ async function request(
   apiKey: string,
   fetcher: typeof fetch,
   parentSignal?: AbortSignal,
+  transitFiles?: TransitFileWriter,
 ) {
   let pathname = endpoint.path;
   for (const key of endpoint.pathKeys) {
@@ -40,44 +46,7 @@ async function request(
   const headers = new Headers({ authorization: `Bearer ${apiKey}`, accept: "application/json" });
   const idempotencyKey = optionalString(input.idempotencyKey);
   if (idempotencyKey) headers.set("Idempotency-Key", idempotencyKey);
-  let body: string | FormData | undefined;
-  if (endpoint.name === "create_custom_voice") {
-    const audioUrl = requiredInputString(input.audioUrl, "audioUrl");
-    const source = await downloadUploadSource({ url: audioUrl, fetcher, fieldName: "audioUrl", signal: parentSignal });
-    const form = new FormData();
-    for (const key of ["name", "language", "gender"]) {
-      form.set(key, requiredInputString(input[key], key));
-    }
-    const fileName = optionalString(input.fileName) ?? new URL(audioUrl).pathname.split("/").pop() ?? "sample";
-    form.set(
-      "audio",
-      new Blob([new Uint8Array(source.bytes)], {
-        type: source.contentType ?? "application/octet-stream",
-      }),
-      fileName || "sample",
-    );
-    body = form;
-  } else if (endpoint.method !== "GET") {
-    const payload = Object.fromEntries(
-      Object.entries(input).filter(
-        ([key, value]) =>
-          key !== "idempotencyKey" &&
-          !endpoint.pathKeys.includes(key) &&
-          !endpoint.queryKeys.includes(key) &&
-          value !== undefined,
-      ),
-    );
-    headers.set("content-type", "application/json");
-    body = JSON.stringify(payload);
-  }
-  return runProviderRequest({ label: "Saperly", signal: parentSignal }, async (signal) => {
-    const response = await fetcher(url, {
-      method: endpoint.method,
-      headers,
-      body,
-      signal,
-      redirect: endpoint.outputKind === "recording" ? "manual" : undefined,
-    });
+  const parseSaperlyResponse = async (response: Response) => {
     if (endpoint.outputKind === "recording" && response.status === 302) {
       const location = response.headers.get("location");
       await response.body?.cancel();
@@ -114,6 +83,66 @@ async function request(
       return { items: data };
     }
     return requiredResponseRecord(data, "Saperly response");
+  };
+  if (endpoint.name === "create_custom_voice") {
+    const audioUrl = requiredInputString(input.audioUrl, "audioUrl");
+    const fields = ["name", "language", "gender"].map((key) => ({
+      name: key,
+      value: requiredInputString(input[key], key),
+    }));
+    return withUploadSource(
+      { url: audioUrl, fieldName: "audioUrl" },
+      { fetcher, signal: parentSignal, transitFiles },
+      (source) => {
+        const fileName = optionalString(input.fileName) ?? new URL(audioUrl).pathname.split("/").pop() ?? "sample";
+        const multipart = createStreamingMultipartBody(
+          {
+            name: "audio",
+            fileName: fileName || "sample",
+            contentType: source.contentType ?? "application/octet-stream",
+            body: source.body,
+            openBody: source.openBody,
+            size: source.size,
+          },
+          fields,
+        );
+        return runProviderRequest({ label: "Saperly", signal: parentSignal }, async (signal) => {
+          headers.set("content-type", multipart.contentType);
+          const response = await fetchUploadWithRedirects(
+            fetcher,
+            url.toString(),
+            { method: endpoint.method, headers, signal },
+            multipart.openBody,
+            multipart.contentLength,
+          );
+          return parseSaperlyResponse(response);
+        });
+      },
+    );
+  }
+  let body: string | undefined;
+  if (endpoint.method !== "GET") {
+    const payload = Object.fromEntries(
+      Object.entries(input).filter(
+        ([key, value]) =>
+          key !== "idempotencyKey" &&
+          !endpoint.pathKeys.includes(key) &&
+          !endpoint.queryKeys.includes(key) &&
+          value !== undefined,
+      ),
+    );
+    headers.set("content-type", "application/json");
+    body = JSON.stringify(payload);
+  }
+  return runProviderRequest({ label: "Saperly", signal: parentSignal }, async (signal) => {
+    const response = await fetcher(url, {
+      method: endpoint.method,
+      headers,
+      body,
+      signal,
+      redirect: endpoint.outputKind === "recording" ? "manual" : undefined,
+    });
+    return parseSaperlyResponse(response);
   });
 }
 async function execute(
@@ -124,7 +153,7 @@ async function execute(
   const { apiKey, fetcher } = context;
   const endpoint = saperlyEndpointByName.get(actionName);
   if (!endpoint) throw providerInputError("Unknown Saperly action");
-  return request(endpoint, values, apiKey, fetcher, context.signal);
+  return request(endpoint, values, apiKey, fetcher, context.signal, context.transitFiles);
 }
 export const credentialValidators: CredentialValidators = {
   async apiKey(input, { fetcher, signal }) {

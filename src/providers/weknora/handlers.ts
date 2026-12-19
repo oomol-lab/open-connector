@@ -21,7 +21,7 @@ import {
   requiredStringArray,
 } from "../../core/cast.ts";
 import { assertPublicHttpUrl } from "../../core/request.ts";
-import { downloadUploadSource, readTransitFileInput } from "../provider-files.ts";
+import { createStreamingMultipartBody, readTransitFileInput, withUploadSource } from "../provider-files.ts";
 import {
   encodeNonDotPathSegment,
   providerFetch,
@@ -323,63 +323,73 @@ export const weknoraActionHandlers: ProviderActionHandlers<"weknora", ProviderRu
     }
 
     const customFileName = optionalString(input.fileName);
-    let uploadFile: File;
-    let uploadFileName: string;
 
+    const fields: Array<{ name: string; value: string }> = [];
+    if (customFileName) {
+      fields.push({ name: "fileName", value: customFileName });
+    }
+    const metadata = optionalRecord(input.metadata);
+    if (metadata) {
+      fields.push({ name: "metadata", value: JSON.stringify(metadata) });
+    }
+    const enableMultimodel = booleanString(input.enableMultimodel);
+    if (enableMultimodel !== undefined) {
+      fields.push({ name: "enable_multimodel", value: enableMultimodel });
+    }
+    const tagIds = optionalStringArray(input.tagIds);
+    if (tagIds && tagIds.length > 0) {
+      fields.push({ name: "tag_ids", value: tagIds.join(",") });
+    }
+    const channel = optionalString(input.channel);
+    if (channel) {
+      fields.push({ name: "channel", value: channel });
+    }
+    const processConfig = optionalRecord(input.processConfig);
+    if (processConfig) {
+      fields.push({ name: "process_config", value: JSON.stringify(processConfig) });
+    }
+
+    let payload: unknown;
     if (hasFile) {
       const stored = await readTransitFileInput(input.file, context);
-      uploadFile = stored.file;
-      uploadFileName = stored.name;
+      const formData = new FormData();
+      formData.set("file", stored.file, stored.name);
+      for (const field of fields) {
+        formData.set(field.name, field.value);
+      }
+      payload = await requestWeKnoraJson(context, `/knowledge-bases/${knowledgeBaseId}/knowledge/file`, {
+        method: "POST",
+        body: formData,
+        timeoutMs: uploadRequestTimeoutMs,
+      });
     } else {
       // Keep content downloads separate from the private-aware instance fetcher.
       const sourceUrl = assertPublicHttpUrl(requiredInputString(input.fileUrl, "fileUrl"), {
         fieldName: "fileUrl",
         createError: providerInputError,
       });
-      const downloaded = await downloadUploadSource({
-        url: sourceUrl.toString(),
-        fetcher: providerFetch,
-        fieldName: "fileUrl",
-        signal: context.signal,
-      });
       const baseName = customFileName?.split("/").filter(Boolean).at(-1) ?? deriveFilenameFromUrl(sourceUrl);
-      uploadFileName = baseName;
-      uploadFile = new File([Uint8Array.from(downloaded.bytes)], uploadFileName, {
-        type: downloaded.contentType ?? "application/octet-stream",
-      });
+      payload = await withUploadSource(
+        { url: sourceUrl.toString(), fieldName: "fileUrl" },
+        { ...context, fetcher: providerFetch },
+        (source) =>
+          requestWeKnoraJson(context, `/knowledge-bases/${knowledgeBaseId}/knowledge/file`, {
+            method: "POST",
+            multipart: createStreamingMultipartBody(
+              {
+                name: "file",
+                fileName: baseName,
+                contentType: source.contentType ?? "application/octet-stream",
+                body: source.body,
+                openBody: source.openBody,
+                size: source.size,
+              },
+              fields,
+            ),
+            timeoutMs: uploadRequestTimeoutMs,
+          }),
+      );
     }
-
-    const formData = new FormData();
-    formData.set("file", uploadFile, uploadFileName);
-    if (customFileName) {
-      formData.set("fileName", customFileName);
-    }
-    const metadata = optionalRecord(input.metadata);
-    if (metadata) {
-      formData.set("metadata", JSON.stringify(metadata));
-    }
-    const enableMultimodel = booleanString(input.enableMultimodel);
-    if (enableMultimodel !== undefined) {
-      formData.set("enable_multimodel", enableMultimodel);
-    }
-    const tagIds = optionalStringArray(input.tagIds);
-    if (tagIds && tagIds.length > 0) {
-      formData.set("tag_ids", tagIds.join(","));
-    }
-    const channel = optionalString(input.channel);
-    if (channel) {
-      formData.set("channel", channel);
-    }
-    const processConfig = optionalRecord(input.processConfig);
-    if (processConfig) {
-      formData.set("process_config", JSON.stringify(processConfig));
-    }
-
-    const payload = await requestWeKnoraJson(context, `/knowledge-bases/${knowledgeBaseId}/knowledge/file`, {
-      method: "POST",
-      body: formData,
-      timeoutMs: uploadRequestTimeoutMs,
-    });
     return { knowledge: unwrapDataRecord(payload, "WeKnora uploaded knowledge") };
   },
 

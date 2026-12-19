@@ -1,8 +1,10 @@
 import type { TransitFileWriter } from "../../core/types.ts";
+import type { StreamingMultipartBody } from "../provider-files.ts";
 
 import { SignJWT } from "jose";
 import { optionalInteger, optionalRecord, optionalString } from "../../core/cast.ts";
 import { assertPublicHttpUrl, isPrivateNetworkAccessAllowed } from "../../core/request.ts";
+import { fetchUploadWithRedirects } from "../provider-files.ts";
 import {
   parseProviderJsonBodyText,
   providerInputError,
@@ -36,6 +38,7 @@ interface WeKnoraRequestOptions {
   method?: "DELETE" | "GET" | "PATCH" | "POST" | "PUT";
   query?: Record<string, string | readonly string[] | undefined>;
   body?: Record<string, unknown> | FormData;
+  multipart?: StreamingMultipartBody;
   timeoutMs?: number;
   phase?: WeKnoraRequestPhase;
 }
@@ -307,19 +310,37 @@ export async function requestWeKnoraJson(
 ): Promise<unknown> {
   const url = buildWeKnoraUrl(context.apiBaseUrl, path, options.query);
   const rawBody = options.body;
+  const multipart = options.multipart;
   const body = rawBody instanceof FormData ? rawBody : rawBody !== undefined ? JSON.stringify(rawBody) : undefined;
-  const isJsonBody = rawBody !== undefined && !(rawBody instanceof FormData);
+  const isJsonBody = !multipart && rawBody !== undefined && !(rawBody instanceof FormData);
   const phase = options.phase ?? "execute";
 
   return runProviderRequest(
     { signal: context.signal, label: requestLabel, timeoutMs: options.timeoutMs },
     async (signal) => {
-      const response = await context.fetcher(url, {
-        method: options.method ?? (rawBody !== undefined ? "POST" : "GET"),
-        headers: await buildWeKnoraHeaders(context, "application/json", isJsonBody),
-        body,
-        signal,
-      });
+      const headers = await buildWeKnoraHeaders(context, "application/json", isJsonBody);
+      let response: Response;
+      if (multipart) {
+        headers.set("content-type", multipart.contentType);
+        response = await fetchUploadWithRedirects(
+          context.fetcher,
+          url.toString(),
+          {
+            method: options.method ?? "POST",
+            headers,
+            signal,
+          },
+          multipart.openBody,
+          multipart.contentLength,
+        );
+      } else {
+        response = await context.fetcher(url, {
+          method: options.method ?? (rawBody !== undefined ? "POST" : "GET"),
+          headers,
+          body,
+          signal,
+        });
+      }
       if (!response.ok) {
         throw await readWeKnoraError(response, phase, signal);
       }
