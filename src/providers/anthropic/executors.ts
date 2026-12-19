@@ -16,6 +16,8 @@ import {
 const service = "anthropic";
 const anthropicApiBaseUrl = "https://api.anthropic.com";
 const anthropicApiVersion = "2023-06-01";
+// Message generation can run well past the shared 30s default.
+const anthropicInferenceTimeoutMs = 300_000;
 
 type AnthropicActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
@@ -112,6 +114,7 @@ async function anthropicCreateMessage(input: Record<string, unknown>, context: A
       method: "POST",
       path: "/v1/messages",
       body: compactObject(input),
+      timeoutMs: anthropicInferenceTimeoutMs,
     },
     context.fetcher,
     context.signal,
@@ -138,11 +141,12 @@ async function anthropicRequest(
     path: string;
     body?: Record<string, unknown>;
     mode?: "validate" | "execute";
+    timeoutMs?: number;
   },
   fetcher: typeof fetch,
   signal?: AbortSignal,
 ) {
-  return runProviderRequest({ label: "Anthropic", signal }, async (requestSignal) => {
+  return runProviderRequest({ label: "Anthropic", signal, timeoutMs: request.timeoutMs }, async (requestSignal) => {
     const response = await fetcher(`${anthropicApiBaseUrl}${request.path}`, {
       method: request.method ?? "GET",
       headers: anthropicHeaders(apiKey),

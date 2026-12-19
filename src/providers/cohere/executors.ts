@@ -8,6 +8,8 @@ import { ProviderRequestError, providerUserAgent, runProviderRequest } from "../
 
 const service = "cohere";
 const cohereApiBaseUrl = "https://api.cohere.com";
+// Chat, embed and rerank calls can run well past the shared 30s default.
+const cohereInferenceTimeoutMs = 300_000;
 
 type CohereActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
@@ -55,21 +57,24 @@ async function coherePost(
   input: Record<string, unknown>,
   mode: "validate" | "execute" = "execute",
 ): Promise<unknown> {
-  return runProviderRequest({ label: "Cohere", signal: context.signal }, async (signal) => {
-    const response = await context.fetcher(`${cohereApiBaseUrl}${path}`, {
-      method: "POST",
-      headers: cohereHeaders(context.apiKey),
-      body: JSON.stringify(compactObject(input)),
-      signal,
-    });
+  return runProviderRequest(
+    { label: "Cohere", signal: context.signal, timeoutMs: cohereInferenceTimeoutMs },
+    async (signal) => {
+      const response = await context.fetcher(`${cohereApiBaseUrl}${path}`, {
+        method: "POST",
+        headers: cohereHeaders(context.apiKey),
+        body: JSON.stringify(compactObject(input)),
+        signal,
+      });
 
-    await assertCohereResponse(response, mode);
-    try {
-      return await response.json();
-    } catch {
-      throw new ProviderRequestError(502, "cohere returned an invalid JSON response");
-    }
-  });
+      await assertCohereResponse(response, mode);
+      try {
+        return await response.json();
+      } catch {
+        throw new ProviderRequestError(502, "cohere returned an invalid JSON response");
+      }
+    },
+  );
 }
 
 async function cohereGet(

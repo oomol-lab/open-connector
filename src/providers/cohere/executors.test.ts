@@ -18,6 +18,7 @@ function createContext(signal?: AbortSignal): ExecutionContext {
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -33,8 +34,8 @@ describe("cohere executors fetch error handling", () => {
 
     expect(result.ok).toBe(false);
     if (!result.ok) {
-      expect(result.error.code).toBe("provider_error");
-      expect(result.error.details).toMatchObject({ status: 502 });
+      expect(result.error?.code).toBe("provider_error");
+      expect(result.error?.details).toMatchObject({ status: 502 });
     }
   });
 
@@ -52,16 +53,18 @@ describe("cohere executors fetch error handling", () => {
 
     expect(result.ok).toBe(false);
     if (!result.ok) {
-      expect(result.error.code).toBe("provider_error");
-      expect(result.error.message).toBe("Cohere request timed out");
-      expect(result.error.details).toMatchObject({ status: 504 });
+      expect(result.error?.code).toBe("provider_error");
+      expect(result.error?.message).toBe("Cohere request timed out");
+      expect(result.error?.details).toMatchObject({ status: 504 });
     }
   });
 
   it("wraps fetch failures in cohereGet during credential validation", async () => {
     const fetcher = vi.fn<typeof fetch>().mockRejectedValue(new TypeError("fetch failed"));
 
-    await expect(credentialValidators.apiKey!({ apiKey: "cohere-test-key" }, { fetcher })).rejects.toMatchObject({
+    await expect(
+      credentialValidators.apiKey!({ apiKey: "cohere-test-key", values: {} }, { fetcher }),
+    ).rejects.toMatchObject({
       status: 502,
       message: "Cohere request failed: fetch failed",
     });
@@ -71,7 +74,29 @@ describe("cohere executors fetch error handling", () => {
     const abortFetcher = vi.fn<typeof fetch>().mockRejectedValue(new DOMException("aborted", "AbortError"));
 
     await expect(
-      credentialValidators.apiKey!({ apiKey: "cohere-test-key" }, { fetcher: abortFetcher, signal: controller.signal }),
+      credentialValidators.apiKey!(
+        { apiKey: "cohere-test-key", values: {} },
+        { fetcher: abortFetcher, signal: controller.signal },
+      ),
     ).rejects.toBeInstanceOf(ProviderRequestError);
+  });
+  it("does not time out a generation that takes longer than 30 seconds", async () => {
+    vi.useFakeTimers();
+    const fetcher = vi.fn<typeof fetch>().mockImplementation(
+      (_url, init) =>
+        new Promise((resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+          setTimeout(() => resolve(Response.json({ id: "chat_1" })), 31_000);
+        }),
+    );
+    vi.stubGlobal("fetch", fetcher);
+
+    const pending = executors["cohere.chat"]!(
+      { model: "command-r-plus", messages: [{ role: "user", content: "hi" }] },
+      createContext(),
+    );
+    await vi.advanceTimersByTimeAsync(31_000);
+
+    expect(await pending).toMatchObject({ ok: true, output: { id: "chat_1" } });
   });
 });

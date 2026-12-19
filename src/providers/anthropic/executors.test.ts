@@ -18,6 +18,7 @@ function createContext(signal?: AbortSignal): ExecutionContext {
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -30,8 +31,8 @@ describe("anthropic executors fetch error handling", () => {
 
     expect(result.ok).toBe(false);
     if (!result.ok) {
-      expect(result.error.code).toBe("provider_error");
-      expect(result.error.details).toMatchObject({ status: 502 });
+      expect(result.error?.code).toBe("provider_error");
+      expect(result.error?.details).toMatchObject({ status: 502 });
     }
   });
 
@@ -46,16 +47,18 @@ describe("anthropic executors fetch error handling", () => {
 
     expect(result.ok).toBe(false);
     if (!result.ok) {
-      expect(result.error.code).toBe("provider_error");
-      expect(result.error.message).toBe("Anthropic request timed out");
-      expect(result.error.details).toMatchObject({ status: 504 });
+      expect(result.error?.code).toBe("provider_error");
+      expect(result.error?.message).toBe("Anthropic request timed out");
+      expect(result.error?.details).toMatchObject({ status: 504 });
     }
   });
 
   it("wraps fetch failures in ProviderRequestError during credential validation", async () => {
     const fetcher = vi.fn<typeof fetch>().mockRejectedValue(new TypeError("fetch failed"));
 
-    await expect(credentialValidators.apiKey!({ apiKey: "sk-ant-test" }, { fetcher })).rejects.toMatchObject({
+    await expect(
+      credentialValidators.apiKey!({ apiKey: "sk-ant-test", values: {} }, { fetcher }),
+    ).rejects.toMatchObject({
       status: 502,
       message: "Anthropic request failed: fetch failed",
     });
@@ -65,7 +68,29 @@ describe("anthropic executors fetch error handling", () => {
     const abortFetcher = vi.fn<typeof fetch>().mockRejectedValue(new DOMException("aborted", "AbortError"));
 
     await expect(
-      credentialValidators.apiKey!({ apiKey: "sk-ant-test" }, { fetcher: abortFetcher, signal: controller.signal }),
+      credentialValidators.apiKey!(
+        { apiKey: "sk-ant-test", values: {} },
+        { fetcher: abortFetcher, signal: controller.signal },
+      ),
     ).rejects.toBeInstanceOf(ProviderRequestError);
+  });
+  it("does not time out a generation that takes longer than 30 seconds", async () => {
+    vi.useFakeTimers();
+    const fetcher = vi.fn<typeof fetch>().mockImplementation(
+      (_url, init) =>
+        new Promise((resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+          setTimeout(() => resolve(Response.json({ id: "message_1" })), 31_000);
+        }),
+    );
+    vi.stubGlobal("fetch", fetcher);
+
+    const pending = executors["anthropic.create_message"]!(
+      { model: "claude-sonnet-4-5", max_tokens: 16, messages: [{ role: "user", content: "hi" }] },
+      createContext(),
+    );
+    await vi.advanceTimersByTimeAsync(31_000);
+
+    expect(await pending).toMatchObject({ ok: true, output: { id: "message_1" } });
   });
 });
