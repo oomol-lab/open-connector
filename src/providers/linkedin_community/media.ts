@@ -2,7 +2,7 @@ import type { OAuthProviderContext } from "../provider-executors.ts";
 
 import { looseArray, optionalNumber, optionalRawString, optionalRecord } from "../../core/cast.ts";
 import { createLinkedinError, readLinkedinResponse } from "../linkedin/shared/runtime.ts";
-import { downloadUploadSource, withStagedUploadSource } from "../provider-files.ts";
+import { downloadUploadSource, withStagedUploadSource, withUploadSource } from "../provider-files.ts";
 import {
   createProviderFetch,
   ProviderRequestError,
@@ -260,15 +260,17 @@ export async function uploadMedia(
             }
 
             if (thumbnailUrl) {
-              const thumbnail = await downloadUploadSource({
-                url: thumbnailUrl,
-                fieldName: "thumbnailUrl",
-                fetcher: context.fetcher,
-                signal,
-              });
-              await upload(uploadContext, value.thumbnailUploadUrl, new Uint8Array(thumbnail.bytes), {
-                headers: { "media-type-family": "STILLIMAGE" },
-              });
+              await withUploadSource(
+                {
+                  url: thumbnailUrl,
+                  fieldName: "thumbnailUrl",
+                },
+                uploadContext,
+                (thumbnail) =>
+                  upload(uploadContext, value.thumbnailUploadUrl, thumbnail.body, {
+                    headers: { "media-type-family": "STILLIMAGE", "content-length": String(thumbnail.size) },
+                  }),
+              );
             }
 
             await request(uploadContext, "videos", {
