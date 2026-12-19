@@ -36,7 +36,13 @@ describe("Blipbird reads", () => {
       { status: "error", message: "Insufficient credits" },
       { status: 402, code: "insufficient_credit" },
     ],
-    [{ status: "failed", msg: "Invalid API key" }, { status: 400 }],
+    [{ status: "failed", msg: "Invalid API key" }, { status: 401 }],
+    [{ status: "error", code: "403", msg: "Invalid key" }, { status: 403 }],
+    [
+      { status: "error", code: 402, msg: "See rate limit policy" },
+      { status: 402, code: "insufficient_credit" },
+    ],
+    [{ status: "error", code: 503, msg: "Invalid upstream response" }, { status: 503 }],
     [{ status: "error", msg: "Upstream failed" }, { status: 500 }],
   ])("preserves the failure category for HTTP 200 %o", async (body, expected) => {
     await expect(blipbirdHandlers.get_user({ userName: "test" }, contextFor(body).context)).rejects.toMatchObject(
@@ -46,7 +52,7 @@ describe("Blipbird reads", () => {
   it("round-trips search operators and opaque cursors", async () => {
     const page = { tweets: [], has_next_page: true, next_cursor: "next==" };
     const { context, requests } = contextFor(page);
-    const params = { query: "tea & coffee from:studio", queryType: "Latest", cursor: "+/=a" };
+    const params = { query: "tea & coffee from:studio", queryType: "Latest", cursor: " +/=a " };
     await expect(blipbirdHandlers.advanced_search_tweets(params, context)).resolves.toEqual(page);
     const url = new URL(requests[0]!.url);
     expect(url.pathname).toBe("/twitter/tweet/advanced_search");
@@ -61,6 +67,15 @@ describe("Blipbird reads", () => {
     const url = new URL(requests[0]!.url);
     expect(url.pathname).toBe("/twitter/user/last_tweets");
     expect(Object.fromEntries(url.searchParams)).toEqual({ userName: "test", includeReplies: "false" });
+  });
+  it.each([402, 429])("preserves non-JSON HTTP %i errors", async (status) => {
+    const context = { apiKey: "sample-key", fetcher: async () => new Response("gateway", { status }) };
+    await expect(blipbirdHandlers.get_user({ userName: "test" }, context)).rejects.toMatchObject({ status });
+  });
+  it("maps invalid credentials to input errors during setup only", async () => {
+    const { context } = contextFor({ status: "error", code: 401, msg: "Invalid API key" });
+    await expect(validateBlipbirdKey(context)).rejects.toMatchObject({ status: 400 });
+    await expect(blipbirdHandlers.get_user({ userName: "test" }, context)).rejects.toMatchObject({ status: 401 });
   });
   it("separates exhausted credit from rate limits", async () => {
     const get = (status: number) => blipbirdHandlers.get_user({ userName: "test" }, contextFor({}, status).context);

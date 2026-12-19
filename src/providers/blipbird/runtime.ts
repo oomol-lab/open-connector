@@ -4,7 +4,7 @@ import type { ProviderRequestPhase } from "../http-json-runtime.ts";
 import type { ApiKeyProviderContext, ProviderActionHandlers, ProviderRuntimeHandler } from "../provider-executors.ts";
 
 import { optionalBoolean, optionalNumber, optionalString, requiredStringArray } from "../../core/cast.ts";
-import { requestJson } from "../http-json-runtime.ts";
+import { createJsonRequestError, requestJson } from "../http-json-runtime.ts";
 import {
   ProviderRequestError,
   providerResponseError,
@@ -30,14 +30,14 @@ export const blipbirdHandlers: ProviderActionHandlers<"blipbird", ProviderRuntim
   search_users(input, context) {
     return readBlipbird(context, "/twitter/user/search", {
       query: requiredInputString(input.query, "query"),
-      cursor: optionalString(input.cursor),
+      cursor: typeof input.cursor === "string" ? input.cursor : undefined,
     });
   },
   get_user_last_tweets(input, context) {
     return readBlipbird(context, "/twitter/user/last_tweets", {
       userId: optionalString(input.userId),
       userName: optionalString(input.userName),
-      cursor: optionalString(input.cursor),
+      cursor: typeof input.cursor === "string" ? input.cursor : undefined,
       includeReplies: optionalBoolean(input.includeReplies),
     });
   },
@@ -45,13 +45,13 @@ export const blipbirdHandlers: ProviderActionHandlers<"blipbird", ProviderRuntim
     return readBlipbird(context, "/twitter/user/tweet_timeline", {
       userId: requiredInputString(input.userId, "userId"),
       includeReplies: optionalBoolean(input.includeReplies),
-      cursor: optionalString(input.cursor),
+      cursor: typeof input.cursor === "string" ? input.cursor : undefined,
     });
   },
   get_user_subscriptions(input, context) {
     return readBlipbird(context, "/twitter/user/subscriptions", {
       userId: requiredInputString(input.userId, "userId"),
-      cursor: optionalString(input.cursor),
+      cursor: typeof input.cursor === "string" ? input.cursor : undefined,
     });
   },
   get_user_mentions(input, context) {
@@ -59,7 +59,7 @@ export const blipbirdHandlers: ProviderActionHandlers<"blipbird", ProviderRuntim
       userName: requiredInputString(input.userName, "userName"),
       sinceTime: optionalNumber(input.sinceTime),
       untilTime: optionalNumber(input.untilTime),
-      cursor: optionalString(input.cursor),
+      cursor: typeof input.cursor === "string" ? input.cursor : undefined,
     });
   },
   get_tweets(input, context) {
@@ -74,7 +74,7 @@ export const blipbirdHandlers: ProviderActionHandlers<"blipbird", ProviderRuntim
     return readBlipbird(context, "/twitter/tweet/advanced_search", {
       query: requiredInputString(input.query, "query"),
       queryType: requiredInputString(input.queryType, "queryType"),
-      cursor: optionalString(input.cursor),
+      cursor: typeof input.cursor === "string" ? input.cursor : undefined,
     });
   },
   get_tweet_replies_legacy(input, context) {
@@ -82,13 +82,13 @@ export const blipbirdHandlers: ProviderActionHandlers<"blipbird", ProviderRuntim
       tweetId: requiredInputString(input.tweetId, "tweetId"),
       sinceTime: optionalNumber(input.sinceTime),
       untilTime: optionalNumber(input.untilTime),
-      cursor: optionalString(input.cursor),
+      cursor: typeof input.cursor === "string" ? input.cursor : undefined,
     });
   },
   get_tweet_replies(input, context) {
     return readBlipbird(context, "/twitter/tweet/replies/v2", {
       tweetId: requiredInputString(input.tweetId, "tweetId"),
-      cursor: optionalString(input.cursor),
+      cursor: typeof input.cursor === "string" ? input.cursor : undefined,
       queryType: optionalString(input.queryType),
     });
   },
@@ -98,44 +98,44 @@ export const blipbirdHandlers: ProviderActionHandlers<"blipbird", ProviderRuntim
       sinceTime: optionalNumber(input.sinceTime),
       untilTime: optionalNumber(input.untilTime),
       includeReplies: optionalBoolean(input.includeReplies),
-      cursor: optionalString(input.cursor),
+      cursor: typeof input.cursor === "string" ? input.cursor : undefined,
     });
   },
   get_tweet_retweeters(input, context) {
     return readBlipbird(context, "/twitter/tweet/retweeters", {
       tweetId: requiredInputString(input.tweetId, "tweetId"),
-      cursor: optionalString(input.cursor),
+      cursor: typeof input.cursor === "string" ? input.cursor : undefined,
     });
   },
   get_tweet_thread_context(input, context) {
     return readBlipbird(context, "/twitter/tweet/thread_context", {
       tweetId: requiredInputString(input.tweetId, "tweetId"),
-      cursor: optionalString(input.cursor),
+      cursor: typeof input.cursor === "string" ? input.cursor : undefined,
     });
   },
   get_user_followers(input, context) {
     return readBlipbird(context, "/twitter/user/followers", {
       userName: requiredInputString(input.userName, "userName"),
-      cursor: optionalString(input.cursor),
+      cursor: typeof input.cursor === "string" ? input.cursor : undefined,
     });
   },
   get_user_follower_ids(input, context) {
     return readBlipbird(context, "/twitter/user/followers_ids", {
       userName: optionalString(input.userName),
       userId: optionalString(input.userId),
-      cursor: optionalString(input.cursor),
+      cursor: typeof input.cursor === "string" ? input.cursor : undefined,
     });
   },
   get_user_verified_followers(input, context) {
     return readBlipbird(context, "/twitter/user/verifiedFollowers", {
       user_id: requiredInputString(input.userId, "userId"),
-      cursor: optionalString(input.cursor),
+      cursor: typeof input.cursor === "string" ? input.cursor : undefined,
     });
   },
   get_user_followings(input, context) {
     return readBlipbird(context, "/twitter/user/followings", {
       userName: requiredInputString(input.userName, "userName"),
-      cursor: optionalString(input.cursor),
+      cursor: typeof input.cursor === "string" ? input.cursor : undefined,
     });
   },
   check_follow_relationship(input, context) {
@@ -150,25 +150,25 @@ export const blipbirdHandlers: ProviderActionHandlers<"blipbird", ProviderRuntim
       sinceTime: optionalNumber(input.sinceTime),
       untilTime: optionalNumber(input.untilTime),
       includeReplies: optionalBoolean(input.includeReplies),
-      cursor: optionalString(input.cursor),
+      cursor: typeof input.cursor === "string" ? input.cursor : undefined,
     });
   },
   get_list_timeline(input, context) {
     return readBlipbird(context, "/twitter/list/tweets_timeline", {
       listId: requiredInputString(input.listId, "listId"),
-      cursor: optionalString(input.cursor),
+      cursor: typeof input.cursor === "string" ? input.cursor : undefined,
     });
   },
   get_list_members(input, context) {
     return readBlipbird(context, "/twitter/list/members", {
       list_id: requiredInputString(input.listId, "listId"),
-      cursor: optionalString(input.cursor),
+      cursor: typeof input.cursor === "string" ? input.cursor : undefined,
     });
   },
   get_list_followers(input, context) {
     return readBlipbird(context, "/twitter/list/followers", {
       list_id: requiredInputString(input.listId, "listId"),
-      cursor: optionalString(input.cursor),
+      cursor: typeof input.cursor === "string" ? input.cursor : undefined,
     });
   },
   get_community_info(input, context) {
@@ -179,19 +179,19 @@ export const blipbirdHandlers: ProviderActionHandlers<"blipbird", ProviderRuntim
   get_community_members(input, context) {
     return readBlipbird(context, "/twitter/community/members", {
       community_id: requiredInputString(input.communityId, "communityId"),
-      cursor: optionalString(input.cursor),
+      cursor: typeof input.cursor === "string" ? input.cursor : undefined,
     });
   },
   get_community_moderators(input, context) {
     return readBlipbird(context, "/twitter/community/moderators", {
       community_id: requiredInputString(input.communityId, "communityId"),
-      cursor: optionalString(input.cursor),
+      cursor: typeof input.cursor === "string" ? input.cursor : undefined,
     });
   },
   get_community_tweets(input, context) {
     return readBlipbird(context, "/twitter/community/tweets", {
       community_id: requiredInputString(input.communityId, "communityId"),
-      cursor: optionalString(input.cursor),
+      cursor: typeof input.cursor === "string" ? input.cursor : undefined,
     });
   },
   get_trends(input, context) {
@@ -227,19 +227,37 @@ async function readBlipbird(
       query,
       phase,
       signal,
+      async readError(response, requestPhase) {
+        const text = await response.text();
+        let body: unknown;
+        try {
+          body = JSON.parse(text);
+        } catch {
+          // Proxies can return plain text or HTML. Keep the status without exposing the page.
+          body = undefined;
+        }
+        return createJsonRequestError("Blipbird", response.status, body, requestPhase);
+      },
     });
     const result = requiredResponseRecord(payload, "Blipbird response");
     // A missing profile is reported in the response body even with HTTP 200.
     if (result.status === "error" || result.status === "failed") {
       const message = optionalString(result.msg) ?? optionalString(result.message) ?? "Blipbird lookup failed";
+      const status = Number(result.code);
+      if ([400, 401, 402, 403, 404, 422, 429, 500, 502, 503, 504].includes(status)) {
+        throw createJsonRequestError("Blipbird", status, { message }, phase);
+      }
       const reason = `${result.code ?? ""} ${message}`.replace(/[_-]/g, " ");
-      if (/rate limit|too many requests|^429\b/i.test(reason)) {
+      if (/rate limit|too many requests/i.test(reason)) {
         throw new ProviderRequestError(429, message);
       }
-      if (/insufficient (credits?|balance)|out of credits|credits? (exhausted|is not enough)|^402\b/i.test(reason)) {
+      if (/insufficient (credits?|balance)|out of credits|credits? (exhausted|is not enough)/i.test(reason)) {
         throw new ProviderRequestError(402, message);
       }
-      if (/invalid|not found|api ?key|unauthorized|forbidden|^40[0134]\b/i.test(reason)) {
+      if (/invalid api ?key|api ?key (invalid|revoked|expired)|unauthorized|forbidden/i.test(reason)) {
+        throw createJsonRequestError("Blipbird", 401, { message }, phase);
+      }
+      if (/invalid|not found/i.test(reason)) {
         throw new ProviderRequestError(400, message);
       }
       throw new ProviderRequestError(500, message);
