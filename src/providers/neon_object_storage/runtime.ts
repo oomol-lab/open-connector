@@ -12,7 +12,7 @@ import {
 } from "../../core/cast.ts";
 import { assertPublicHttpUrl, encodePathSegment, storeResponseInTransit } from "../../core/request.ts";
 import { normalizeNeonArray, normalizeNeonObject, requestNeonJson } from "../neon/runtime.ts";
-import { downloadUploadSource, readTransitFileInput } from "../provider-files.ts";
+import { fetchUploadWithRedirects, readTransitFileInput, withUploadSource } from "../provider-files.ts";
 import {
   providerInputError,
   ProviderRequestError,
@@ -40,7 +40,9 @@ interface NeonPresignInput {
 }
 
 interface NeonUploadContent {
-  bytes: Uint8Array<ArrayBuffer>;
+  body: ReadableStream<Uint8Array> | Uint8Array<ArrayBuffer>;
+  openBody: () => Promise<ReadableStream<Uint8Array> | Uint8Array<ArrayBuffer>>;
+  sizeBytes: number;
   contentType: string;
 }
 
@@ -231,33 +233,61 @@ async function downloadObject(input: Record<string, unknown>, context: ApiKeyPro
 async function putObject(input: Record<string, unknown>, context: ApiKeyProviderContext): Promise<unknown> {
   const bucketName = requiredInputString(input.bucketName, "bucketName");
   const objectKey = requiredRawString(input.objectKey, "objectKey", providerInputError);
-  const content = await readUploadContent(input, context);
-  const presigned = await presignObject(context, {
-    path: objectPath(input, bucketName, objectKey),
-    operation: "upload",
-    contentType: content.contentType,
-  });
-
-  return runProviderRequest({ label: "Neon Object Storage upload", signal: context.signal }, async (signal) => {
-    const response = await context.fetcher(presigned.url, {
-      method: presigned.method,
-      headers: presigned.headers,
-      body: content.bytes,
-      signal,
-    });
-    if (!response.ok) {
-      throw await storageResponseError(response, objectKey, signal);
-    }
-    void response.body?.cancel().catch(() => undefined);
-
-    return {
-      bucketName,
-      objectKey,
+  const uploadContent = async (content: NeonUploadContent): Promise<unknown> => {
+    const presigned = await presignObject(context, {
+      path: objectPath(input, bucketName, objectKey),
+      operation: "upload",
       contentType: content.contentType,
-      sizeBytes: content.bytes.byteLength,
-      etag: unquoteEtag(response.headers.get("etag")),
-    };
-  });
+    });
+
+    return runProviderRequest({ label: "Neon Object Storage upload", signal: context.signal }, async (signal) => {
+      const response = await fetchUploadWithRedirects(
+        context.fetcher,
+        presigned.url,
+        {
+          method: presigned.method,
+          headers: presigned.headers,
+          signal,
+        },
+        content.openBody,
+        content.sizeBytes,
+        content.body,
+      );
+      if (!response.ok) {
+        throw await storageResponseError(response, objectKey, signal);
+      }
+      void response.body?.cancel().catch(() => undefined);
+
+      return {
+        bucketName,
+        objectKey,
+        contentType: content.contentType,
+        sizeBytes: content.sizeBytes,
+        etag: unquoteEtag(response.headers.get("etag")),
+      };
+    });
+  };
+
+  if (input.sourceUrl != null) {
+    const explicitType = optionalString(input.contentType);
+    const sourceUrl = assertPublicHttpUrl(requiredInputString(input.sourceUrl, "sourceUrl"), {
+      fieldName: "sourceUrl",
+      createError: providerInputError,
+    });
+    return withUploadSource(
+      { url: sourceUrl.toString(), fieldName: "sourceUrl", allowEmpty: true },
+      context,
+      (source) =>
+        uploadContent({
+          body: source.body,
+          openBody: source.openBody,
+          sizeBytes: source.size,
+          contentType: explicitType ?? source.contentType ?? "application/octet-stream",
+        }),
+    );
+  }
+
+  return uploadContent(await readUploadContent(input, context));
 }
 
 async function deleteObject(input: Record<string, unknown>, context: ApiKeyProviderContext): Promise<unknown> {
@@ -365,35 +395,27 @@ async function readUploadContent(
   if (input.file != null) {
     const file = await readTransitFileInput(input.file, context);
     return {
-      bytes: new Uint8Array(await file.file.arrayBuffer()),
+      body: file.file.stream(),
+      openBody: async () => file.file.stream(),
+      sizeBytes: file.sizeBytes,
       contentType: explicitType ?? (file.mimeType || "application/octet-stream"),
     };
   }
-  if (input.sourceUrl != null) {
-    const sourceUrl = assertPublicHttpUrl(requiredInputString(input.sourceUrl, "sourceUrl"), {
-      fieldName: "sourceUrl",
-      createError: providerInputError,
-    });
-    const source = await downloadUploadSource({
-      url: sourceUrl.toString(),
-      fieldName: "sourceUrl",
-      fetcher: context.fetcher,
-      signal: context.signal,
-    });
-    return {
-      bytes: Uint8Array.from(source.bytes),
-      contentType: explicitType ?? source.contentType ?? "application/octet-stream",
-    };
-  }
   if (input.contentBase64 != null) {
+    const bytes = base64Bytes(input.contentBase64, "contentBase64", providerInputError);
     return {
-      bytes: base64Bytes(input.contentBase64, "contentBase64", providerInputError),
+      body: bytes,
+      openBody: async () => bytes,
+      sizeBytes: bytes.byteLength,
       contentType: explicitType ?? "application/octet-stream",
     };
   }
   if (typeof input.contentText === "string") {
+    const bytes = new Uint8Array(Buffer.from(input.contentText, "utf8"));
     return {
-      bytes: new Uint8Array(Buffer.from(input.contentText, "utf8")),
+      body: bytes,
+      openBody: async () => bytes,
+      sizeBytes: bytes.byteLength,
       contentType: explicitType ?? "text/plain; charset=utf-8",
     };
   }

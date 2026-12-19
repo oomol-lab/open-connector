@@ -3,7 +3,7 @@ import type { ApiKeyProviderContext } from "../provider-executors.ts";
 
 import { optionalRecord, optionalString, looseArray } from "../../core/cast.ts";
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
-import { downloadUploadSource } from "../provider-files.ts";
+import { fetchUploadWithRedirects, withUploadSource } from "../provider-files.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
 import { createProviderFetch } from "../provider-runtime.ts";
 import {
@@ -67,51 +67,53 @@ async function requestMagicHour(
     return requiredResponseRecord(payload, "Magic Hour response");
   });
 }
-async function uploadAsset(
-  values: Record<string, unknown>,
-  apiKey: string,
-  fetcher: typeof fetch,
-  parentSignal?: AbortSignal,
-) {
+async function uploadAsset(values: Record<string, unknown>, context: ApiKeyProviderContext) {
+  const { apiKey, fetcher } = context;
   return runProviderRequest(
-    { label: "Magic Hour asset upload", timeoutMs: 120000, signal: parentSignal },
+    { label: "Magic Hour asset upload", timeoutMs: 120000, signal: context.signal },
     async (signal) => {
-      const source = await downloadUploadSource({
-        url: requiredInputString(values.fileUrl, "fileUrl"),
-        fieldName: "fileUrl",
-        fetcher,
-        signal,
-      });
-      const result = await requestMagicHour(
-        new URL("/v1/files/upload-urls", baseUrl),
-        "POST",
-        apiKey,
-        { items: [{ type: values.type, extension: values.extension }] },
-        fetcher,
-        undefined,
-        signal,
+      return withUploadSource(
+        { url: requiredInputString(values.fileUrl, "fileUrl"), fieldName: "fileUrl" },
+        { fetcher, transitFiles: context.transitFiles, signal },
+        async (source) => {
+          const result = await requestMagicHour(
+            new URL("/v1/files/upload-urls", baseUrl),
+            "POST",
+            apiKey,
+            { items: [{ type: values.type, extension: values.extension }] },
+            fetcher,
+            undefined,
+            signal,
+          );
+          const item = optionalRecord(looseArray(result.items)[0]);
+          const uploadUrl = optionalString(item?.upload_url);
+          const filePath = optionalString(item?.file_path);
+          if (!uploadUrl || !filePath)
+            throw providerResponseError("Magic Hour upload response is missing upload_url or file_path");
+          const uploadFetch = createProviderFetch({ fetch: fetcher });
+          const response = await fetchUploadWithRedirects(
+            uploadFetch,
+            uploadUrl,
+            {
+              method: "PUT",
+              headers: { "content-type": source.contentType ?? "application/octet-stream" },
+              signal,
+            },
+            source.openBody,
+            source.size,
+            source.body,
+          );
+          await response.body?.cancel();
+          if (!response.ok)
+            throw new ProviderRequestError(
+              response.status,
+              `Magic Hour asset upload failed (HTTP ${response.status})`,
+              undefined,
+              "provider_error",
+            );
+          return { file_path: filePath };
+        },
       );
-      const item = optionalRecord(looseArray(result.items)[0]);
-      const uploadUrl = optionalString(item?.upload_url);
-      const filePath = optionalString(item?.file_path);
-      if (!uploadUrl || !filePath)
-        throw providerResponseError("Magic Hour upload response is missing upload_url or file_path");
-      const uploadFetch = createProviderFetch({ fetch: fetcher });
-      const response = await uploadFetch(uploadUrl, {
-        method: "PUT",
-        headers: { "content-type": source.contentType ?? "application/octet-stream" },
-        body: new Uint8Array(source.bytes),
-        signal,
-      });
-      await response.body?.cancel();
-      if (!response.ok)
-        throw new ProviderRequestError(
-          response.status,
-          `Magic Hour asset upload failed (HTTP ${response.status})`,
-          undefined,
-          "provider_error",
-        );
-      return { file_path: filePath };
     },
   );
 }
@@ -122,7 +124,7 @@ async function execute(
 ): Promise<unknown> {
   const { apiKey, fetcher } = context;
   const route = magicHourRoutes.get(actionName);
-  if (actionName === "upload_asset") return uploadAsset(values, apiKey, fetcher, context.signal);
+  if (actionName === "upload_asset") return uploadAsset(values, context);
   if (!route) throw providerInputError("Unknown action route");
   let pathname = route.path;
   const query = new URLSearchParams();
