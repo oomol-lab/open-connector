@@ -10,7 +10,12 @@ import type { ApiKeyProviderContext } from "../provider-executors.ts";
 import { compactObject, optionalInteger, optionalRecord, optionalString, requiredString } from "../../core/cast.ts";
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
-import { ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
+import {
+  isAbortLikeError,
+  ProviderRequestError,
+  providerUserAgent,
+  readProviderErrorTextBody,
+} from "../provider-runtime.ts";
 
 const service = "scrape_graph_ai";
 const scrapeGraphAiApiBaseUrl = "https://v2-api.scrapegraphai.com";
@@ -142,16 +147,16 @@ async function requestScrapeGraphAiJson(input: ScrapeGraphAiRequestInput): Promi
       body: input.method === "POST" ? JSON.stringify(input.body ?? {}) : undefined,
       signal,
     });
-    const payload = await readScrapeGraphAiPayload(response);
     if (!response.ok) {
+      const payload = await readScrapeGraphAiErrorPayload(response, signal);
       throw createScrapeGraphAiError(response, payload, input.phase);
     }
-    return payload;
+    return await readScrapeGraphAiPayload(response);
   } catch (error) {
     if (error instanceof ProviderRequestError) {
       throw error;
     }
-    if (isAbortError(error)) {
+    if (isAbortLikeError(error)) {
       throw new ProviderRequestError(504, "ScrapeGraphAI request timed out");
     }
     throw new ProviderRequestError(
@@ -183,6 +188,18 @@ function buildScrapeGraphAiUrl(path: string, query?: Record<string, string | num
     }
   }
   return url;
+}
+
+async function readScrapeGraphAiErrorPayload(response: Response, signal: AbortSignal): Promise<unknown> {
+  const rawText = (await readProviderErrorTextBody(response, "ScrapeGraphAI error response", signal)).trim();
+  if (rawText === "") {
+    return null;
+  }
+  try {
+    return JSON.parse(rawText) as unknown;
+  } catch {
+    return rawText;
+  }
 }
 
 async function readScrapeGraphAiPayload(response: Response): Promise<unknown> {
@@ -224,11 +241,16 @@ function extractScrapeGraphAiError(payload: unknown): {
   message?: string;
   details?: unknown;
 } {
+  if (typeof payload === "string") {
+    return {
+      message: optionalString(payload),
+    };
+  }
   const record = optionalRecord(payload);
   const error = optionalRecord(record?.error);
   return {
     type: optionalString(error?.type),
-    message: optionalString(error?.message),
+    message: optionalString(error?.message) ?? optionalString(record?.message) ?? optionalString(record?.detail),
     details: error?.details,
   };
 }
@@ -252,10 +274,6 @@ function mergeAbortSignals(timeoutSignal: AbortSignal, contextSignal: AbortSigna
   timeoutSignal.addEventListener("abort", abort, { once: true });
   contextSignal.addEventListener("abort", abort, { once: true });
   return controller.signal;
-}
-
-function isAbortError(error: unknown): boolean {
-  return error instanceof Error && error.name === "AbortError";
 }
 
 export const proxy: ProviderProxyExecutor = defineProviderProxy({
