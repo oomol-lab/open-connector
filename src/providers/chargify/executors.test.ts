@@ -71,4 +71,24 @@ describe("chargify provider executors", () => {
       message: "Maxio request timed out",
     });
   });
+
+  it("reports a timeout while reading a success body instead of an empty result", async () => {
+    const abort = new AbortController();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        const body = new ReadableStream({
+          pull(controller) {
+            abort.abort(new DOMException("aborted", "TimeoutError"));
+            controller.error(abort.signal.reason);
+          },
+        });
+        return new Response(body, { status: 200 });
+      }),
+    );
+
+    const result = await executors["chargify.list_customers"]!({}, { ...createContext(), signal: abort.signal });
+
+    expect(result).toMatchObject({ ok: false, error: { message: "Maxio request timed out" } });
+  });
 });

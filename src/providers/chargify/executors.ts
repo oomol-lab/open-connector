@@ -82,7 +82,13 @@ async function fetchMaxio(
       },
       signal,
     });
-    if (response.ok) return { response, payload: await response.json().catch(() => null) };
+    if (response.ok) {
+      const payload: unknown = await response.json().catch((error: unknown) => {
+        if (signal.aborted) throw error;
+        return null;
+      });
+      return { response, payload };
+    }
     const text = await readProviderErrorTextBody(response, "Maxio error response", signal);
     try {
       return { response, payload: JSON.parse(text) as unknown };
