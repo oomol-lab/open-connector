@@ -1,8 +1,11 @@
-import type { TransitFileAccess, TransitFileRead, TransitFileUpload } from "../../core/types.ts";
+import type { TransitFileAccess, TransitFileRead, TransitFileStream, TransitFileUpload } from "../../core/types.ts";
 import type { IStagedTransitFileService, StagedTransitFile, TransitFileInfo } from "./transit-file-store.ts";
-import type { GetObjectCommandOutput, HeadObjectCommandOutput } from "@aws-sdk/client-s3";
+import type { CompletedPart, GetObjectCommandOutput, HeadObjectCommandOutput } from "@aws-sdk/client-s3";
 
 import {
+  AbortMultipartUploadCommand,
+  CompleteMultipartUploadCommand,
+  CreateMultipartUploadCommand,
   DeleteObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
@@ -10,6 +13,7 @@ import {
   PutObjectCommand,
   S3Client,
   S3ServiceException,
+  UploadPartCommand,
 } from "@aws-sdk/client-s3";
 import { createReadStream } from "node:fs";
 import {
@@ -23,6 +27,7 @@ import {
   objectKey,
   randomHex,
   safeExtension,
+  streamMultipartUpload,
   TransitFileError,
   transitFileRead,
   transitFileResponse,
@@ -125,6 +130,92 @@ export class S3TransitFileService implements IStagedTransitFileService {
     );
 
     return uploadResult(this.publicOrigin, fileId, metadata);
+  }
+
+  async createFromStream(file: TransitFileStream): Promise<TransitFileUpload> {
+    const fileId = `${randomHex(16)}${safeExtension(file.name)}`;
+    const key = objectKey(fileId);
+    const descriptor = normalizeDescriptor({
+      name: file.name || fileId,
+      mimeType: file.mimeType || contentTypeFromFileId(fileId),
+    });
+    const metadata = objectMetadata(descriptor.name, file.scope);
+    let uploadId: string | undefined;
+
+    const sizeBytes = await streamMultipartUpload<CompletedPart>(file.body, {
+      maxBytes: this.maxBytes,
+      signal: file.signal,
+      adapter: {
+        putSingle: async (body) => {
+          await this.client.send(
+            new PutObjectCommand({
+              Bucket: this.bucket,
+              Key: key,
+              Body: body,
+              ContentLength: body.byteLength,
+              ContentType: descriptor.mimeType,
+              Metadata: metadata,
+            }),
+            { abortSignal: file.signal },
+          );
+        },
+        start: async () => {
+          const created = await this.client.send(
+            new CreateMultipartUploadCommand({
+              Bucket: this.bucket,
+              Key: key,
+              ContentType: descriptor.mimeType,
+              Metadata: metadata,
+            }),
+            { abortSignal: file.signal },
+          );
+          if (!created.UploadId) {
+            throw new Error("S3 multipart upload did not return an UploadId.");
+          }
+          uploadId = created.UploadId;
+        },
+        uploadPart: async (partNumber, body) => {
+          const uploaded = await this.client.send(
+            new UploadPartCommand({
+              Bucket: this.bucket,
+              Key: key,
+              UploadId: uploadId,
+              PartNumber: partNumber,
+              Body: body,
+              ContentLength: body.byteLength,
+            }),
+            { abortSignal: file.signal },
+          );
+          if (!uploaded.ETag) {
+            throw new Error(`S3 multipart upload part ${partNumber} did not return an ETag.`);
+          }
+          return { PartNumber: partNumber, ETag: uploaded.ETag };
+        },
+        complete: async (parts) => {
+          await this.client.send(
+            new CompleteMultipartUploadCommand({
+              Bucket: this.bucket,
+              Key: key,
+              UploadId: uploadId,
+              MultipartUpload: { Parts: parts },
+            }),
+            { abortSignal: file.signal },
+          );
+        },
+        abort: async () => {
+          if (!uploadId) return;
+          await this.client.send(
+            new AbortMultipartUploadCommand({
+              Bucket: this.bucket,
+              Key: key,
+              UploadId: uploadId,
+            }),
+          );
+        },
+      },
+    });
+
+    return uploadResult(this.publicOrigin, fileId, { ...descriptor, sizeBytes });
   }
 
   async read(fileId: string, access?: TransitFileAccess): Promise<TransitFileRead> {

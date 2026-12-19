@@ -1,4 +1,9 @@
-import type { R2BucketBinding, R2ObjectBinding } from "../cloudflare/cloudflare-bindings.ts";
+import type {
+  R2BucketBinding,
+  R2MultipartUploadBinding,
+  R2ObjectBinding,
+  R2UploadedPartBinding,
+} from "../cloudflare/cloudflare-bindings.ts";
 
 import { describe, expect, it } from "vitest";
 import { R2TransitFileService } from "./r2-transit-files.ts";
@@ -78,6 +83,80 @@ describe("R2TransitFileService", () => {
 
     await expect(service.read(upload.fileId)).rejects.toMatchObject({ status: 404 });
   });
+
+  it("streams small files with put and large files through multipart upload", async () => {
+    const bucket = new MemoryR2Bucket();
+    const service = createService(bucket, { maxBytes: 10 * 1024 * 1024 });
+
+    const small = await service.createFromStream({
+      body: new Blob(["small stream"]).stream(),
+      name: "small.txt",
+      mimeType: "text/plain",
+    });
+    expect(bucket.multipartStarts).toBe(0);
+    await expect(service.read(small.fileId).then((stored) => stored.file.text())).resolves.toBe("small stream");
+
+    const largeBytes = new Uint8Array(5 * 1024 * 1024 + 17);
+    largeBytes.fill(42);
+    const large = await service.createFromStream({
+      body: new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(largeBytes.subarray(0, 3 * 1024 * 1024));
+          controller.enqueue(largeBytes.subarray(3 * 1024 * 1024));
+          controller.close();
+        },
+      }),
+      name: "large.bin",
+      mimeType: "application/octet-stream",
+    });
+    expect(bucket.multipartStarts).toBe(1);
+    expect(bucket.uploadedPartCount).toBe(2);
+    expect(bucket.multipartCompleted).toBe(1);
+    expect(large.sizeBytes).toBe(largeBytes.byteLength);
+    const stored = await service.read(large.fileId);
+    expect(Buffer.from(await stored.file.arrayBuffer()).equals(largeBytes)).toBe(true);
+  });
+
+  it("aborts an in-flight multipart upload when a stream exceeds maxBytes", async () => {
+    const bucket = new MemoryR2Bucket();
+    const service = createService(bucket, { maxBytes: 6 * 1024 * 1024 });
+
+    await expect(
+      service.createFromStream({
+        body: new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(new Uint8Array(5 * 1024 * 1024 + 1));
+            controller.enqueue(new Uint8Array(2 * 1024 * 1024));
+            controller.close();
+          },
+        }),
+        name: "too-big.bin",
+        mimeType: "application/octet-stream",
+      }),
+    ).rejects.toMatchObject({ status: 413, code: "file_too_large" });
+    expect(bucket.multipartStarts).toBe(1);
+    expect(bucket.multipartAborted).toBe(1);
+    await expect(bucket.list({ prefix: "" })).resolves.toMatchObject({ objects: [] });
+  });
+
+  it("removes the completed object when writing metadata fails after multipart upload", async () => {
+    const bucket = new MemoryR2Bucket();
+    const put = bucket.put.bind(bucket);
+    bucket.put = async (key, value, options) => {
+      if (key.endsWith(".meta.json")) throw new Error("metadata write failed");
+      return put(key, value, options);
+    };
+    const service = createService(bucket, { maxBytes: 10 * 1024 * 1024 });
+    await expect(
+      service.createFromStream({
+        body: new Blob([new Uint8Array(5 * 1024 * 1024 + 5)]).stream(),
+        name: "orphan.bin",
+        mimeType: "application/octet-stream",
+      }),
+    ).rejects.toThrow("metadata write failed");
+    expect(bucket.multipartCompleted).toBe(1);
+    await expect(bucket.list({ prefix: "" })).resolves.toMatchObject({ objects: [] });
+  });
 });
 
 function createService(
@@ -94,6 +173,10 @@ function createService(
 
 class MemoryR2Bucket implements R2BucketBinding {
   private readonly objects = new Map<string, MemoryR2Object>();
+  multipartStarts = 0;
+  uploadedPartCount = 0;
+  multipartCompleted = 0;
+  multipartAborted = 0;
 
   async put(
     key: string,
@@ -105,6 +188,38 @@ class MemoryR2Bucket implements R2BucketBinding {
       new MemoryR2Object(await toArrayBuffer(value), options?.httpMetadata, options?.customMetadata),
     );
     return {};
+  }
+
+  async createMultipartUpload(
+    key: string,
+    options?: { httpMetadata?: { contentType?: string }; customMetadata?: Record<string, string> },
+  ): Promise<R2MultipartUploadBinding> {
+    this.multipartStarts += 1;
+    const parts = new Map<number, Uint8Array>();
+    return {
+      uploadPart: async (partNumber, value) => {
+        this.uploadedPartCount += 1;
+        parts.set(partNumber, new Uint8Array(await toArrayBuffer(value)));
+        return { partNumber, etag: `etag-${partNumber}` };
+      },
+      abort: async () => {
+        this.multipartAborted += 1;
+        parts.clear();
+      },
+      complete: async (uploadedParts: R2UploadedPartBinding[]) => {
+        const sorted = uploadedParts.map((part) => parts.get(part.partNumber)!);
+        const total = sorted.reduce((sum, chunk) => sum + chunk.byteLength, 0);
+        const merged = new Uint8Array(total);
+        let offset = 0;
+        for (const chunk of sorted) {
+          merged.set(chunk, offset);
+          offset += chunk.byteLength;
+        }
+        this.multipartCompleted += 1;
+        this.objects.set(key, new MemoryR2Object(merged.buffer, options?.httpMetadata, options?.customMetadata));
+        return {};
+      },
+    };
   }
 
   async get(key: string): Promise<R2ObjectBinding | null> {

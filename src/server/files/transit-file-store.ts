@@ -84,6 +84,121 @@ export function bindTransitFilesToScope(store: TransitFileStore, scope: string |
   return bound;
 }
 
+/** Minimum non-final part size required by both S3 and R2 multipart uploads. */
+const multipartPartSizeBytes = 5 * 1024 * 1024;
+
+export interface MultipartUploadAdapter<TPart> {
+  putSingle(body: Uint8Array<ArrayBuffer>): Promise<void>;
+  start(): Promise<void>;
+  uploadPart(partNumber: number, body: Uint8Array<ArrayBuffer>): Promise<TPart>;
+  complete(parts: TPart[]): Promise<void>;
+  abort(): Promise<void>;
+}
+
+/**
+ * Consume an unknown-length web stream into fixed-size parts (default 5 MiB) so
+ * memory stays bounded to a single part. Streams up to `partSize` (including
+ * zero bytes) use `putSingle` to skip multipart round-trips; larger streams
+ * upload parts sequentially and abort cleanly on any failure or signal abort.
+ */
+export async function streamMultipartUpload<TPart>(
+  body: ReadableStream<Uint8Array>,
+  options: {
+    maxBytes: number;
+    partSize?: number;
+    signal?: AbortSignal;
+    adapter: MultipartUploadAdapter<TPart>;
+  },
+): Promise<number> {
+  const partSize = options.partSize ?? multipartPartSizeBytes;
+  const reader = body.getReader();
+  const parts: TPart[] = [];
+  let pendingChunks: Uint8Array[] = [];
+  let pendingBytes = 0;
+  let totalBytes = 0;
+  let started = false;
+
+  const takePending = (count: number): Uint8Array<ArrayBuffer> => {
+    if (count === 0) {
+      return new Uint8Array(0);
+    }
+    if (pendingChunks.length === 1 && pendingChunks[0]!.byteLength === count) {
+      const only = pendingChunks.pop()!;
+      pendingBytes = 0;
+      if (only.buffer instanceof ArrayBuffer && only.byteOffset === 0 && only.byteLength === only.buffer.byteLength) {
+        return only as Uint8Array<ArrayBuffer>;
+      }
+      return Uint8Array.from(only);
+    }
+    const out = new Uint8Array(count);
+    let offset = 0;
+    while (offset < count) {
+      const head = pendingChunks[0]!;
+      const needed = count - offset;
+      if (head.byteLength <= needed) {
+        out.set(head, offset);
+        offset += head.byteLength;
+        pendingChunks.shift();
+      } else {
+        out.set(head.subarray(0, needed), offset);
+        pendingChunks[0] = head.subarray(needed);
+        offset += needed;
+      }
+    }
+    pendingBytes -= count;
+    return out;
+  };
+
+  try {
+    options.signal?.throwIfAborted();
+    while (true) {
+      options.signal?.throwIfAborted();
+      const { done, value } = await reader.read();
+      options.signal?.throwIfAborted();
+      if (done) {
+        break;
+      }
+      if (value.byteLength === 0) {
+        continue;
+      }
+      totalBytes += value.byteLength;
+      assertFileSize(totalBytes, options.maxBytes);
+      pendingChunks.push(value);
+      pendingBytes += value.byteLength;
+      // Only start multipart once we strictly exceed partSize so exact partSize uploads use putSingle.
+      while (pendingBytes > partSize) {
+        if (!started) {
+          await options.adapter.start();
+          started = true;
+        }
+        parts.push(await options.adapter.uploadPart(parts.length + 1, takePending(partSize)));
+      }
+    }
+
+    options.signal?.throwIfAborted();
+    if (!started) {
+      await options.adapter.putSingle(takePending(pendingBytes));
+    } else {
+      if (pendingBytes > 0) {
+        parts.push(await options.adapter.uploadPart(parts.length + 1, takePending(pendingBytes)));
+      }
+      options.signal?.throwIfAborted();
+      await options.adapter.complete(parts);
+    }
+    return totalBytes;
+  } catch (error) {
+    await reader.cancel(error).catch(() => undefined);
+    if (started) {
+      await options.adapter.abort().catch(() => undefined);
+    }
+    throw error;
+  } finally {
+    pendingChunks = [];
+    pendingBytes = 0;
+    reader.releaseLock();
+  }
+}
+
 /** Reject a payload larger than the backend's configured upload limit. */
 export function assertFileSize(size: number, maxBytes: number): void {
   if (size > maxBytes) {

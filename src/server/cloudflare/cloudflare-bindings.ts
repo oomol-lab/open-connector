@@ -10,12 +10,27 @@ export interface D1PreparedStatementBinding {
   run(): Promise<{ success: boolean; meta: { changes?: number } }>;
 }
 
+export interface R2UploadedPartBinding {
+  partNumber: number;
+  etag: string;
+}
+
+export interface R2MultipartUploadBinding {
+  uploadPart(
+    partNumber: number,
+    value: ReadableStream | ArrayBuffer | ArrayBufferView | string | Blob,
+  ): Promise<R2UploadedPartBinding>;
+  abort(): Promise<void>;
+  complete(uploadedParts: R2UploadedPartBinding[]): Promise<unknown>;
+}
+
 export interface R2BucketBinding {
   put(
     key: string,
     value: ReadableStream | ArrayBuffer | ArrayBufferView | string | Blob,
     options?: unknown,
   ): Promise<unknown>;
+  createMultipartUpload?(key: string, options?: unknown): Promise<R2MultipartUploadBinding>;
   get(key: string): Promise<R2ObjectBinding | null>;
   delete(key: string): Promise<void>;
   list(options?: { prefix?: string; cursor?: string }): Promise<{

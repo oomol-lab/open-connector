@@ -1,5 +1,10 @@
-import type { TransitFileAccess, TransitFileRead, TransitFileUpload } from "../../core/types.ts";
-import type { R2BucketBinding, R2ObjectBinding } from "../cloudflare/cloudflare-bindings.ts";
+import type { TransitFileAccess, TransitFileRead, TransitFileStream, TransitFileUpload } from "../../core/types.ts";
+import type {
+  R2BucketBinding,
+  R2MultipartUploadBinding,
+  R2ObjectBinding,
+  R2UploadedPartBinding,
+} from "../cloudflare/cloudflare-bindings.ts";
 import type { ITransitFileService, TransitFileMetadata } from "./transit-file-store.ts";
 
 import {
@@ -15,6 +20,7 @@ import {
   objectKey,
   randomHex,
   safeExtension,
+  streamMultipartUpload,
   TransitFileError,
   transitFileRead,
   transitFileResponse,
@@ -60,6 +66,58 @@ export class R2TransitFileService implements ITransitFileService {
       await this.bucket.put(metadataKey(fileId), JSON.stringify(metadata));
     } catch (error) {
       await this.bucket.delete(objectKey(fileId));
+      throw error;
+    }
+
+    return uploadResult(this.publicOrigin, fileId, metadata);
+  }
+
+  async createFromStream(file: TransitFileStream): Promise<TransitFileUpload> {
+    const fileId = `${randomHex(16)}${safeExtension(file.name)}`;
+    const key = objectKey(fileId);
+    const descriptor = normalizeDescriptor({
+      name: file.name || fileId,
+      mimeType: file.mimeType || contentTypeFromFileId(fileId),
+    });
+    let multipart: R2MultipartUploadBinding | undefined;
+
+    const sizeBytes = await streamMultipartUpload<R2UploadedPartBinding>(file.body, {
+      maxBytes: this.maxBytes,
+      signal: file.signal,
+      adapter: {
+        putSingle: async (body) => {
+          await this.bucket.put(key, body, {
+            httpMetadata: { contentType: descriptor.mimeType },
+          });
+        },
+        start: async () => {
+          if (!this.bucket.createMultipartUpload) {
+            throw new Error("R2 bucket binding does not support multipart uploads.");
+          }
+          multipart = await this.bucket.createMultipartUpload(key, {
+            httpMetadata: { contentType: descriptor.mimeType },
+          });
+        },
+        uploadPart: async (partNumber, body) => multipart!.uploadPart(partNumber, body),
+        complete: async (parts) => {
+          await multipart!.complete(parts);
+        },
+        abort: async () => {
+          await multipart?.abort();
+        },
+      },
+    });
+
+    const metadata: TransitFileMetadata = {
+      ...descriptor,
+      createdAt: new Date().toISOString(),
+      sizeBytes,
+      ...(file.scope === undefined ? {} : { scope: file.scope }),
+    };
+    try {
+      await this.bucket.put(metadataKey(fileId), JSON.stringify(metadata));
+    } catch (error) {
+      await this.bucket.delete(key);
       throw error;
     }
 
