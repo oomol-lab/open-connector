@@ -8,6 +8,7 @@ import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import {
   ProviderRequestError,
   providerInputError,
+  providerResponseError,
   readProviderErrorBody,
   runProviderRequest,
   withRetryAfterSeconds,
@@ -71,7 +72,10 @@ async function listModels(
   phase?: ProviderRequestPhase,
 ): Promise<Record<string, unknown>> {
   const result = objectPayload(await requestHopscotch(context, { path: "/models", phase }), "Hopscotch model list");
-  arrayPayload(result.data, "Hopscotch model list data");
+  const data = arrayPayload(result.data, "Hopscotch model list data");
+  if (!data.every((item) => Boolean(optionalString(optionalRecord(item)?.id)))) {
+    throw providerResponseError("Hopscotch model list contains an invalid model entry");
+  }
   return result;
 }
 
@@ -81,10 +85,14 @@ export const executors: ProviderExecutors = defineApiKeyProviderExecutors(servic
   },
   async create_chat_completion(input, context) {
     if (input.stream === true) throw providerInputError("stream=true is not supported by connector actions");
-    return objectPayload(
+    const result = objectPayload(
       await requestHopscotch(context, { path: "/chat/completions", body: { ...input, stream: false } }),
       "Hopscotch chat completion",
     );
+    if (!optionalString(result.id) || !Array.isArray(result.choices)) {
+      throw providerResponseError("Hopscotch chat completion response is missing required id or choices");
+    }
+    return result;
   },
 });
 

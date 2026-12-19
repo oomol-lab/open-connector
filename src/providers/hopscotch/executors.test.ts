@@ -130,4 +130,19 @@ describe("hopscotch", () => {
     ).resolves.toMatchObject({ ok: false, error: { code: "invalid_input" } });
     expect(fetcher).toHaveBeenCalledOnce();
   });
+
+  it("rejects malformed HTTP 200 model list and completion payloads", async () => {
+    await expect(
+      credentialValidators.apiKey!(
+        { apiKey: "test-key", values: {} },
+        { fetcher: async () => Response.json({ object: "list", data: [null] }) },
+      ),
+    ).rejects.toMatchObject({ status: 502 });
+
+    vi.stubGlobal("fetch", async () => Response.json({ error: {} }));
+    await expect(executors["hopscotch.create_chat_completion"]!(chatInput, context)).resolves.toMatchObject({
+      ok: false,
+      error: { code: "provider_error" },
+    });
+  });
 });
