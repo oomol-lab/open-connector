@@ -6,7 +6,6 @@ import { readBoundedResponseBytes, storeResponseInTransit } from "../core/reques
 import {
   ProviderRequestError,
   createProviderFetch,
-  defaultProviderJsonMaxResponseBytes,
   isAbortLikeError,
   isAbortSignalError,
   providerInputError,
@@ -15,6 +14,8 @@ import {
   readProviderErrorTextBody,
   runProviderRequest,
 } from "./provider-runtime.ts";
+
+const defaultUploadSourceMaxBytes = 20 * 1024 * 1024;
 
 interface FileTransferContext extends ProviderRequestContext {
   transitFiles?: TransitFileWriter;
@@ -58,7 +59,7 @@ export async function downloadUploadSource(
         throw providerInputError(`${input.fieldName} download failed with HTTP ${response.status}`);
       }
       const bytes = await readBoundedResponseBytes(response, {
-        maxBytes: input.maximumBytes ?? defaultProviderJsonMaxResponseBytes,
+        maxBytes: input.maximumBytes ?? defaultUploadSourceMaxBytes,
         fieldName: input.fieldName,
         createError: providerInputError,
         signal,
@@ -270,7 +271,7 @@ export async function withUploadSource<T>(
     url: input.url,
     fieldName: input.fieldName,
     fetcher: context.fetcher,
-    maximumBytes: input.maximumBytes ?? defaultProviderJsonMaxResponseBytes,
+    maximumBytes: input.maximumBytes ?? defaultUploadSourceMaxBytes,
     timeoutMs: input.timeoutMs,
     signal: context.signal,
   });
