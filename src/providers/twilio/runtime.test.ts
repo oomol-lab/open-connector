@@ -146,4 +146,30 @@ describe("Twilio call actions", () => {
       message: "Twilio request failed with 503",
     });
   });
+
+  it("preserves numeric Twilio error codes and falls back for non-object JSON bodies", async () => {
+    const numericCodeFetcher: ProviderFetch = async () =>
+      new Response(JSON.stringify({ message: "Authenticate", code: 20003 }), {
+        status: 401,
+        headers: { "content-type": "application/json" },
+      });
+
+    await expect(
+      twilioActionHandlers.get_account({}, { ...context, fetcher: numericCodeFetcher }),
+    ).rejects.toMatchObject({
+      status: 401,
+      message: "Authenticate (20003)",
+    });
+
+    const nullJsonFetcher: ProviderFetch = async () =>
+      new Response("null", {
+        status: 500,
+        headers: { "content-type": "application/json" },
+      });
+
+    await expect(twilioActionHandlers.get_account({}, { ...context, fetcher: nullJsonFetcher })).rejects.toMatchObject({
+      status: 500,
+      message: "Twilio request failed with 500",
+    });
+  });
 });

@@ -2,8 +2,13 @@ import type { CredentialValidationResult } from "../../core/types.ts";
 import type { ProviderActionHandlers } from "../provider-executors.ts";
 import type { ProviderFetch } from "../provider-runtime.ts";
 
-import { optionalInteger, optionalString, optionalStringArray } from "../../core/cast.ts";
-import { ProviderRequestError, providerUserAgent, requiredInputString } from "../provider-runtime.ts";
+import { optionalInteger, optionalRecord, optionalString, optionalStringArray } from "../../core/cast.ts";
+import {
+  ProviderRequestError,
+  providerUserAgent,
+  readProviderErrorTextBody,
+  requiredInputString,
+} from "../provider-runtime.ts";
 
 export const twilioApiBaseUrl: string = "https://api.twilio.com/2010-04-01";
 
@@ -379,23 +384,25 @@ function appendTwilioBodyField(body: URLSearchParams, key: string, value: string
 }
 
 async function readTwilioError(response: Response): Promise<string> {
-  const rawText = await response.text().catch(() => "");
-  if (rawText) {
-    try {
-      const payload = JSON.parse(rawText) as { message?: unknown; detail?: unknown; code?: unknown };
-      if (payload && typeof payload === "object") {
-        const message =
-          optionalString(payload.message) ??
-          optionalString(payload.detail) ??
-          `Twilio request failed with ${response.status}`;
-        const code = optionalString(payload.code);
-        return code ? `${message} (${code})` : message;
-      }
-    } catch {
-      return rawText.trim() || `Twilio request failed with ${response.status}`;
-    }
+  const fallback = `Twilio request failed with ${response.status}`;
+  const rawText = (await readProviderErrorTextBody(response, "Twilio error response")).trim();
+  if (!rawText) {
+    return fallback;
   }
-  return rawText.trim() || `Twilio request failed with ${response.status}`;
+  try {
+    const payload = optionalRecord(JSON.parse(rawText));
+    if (!payload) {
+      return fallback;
+    }
+    const message = optionalString(payload.message) ?? optionalString(payload.detail) ?? fallback;
+    const code =
+      typeof payload.code === "number" && Number.isFinite(payload.code)
+        ? String(payload.code)
+        : optionalString(payload.code);
+    return code ? `${message} (${code})` : message;
+  } catch {
+    return rawText;
+  }
 }
 
 export function buildTwilioAuthorizationHeader(accountSid: string, authToken: string): string {
