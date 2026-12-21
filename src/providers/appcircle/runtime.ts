@@ -7,6 +7,7 @@ import {
   providerUserAgent,
   providerInputError,
   providerResponseError,
+  runProviderRequest,
 } from "../provider-runtime.ts";
 
 interface AppcircleCredentialCheck {
@@ -29,10 +30,11 @@ type AppcircleActionHandler = (
   input: Record<string, unknown>,
   credential: AppcircleCredential,
   fetcher: typeof fetch,
+  signal?: AbortSignal,
 ) => Promise<unknown>;
 
 const appcircleActionHandlers: ProviderActionHandlers<"appcircle", AppcircleActionHandler> = {
-  async list_organizations(input, credential, fetcher) {
+  async list_organizations(input, credential, fetcher, signal) {
     const payload = await requestAppcircleJson({
       path: "/identity/v1/organizations",
       query: compactObject({
@@ -42,32 +44,35 @@ const appcircleActionHandlers: ProviderActionHandlers<"appcircle", AppcircleActi
       }),
       credential,
       fetcher,
+      signal,
       phase: "execute",
     });
     return normalizeOrganizationList(payload);
   },
-  async list_build_profiles(input, credential, fetcher) {
-    return listProfiles("/build/v2/profiles", input, credential, fetcher);
+  async list_build_profiles(input, credential, fetcher, signal) {
+    return listProfiles("/build/v2/profiles", input, credential, fetcher, signal);
   },
-  async list_distribution_profiles(input, credential, fetcher) {
-    return listProfiles("/distribution/v2/profiles", input, credential, fetcher);
+  async list_distribution_profiles(input, credential, fetcher, signal) {
+    return listProfiles("/distribution/v2/profiles", input, credential, fetcher, signal);
   },
-  async list_enterprise_store_profiles(input, credential, fetcher) {
-    return listProfiles("/store/v2/profiles", input, credential, fetcher);
+  async list_enterprise_store_profiles(input, credential, fetcher, signal) {
+    return listProfiles("/store/v2/profiles", input, credential, fetcher, signal);
   },
 };
 
 export async function validateAppcircleCredential(
   input: Record<string, string>,
   fetcher: typeof fetch,
+  signal?: AbortSignal,
 ): Promise<AppcircleCredentialCheck> {
   const credential = resolveAppcircleCredential(input);
-  const accessToken = await exchangeAppcircleAccessToken(credential, fetcher, "validate");
+  const accessToken = await exchangeAppcircleAccessToken(credential, fetcher, "validate", signal);
   const payload = await requestAppcircleJsonWithToken({
     path: "/identity/v1/organizations",
     query: { perPage: 200 },
     accessToken,
     fetcher,
+    signal,
     phase: "validate",
   });
   const result = normalizeOrganizationList(payload);
@@ -97,12 +102,13 @@ export async function executeAppcircleAction(
     input: Record<string, unknown>;
   },
   fetcher: typeof fetch,
+  signal?: AbortSignal,
 ): Promise<unknown> {
   const handler = appcircleActionHandlers[input.actionName];
   if (!handler) {
     throw new ProviderRequestError(400, `unknown appcircle action: ${input.actionName}`);
   }
-  return handler(input.input, resolveAppcircleCredential(input), fetcher);
+  return handler(input.input, resolveAppcircleCredential(input), fetcher, signal);
 }
 
 export async function exchangeAppcircleProxyAccessToken(
@@ -110,11 +116,13 @@ export async function exchangeAppcircleProxyAccessToken(
   values: Record<string, string>,
   metadata: Record<string, unknown>,
   fetcher: typeof fetch,
+  signal?: AbortSignal,
 ): Promise<string> {
   return exchangeAppcircleAccessToken(
     resolveAppcircleCredential({ apiKey, values, providerMetadata: metadata }),
     fetcher,
     "execute",
+    signal,
   );
 }
 
@@ -123,6 +131,7 @@ async function listProfiles(
   input: Record<string, unknown>,
   credential: AppcircleCredential,
   fetcher: typeof fetch,
+  signal?: AbortSignal,
 ) {
   const payload = await requestAppcircleJson({
     path,
@@ -133,6 +142,7 @@ async function listProfiles(
     }),
     credential,
     fetcher,
+    signal,
     phase: "execute",
   });
   return normalizeProfileList(payload);
@@ -143,14 +153,16 @@ async function requestAppcircleJson(input: {
   query?: Record<string, string | number | undefined>;
   credential: AppcircleCredential;
   fetcher: typeof fetch;
+  signal?: AbortSignal;
   phase: AppcirclePhase;
 }) {
-  const accessToken = await exchangeAppcircleAccessToken(input.credential, input.fetcher, input.phase);
+  const accessToken = await exchangeAppcircleAccessToken(input.credential, input.fetcher, input.phase, input.signal);
   return requestAppcircleJsonWithToken({
     path: input.path,
     query: input.query,
     accessToken,
     fetcher: input.fetcher,
+    signal: input.signal,
     phase: input.phase,
   });
 }
@@ -160,6 +172,7 @@ async function requestAppcircleJsonWithToken(input: {
   query?: Record<string, string | number | undefined>;
   accessToken: string;
   fetcher: typeof fetch;
+  signal?: AbortSignal;
   phase: AppcirclePhase;
 }) {
   const url = new URL(`${appcircleApiBaseUrl}${input.path}`);
@@ -168,25 +181,29 @@ async function requestAppcircleJsonWithToken(input: {
       url.searchParams.set(name, String(value));
     }
   }
-  const response = await input.fetcher(url, {
-    method: "GET",
-    headers: {
-      "accept": "application/json",
-      "authorization": `Bearer ${input.accessToken}`,
-      "user-agent": providerUserAgent,
-    },
+  return runProviderRequest({ label: "Appcircle", signal: input.signal }, async (signal) => {
+    const response = await input.fetcher(url, {
+      method: "GET",
+      headers: {
+        "accept": "application/json",
+        "authorization": `Bearer ${input.accessToken}`,
+        "user-agent": providerUserAgent,
+      },
+      signal,
+    });
+    const payload = await readAppcirclePayload(response);
+    if (!response.ok) {
+      throw mapAppcircleError(response.status, payload, input.phase);
+    }
+    return payload;
   });
-  const payload = await readAppcirclePayload(response);
-  if (!response.ok) {
-    throw mapAppcircleError(response.status, payload, input.phase);
-  }
-  return payload;
 }
 
 async function exchangeAppcircleAccessToken(
   credential: AppcircleCredential,
   fetcher: typeof fetch,
   phase: AppcirclePhase,
+  signal?: AbortSignal,
 ) {
   const form = new URLSearchParams({
     name: credential.name,
@@ -195,19 +212,23 @@ async function exchangeAppcircleAccessToken(
   if (credential.organizationId) {
     form.set("organizationId", credential.organizationId);
   }
-  const response = await fetcher(appcircleAuthTokenUrl, {
-    method: "POST",
-    headers: {
-      "accept": "application/json",
-      "content-type": "application/x-www-form-urlencoded",
-      "user-agent": providerUserAgent,
-    },
-    body: form.toString(),
+  const payload = await runProviderRequest({ label: "Appcircle", signal }, async (requestSignal) => {
+    const response = await fetcher(appcircleAuthTokenUrl, {
+      method: "POST",
+      headers: {
+        "accept": "application/json",
+        "content-type": "application/x-www-form-urlencoded",
+        "user-agent": providerUserAgent,
+      },
+      body: form.toString(),
+      signal: requestSignal,
+    });
+    const body = await readAppcirclePayload(response);
+    if (!response.ok) {
+      throw mapAppcircleError(response.status, body, phase);
+    }
+    return body;
   });
-  const payload = await readAppcirclePayload(response);
-  if (!response.ok) {
-    throw mapAppcircleError(response.status, payload, phase);
-  }
   const accessToken = optionalString(optionalRecord(payload)?.access_token)?.trim();
   if (!accessToken) {
     throw new ProviderRequestError(
