@@ -38,6 +38,8 @@ These routes require administrator access under the deployment's existing authen
 | GET / PATCH / DELETE | `/api/custom-mcp/{service}`      | Inspect, rename, enable, disable or delete     |
 | POST                 | `/api/custom-mcp/{service}/sync` | Discover tools, optionally with `connectionId` |
 
+Registration accepts an optional `protocolVersion` field that selects the protocol negotiation era for the endpoint. The value is `legacy` or `modern`. Absent means legacy negotiation, the historical default; set `"modern"` for servers that require it. The update route accepts the same field. Omitting it there keeps the stored value, and `"legacy"` resets a service from modern negotiation.
+
 A header-authenticated service can be registered with:
 
 ```json
@@ -45,6 +47,7 @@ A header-authenticated service can be registered with:
   "service": "team_inventory",
   "displayName": "Team inventory",
   "endpoint": "https://inventory.example.com/mcp",
+  "protocolVersion": "modern",
   "auth": {
     "type": "headers",
     "headers": [{ "name": "Authorization", "prefix": "Bearer " }]
