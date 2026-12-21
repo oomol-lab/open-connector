@@ -822,9 +822,10 @@ function extractRaiFiltering(payload: Record<string, unknown>): GeminiRaiFilteri
     optionalInteger(metadata?.filtered_count) ??
     optionalInteger(metadata?.raiMediaFilteredCount) ??
     optionalInteger(metadata?.rai_media_filtered_count) ??
-    filterReasons.length;
+    optionalInteger(responseDetails?.raiMediaFilteredCount) ??
+    optionalInteger(responseDetails?.rai_media_filtered_count);
 
-  if (filterReasons.length === 0 && filteredCount === undefined) {
+  if (filterReasons.length === 0 && (filteredCount === undefined || filteredCount <= 0)) {
     return null;
   }
 
