@@ -5,7 +5,12 @@ import { Buffer } from "node:buffer";
 import { requireApiKeyCredential } from "../provider-credentials.ts";
 import { defineProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
-import { ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
+import {
+  ProviderRequestError,
+  providerUserAgent,
+  readProviderErrorBody,
+  runProviderRequest,
+} from "../provider-runtime.ts";
 interface Context {
   siteUrl: string;
   authorization: string;
@@ -14,7 +19,8 @@ interface Context {
 }
 function siteUrl(value: string | undefined): string {
   if (!value) throw new ProviderRequestError(401, "Configure the Maxio site URL first.");
-  const url = new URL(value);
+  const url = URL.parse(value);
+  if (!url) throw new ProviderRequestError(400, "siteUrl must be an official Maxio site URL");
   const labels = url.hostname.toLowerCase().split(".");
   const official =
     (labels.length === 3 && labels[1] === "chargify" && labels[2] === "com") ||
@@ -59,14 +65,32 @@ async function request(
       url.searchParams.set(queryNames[key] ?? key, String(value));
     }
   }
-  const response = await context.fetcher(url, {
-    headers: { "accept": "application/json", "authorization": context.authorization, "user-agent": providerUserAgent },
-    signal: context.signal,
-  });
-  const payload = await response.json().catch(() => null);
-  if (!response.ok)
-    throw new ProviderRequestError(response.status, `Maxio request failed with ${response.status}`, payload);
+  const { response, payload } = await fetchMaxio(url, context);
+  if (!response.ok) throw maxioError(response.status, response.status, payload);
   return payload;
+}
+async function fetchMaxio(
+  url: URL,
+  context: Pick<Context, "authorization" | "fetcher" | "signal">,
+): Promise<{ response: Response; payload: unknown }> {
+  return runProviderRequest({ signal: context.signal, label: "Maxio" }, async (signal) => {
+    const response = await context.fetcher(url, {
+      headers: {
+        "accept": "application/json",
+        "authorization": context.authorization,
+        "user-agent": providerUserAgent,
+      },
+      signal,
+    });
+    const payload: unknown = response.ok
+      ? await response.json()
+      : await readProviderErrorBody(response, "Maxio", signal);
+    return { response, payload };
+  });
+}
+function maxioError(status: number, upstreamStatus: number, payload: unknown): ProviderRequestError {
+  const text = typeof payload === "string" ? payload.trim() : "";
+  return new ProviderRequestError(status, text || `Maxio request failed with ${upstreamStatus}`, payload);
 }
 function unwrap(value: unknown, key: string): unknown {
   return value && typeof value === "object" ? (value as Record<string, unknown>)[key] : undefined;
@@ -172,17 +196,12 @@ export const credentialValidators: CredentialValidators = {
   async apiKey(input, { fetcher, signal }) {
     const resolvedSiteUrl = siteUrl(input.values.siteUrl);
     const authorization = `Basic ${Buffer.from(`${input.apiKey}:x`).toString("base64")}`;
-    const response = await fetcher(new URL("/site.json", resolvedSiteUrl), {
-      headers: { "accept": "application/json", authorization, "user-agent": providerUserAgent },
+    const { response, payload } = await fetchMaxio(new URL("/site.json", resolvedSiteUrl), {
+      authorization,
+      fetcher,
       signal,
     });
-    const payload = await response.json().catch(() => null);
-    if (!response.ok)
-      throw new ProviderRequestError(
-        response.status < 500 ? 400 : response.status,
-        `Maxio request failed with ${response.status}`,
-        payload,
-      );
+    if (!response.ok) throw maxioError(response.status < 500 ? 400 : response.status, response.status, payload);
     const site = unwrap(payload, "site");
     if (!site || typeof site !== "object") throw new ProviderRequestError(502, "Maxio response is missing site");
     const record = site as Record<string, unknown>;
