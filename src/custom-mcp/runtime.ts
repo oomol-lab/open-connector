@@ -33,6 +33,7 @@ export function mcpConnectionOptions(
     service: record.service,
     endpoint: record.endpoint,
     transport: record.transport,
+    protocolVersion: record.protocolVersion,
     headers: Object.fromEntries(headers),
     signal,
     redirect: "manual",
