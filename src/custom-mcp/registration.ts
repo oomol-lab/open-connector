@@ -72,6 +72,7 @@ export async function prepareMcpRegistration(
       displayName: input.displayName,
       endpoint: endpoint.href,
       transport: input.transport,
+      protocolVersion: input.protocolVersion,
       auth,
       enabled: true,
     },
