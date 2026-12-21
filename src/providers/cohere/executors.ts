@@ -4,7 +4,12 @@ import type { ProviderActionHandlers, ApiKeyProviderContext } from "../provider-
 import { compactObject, optionalRecord, optionalString } from "../../core/cast.ts";
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
-import { ProviderRequestError, providerUserAgent, runProviderRequest } from "../provider-runtime.ts";
+import {
+  ProviderRequestError,
+  providerUserAgent,
+  readProviderErrorTextBody,
+  runProviderRequest,
+} from "../provider-runtime.ts";
 
 const service = "cohere";
 const cohereApiBaseUrl = "https://api.cohere.com";
@@ -67,12 +72,7 @@ async function coherePost(
         signal,
       });
 
-      await assertCohereResponse(response, mode);
-      try {
-        return await response.json();
-      } catch {
-        throw new ProviderRequestError(502, "cohere returned an invalid JSON response");
-      }
+      return readCohereResponse(response, mode, signal);
     },
   );
 }
@@ -89,12 +89,7 @@ async function cohereGet(
       signal,
     });
 
-    await assertCohereResponse(response, mode);
-    try {
-      return await response.json();
-    } catch {
-      throw new ProviderRequestError(502, "cohere returned an invalid JSON response");
-    }
+    return readCohereResponse(response, mode, signal);
   });
 }
 
@@ -125,12 +120,21 @@ function assertTextOnlyEmbedding(input: Record<string, unknown>): void {
   }
 }
 
-async function assertCohereResponse(response: Response, mode: "validate" | "execute"): Promise<void> {
+async function readCohereResponse(
+  response: Response,
+  mode: "validate" | "execute",
+  signal: AbortSignal,
+): Promise<unknown> {
   if (response.ok) {
-    return;
+    try {
+      return await response.json();
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error;
+      throw new ProviderRequestError(502, "cohere returned an invalid JSON response");
+    }
   }
 
-  const error = await readCohereError(response);
+  const error = await readCohereError(response, signal);
   if (response.status === 429) {
     throw new ProviderRequestError(429, error.message, error);
   }
@@ -147,8 +151,8 @@ async function assertCohereResponse(response: Response, mode: "validate" | "exec
   throw new ProviderRequestError(response.status || 500, error.message, error);
 }
 
-async function readCohereError(response: Response): Promise<{ id?: string; message: string }> {
-  const raw = await response.text().catch(() => "");
+async function readCohereError(response: Response, signal: AbortSignal): Promise<{ id?: string; message: string }> {
+  const raw = await readProviderErrorTextBody(response, "Cohere error response", signal);
   try {
     const payload = optionalRecord(JSON.parse(raw));
     const nestedError = optionalRecord(payload?.error);

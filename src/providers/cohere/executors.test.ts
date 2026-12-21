@@ -80,6 +80,20 @@ describe("cohere executors fetch error handling", () => {
       ),
     ).rejects.toBeInstanceOf(ProviderRequestError);
   });
+
+  it.each([200, 429])("maps timeouts reading an HTTP %i body to 504", async (status) => {
+    const body = new ReadableStream({
+      pull(controller) {
+        controller.error(new DOMException("timed out", "TimeoutError"));
+      },
+    });
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(body, { status }));
+
+    await expect(credentialValidators.apiKey!({ apiKey: "test", values: {} }, { fetcher })).rejects.toMatchObject({
+      status: 504,
+    });
+  });
+
   it("does not time out a generation that takes longer than 30 seconds", async () => {
     vi.useFakeTimers();
     const fetcher = vi.fn<typeof fetch>().mockImplementation(

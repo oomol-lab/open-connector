@@ -10,6 +10,7 @@ import {
   providerInputError,
   ProviderRequestError,
   providerUserAgent,
+  readProviderErrorTextBody,
   runProviderRequest,
 } from "../provider-runtime.ts";
 
@@ -154,10 +155,11 @@ async function anthropicRequest(
       signal: requestSignal,
     });
 
-    await assertAnthropicResponse(response, request.mode ?? "execute");
+    await assertAnthropicResponse(response, request.mode ?? "execute", requestSignal);
     try {
       return await response.json();
-    } catch {
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error;
       throw new ProviderRequestError(502, "anthropic returned malformed JSON");
     }
   });
@@ -178,12 +180,12 @@ function assertStreamingDisabled(input: Record<string, unknown>) {
   }
 }
 
-async function assertAnthropicResponse(response: Response, mode: "validate" | "execute") {
+async function assertAnthropicResponse(response: Response, mode: "validate" | "execute", signal: AbortSignal) {
   if (response.ok) {
     return;
   }
 
-  const error = await readAnthropicError(response);
+  const error = await readAnthropicError(response, signal);
 
   if (response.status === 429) {
     throw new ProviderRequestError(429, error.message, withRetryAfterSeconds(response));
@@ -204,8 +206,8 @@ async function assertAnthropicResponse(response: Response, mode: "validate" | "e
   throw new ProviderRequestError(response.status || 500, error.message);
 }
 
-async function readAnthropicError(response: Response) {
-  const raw = await response.text().catch(() => "");
+async function readAnthropicError(response: Response, signal: AbortSignal) {
+  const raw = await readProviderErrorTextBody(response, "Anthropic error response", signal);
   try {
     const payload = optionalRecord(JSON.parse(raw));
     const nestedError = optionalRecord(payload?.error);
