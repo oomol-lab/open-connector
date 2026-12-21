@@ -20,6 +20,7 @@ const apiBaseUrl = "https://api.fluence.cloud/v1";
 const inferenceTimeoutMs = 300_000;
 
 interface FluenceRequest {
+  idempotencyKey?: string;
   path: "/models" | "/chat/completions";
   body?: Record<string, unknown>;
   phase?: ProviderRequestPhase;
@@ -34,7 +35,14 @@ function requestFluence(context: ApiKeyProviderContext, input: FluenceRequest): 
         baseUrl: apiBaseUrl,
         // Both endpoints are fixed. A redirect must never replay chat input to another origin.
         fetcher: (url, init) => context.fetcher(url, { ...init, redirect: "manual" }),
-        headers: { authorization: `Bearer ${context.apiKey}` },
+        headers: input.idempotencyKey
+          ? {
+              "authorization": `Bearer ${context.apiKey}`,
+              "Idempotency-Key": Array.from(new TextEncoder().encode(input.idempotencyKey), (byte) =>
+                String.fromCharCode(byte),
+              ).join(""),
+            }
+          : { authorization: `Bearer ${context.apiKey}` },
         signal,
         path: input.path,
         body: input.body,
@@ -81,8 +89,16 @@ export const executors: ProviderExecutors = defineApiKeyProviderExecutors(servic
   },
   async create_chat_completion(input, context) {
     if (input.stream === true) throw providerInputError("stream=true is not supported by connector actions");
+    const { idempotencyKey, ...body } = input;
+    const key = optionalString(idempotencyKey);
+    if (idempotencyKey !== undefined && (!key || [...key].some((c) => c < " " || c === "\x7f")))
+      throw providerInputError("Invalid idempotencyKey");
     return objectPayload(
-      await requestFluence(context, { path: "/chat/completions", body: { ...input, stream: false } }),
+      await requestFluence(context, {
+        path: "/chat/completions",
+        idempotencyKey: key,
+        body: { ...body, stream: false },
+      }),
       "Fluence chat completion",
     );
   },

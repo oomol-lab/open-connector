@@ -117,13 +117,17 @@ describe("fluence", () => {
       expect(url.toString()).toBe("https://api.fluence.cloud/v1/chat/completions");
       expect(init?.method).toBe("POST");
       expect(new Headers(init?.headers).get("authorization")).toBe("Bearer test-key");
+      expect(new Headers(init?.headers).get("idempotency-key")).toBe("retry-1");
       expect(JSON.parse(String(init?.body))).toEqual({ ...chatInput, max_tokens: 16, stream: false });
       return Response.json(output);
     });
     vi.stubGlobal("fetch", fetcher);
 
     await expect(
-      executors["fluence.create_chat_completion"]!({ ...chatInput, max_tokens: 16 }, context),
+      executors["fluence.create_chat_completion"]!(
+        { ...chatInput, max_tokens: 16, idempotencyKey: "retry-1" },
+        context,
+      ),
     ).resolves.toEqual({ ok: true, output });
     await expect(
       executors["fluence.create_chat_completion"]!({ ...chatInput, stream: true }, context),

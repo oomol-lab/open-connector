@@ -22,6 +22,8 @@ const searchFilterTypeSchema = s.stringEnum("The normalized entity type applied 
   "institution",
   "venue",
   "hypothesis",
+  "resource",
+  "benchmark",
 ]);
 const entityIdSchema = s.union(
   [s.nonEmptyString("A Lacuna entity identifier."), s.positiveInteger("A numeric Lacuna entity identifier.")],
@@ -201,7 +203,7 @@ export const lacunaActions: ActionDefinition[] = [
     name: "search",
     operationType: "read",
     description:
-      "Search Lacuna's machine-learning research map for papers, research directions, authors, venues, institutions, or generated hypotheses.",
+      "Search Lacuna's machine-learning research map for papers, research directions, authors, venues, institutions, resources, benchmarks, or generated hypotheses.",
     inputSchema: s.object(
       "Input parameters for searching Lacuna.",
       {
@@ -222,6 +224,8 @@ export const lacunaActions: ActionDefinition[] = [
           "venues",
           "hypothesis",
           "hypotheses",
+          "resource",
+          "benchmark",
           "proposal",
           "proposals",
         ]),
@@ -239,7 +243,7 @@ export const lacunaActions: ActionDefinition[] = [
           "bm25_title_abstract",
         ]),
         fields: s.nonEmptyString(
-          "Optional comma-separated lexical fields with optional weights, such as title^4,abstract. Each field must exist on the searched type: title (paper, cluster, venue, hypothesis), abstract/summary/concepts (paper), name (author, institution, venue), top_names (cluster, hypothesis), venue (paper, venue).",
+          "Optional comma-separated lexical fields with optional weights, such as title^4,abstract. Each field must exist on the searched type: title (paper, cluster, venue, hypothesis, resource, benchmark), abstract/summary/concepts (paper), name (author, institution, venue), top_names (cluster, hypothesis), venue (paper, venue).",
         ),
       },
       {

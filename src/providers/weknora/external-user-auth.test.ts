@@ -32,6 +32,11 @@ describe("WeKnora external user principal auth", () => {
     const headerValue = String.fromCharCode(...new TextEncoder().encode(externalUserId));
     let validationHeaders: Headers | undefined;
     const validateFetcher = vi.fn(async (_input: unknown, init?: RequestInit) => {
+      if (validationHeaders) {
+        const headers = new Headers(init?.headers);
+        expect(headers.get("x-external-user-id")).toHaveLength(129);
+        return Response.json({ error: "Unauthorized: invalid external user id" }, { status: 401 });
+      }
       validationHeaders = new Headers(init?.headers);
       return Response.json({
         success: true,
@@ -131,6 +136,11 @@ describe("WeKnora external user principal auth", () => {
     const hmacSecret = "super-secret-hmac-key";
     let validationHeaders: Headers | undefined;
     const validateFetcher = vi.fn(async (_input: unknown, init?: RequestInit) => {
+      if (validationHeaders) {
+        const headers = new Headers(init?.headers);
+        expect(headers.get("x-external-user-token")).toBeNull();
+        return Response.json({ error: "Unauthorized: invalid external user token" }, { status: 401 });
+      }
       validationHeaders = new Headers(init?.headers);
       return Response.json({
         success: true,
@@ -208,6 +218,16 @@ describe("WeKnora external user principal auth", () => {
     expect(verifiedProxy.payload.tenant_id).toBe(42);
   });
 
+  it("rejects a workspace that ignores external identities", async () => {
+    const fetcher = vi.fn(async () => Response.json({ success: true, data: { tenant: { id: 7 } } }));
+    await expect(
+      credentialValidators.apiKey!(
+        { apiKey: "sk-workspace", values: { baseUrl: "https://weknora.example.com", externalUserId: "user" } },
+        { fetcher },
+      ),
+    ).rejects.toMatchObject({ status: 400, message: expect.stringContaining("ignored") });
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
   it("rejects invalid externalUserId values and incomplete signed_token configuration", async () => {
     const fetcher = vi.fn();
 

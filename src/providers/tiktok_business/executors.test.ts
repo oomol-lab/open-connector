@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { credentialValidators } from "./executors.ts";
+import { validateTikTokBusinessCredential } from "./runtime.ts";
 
 describe("TikTok Business credentials", () => {
   it("validates OAuth with user info and does not list advertisers", async () => {
@@ -35,4 +36,26 @@ describe("TikTok Business credentials", () => {
       metadata: { coreUserId: "user-1", email: "ada@example.com" },
     });
   });
+});
+
+it.each([
+  [40100, 429, "rate_limited"],
+  [40001, 403, "provider_error"],
+  [40102, 401, "authorization_failed"],
+  [40002, 400, "invalid_input"],
+  [99999, 502, "provider_error"],
+] as const)("maps business error %i without relying on HTTP 200", async (code, status, kind) => {
+  await expect(
+    validateTikTokBusinessCredential({ accessToken: "key", metadata: {} }, async () =>
+      Response.json({ code, message: "denied" }),
+    ),
+  ).rejects.toMatchObject({ status, code: kind, message: "denied" });
+});
+it.each([401, 403, 503])("preserves non-JSON HTTP %i without prompting reconnect", async (status) => {
+  await expect(
+    validateTikTokBusinessCredential(
+      { accessToken: "key", metadata: {} },
+      async () => new Response("denied", { status }),
+    ),
+  ).rejects.toMatchObject({ status, code: "provider_error" });
 });

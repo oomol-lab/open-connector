@@ -39,3 +39,14 @@ describe("Lacuna full-view routing", () => {
     ).resolves.toMatchObject({ hypothesis_id: "db4199b6b8055f3e" });
   });
 });
+
+it.each(["resource", "benchmark"])("searches %s by title", async (searchType) => {
+  const fetcher = vi.fn<typeof fetch>(async (url) => {
+    const params = new URL(String(url)).searchParams;
+    expect(params.get("type")).toBe(searchType);
+    expect(params.get("fields")).toBe("title");
+    return Response.json({ results: [], type_filter: searchType });
+  });
+  await lacunaActionHandlers.search({ query: "transformer", searchType, fields: "title" }, { fetcher });
+  expect(fetcher).toHaveBeenCalledOnce();
+});
