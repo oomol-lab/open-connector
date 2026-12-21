@@ -72,6 +72,14 @@ describe("chargify provider executors", () => {
     });
   });
 
+  it("rejects invalid JSON instead of returning an empty customer list", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("invalid JSON")));
+
+    const result = await executors["chargify.list_customers"]!({}, createContext());
+
+    expect(result).toMatchObject({ ok: false, error: { details: { status: 502 } } });
+  });
+
   it("does not return an empty customer list when the response stream times out", async () => {
     const response = new Response();
     vi.spyOn(response, "json").mockRejectedValue(new DOMException("timed out", "TimeoutError"));

@@ -6,10 +6,9 @@ import { requireApiKeyCredential } from "../provider-credentials.ts";
 import { defineProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
 import {
-  isAbortLikeError,
   ProviderRequestError,
   providerUserAgent,
-  readProviderErrorTextBody,
+  readProviderErrorBody,
   runProviderRequest,
 } from "../provider-runtime.ts";
 interface Context {
@@ -83,22 +82,12 @@ async function fetchMaxio(
       },
       signal,
     });
-    if (response.ok) {
-      const payload: unknown = await response.json().catch((error: unknown) => {
-        if (signal.aborted || isAbortLikeError(error)) throw error;
-        return null;
-      });
-      return { response, payload };
-    }
-    const text = await readProviderErrorTextBody(response, "Maxio error response", signal);
-    try {
-      return { response, payload: JSON.parse(text) as unknown };
-    } catch {
-      return { response, payload: text };
-    }
+    const payload: unknown = response.ok
+      ? await response.json()
+      : await readProviderErrorBody(response, "Maxio", signal);
+    return { response, payload };
   });
 }
-/** Keep a non-JSON error body as the message; JSON bodies stay in the error details. */
 function maxioError(status: number, upstreamStatus: number, payload: unknown): ProviderRequestError {
   const text = typeof payload === "string" ? payload.trim() : "";
   return new ProviderRequestError(status, text || `Maxio request failed with ${upstreamStatus}`, payload);
