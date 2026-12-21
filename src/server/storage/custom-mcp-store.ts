@@ -13,9 +13,10 @@ interface McpCreate extends Pick<
   CustomMcpRecord,
   "service" | "displayName" | "endpoint" | "transport" | "auth" | "enabled" | "revision" | "protocolVersion"
 > {}
-interface McpSettingsUpdate extends Pick<CustomMcpRecord, "service" | "revision" | "displayName" | "enabled"> {
-  protocolVersion?: CustomMcpRecord["protocolVersion"];
-}
+interface McpSettingsUpdate extends Pick<
+  CustomMcpRecord,
+  "service" | "revision" | "displayName" | "enabled" | "protocolVersion"
+> {}
 interface McpToolPublication extends Pick<CustomMcpRecord, "service" | "revision" | "actions" | "syncConnectionId"> {
   syncedAt: string;
 }
