@@ -72,6 +72,16 @@ describe("chargify provider executors", () => {
     });
   });
 
+  it("does not return an empty customer list when the response stream times out", async () => {
+    const response = new Response();
+    vi.spyOn(response, "json").mockRejectedValue(new DOMException("timed out", "TimeoutError"));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response));
+
+    const result = await executors["chargify.list_customers"]!({}, createContext());
+
+    expect(result).toMatchObject({ ok: false, error: { details: { status: 504 } } });
+  });
+
   it("reports a timeout while reading a success body instead of an empty result", async () => {
     const abort = new AbortController();
     vi.stubGlobal(

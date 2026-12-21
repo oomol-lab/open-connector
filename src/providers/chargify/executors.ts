@@ -6,6 +6,7 @@ import { requireApiKeyCredential } from "../provider-credentials.ts";
 import { defineProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
 import {
+  isAbortLikeError,
   ProviderRequestError,
   providerUserAgent,
   readProviderErrorTextBody,
@@ -84,7 +85,7 @@ async function fetchMaxio(
     });
     if (response.ok) {
       const payload: unknown = await response.json().catch((error: unknown) => {
-        if (signal.aborted) throw error;
+        if (signal.aborted || isAbortLikeError(error)) throw error;
         return null;
       });
       return { response, payload };
