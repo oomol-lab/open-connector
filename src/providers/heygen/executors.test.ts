@@ -59,11 +59,11 @@ describe("HeyGen authentication", () => {
           expect(String(url)).toBe("https://api.heygen.com/v3/templates/abc");
           expect(new Headers(init?.headers).get("idempotency-key")).toBe("retry");
           expect(JSON.parse(String(init?.body))).toEqual({ variables: {} });
-          return Response.json({ data: { id: "v1" } });
+          return Response.json({ data: { id: "v1", status: "pending" } });
         },
       },
     );
-    expect(result).toMatchObject({ video_id: "v1" });
+    expect(result).toMatchObject({ video_id: "v1", status: "pending" });
   });
 });
 
@@ -136,4 +136,17 @@ it("uploads the downloaded file to v3 with OAuth and keeps credentials off the s
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+it("preserves plain error messages from unsuccessful HeyGen responses", async () => {
+  const auth = createHeygenApiKeyAuth("test");
+  await expect(
+    heygenActionHandlers.get_current_user(
+      {},
+      {
+        auth,
+        fetcher: async () => Response.json({ error: "Service unavailable" }, { status: 503 }),
+      },
+    ),
+  ).rejects.toMatchObject({ message: "Service unavailable" });
 });

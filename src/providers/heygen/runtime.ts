@@ -197,46 +197,50 @@ function request(context: HeygenActionContext, path: string, options: RequestOpt
   const { body, multipart } = options;
   if (body) headers.set("content-type", "application/json");
   if (multipart) headers.set("content-type", multipart.contentType);
-  return runProviderRequest({ label: "HeyGen", signal: context.signal }, async (signal) => {
-    const init: RequestInit = { method: options.method ?? "GET", headers, signal, redirect: "manual" };
-    const response = await context.fetcher(
-      url,
-      multipart
-        ? createUploadRequestInit(init, await multipart.openBody(), multipart.contentLength)
-        : { ...init, body: JSON.stringify(body) },
-    );
-    const payload = response.ok
-      ? await readProviderJsonBody(response, {
-          emptyBody: null,
-          invalidJsonMessage: "Invalid HeyGen JSON response",
-          invalidJsonStatus: 502,
-        })
-      : await readProviderErrorBody(response, "HeyGen", signal);
-    const root = optionalRecord(payload);
-    const error = optionalRecord(root?.error);
-    if (!response.ok || error) {
-      const message =
-        optionalString(error?.message) ??
-        optionalString(root?.message) ??
-        optionalString(payload) ??
-        `HeyGen request failed with HTTP ${response.status}`;
-      if (response.status === 401 && error?.code === "unauthorized")
+  return runProviderRequest(
+    { label: "HeyGen", signal: context.signal, timeoutMs: multipart ? 300_000 : undefined },
+    async (signal) => {
+      const init: RequestInit = { method: options.method ?? "GET", headers, signal, redirect: "manual" };
+      const response = await context.fetcher(
+        url,
+        multipart
+          ? createUploadRequestInit(init, await multipart.openBody(), multipart.contentLength)
+          : { ...init, body: JSON.stringify(body) },
+      );
+      const payload = response.ok
+        ? await readProviderJsonBody(response, {
+            emptyBody: null,
+            invalidJsonMessage: "Invalid HeyGen JSON response",
+            invalidJsonStatus: 502,
+          })
+        : await readProviderErrorBody(response, "HeyGen", signal);
+      const root = optionalRecord(payload);
+      const error = optionalRecord(root?.error);
+      if (!response.ok || error) {
+        const message =
+          optionalString(error?.message) ??
+          optionalString(root?.error) ??
+          optionalString(root?.message) ??
+          optionalString(payload) ??
+          `HeyGen request failed with HTTP ${response.status}`;
+        if (response.status === 401 && error?.code === "unauthorized")
+          throw new ProviderRequestError(
+            options.validate ? 400 : 401,
+            message,
+            payload,
+            options.validate ? "invalid_input" : "authorization_failed",
+          );
+        if (response.status === 429) throw new ProviderRequestError(429, message, payload, "rate_limited");
+        if ([400, 404, 422].includes(response.status))
+          throw new ProviderRequestError(400, message, payload, "invalid_input");
         throw new ProviderRequestError(
-          options.validate ? 400 : 401,
+          response.status >= 400 ? response.status : 502,
           message,
           payload,
-          options.validate ? "invalid_input" : "authorization_failed",
+          "provider_error",
         );
-      if (response.status === 429) throw new ProviderRequestError(429, message, payload, "rate_limited");
-      if ([400, 404, 422].includes(response.status))
-        throw new ProviderRequestError(400, message, payload, "invalid_input");
-      throw new ProviderRequestError(
-        response.status >= 400 ? response.status : 502,
-        message,
-        payload,
-        "provider_error",
-      );
-    }
-    return requiredResponseRecord(payload, "HeyGen response");
-  });
+      }
+      return requiredResponseRecord(payload, "HeyGen response");
+    },
+  );
 }
