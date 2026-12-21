@@ -10,7 +10,7 @@ import {
   optionalString,
   stringArray,
 } from "../../core/cast.ts";
-import { providerUserAgent, ProviderRequestError } from "../provider-runtime.ts";
+import { providerUserAgent, ProviderRequestError, readProviderErrorBody } from "../provider-runtime.ts";
 
 export const giphyApiBaseUrl = "https://api.giphy.com/v1";
 const giphyValidationPath = "/gifs/trending";
@@ -356,46 +356,27 @@ function toPagination(value: unknown, count: number): Record<string, number> {
 }
 
 async function normalizeGiphyError(response: Response, mode: "validate" | "execute"): Promise<ProviderRequestError> {
-  const error = await readGiphyError(response);
+  const payload = await readProviderErrorBody(response, "giphy");
+  const record = optionalRecord(payload);
+  const meta = optionalRecord(record?.meta);
+  const message =
+    optionalString(record?.message) ??
+    optionalString(meta?.msg) ??
+    optionalString(payload) ??
+    `giphy request failed with ${response.status}`;
+  const responseId = optionalString(meta?.response_id);
 
   if (response.status === 429) {
-    return new ProviderRequestError(429, error.message, error.responseId);
+    return new ProviderRequestError(429, message, responseId);
   }
   if (mode === "validate" && [400, 401, 403].includes(response.status)) {
-    return new ProviderRequestError(400, error.message, error.responseId);
+    return new ProviderRequestError(400, message, responseId);
   }
   if (mode === "execute" && [400, 404, 422].includes(response.status)) {
-    return new ProviderRequestError(400, error.message, error.responseId);
+    return new ProviderRequestError(400, message, responseId);
   }
 
-  return new ProviderRequestError(response.status || 502, error.message, error.responseId);
-}
-
-async function readGiphyError(response: Response): Promise<{ message: string; responseId?: string }> {
-  try {
-    const payload = (await response.json()) as {
-      message?: unknown;
-      meta?: {
-        msg?: unknown;
-        response_id?: unknown;
-      };
-    };
-
-    return {
-      message:
-        typeof payload.message === "string"
-          ? payload.message
-          : typeof payload.meta?.msg === "string"
-            ? payload.meta.msg
-            : `giphy request failed with ${response.status}`,
-      responseId: typeof payload.meta?.response_id === "string" ? payload.meta.response_id : undefined,
-    };
-  } catch {
-    const message = (await response.text().catch(() => "")) || `giphy request failed with ${response.status}`;
-    return {
-      message,
-    };
-  }
+  return new ProviderRequestError(response.status || 502, message, responseId);
 }
 
 async function readGiphyJson<T>(response: Response): Promise<T> {
