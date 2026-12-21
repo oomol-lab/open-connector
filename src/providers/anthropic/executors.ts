@@ -10,11 +10,15 @@ import {
   providerInputError,
   ProviderRequestError,
   providerUserAgent,
+  readProviderErrorTextBody,
+  runProviderRequest,
 } from "../provider-runtime.ts";
 
 const service = "anthropic";
 const anthropicApiBaseUrl = "https://api.anthropic.com";
 const anthropicApiVersion = "2023-06-01";
+// Message generation can run well past the shared 30s default.
+const anthropicInferenceTimeoutMs = 300_000;
 
 type AnthropicActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
@@ -111,6 +115,7 @@ async function anthropicCreateMessage(input: Record<string, unknown>, context: A
       method: "POST",
       path: "/v1/messages",
       body: compactObject(input),
+      timeoutMs: anthropicInferenceTimeoutMs,
     },
     context.fetcher,
     context.signal,
@@ -137,23 +142,27 @@ async function anthropicRequest(
     path: string;
     body?: Record<string, unknown>;
     mode?: "validate" | "execute";
+    timeoutMs?: number;
   },
   fetcher: typeof fetch,
   signal?: AbortSignal,
 ) {
-  const response = await fetcher(`${anthropicApiBaseUrl}${request.path}`, {
-    method: request.method ?? "GET",
-    headers: anthropicHeaders(apiKey),
-    body: request.body ? JSON.stringify(request.body) : undefined,
-    signal,
-  });
+  return runProviderRequest({ label: "Anthropic", signal, timeoutMs: request.timeoutMs }, async (requestSignal) => {
+    const response = await fetcher(`${anthropicApiBaseUrl}${request.path}`, {
+      method: request.method ?? "GET",
+      headers: anthropicHeaders(apiKey),
+      body: request.body ? JSON.stringify(request.body) : undefined,
+      signal: requestSignal,
+    });
 
-  await assertAnthropicResponse(response, request.mode ?? "execute");
-  try {
-    return await response.json();
-  } catch {
-    throw new ProviderRequestError(502, "anthropic returned malformed JSON");
-  }
+    await assertAnthropicResponse(response, request.mode ?? "execute", requestSignal);
+    try {
+      return await response.json();
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error;
+      throw new ProviderRequestError(502, "anthropic returned malformed JSON");
+    }
+  });
 }
 
 function anthropicHeaders(apiKey: string) {
@@ -171,12 +180,12 @@ function assertStreamingDisabled(input: Record<string, unknown>) {
   }
 }
 
-async function assertAnthropicResponse(response: Response, mode: "validate" | "execute") {
+async function assertAnthropicResponse(response: Response, mode: "validate" | "execute", signal: AbortSignal) {
   if (response.ok) {
     return;
   }
 
-  const error = await readAnthropicError(response);
+  const error = await readAnthropicError(response, signal);
 
   if (response.status === 429) {
     throw new ProviderRequestError(429, error.message, withRetryAfterSeconds(response));
@@ -197,8 +206,8 @@ async function assertAnthropicResponse(response: Response, mode: "validate" | "e
   throw new ProviderRequestError(response.status || 500, error.message);
 }
 
-async function readAnthropicError(response: Response) {
-  const raw = await response.text().catch(() => "");
+async function readAnthropicError(response: Response, signal: AbortSignal) {
+  const raw = await readProviderErrorTextBody(response, "Anthropic error response", signal);
   try {
     const payload = optionalRecord(JSON.parse(raw));
     const nestedError = optionalRecord(payload?.error);
