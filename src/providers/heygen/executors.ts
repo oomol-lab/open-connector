@@ -26,6 +26,7 @@ export const executors: ProviderExecutors = defineProviderExecutors<HeygenAction
       auth: await resolveHeygenAuth(context),
       fetcher,
       signal: context.signal,
+      transitFiles: context.transitFiles,
     };
   },
 });

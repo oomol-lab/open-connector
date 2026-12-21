@@ -20,6 +20,8 @@ const maxResponseBytes = 8 * 1024 * 1024;
 
 const searchTypeAliases: Record<string, string> = {
   all: "all",
+  resource: "resource",
+  benchmark: "benchmark",
   paper: "paper",
   papers: "paper",
   cluster: "cluster",
@@ -49,7 +51,7 @@ const rankingAliases: Record<string, string> = {
 // the server match nothing on that leg and silently fall back to substring
 // ranking, so the combination is rejected locally instead.
 const searchFieldTypes = new Map<string, ReadonlySet<string>>([
-  ["title", new Set(["paper", "cluster", "venue", "hypothesis"])],
+  ["title", new Set(["paper", "cluster", "venue", "hypothesis", "resource", "benchmark"])],
   ["abstract", new Set(["paper"])],
   ["summary", new Set(["paper"])],
   ["concepts", new Set(["paper"])],

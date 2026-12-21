@@ -3,14 +3,11 @@ import type { ProviderActionHandlers } from "../provider-executors.ts";
 import type { BearerProviderContext } from "../provider-executors.ts";
 
 import { compactObject, looseArray, optionalRecord, recordOrEmpty } from "../../core/cast.ts";
-import { ProviderRequestError, providerInputError } from "../provider-runtime.ts";
+import { ProviderRequestError } from "../provider-runtime.ts";
 
 const tiktokBusinessApiBaseUrl = "https://business-api.tiktok.com";
 const tiktokBusinessUserInfoUrl = `${tiktokBusinessApiBaseUrl}/open_api/v1.3/user/info/`;
 const tiktokBusinessAdvertiserUrl = `${tiktokBusinessApiBaseUrl}/open_api/v1.3/oauth2/advertiser/get/`;
-
-const tiktokBusinessPermissionScopeHint =
-  "In the TikTok app Permission Scope page, select Required: 广告账号管理, 广告管理, 数据报表. Recommended: Onsite Commerce Store.";
 
 type TikTokBusinessEnvelope<T> = {
   code?: number;
@@ -444,6 +441,7 @@ async function readTikTokBusinessEnvelope<T>(response: Response) {
   try {
     return (await response.json()) as TikTokBusinessEnvelope<T>;
   } catch {
+    if (!response.ok) throw createTikTokBusinessError(response.status, {});
     throw new ProviderRequestError(502, "tiktok business returned an invalid JSON response");
   }
 }
@@ -455,42 +453,14 @@ function createTikTokBusinessError<T>(status: number, envelope: TikTokBusinessEn
       : `tiktok business request failed with status ${status}`;
   const code = envelope.code;
 
-  if (status === 401 || code === 40100 || code === 40101 || code === 40102) {
-    return new ProviderRequestError(status || 401, message);
-  }
-  if (status === 403 || code === 40002 || code === 40105) {
-    return new ProviderRequestError(
-      status || 403,
-      `${stripTrailingSentencePunctuation(message)}. ${tiktokBusinessPermissionScopeHint}`,
-    );
-  }
-  if (status === 400 || status === 422 || code === 40001 || code === 40003) {
-    return providerInputError(message);
-  }
-  if (status === 429) {
-    return new ProviderRequestError(status || 429, message);
-  }
-
-  return new ProviderRequestError(status || 502, message);
-}
-
-function stripTrailingSentencePunctuation(value: string) {
-  let result = value.trim();
-  while (result.length > 0) {
-    const lastChar = result.at(-1);
-    if (
-      lastChar !== "." &&
-      lastChar !== "!" &&
-      lastChar !== "?" &&
-      lastChar !== "。" &&
-      lastChar !== "！" &&
-      lastChar !== "？"
-    ) {
-      break;
-    }
-    result = result.slice(0, -1).trimEnd();
-  }
-  return result;
+  if ([40102, 40103, 40105, 40107].includes(code ?? 0))
+    return new ProviderRequestError(401, message, envelope, "authorization_failed");
+  if (code === 40001) return new ProviderRequestError(403, message, envelope, "provider_error");
+  if ([40000, 40002, 40011, 40053].includes(code ?? 0))
+    return new ProviderRequestError(400, message, envelope, "invalid_input");
+  if ([40016, 40100, 40132, 40133].includes(code ?? 0) || status === 429)
+    return new ProviderRequestError(429, message, envelope, "rate_limited");
+  return new ProviderRequestError(status >= 400 ? status : 502, message, envelope, "provider_error");
 }
 
 function normalizeProviderScopes(value: unknown) {

@@ -37,6 +37,10 @@ export const fluenceActions: ActionDefinition[] = [
       "OpenAI-compatible chat completion parameters. Supported options depend on the model.",
       {
         model: s.nonEmptyString("Model ID from the model list."),
+        idempotencyKey: s.nonEmptyString(
+          "Optional Idempotency-Key header for retries. Once credit is reserved, reuse across the account returns HTTP 409.",
+          { maxLength: 200 },
+        ),
         messages: s.array("Conversation messages in order.", s.looseObject("An OpenAI-format chat message."), {
           minItems: 1,
         }),
