@@ -21,6 +21,7 @@ import {
 import { defineBearerProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
 import {
+  isAbortLikeError,
   ProviderRequestError,
   providerResponseError,
   providerUserAgent,
@@ -47,6 +48,7 @@ interface AirtableRequestOptions {
   query?: ReadonlyArray<readonly [string, string]>;
   body?: unknown;
   notFoundAsInvalidInput?: boolean;
+  signal?: AbortSignal;
 }
 
 const airtableApiBaseUrl = "https://api.airtable.com";
@@ -112,17 +114,18 @@ export const proxy: ProviderProxyExecutor = defineProviderProxy({
 });
 
 export const credentialValidators: CredentialValidators = {
-  async apiKey(input, { fetcher }) {
-    return validateAirtableCredential({ accessToken: input.apiKey, tokenType: "Bearer" }, fetcher);
+  async apiKey(input, { fetcher, signal }) {
+    return validateAirtableCredential({ accessToken: input.apiKey, tokenType: "Bearer" }, fetcher, signal);
   },
-  async oauth2(input, { fetcher }) {
-    return validateAirtableCredential({ accessToken: input.accessToken, tokenType: input.tokenType }, fetcher);
+  async oauth2(input, { fetcher, signal }) {
+    return validateAirtableCredential({ accessToken: input.accessToken, tokenType: input.tokenType }, fetcher, signal);
   },
 };
 
 async function validateAirtableCredential(
   auth: AirtableAuth,
   fetcher: typeof fetch,
+  signal?: AbortSignal,
 ): Promise<CredentialValidationResult> {
   const payload = requiredResponseRecord(
     await requestAirtableJson({
@@ -130,6 +133,7 @@ async function validateAirtableCredential(
       path: airtableValidationPath,
       fetcher,
       mode: "validate",
+      signal,
     }),
     "airtable validation response",
   );
@@ -162,6 +166,7 @@ async function listBases(input: AirtableActionInput, context: BearerProviderCont
       query: buildListBasesQuery(input),
       fetcher: context.fetcher,
       mode: "execute",
+      signal: context.signal,
     }),
     "airtable list bases response",
   );
@@ -180,6 +185,7 @@ async function getBaseCollaborators(input: AirtableActionInput, context: BearerP
       query: buildBaseCollaboratorsQuery(input),
       fetcher: context.fetcher,
       mode: "execute",
+      signal: context.signal,
       notFoundAsInvalidInput: true,
     }),
     "airtable get base collaborators response",
@@ -198,6 +204,7 @@ async function getBaseSchema(input: AirtableActionInput, context: BearerProvider
       query: buildBaseSchemaQuery(input),
       fetcher: context.fetcher,
       mode: "execute",
+      signal: context.signal,
       notFoundAsInvalidInput: true,
     }),
     "airtable get base schema response",
@@ -221,6 +228,7 @@ async function createBase(input: AirtableActionInput, context: BearerProviderCon
       },
       fetcher: context.fetcher,
       mode: "execute",
+      signal: context.signal,
     }),
     "airtable create base response",
   );
@@ -234,6 +242,7 @@ async function deleteBase(input: AirtableActionInput, context: BearerProviderCon
       method: "DELETE",
       fetcher: context.fetcher,
       mode: "execute",
+      signal: context.signal,
       notFoundAsInvalidInput: true,
     }),
     "airtable delete base response",
@@ -253,6 +262,7 @@ async function createTable(input: AirtableActionInput, context: BearerProviderCo
       }),
       fetcher: context.fetcher,
       mode: "execute",
+      signal: context.signal,
       notFoundAsInvalidInput: true,
     }),
     "airtable create table response",
@@ -272,6 +282,7 @@ async function updateTable(input: AirtableActionInput, context: BearerProviderCo
       }),
       fetcher: context.fetcher,
       mode: "execute",
+      signal: context.signal,
       notFoundAsInvalidInput: true,
     }),
     "airtable update table response",
@@ -287,6 +298,7 @@ async function createField(input: AirtableActionInput, context: BearerProviderCo
       body: readCreateFieldConfig(input, "field"),
       fetcher: context.fetcher,
       mode: "execute",
+      signal: context.signal,
       notFoundAsInvalidInput: true,
     }),
     "airtable create field response",
@@ -306,6 +318,7 @@ async function updateField(input: AirtableActionInput, context: BearerProviderCo
       }),
       fetcher: context.fetcher,
       mode: "execute",
+      signal: context.signal,
       notFoundAsInvalidInput: true,
     }),
     "airtable update field response",
@@ -326,6 +339,7 @@ async function listRecords(input: AirtableActionInput, context: BearerProviderCo
       body: usePostEndpoint ? buildListRecordsPostBody(input) : undefined,
       fetcher: context.fetcher,
       mode: "execute",
+      signal: context.signal,
       notFoundAsInvalidInput: true,
     }),
     "airtable list records response",
@@ -345,6 +359,7 @@ async function getRecord(input: AirtableActionInput, context: BearerProviderCont
       query: buildRecordDetailQuery(input),
       fetcher: context.fetcher,
       mode: "execute",
+      signal: context.signal,
       notFoundAsInvalidInput: true,
     }),
     "airtable get record response",
@@ -368,6 +383,7 @@ async function createRecords(input: AirtableActionInput, context: BearerProvider
       }),
       fetcher: context.fetcher,
       mode: "execute",
+      signal: context.signal,
       notFoundAsInvalidInput: true,
     }),
     "airtable create records response",
@@ -391,6 +407,7 @@ async function updateRecords(input: AirtableActionInput, context: BearerProvider
       }),
       fetcher: context.fetcher,
       mode: "execute",
+      signal: context.signal,
       notFoundAsInvalidInput: true,
     }),
     "airtable update records response",
@@ -410,6 +427,7 @@ async function deleteRecords(input: AirtableActionInput, context: BearerProvider
       query: buildDeleteRecordsQuery(input),
       fetcher: context.fetcher,
       mode: "execute",
+      signal: context.signal,
       notFoundAsInvalidInput: true,
     }),
     "airtable delete records response",
@@ -429,16 +447,17 @@ async function requestAirtableJson(input: AirtableRequestOptions): Promise<unkno
       method: input.method ?? "GET",
       headers: airtableHeaders(input.auth, input.body === undefined ? undefined : "application/json"),
       ...(input.body === undefined ? {} : { body: JSON.stringify(input.body) }),
+      signal: input.signal,
     });
   } catch (error) {
-    throw wrapAirtableTransportError(error, input.mode, "request");
+    throw wrapAirtableTransportError(error, input.mode, "request", input.signal);
   }
 
   let payload: unknown;
   try {
     payload = await readAirtablePayload(response);
   } catch (error) {
-    throw wrapAirtableTransportError(error, input.mode, "response parsing");
+    throw wrapAirtableTransportError(error, input.mode, "response parsing", input.signal);
   }
 
   if (!response.ok) {
@@ -513,9 +532,13 @@ function wrapAirtableTransportError(
   error: unknown,
   mode: AirtableRequestMode,
   phase: "request" | "response parsing",
+  signal?: AbortSignal,
 ): ProviderRequestError {
   if (error instanceof ProviderRequestError) {
     return error;
+  }
+  if (signal?.aborted || isAbortLikeError(error)) {
+    return new ProviderRequestError(504, `airtable ${phase} timed out`);
   }
 
   const detail = error instanceof Error && error.message ? error.message : `unknown ${phase} error`;
