@@ -53,3 +53,16 @@ A header-authenticated service can be registered with:
 ```
 
 Create its credentials through the existing connection API using `authType: "custom_credential"` and `values: { "Authorization": "your-token" }`. Tool discovery failures are reported in `syncError` without discarding the saved connection. See `/openapi.json` for management request schemas.
+
+An unauthenticated (`type: "none"`) public remote MCP server can be registered without adding connection credentials, for example [Health Vietnam](https://github.com/healthvietnam/healthvietnam.com) (12 read-only, non-diagnostic medical guide, clinical calculator, and medical directory tools):
+
+```json
+{
+  "service": "health_vietnam",
+  "displayName": "Health Vietnam",
+  "endpoint": "https://healthvietnam.com/mcp",
+  "auth": {
+    "type": "none"
+  }
+}
+```
