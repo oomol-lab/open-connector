@@ -28,12 +28,15 @@ describe("giphy runtime error handling", () => {
     });
   });
 
-  it("falls back to the status message when the error body is empty", async () => {
-    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response("", { status: 503 }));
+  it.each(["", "x".repeat(65_537)])(
+    "falls back to the status for empty or oversized bodies (case %#)",
+    async (body) => {
+      const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(body, { status: 503 }));
 
-    await expect(giphyActionHandlers.list_trending_gifs({}, { apiKey: "test-key", fetcher })).rejects.toMatchObject({
-      status: 503,
-      message: "giphy request failed with 503",
-    });
-  });
+      await expect(giphyActionHandlers.list_trending_gifs({}, { apiKey: "test-key", fetcher })).rejects.toMatchObject({
+        status: 503,
+        message: "giphy request failed with 503",
+      });
+    },
+  );
 });
