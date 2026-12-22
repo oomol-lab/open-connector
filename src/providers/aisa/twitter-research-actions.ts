@@ -4,603 +4,554 @@ import type { AisaActionRoute } from "./routes.ts";
 import { s } from "../../core/json-schema.ts";
 import { defineProviderAction } from "../../core/provider-definition.ts";
 
+const communityUrl = s.string("Community permalink or numeric id.", { maxLength: 4096, minLength: 1 });
+const cursorField = s.string("Opaque pagination cursor returned by a previous response.", {
+  maxLength: 16384,
+  minLength: 1,
+});
+const communityQuery = s.string("Search query for X (Twitter) communities.", { maxLength: 4096, minLength: 1 });
+const communitySort = s.stringEnum("Community tweet sort order. Defaults to `relevance`.", ["recency", "relevance"]);
+const relationshipBy = s.stringEnum(
+  "Treat source and target as handles or numeric user ids. Defaults to id when a value is all digits.",
+  ["handle", "id"],
+);
+const sourceField = s.string(
+  "Source account (the potential follower). Handle without the leading @, or numeric user id.",
+  { maxLength: 4096, minLength: 1 },
+);
+const targetField = s.string(
+  "Target account (the potential followee). Handle without the leading @, or numeric user id.",
+  { maxLength: 4096, minLength: 1 },
+);
+const hashtagField = s.string("Hashtag to search, with or without a leading #.", { maxLength: 4096, minLength: 1 });
+const searchLimit = s.integer(
+  "Optional page size (1–20). Requests cannot ask for more than 20 posts; the actual page size may be smaller. Use the response cursor for subsequent pages.",
+  { maximum: 20, minimum: 1 },
+);
+const hashtagSection = s.stringEnum(
+  "Hashtag feed section: `top` (default), `latest`, `people`, `photos`, or `videos`.",
+  ["latest", "people", "photos", "top", "videos"],
+);
+const listUrl = s.string("List permalink or numeric id.", { maxLength: 4096, minLength: 1 });
+const handlesField = s.array(
+  "X (Twitter) profile handle without the leading @. Repeat this parameter for multiple handles.",
+  s.string("One lookup value.", { minLength: 1 }),
+  { maxItems: 50, minItems: 1 },
+);
+const idsField = s.array(
+  "Numeric X (Twitter) user id. Repeat this parameter for multiple ids.",
+  s.string("One lookup value.", { minLength: 1 }),
+  { maxItems: 50, minItems: 1 },
+);
+const handleField = s.string("X (Twitter) profile handle without the leading @, or a numeric user id.", {
+  maxLength: 4096,
+  minLength: 1,
+  pattern: "^[a-zA-Z0-9_]+$",
+});
+const profileBy = s.stringEnum(
+  "Treat the path value as a handle or a numeric user id. Defaults to id when the value is all digits.",
+  ["handle", "id"],
+);
+const idLimit = s.integer("Requested page size (1–5000).", { maximum: 5000, minimum: 1 });
+const includePinnedField = s.boolean("When true, includes the pinned tweet when available.");
+const includeRepliesField = s.boolean("When true, includes reply tweets. Defaults to false.");
+const timelineLimit = s.integer("Requested page size (1–100). Best-effort; the actual page size may differ.", {
+  maximum: 100,
+  minimum: 1,
+});
+const postQuery = s.string(
+  "Search query for public posts on X. Supported post-type operators include `include:nativeretweets`, `filter:nativeretweets`, and `filter:retweets`; `is:retweet` is not supported.",
+  { maxLength: 4096, minLength: 1 },
+);
+const searchSection = s.stringEnum("Search section: `top` (default), `latest`, `people`, `photos`, or `videos`.", [
+  "latest",
+  "people",
+  "photos",
+  "top",
+  "videos",
+]);
+const spaceUrl = s.string("Space permalink or id.", { maxLength: 4096, minLength: 1 });
+const trimField = s.boolean("Optional: omit the author profile card and replies for a smaller response.");
+const postUrl = s.string("Tweet permalink or numeric id.", { maxLength: 4096, minLength: 1 });
+const urlsField = s.array(
+  "Tweet permalink or numeric id. Repeat `url` for each tweet (max 200).",
+  s.string("One lookup value.", { minLength: 1 }),
+  { maxItems: 200, minItems: 1 },
+);
+const replySort = s.stringEnum("Reply sort order. Defaults to `relevance`.", ["likes", "recency", "relevance"]);
+const allowLongTranscriptionField = s.boolean(
+  "Allow AI transcription of videos longer than two minutes. Longer videos can take a minute or more; use a cost quote to check the maximum price.",
+);
+const twitterOutput = s.looseObject(
+  "The X response returned by AIsa.",
+  { data: s.looseObject("The requested X data.") },
+  { required: [] },
+);
+const pageOutput = s.looseObject(
+  "The X response returned by AIsa.",
+  {
+    data: s.looseObject(
+      "The requested X data.",
+      { page: s.looseObject("Pagination metadata including hasMore and nextCursor.") },
+      { required: [] },
+    ),
+  },
+  { required: [] },
+);
+const profileOutput = s.looseObject(
+  "The X response returned by AIsa.",
+  {
+    data: s.looseObject(
+      "The requested X data.",
+      {
+        profile: s.looseObject("Profile including handle, bio, avatar URL and privacy status."),
+        metrics: s.looseObject("Follower, following and tweet counts."),
+        lookupStatus: s.string("The upstream profile lookup status."),
+      },
+      { required: [] },
+    ),
+  },
+  { required: [] },
+);
+
 export const twitterResearchActions: ActionDefinition[] = [
   defineProviderAction("aisa", {
-    name: "get_twitter_article",
-    description: "Read the full body of an X Article by its post ID.",
-    operationType: "read",
-    requiredScopes: [],
-    inputSchema: s.object(
-      "Read the full body of an X Article by its post ID.",
-      {
-        postId: s.string("The tweet ID of the article.", { minLength: 1 }),
-      },
-      { optional: [] },
-    ),
-    outputSchema: s.looseObject(
-      "The upstream public X data, including pagination, business status, and additional fields.",
-      {
-        article: s.looseObject("The returned article value."),
-        msg: s.string("The returned msg value."),
-        status: s.stringEnum("The returned status value.", ["success", "failed"]),
-      },
-      { required: [] },
-    ),
-  }),
-  defineProviderAction("aisa", {
-    name: "search_twitter_community_posts",
-    description: "Search public posts across X communities with latest or top ordering and cursor pagination.",
-    operationType: "read",
-    requiredScopes: [],
-    inputSchema: s.object(
-      "Search public posts across X communities with latest or top ordering and cursor pagination.",
-      {
-        cursor: s.string("Cursor for pagination"),
-        query: s.string("Search query (e.g., keyword)", { minLength: 1 }),
-        resultType: s.stringEnum("Whether to return Latest or Top community posts. Defaults to Latest.", [
-          "Latest",
-          "Top",
-        ]),
-      },
-      { optional: ["cursor", "resultType"] },
-    ),
-    outputSchema: s.looseObject(
-      "The upstream public X data, including pagination, business status, and additional fields.",
-      {
-        has_next_page: s.boolean("The returned has next page value."),
-        next_cursor: s.string("The returned next cursor value."),
-        tweets: s.array("The returned tweets value.", s.looseObject("One returned entry.")),
-      },
-      { required: [] },
-    ),
-  }),
-  defineProviderAction("aisa", {
     name: "get_twitter_community",
-    description: "Read an X community description, membership counts, and rules.",
+    description: "Get details of an X (Twitter) community.",
+    operationType: "read",
+    requiredScopes: [],
+    inputSchema: s.object("Get details of an X (Twitter) community.", { url: communityUrl }, { optional: [] }),
+    outputSchema: twitterOutput,
+  }),
+  defineProviderAction("aisa", {
+    name: "list_twitter_community_members",
+    description: "List X (Twitter) community members.",
     operationType: "read",
     requiredScopes: [],
     inputSchema: s.object(
-      "Read an X community description, membership counts, and rules.",
+      "List X (Twitter) community members.",
+      { cursor: cursorField, url: communityUrl },
+      { optional: ["cursor"] },
+    ),
+    outputSchema: pageOutput,
+  }),
+  defineProviderAction("aisa", {
+    name: "search_twitter_communities",
+    description: "Search X (Twitter) communities.",
+    operationType: "read",
+    requiredScopes: [],
+    inputSchema: s.object(
+      "Search X (Twitter) communities.",
+      { cursor: cursorField, query: communityQuery },
+      { optional: ["cursor"] },
+    ),
+    outputSchema: pageOutput,
+  }),
+  defineProviderAction("aisa", {
+    name: "list_twitter_community_posts",
+    description: "List X (Twitter) community tweets.",
+    operationType: "read",
+    requiredScopes: [],
+    inputSchema: s.object(
+      "List X (Twitter) community tweets.",
+      { cursor: cursorField, sortBy: communitySort, url: communityUrl },
+      { optional: ["cursor", "sortBy"] },
+    ),
+    outputSchema: pageOutput,
+  }),
+  defineProviderAction("aisa", {
+    name: "check_twitter_follow_relationship",
+    description: "Check X (Twitter) follow relationship.",
+    operationType: "read",
+    requiredScopes: [],
+    inputSchema: s.object(
+      "Check X (Twitter) follow relationship.",
+      { by: relationshipBy, source: sourceField, target: targetField },
+      { optional: ["by"] },
+    ),
+    outputSchema: twitterOutput,
+  }),
+  defineProviderAction("aisa", {
+    name: "search_twitter_hashtag",
+    description: "Search X (Twitter) by hashtag.",
+    operationType: "read",
+    requiredScopes: [],
+    inputSchema: s.object(
+      "Search X (Twitter) by hashtag.",
+      { cursor: cursorField, hashtag: hashtagField, limit: searchLimit, section: hashtagSection },
+      { optional: ["cursor", "limit", "section"] },
+    ),
+    outputSchema: pageOutput,
+  }),
+  defineProviderAction("aisa", {
+    name: "get_twitter_list",
+    description: "Get details of an X (Twitter) list.",
+    operationType: "read",
+    requiredScopes: [],
+    inputSchema: s.object("Get details of an X (Twitter) list.", { url: listUrl }, { optional: [] }),
+    outputSchema: twitterOutput,
+  }),
+  defineProviderAction("aisa", {
+    name: "list_twitter_list_followers",
+    description: "List followers of an X (Twitter) list.",
+    operationType: "read",
+    requiredScopes: [],
+    inputSchema: s.object(
+      "List followers of an X (Twitter) list.",
+      { cursor: cursorField, url: listUrl },
+      { optional: ["cursor"] },
+    ),
+    outputSchema: pageOutput,
+  }),
+  defineProviderAction("aisa", {
+    name: "list_twitter_list_members",
+    description: "List members of an X (Twitter) list.",
+    operationType: "read",
+    requiredScopes: [],
+    inputSchema: s.object(
+      "List members of an X (Twitter) list.",
+      { cursor: cursorField, url: listUrl },
+      { optional: ["cursor"] },
+    ),
+    outputSchema: pageOutput,
+  }),
+  defineProviderAction("aisa", {
+    name: "list_twitter_list_posts",
+    description: "List tweets from an X (Twitter) list.",
+    operationType: "read",
+    requiredScopes: [],
+    inputSchema: s.object(
+      "List tweets from an X (Twitter) list.",
+      { cursor: cursorField, url: listUrl },
+      { optional: ["cursor"] },
+    ),
+    outputSchema: pageOutput,
+  }),
+  defineProviderAction("aisa", {
+    name: "get_twitter_profiles",
+    description: "Get up to 50 X (Twitter) profiles by handles or IDs.",
+    operationType: "read",
+    requiredScopes: [],
+    inputSchema: s.object(
+      "Get up to 50 X (Twitter) profiles by handles or IDs.",
+      { handles: handlesField, ids: idsField },
+      { optional: ["handles", "ids"], minProperties: 1 },
+    ),
+    outputSchema: twitterOutput,
+  }),
+  defineProviderAction("aisa", {
+    name: "get_twitter_profile",
+    description: "Get an X (Twitter) profile by handle or numeric ID.",
+    operationType: "read",
+    requiredScopes: [],
+    inputSchema: s.object(
+      "Get an X (Twitter) profile by handle or numeric ID.",
+      { handle: handleField, by: profileBy },
+      { optional: ["by"] },
+    ),
+    outputSchema: profileOutput,
+  }),
+  defineProviderAction("aisa", {
+    name: "get_twitter_profile_about",
+    description: "Get X (Twitter) account transparency details.",
+    operationType: "read",
+    requiredScopes: [],
+    inputSchema: s.object(
+      "Get X (Twitter) account transparency details.",
+      { handle: handleField, by: profileBy },
+      { optional: ["by"] },
+    ),
+    outputSchema: twitterOutput,
+  }),
+  defineProviderAction("aisa", {
+    name: "list_twitter_followers",
+    description: "List X (Twitter) profile followers.",
+    operationType: "read",
+    requiredScopes: [],
+    inputSchema: s.object(
+      "List X (Twitter) profile followers.",
+      { handle: handleField, by: profileBy, cursor: cursorField },
+      { optional: ["by", "cursor"] },
+    ),
+    outputSchema: pageOutput,
+  }),
+  defineProviderAction("aisa", {
+    name: "list_twitter_follower_ids",
+    description: "List follower IDs of an X (Twitter) profile.",
+    operationType: "read",
+    requiredScopes: [],
+    inputSchema: s.object(
+      "List follower IDs of an X (Twitter) profile.",
+      { handle: handleField, by: profileBy, cursor: cursorField, limit: idLimit },
+      { optional: ["by", "cursor", "limit"] },
+    ),
+    outputSchema: pageOutput,
+  }),
+  defineProviderAction("aisa", {
+    name: "list_twitter_verified_followers",
+    description: "List verified followers of an X (Twitter) profile.",
+    operationType: "read",
+    requiredScopes: [],
+    inputSchema: s.object(
+      "List verified followers of an X (Twitter) profile.",
+      { handle: handleField, by: profileBy, cursor: cursorField },
+      { optional: ["by", "cursor"] },
+    ),
+    outputSchema: pageOutput,
+  }),
+  defineProviderAction("aisa", {
+    name: "list_twitter_following",
+    description: "List accounts an X (Twitter) profile follows.",
+    operationType: "read",
+    requiredScopes: [],
+    inputSchema: s.object(
+      "List accounts an X (Twitter) profile follows.",
+      { handle: handleField, by: profileBy, cursor: cursorField },
+      { optional: ["by", "cursor"] },
+    ),
+    outputSchema: pageOutput,
+  }),
+  defineProviderAction("aisa", {
+    name: "list_twitter_following_ids",
+    description: "List following IDs of an X (Twitter) profile.",
+    operationType: "read",
+    requiredScopes: [],
+    inputSchema: s.object(
+      "List following IDs of an X (Twitter) profile.",
+      { handle: handleField, by: profileBy, cursor: cursorField, limit: idLimit },
+      { optional: ["by", "cursor", "limit"] },
+    ),
+    outputSchema: pageOutput,
+  }),
+  defineProviderAction("aisa", {
+    name: "list_twitter_subscriptions",
+    description: "List X (Twitter) profile subscriptions.",
+    operationType: "read",
+    requiredScopes: [],
+    inputSchema: s.object(
+      "List X (Twitter) profile subscriptions.",
+      { handle: handleField, by: profileBy, cursor: cursorField },
+      { optional: ["by", "cursor"] },
+    ),
+    outputSchema: pageOutput,
+  }),
+  defineProviderAction("aisa", {
+    name: "list_twitter_profile_posts",
+    description: "List X (Twitter) profile tweets.",
+    operationType: "read",
+    requiredScopes: [],
+    inputSchema: s.object(
+      "List X (Twitter) profile tweets.",
       {
-        communityId: s.string("ID of the community", { minLength: 1 }),
+        handle: handleField,
+        by: profileBy,
+        cursor: cursorField,
+        includePinned: includePinnedField,
+        includeReplies: includeRepliesField,
+        limit: timelineLimit,
       },
+      { optional: ["by", "cursor", "includePinned", "includeReplies", "limit"] },
+    ),
+    outputSchema: pageOutput,
+  }),
+  defineProviderAction("aisa", {
+    name: "search_twitter_posts",
+    description: "Search X (Twitter) posts or people.",
+    operationType: "read",
+    requiredScopes: [],
+    inputSchema: s.object(
+      "Search X (Twitter) posts or people.",
+      { cursor: cursorField, limit: searchLimit, query: postQuery, section: searchSection },
+      { optional: ["cursor", "limit", "section"] },
+    ),
+    outputSchema: pageOutput,
+  }),
+  defineProviderAction("aisa", {
+    name: "get_twitter_space",
+    description: "Get details of an X (Twitter) Space.",
+    operationType: "read",
+    requiredScopes: [],
+    inputSchema: s.object("Get details of an X (Twitter) Space.", { url: spaceUrl }, { optional: [] }),
+    outputSchema: twitterOutput,
+  }),
+  defineProviderAction("aisa", {
+    name: "get_twitter_space_stream",
+    description: "Get the HLS audio stream URL for an X (Twitter) Space.",
+    operationType: "read",
+    requiredScopes: [],
+    inputSchema: s.object(
+      "Get the HLS audio stream URL for an X (Twitter) Space.",
+      { url: spaceUrl },
       { optional: [] },
     ),
-    outputSchema: s.looseObject(
-      "The upstream public X data, including pagination, business status, and additional fields.",
-      {
-        community_info: s.looseObject("The returned community info value."),
-        msg: s.string("The returned msg value."),
-        status: s.stringEnum("The returned status value.", ["success", "error"]),
-      },
-      { required: [] },
-    ),
+    outputSchema: twitterOutput,
   }),
   defineProviderAction("aisa", {
-    name: "get_twitter_community_members",
-    description: "List public members of an X community with cursor pagination.",
+    name: "get_twitter_post",
+    description: "Get an X (Twitter) post by URL or ID.",
     operationType: "read",
     requiredScopes: [],
     inputSchema: s.object(
-      "List public members of an X community with cursor pagination.",
-      {
-        communityId: s.string("ID of the community", { minLength: 1 }),
-        cursor: s.string("Cursor for pagination"),
-      },
+      "Get an X (Twitter) post by URL or ID.",
+      { trim: trimField, url: postUrl },
+      { optional: ["trim"] },
+    ),
+    outputSchema: twitterOutput,
+  }),
+  defineProviderAction("aisa", {
+    name: "get_twitter_posts",
+    description: "Get up to 200 X (Twitter) posts by URL or ID.",
+    operationType: "read",
+    requiredScopes: [],
+    inputSchema: s.object("Get up to 200 X (Twitter) posts by URL or ID.", { urls: urlsField }, { optional: [] }),
+    outputSchema: twitterOutput,
+  }),
+  defineProviderAction("aisa", {
+    name: "list_twitter_post_quotes",
+    description: "List X (Twitter) posts quoting a specified post.",
+    operationType: "read",
+    requiredScopes: [],
+    inputSchema: s.object(
+      "List X (Twitter) posts quoting a specified post.",
+      { cursor: cursorField, url: postUrl },
       { optional: ["cursor"] },
     ),
-    outputSchema: s.looseObject(
-      "The upstream public X data, including pagination, business status, and additional fields.",
-      {
-        has_next: s.boolean("The returned has next value."),
-        has_next_page: s.boolean("The returned has next page value."),
-        members: s.array("The returned members value.", s.looseObject("One returned entry.")),
-        msg: s.string("The returned msg value."),
-        next_cursor: s.string("The returned next cursor value."),
-        status: s.stringEnum("The returned status value.", ["success", "error"]),
-      },
-      { required: [] },
-    ),
+    outputSchema: pageOutput,
   }),
   defineProviderAction("aisa", {
-    name: "get_twitter_community_moderators",
-    description: "List the moderators of an X community with cursor pagination.",
+    name: "list_twitter_post_replies",
+    description: "List X (Twitter) tweet replies.",
     operationType: "read",
     requiredScopes: [],
     inputSchema: s.object(
-      "List the moderators of an X community with cursor pagination.",
-      {
-        communityId: s.string("ID of the community", { minLength: 1 }),
-        cursor: s.string("Cursor for pagination"),
-      },
+      "List X (Twitter) tweet replies.",
+      { cursor: cursorField, sortBy: replySort, url: postUrl },
+      { optional: ["cursor", "sortBy"] },
+    ),
+    outputSchema: pageOutput,
+  }),
+  defineProviderAction("aisa", {
+    name: "list_twitter_post_reposts",
+    description: "List accounts that retweeted a tweet.",
+    operationType: "read",
+    requiredScopes: [],
+    inputSchema: s.object(
+      "List accounts that retweeted a tweet.",
+      { cursor: cursorField, url: postUrl },
       { optional: ["cursor"] },
     ),
-    outputSchema: s.looseObject(
-      "The upstream public X data, including pagination, business status, and additional fields.",
-      {
-        has_next: s.boolean("The returned has next value."),
-        has_next_page: s.boolean("The returned has next page value."),
-        members: s.array("The returned members value.", s.looseObject("One returned entry.")),
-        msg: s.string("The returned msg value."),
-        next_cursor: s.string("The returned next cursor value."),
-        status: s.stringEnum("The returned status value.", ["success", "error"]),
-      },
-      { required: [] },
-    ),
+    outputSchema: pageOutput,
   }),
   defineProviderAction("aisa", {
-    name: "get_twitter_community_posts",
-    description: "Read posts in a specific X community with cursor pagination.",
+    name: "get_twitter_post_transcript",
+    description:
+      "Get the video transcript of an X (Twitter) post. Check the estimated cost before requesting video transcription, especially for videos over two minutes.",
     operationType: "read",
     requiredScopes: [],
     inputSchema: s.object(
-      "Read posts in a specific X community with cursor pagination.",
-      {
-        communityId: s.string("ID of the community", { minLength: 1 }),
-        cursor: s.string("Cursor for pagination"),
-      },
-      { optional: ["cursor"] },
+      "Get the video transcript of an X (Twitter) post. Check the estimated cost before requesting video transcription, especially for videos over two minutes.",
+      { allowLongTranscription: allowLongTranscriptionField, url: postUrl },
+      { optional: ["allowLongTranscription"] },
     ),
-    outputSchema: s.looseObject(
-      "The upstream public X data, including pagination, business status, and additional fields.",
-      {
-        has_next: s.boolean("The returned has next value."),
-        has_next_page: s.boolean("The returned has next page value."),
-        msg: s.string("The returned msg value."),
-        next_cursor: s.string("The returned next cursor value."),
-        status: s.stringEnum("The returned status value.", ["success", "error"]),
-        tweets: s.array("The returned tweets value.", s.looseObject("One returned entry.")),
-      },
-      { required: [] },
-    ),
-  }),
-  defineProviderAction("aisa", {
-    name: "get_twitter_list_followers",
-    description: "List subscribers to an X List, distinct from the accounts included in the list.",
-    operationType: "read",
-    requiredScopes: [],
-    inputSchema: s.object(
-      "List subscribers to an X List, distinct from the accounts included in the list.",
-      {
-        cursor: s.string("Cursor of the page"),
-        listId: s.string("ID of the list", { minLength: 1 }),
-      },
-      { optional: ["cursor"] },
-    ),
-    outputSchema: s.looseObject(
-      "The upstream public X data, including pagination, business status, and additional fields.",
-      {
-        followers: s.array("The returned followers value.", s.looseObject("One returned entry.")),
-        has_next_page: s.boolean("The returned has next page value."),
-        msg: s.string("The returned msg value."),
-        next_cursor: s.string("The returned next cursor value."),
-        status: s.stringEnum("The returned status value.", ["success", "error"]),
-      },
-      { required: [] },
-    ),
-  }),
-  defineProviderAction("aisa", {
-    name: "get_twitter_list_members",
-    description: "List accounts included in a public X List with cursor pagination.",
-    operationType: "read",
-    requiredScopes: [],
-    inputSchema: s.object(
-      "List accounts included in a public X List with cursor pagination.",
-      {
-        cursor: s.string("Cursor of the page"),
-        listId: s.string("ID of the list", { minLength: 1 }),
-      },
-      { optional: ["cursor"] },
-    ),
-    outputSchema: s.looseObject(
-      "The upstream public X data, including pagination, business status, and additional fields.",
-      {
-        has_next_page: s.boolean("The returned has next page value."),
-        members: s.array("The returned members value.", s.looseObject("One returned entry.")),
-        msg: s.string("The returned msg value."),
-        next_cursor: s.string("The returned next cursor value."),
-        status: s.stringEnum("The returned status value.", ["success", "error"]),
-      },
-      { required: [] },
-    ),
-  }),
-  defineProviderAction("aisa", {
-    name: "get_twitter_list_posts",
-    description: "Read the post timeline of a known public X List with cursor pagination.",
-    operationType: "read",
-    requiredScopes: [],
-    inputSchema: s.object(
-      "Read the post timeline of a known public X List with cursor pagination.",
-      {
-        cursor: s.string("Cursor for paginating through results. Leave empty for the first page."),
-        listId: s.string("The list ID to get tweets from. e.g. 1846987139428634858", {
-          minLength: 1,
-        }),
-      },
-      { optional: ["cursor"] },
-    ),
-    outputSchema: s.looseObject(
-      "The upstream public X data, including pagination, business status, and additional fields.",
-      {
-        has_next_page: s.boolean("The returned has next page value."),
-        msg: s.string("The returned msg value."),
-        next_cursor: s.string("The returned next cursor value."),
-        status: s.stringEnum("The returned status value.", ["success", "error"]),
-        tweets: s.array("The returned tweets value.", s.looseObject("One returned entry.")),
-      },
-      { required: [] },
-    ),
-  }),
-  defineProviderAction("aisa", {
-    name: "get_twitter_post_quotes",
-    description: "Read quote posts for an X post, with optional time bounds and reply inclusion.",
-    operationType: "read",
-    requiredScopes: [],
-    inputSchema: s.object(
-      "Read quote posts for an X post, with optional time bounds and reply inclusion.",
-      {
-        cursor: s.string("Cursor for pagination."),
-        includeReplies: s.boolean("Whether to include replies in the results. Default is True."),
-        sinceTimestamp: s.integer("On or after a specified unix timestamp in seconds.", {
-          minimum: 0,
-        }),
-        postId: s.string("The tweet ID to get quotes for.", { minLength: 1 }),
-        untilTimestamp: s.integer("Before a specified unix timestamp in seconds.", { minimum: 0 }),
-      },
-      { optional: ["cursor", "includeReplies", "sinceTimestamp", "untilTimestamp"] },
-    ),
-    outputSchema: s.looseObject(
-      "The upstream public X data, including pagination, business status, and additional fields.",
-      {
-        has_next_page: s.boolean("The returned has next page value."),
-        msg: s.string("The returned msg value."),
-        next_cursor: s.string("The returned next cursor value."),
-        status: s.string("The returned status value."),
-        tweets: s.array("The returned tweets value.", s.looseObject("One returned entry.")),
-      },
-      { required: [] },
-    ),
-  }),
-  defineProviderAction("aisa", {
-    name: "get_twitter_sorted_replies",
-    description: "Read replies to an X post ordered by relevance, recency, or likes.",
-    operationType: "read",
-    requiredScopes: [],
-    inputSchema: s.object(
-      "Read replies to an X post ordered by relevance, recency, or likes.",
-      {
-        cursor: s.string("Cursor for paginating through results. Leave empty for the first page."),
-        resultType: s.stringEnum("Sort order for replies. Default is Relevance.", ["Relevance", "Latest", "Likes"]),
-        postId: s.string("The tweet ID to get replies for. e.g. 1846987139428634858", {
-          minLength: 1,
-        }),
-      },
-      { optional: ["cursor", "resultType"] },
-    ),
-    outputSchema: s.looseObject(
-      "The upstream public X data, including pagination, business status, and additional fields.",
-      {
-        has_next_page: s.boolean("The returned has next page value."),
-        msg: s.string("The returned msg value."),
-        next_cursor: s.string("The returned next cursor value."),
-        status: s.stringEnum("The returned status value.", ["success", "error"]),
-        tweets: s.array("The returned tweets value.", s.looseObject("One returned entry.")),
-      },
-      { required: [] },
-    ),
-  }),
-  defineProviderAction("aisa", {
-    name: "get_twitter_post_reposters",
-    description: "List public accounts that reposted an X post, with cursor pagination.",
-    operationType: "read",
-    requiredScopes: [],
-    inputSchema: s.object(
-      "List public accounts that reposted an X post, with cursor pagination.",
-      {
-        cursor: s.string("Cursor for pagination."),
-        postId: s.string("The tweet ID to get retweeters for.", { minLength: 1 }),
-      },
-      { optional: ["cursor"] },
-    ),
-    outputSchema: s.looseObject(
-      "The upstream public X data, including pagination, business status, and additional fields.",
-      {
-        has_next_page: s.boolean("The returned has next page value."),
-        msg: s.string("The returned msg value."),
-        next_cursor: s.string("The returned next cursor value."),
-        status: s.string("The returned status value."),
-        users: s.array("The returned users value.", s.looseObject("One returned entry.")),
-      },
-      { required: [] },
-    ),
-  }),
-  defineProviderAction("aisa", {
-    name: "get_twitter_follow_relationship",
-    description: "Check the public follow relationship between two X usernames in both directions.",
-    operationType: "read",
-    requiredScopes: [],
-    inputSchema: s.object(
-      "Check the public follow relationship between two X usernames in both directions.",
-      {
-        sourceUsername: s.string("Screen name of the source user.", { minLength: 1 }),
-        targetUsername: s.string("Screen name of the target user.", { minLength: 1 }),
-      },
-      { optional: [] },
-    ),
-    outputSchema: s.looseObject(
-      "The upstream public X data, including pagination, business status, and additional fields.",
-      {
-        data: s.looseObject("The returned data value."),
-        message: s.string("The returned message value."),
-        status: s.stringEnum("The returned status value.", ["success", "error"]),
-      },
-      { required: [] },
-    ),
-  }),
-  defineProviderAction("aisa", {
-    name: "get_twitter_user_followers",
-    description: "List public followers of an X username with cursor pagination.",
-    operationType: "read",
-    requiredScopes: [],
-    inputSchema: s.object(
-      "List public followers of an X username with cursor pagination.",
-      {
-        cursor: s.string("Cursor for pagination"),
-        pageSize: s.integer("Number of followers per page", { maximum: 200, minimum: 20 }),
-        username: s.string("Screen name of the user", { minLength: 1 }),
-      },
-      { optional: ["cursor", "pageSize"] },
-    ),
-    outputSchema: s.looseObject(
-      "The upstream public X data, including pagination, business status, and additional fields.",
-      {
-        code: s.integer("The returned code value."),
-        followers: s.array("The returned followers value.", s.looseObject("One returned entry.")),
-        has_next_page: s.boolean("The returned has next page value."),
-        msg: s.string("The returned msg value."),
-        next_cursor: s.nullable(s.string("The returned next cursor value.")),
-        status: s.stringEnum("The returned status value.", ["success", "error"]),
-      },
-      { required: [] },
-    ),
-  }),
-  defineProviderAction("aisa", {
-    name: "get_twitter_user_followings",
-    description: "List accounts followed by an X username with cursor pagination.",
-    operationType: "read",
-    requiredScopes: [],
-    inputSchema: s.object(
-      "List accounts followed by an X username with cursor pagination.",
-      {
-        cursor: s.string("The cursor to paginate through the results. First page is empty."),
-        pageSize: s.integer("The number of followings to return per page.", {
-          maximum: 200,
-          minimum: 20,
-        }),
-        username: s.string("Screen name of the user.", { minLength: 1 }),
-      },
-      { optional: ["cursor", "pageSize"] },
-    ),
-    outputSchema: s.looseObject(
-      "The upstream public X data, including pagination, business status, and additional fields.",
-      {
-        code: s.integer("The returned code value."),
-        followings: s.array("The returned followings value.", s.looseObject("One returned entry.")),
-        has_next_page: s.boolean("The returned has next page value."),
-        msg: s.string("The returned msg value."),
-        next_cursor: s.string("The returned next cursor value."),
-        status: s.stringEnum("The returned status value.", ["success", "error"]),
-      },
-      { required: [] },
-    ),
-  }),
-  defineProviderAction("aisa", {
-    name: "search_twitter_users",
-    description: "Find public X profiles by keyword with cursor pagination.",
-    operationType: "read",
-    requiredScopes: [],
-    inputSchema: s.object(
-      "Find public X profiles by keyword with cursor pagination.",
-      {
-        cursor: s.string("The cursor to paginate through the results. First page is empty."),
-        query: s.string("The keyword to search.", { minLength: 1 }),
-      },
-      { optional: ["cursor"] },
-    ),
-    outputSchema: s.looseObject(
-      "The upstream public X data, including pagination, business status, and additional fields.",
-      {
-        has_next_page: s.boolean("The returned has next page value."),
-        msg: s.string("The returned msg value."),
-        next_cursor: s.string("The returned next cursor value."),
-        status: s.stringEnum("The returned status value.", ["success", "error"]),
-        users: s.array("The returned users value.", s.looseObject("One returned entry.")),
-      },
-      { required: [] },
-    ),
-  }),
-  defineProviderAction("aisa", {
-    name: "get_twitter_verified_followers",
-    description: "List verified accounts following an X user ID with cursor pagination.",
-    operationType: "read",
-    requiredScopes: [],
-    inputSchema: s.object(
-      "List verified accounts following an X user ID with cursor pagination.",
-      {
-        cursor: s.string("The cursor to paginate through the results. First page is empty."),
-        userId: s.string("User ID of the user.", { minLength: 1 }),
-      },
-      { optional: ["cursor"] },
-    ),
-    outputSchema: s.looseObject(
-      "The upstream public X data, including pagination, business status, and additional fields.",
-      {
-        code: s.integer("The returned code value."),
-        followers: s.array("The returned followers value.", s.looseObject("One returned entry.")),
-        has_next_page: s.boolean("The returned has next page value."),
-        msg: s.string("The returned msg value."),
-        next_cursor: s.nullable(s.string("The returned next cursor value.")),
-        status: s.stringEnum("The returned status value.", ["success", "error"]),
-      },
-      { required: [] },
-    ),
-  }),
-  defineProviderAction("aisa", {
-    name: "get_twitter_user_about",
-    description: "Read the public About this account panel, including available location and username-change metadata.",
-    operationType: "read",
-    requiredScopes: [],
-    inputSchema: s.object(
-      "Read the public About this account panel, including available location and username-change metadata.",
-      {
-        username: s.string("The screen name of the user", { minLength: 1 }),
-      },
-      { optional: [] },
-    ),
-    outputSchema: s.looseObject(
-      "The upstream public X data, including pagination, business status, and additional fields.",
-      {
-        data: s.looseObject("The returned data value."),
-        msg: s.string("The returned msg value."),
-        status: s.stringEnum("The returned status value.", ["success", "error"]),
-      },
-      { required: [] },
-    ),
+    outputSchema: twitterOutput,
   }),
 ];
 
 export const twitterResearchRoutes: Record<string, AisaActionRoute> = {
-  get_twitter_article: {
-    path: "/apis/v1/twitter/article",
-    query: {
-      postId: "tweet_id",
-    },
+  get_twitter_community: { path: "/apis/v1/twitter/communities", query: { url: "url" } },
+  list_twitter_community_members: {
+    path: "/apis/v1/twitter/communities/members",
+    query: { cursor: "cursor", url: "url" },
   },
-  search_twitter_community_posts: {
-    path: "/apis/v1/twitter/community/get_tweets_from_all_community",
+  search_twitter_communities: {
+    path: "/apis/v1/twitter/communities/search",
+    query: { cursor: "cursor", query: "query" },
+  },
+  list_twitter_community_posts: {
+    path: "/apis/v1/twitter/communities/tweets",
+    query: { cursor: "cursor", sortBy: "sortBy", url: "url" },
+  },
+  check_twitter_follow_relationship: {
+    path: "/apis/v1/twitter/friendships",
+    query: { by: "by", source: "source", target: "target" },
+  },
+  search_twitter_hashtag: {
+    path: "/apis/v1/twitter/hashtags",
+    query: { cursor: "cursor", hashtag: "hashtag", limit: "limit", section: "section" },
+  },
+  get_twitter_list: { path: "/apis/v1/twitter/lists", query: { url: "url" } },
+  list_twitter_list_followers: { path: "/apis/v1/twitter/lists/followers", query: { cursor: "cursor", url: "url" } },
+  list_twitter_list_members: { path: "/apis/v1/twitter/lists/members", query: { cursor: "cursor", url: "url" } },
+  list_twitter_list_posts: { path: "/apis/v1/twitter/lists/tweets", query: { cursor: "cursor", url: "url" } },
+  get_twitter_profiles: { path: "/apis/v1/twitter/profiles", query: { handles: "handle", ids: "id" } },
+  get_twitter_profile: {
+    path: "/apis/v1/twitter/profiles/{handle}",
+    query: { by: "by" },
+    pathParams: { handle: "handle" },
+  },
+  get_twitter_profile_about: {
+    path: "/apis/v1/twitter/profiles/{handle}/about",
+    query: { by: "by" },
+    pathParams: { handle: "handle" },
+  },
+  list_twitter_followers: {
+    path: "/apis/v1/twitter/profiles/{handle}/followers",
+    query: { by: "by", cursor: "cursor" },
+    pathParams: { handle: "handle" },
+  },
+  list_twitter_follower_ids: {
+    path: "/apis/v1/twitter/profiles/{handle}/followers/ids",
+    query: { by: "by", cursor: "cursor", limit: "limit" },
+    pathParams: { handle: "handle" },
+  },
+  list_twitter_verified_followers: {
+    path: "/apis/v1/twitter/profiles/{handle}/followers/verified",
+    query: { by: "by", cursor: "cursor" },
+    pathParams: { handle: "handle" },
+  },
+  list_twitter_following: {
+    path: "/apis/v1/twitter/profiles/{handle}/following",
+    query: { by: "by", cursor: "cursor" },
+    pathParams: { handle: "handle" },
+  },
+  list_twitter_following_ids: {
+    path: "/apis/v1/twitter/profiles/{handle}/following/ids",
+    query: { by: "by", cursor: "cursor", limit: "limit" },
+    pathParams: { handle: "handle" },
+  },
+  list_twitter_subscriptions: {
+    path: "/apis/v1/twitter/profiles/{handle}/subscriptions",
+    query: { by: "by", cursor: "cursor" },
+    pathParams: { handle: "handle" },
+  },
+  list_twitter_profile_posts: {
+    path: "/apis/v1/twitter/profiles/{handle}/tweets",
     query: {
+      by: "by",
       cursor: "cursor",
-      query: "query",
-      resultType: "queryType",
-    },
-    fixedQuery: {
-      queryType: "Latest",
-    },
-  },
-  get_twitter_community: {
-    path: "/apis/v1/twitter/community/info",
-    query: {
-      communityId: "community_id",
-    },
-  },
-  get_twitter_community_members: {
-    path: "/apis/v1/twitter/community/members",
-    query: {
-      communityId: "community_id",
-      cursor: "cursor",
-    },
-  },
-  get_twitter_community_moderators: {
-    path: "/apis/v1/twitter/community/moderators",
-    query: {
-      communityId: "community_id",
-      cursor: "cursor",
-    },
-  },
-  get_twitter_community_posts: {
-    path: "/apis/v1/twitter/community/tweets",
-    query: {
-      communityId: "community_id",
-      cursor: "cursor",
-    },
-  },
-  get_twitter_list_followers: {
-    path: "/apis/v1/twitter/list/followers",
-    query: {
-      cursor: "cursor",
-      listId: "list_id",
-    },
-  },
-  get_twitter_list_members: {
-    path: "/apis/v1/twitter/list/members",
-    query: {
-      cursor: "cursor",
-      listId: "list_id",
-    },
-  },
-  get_twitter_list_posts: {
-    path: "/apis/v1/twitter/list/tweets_timeline",
-    query: {
-      cursor: "cursor",
-      listId: "listId",
-    },
-  },
-  get_twitter_post_quotes: {
-    path: "/apis/v1/twitter/tweet/quotes",
-    query: {
-      cursor: "cursor",
+      includePinned: "includePinned",
       includeReplies: "includeReplies",
-      sinceTimestamp: "sinceTime",
-      postId: "tweetId",
-      untilTimestamp: "untilTime",
+      limit: "limit",
     },
+    pathParams: { handle: "handle" },
   },
-  get_twitter_sorted_replies: {
-    path: "/apis/v1/twitter/tweet/replies/v2",
-    query: {
-      cursor: "cursor",
-      resultType: "queryType",
-      postId: "tweetId",
-    },
+  search_twitter_posts: {
+    path: "/apis/v1/twitter/search",
+    query: { cursor: "cursor", limit: "limit", query: "query", section: "section" },
   },
-  get_twitter_post_reposters: {
-    path: "/apis/v1/twitter/tweet/retweeters",
-    query: {
-      cursor: "cursor",
-      postId: "tweetId",
-    },
+  get_twitter_space: { path: "/apis/v1/twitter/spaces", query: { url: "url" } },
+  get_twitter_space_stream: { path: "/apis/v1/twitter/spaces/stream", query: { url: "url" } },
+  get_twitter_post: { path: "/apis/v1/twitter/tweets", query: { trim: "trim", url: "url" } },
+  get_twitter_posts: { path: "/apis/v1/twitter/tweets/batch", query: { urls: "url" } },
+  list_twitter_post_quotes: { path: "/apis/v1/twitter/tweets/quotes", query: { cursor: "cursor", url: "url" } },
+  list_twitter_post_replies: {
+    path: "/apis/v1/twitter/tweets/replies",
+    query: { cursor: "cursor", sortBy: "sortBy", url: "url" },
   },
-  get_twitter_follow_relationship: {
-    path: "/apis/v1/twitter/user/check_follow_relationship",
-    query: {
-      sourceUsername: "source_user_name",
-      targetUsername: "target_user_name",
-    },
-  },
-  get_twitter_user_followers: {
-    path: "/apis/v1/twitter/user/followers",
-    query: {
-      cursor: "cursor",
-      pageSize: "pageSize",
-      username: "userName",
-    },
-  },
-  get_twitter_user_followings: {
-    path: "/apis/v1/twitter/user/followings",
-    query: {
-      cursor: "cursor",
-      pageSize: "pageSize",
-      username: "userName",
-    },
-  },
-  search_twitter_users: {
-    path: "/apis/v1/twitter/user/search",
-    query: {
-      cursor: "cursor",
-      query: "query",
-    },
-  },
-  get_twitter_verified_followers: {
-    path: "/apis/v1/twitter/user/verifiedFollowers",
-    query: {
-      cursor: "cursor",
-      userId: "user_id",
-    },
-  },
-  get_twitter_user_about: {
-    path: "/apis/v1/twitter/user_about",
-    query: {
-      username: "userName",
-    },
+  list_twitter_post_reposts: { path: "/apis/v1/twitter/tweets/retweets", query: { cursor: "cursor", url: "url" } },
+  get_twitter_post_transcript: {
+    path: "/apis/v1/twitter/tweets/transcript",
+    query: { allowLongTranscription: "allowLongTranscription", url: "url" },
+    timeoutMs: 180_000,
   },
 };

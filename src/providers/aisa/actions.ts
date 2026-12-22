@@ -30,7 +30,6 @@ import { researchTaskActions } from "./research-task-actions.ts";
 import { searchResearchActions } from "./search-research-actions.ts";
 import { seoActions } from "./seo-actions.ts";
 import { similarwebActions } from "./similarweb-actions.ts";
-import { socialActions } from "./social-actions.ts";
 import { nativeSocialActions } from "./social-research-actions.ts";
 import { twitterResearchActions } from "./twitter-research-actions.ts";
 import { weatherActions } from "./weather-actions.ts";
@@ -329,7 +328,6 @@ export const aisaActions: readonly ActionDefinition[] = [
   dataForSeoReferenceAction,
   ...cryptoActions,
   ...cryptoResearchActions,
-  ...socialActions,
   ...apolloActions,
   ...webActions,
   ...aisaFirecrawlActions,
