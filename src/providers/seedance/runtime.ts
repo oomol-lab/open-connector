@@ -154,14 +154,14 @@ export async function validateSeedanceCredential(
   };
 }
 
-const seedanceModelResolutions: Readonly<Record<string, readonly string[]>> = {
-  "doubao-seedance-2-5-260628": ["480p", "720p", "1080p"],
-  "doubao-seedance-2-6-261215": ["720p", "1080p", "4k"],
-  "doubao-seedance-2-6-flash-261215": ["720p", "1080p"],
-};
+const seedanceModelResolutions = new Map<string, readonly string[]>([
+  ["doubao-seedance-2-5-260628", ["480p", "720p", "1080p"]],
+  ["doubao-seedance-2-6-261215", ["720p", "1080p", "4k"]],
+  ["doubao-seedance-2-6-flash-261215", ["720p", "1080p"]],
+]);
 
 function validateModelResolution(model: string, resolution: string): void {
-  const allowed = seedanceModelResolutions[model];
+  const allowed = seedanceModelResolutions.get(model);
   if (allowed && !allowed.includes(resolution)) {
     throw new ProviderRequestError(400, `${model} only supports ${allowed.join(", ")} resolution`);
   }
