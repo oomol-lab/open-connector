@@ -20,6 +20,7 @@ const posthogExecutorHandlers = mapProviderActionSources(
           input,
           apiKey: context.apiKey,
           providerMetadata: context.providerMetadata,
+          signal: context.signal,
         },
         context.fetcher,
       ),
@@ -35,6 +36,7 @@ export const executors: ProviderExecutors = defineProviderExecutors<PosthogRunti
       return {
         apiKey: credential.accessToken,
         fetcher,
+        signal: context.signal,
         providerMetadata: {
           ...credential.metadata,
           baseUrl: optionalString(credential.metadata.posthog_base_url) ?? credential.metadata.baseUrl,
@@ -47,6 +49,7 @@ export const executors: ProviderExecutors = defineProviderExecutors<PosthogRunti
     return {
       apiKey: credential.apiKey,
       fetcher,
+      signal: context.signal,
       providerMetadata: {
         ...credential.metadata,
         baseUrl: credential.metadata.baseUrl ?? credential.values.baseUrl,
@@ -67,6 +70,7 @@ export const credentialValidators: CredentialValidators = {
           },
         },
         options.fetcher,
+        options.signal,
       );
     } catch (error) {
       if (error instanceof ProviderRequestError) {
@@ -81,7 +85,7 @@ export const credentialValidators: CredentialValidators = {
 
   async apiKey(input, options) {
     try {
-      return await validatePosthogCredential(input, options.fetcher);
+      return await validatePosthogCredential(input, options.fetcher, options.signal);
     } catch (error) {
       if (error instanceof ProviderRequestError) {
         throw error;

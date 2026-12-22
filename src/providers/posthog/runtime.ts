@@ -3,7 +3,12 @@ import type { ProviderActionHandlers } from "../provider-executors.ts";
 
 import { compactObject, looseArray, optionalBoolean, optionalRawString, optionalString } from "../../core/cast.ts";
 import { assertPublicHttpUrl } from "../../core/request.ts";
-import { ProviderRequestError, providerUserAgent, providerInputError } from "../provider-runtime.ts";
+import {
+  ProviderRequestError,
+  providerUserAgent,
+  providerInputError,
+  runProviderRequest,
+} from "../provider-runtime.ts";
 
 const posthogUserAgent = providerUserAgent;
 const posthogValidationPath = "/api/users/@me/";
@@ -15,11 +20,13 @@ interface PosthogProviderActionInput {
   input: Record<string, unknown>;
   apiKey: string;
   providerMetadata?: Record<string, unknown>;
+  signal?: AbortSignal;
 }
 
 export interface PosthogRuntimeContext {
   apiKey: string;
   fetcher: typeof fetch;
+  signal?: AbortSignal;
   providerMetadata?: Record<string, unknown>;
 }
 
@@ -33,6 +40,7 @@ interface PosthogRequestOptions {
   bearerToken: string;
   path: string;
   fetcher: typeof fetch;
+  signal: AbortSignal | undefined;
   method?: string;
   query?: Record<string, string | number | boolean | undefined | null>;
   body?: unknown;
@@ -227,12 +235,14 @@ export const posthogActionHandlers: ProviderActionHandlers<"posthog", PosthogAct
 export async function validatePosthogCredential(
   input: { apiKey: string; values: Record<string, string> },
   fetcher: typeof fetch,
+  signal?: AbortSignal,
 ): Promise<CredentialValidationResult> {
   const baseUrl = normalizePosthogBaseUrl(input.values.baseUrl);
   const user = await fetchPosthogCurrentUser({
     bearerToken: input.apiKey,
     baseUrl,
     fetcher,
+    signal,
     mode: "validate",
   });
 
@@ -261,6 +271,7 @@ async function posthogGetCurrentUser(input: PosthogProviderActionInput, fetcher:
     bearerToken: auth.bearerToken,
     baseUrl: auth.baseUrl,
     fetcher,
+    signal: input.signal,
     mode: "execute",
   });
 }
@@ -272,6 +283,7 @@ async function posthogListProjects(input: PosthogProviderActionInput, fetcher: t
     baseUrl: auth.baseUrl,
     bearerToken: auth.bearerToken,
     fetcher,
+    signal: input.signal,
     mode: "execute",
     path: `/api/organizations/${encodeURIComponent(organizationId)}/projects/`,
     query: {
@@ -291,6 +303,7 @@ async function posthogGetProject(input: PosthogProviderActionInput, fetcher: typ
     baseUrl: auth.baseUrl,
     bearerToken: auth.bearerToken,
     fetcher,
+    signal: input.signal,
     mode: "execute",
     path: `/api/organizations/${encodeURIComponent(organizationId)}/projects/${encodeURIComponent(id)}/`,
     notFoundAsInvalidInput: true,
@@ -304,6 +317,7 @@ async function posthogListEventDefinitions(input: PosthogProviderActionInput, fe
     baseUrl: auth.baseUrl,
     bearerToken: auth.bearerToken,
     fetcher,
+    signal: input.signal,
     mode: "execute",
     path: `/api/projects/${encodeURIComponent(projectId)}/event_definitions/`,
     query: {
@@ -321,6 +335,7 @@ async function posthogGetEventDefinition(input: PosthogProviderActionInput, fetc
     baseUrl: auth.baseUrl,
     bearerToken: auth.bearerToken,
     fetcher,
+    signal: input.signal,
     mode: "execute",
     path: `/api/projects/${encodeURIComponent(projectId)}/event_definitions/${encodeURIComponent(id)}/`,
     notFoundAsInvalidInput: true,
@@ -334,6 +349,7 @@ async function posthogCreateEventDefinition(input: PosthogProviderActionInput, f
     baseUrl: auth.baseUrl,
     bearerToken: auth.bearerToken,
     fetcher,
+    signal: input.signal,
     mode: "execute",
     method: "POST",
     path: `/api/projects/${encodeURIComponent(projectId)}/event_definitions/`,
@@ -349,6 +365,7 @@ async function posthogUpdateEventDefinition(input: PosthogProviderActionInput, f
     baseUrl: auth.baseUrl,
     bearerToken: auth.bearerToken,
     fetcher,
+    signal: input.signal,
     mode: "execute",
     method: "PATCH",
     path: `/api/projects/${encodeURIComponent(projectId)}/event_definitions/${encodeURIComponent(id)}/`,
@@ -365,6 +382,7 @@ async function posthogDeleteEventDefinition(input: PosthogProviderActionInput, f
     baseUrl: auth.baseUrl,
     bearerToken: auth.bearerToken,
     fetcher,
+    signal: input.signal,
     mode: "execute",
     method: "DELETE",
     path: `/api/projects/${encodeURIComponent(projectId)}/event_definitions/${encodeURIComponent(id)}/`,
@@ -385,6 +403,7 @@ async function posthogGetEventDefinitionByName(input: PosthogProviderActionInput
     baseUrl: auth.baseUrl,
     bearerToken: auth.bearerToken,
     fetcher,
+    signal: input.signal,
     mode: "execute",
     path: `/api/projects/${encodeURIComponent(projectId)}/event_definitions/by_name/`,
     query: {
@@ -401,6 +420,7 @@ async function posthogGetEventDefinitionPrimaryProperties(input: PosthogProvider
     baseUrl: auth.baseUrl,
     bearerToken: auth.bearerToken,
     fetcher,
+    signal: input.signal,
     mode: "execute",
     path: `/api/projects/${encodeURIComponent(projectId)}/event_definitions/primary_properties/`,
     query: {
@@ -421,6 +441,7 @@ async function posthogBulkUpdateEventDefinitionTags(input: PosthogProviderAction
     baseUrl: auth.baseUrl,
     bearerToken: auth.bearerToken,
     fetcher,
+    signal: input.signal,
     mode: "execute",
     method: "POST",
     path: `/api/projects/${encodeURIComponent(projectId)}/event_definitions/bulk_update_tags/`,
@@ -437,6 +458,7 @@ async function posthogListPropertyDefinitions(input: PosthogProviderActionInput,
     baseUrl: auth.baseUrl,
     bearerToken: auth.bearerToken,
     fetcher,
+    signal: input.signal,
     mode: "execute",
     path: `/api/projects/${encodeURIComponent(projectId)}/property_definitions/`,
     query: compactObject({
@@ -466,6 +488,7 @@ async function posthogGetPropertyDefinition(input: PosthogProviderActionInput, f
     baseUrl: auth.baseUrl,
     bearerToken: auth.bearerToken,
     fetcher,
+    signal: input.signal,
     mode: "execute",
     path: `/api/projects/${encodeURIComponent(projectId)}/property_definitions/${encodeURIComponent(id)}/`,
     notFoundAsInvalidInput: true,
@@ -480,6 +503,7 @@ async function posthogUpdatePropertyDefinition(input: PosthogProviderActionInput
     baseUrl: auth.baseUrl,
     bearerToken: auth.bearerToken,
     fetcher,
+    signal: input.signal,
     mode: "execute",
     method: "PATCH",
     path: `/api/projects/${encodeURIComponent(projectId)}/property_definitions/${encodeURIComponent(id)}/`,
@@ -496,6 +520,7 @@ async function posthogDeletePropertyDefinition(input: PosthogProviderActionInput
     baseUrl: auth.baseUrl,
     bearerToken: auth.bearerToken,
     fetcher,
+    signal: input.signal,
     mode: "execute",
     method: "DELETE",
     path: `/api/projects/${encodeURIComponent(projectId)}/property_definitions/${encodeURIComponent(id)}/`,
@@ -516,6 +541,7 @@ async function posthogBulkUpdatePropertyDefinitionTags(input: PosthogProviderAct
     baseUrl: auth.baseUrl,
     bearerToken: auth.bearerToken,
     fetcher,
+    signal: input.signal,
     mode: "execute",
     method: "POST",
     path: `/api/projects/${encodeURIComponent(projectId)}/property_definitions/bulk_update_tags/`,
@@ -532,6 +558,7 @@ async function posthogListAnnotations(input: PosthogProviderActionInput, fetcher
     baseUrl: auth.baseUrl,
     bearerToken: auth.bearerToken,
     fetcher,
+    signal: input.signal,
     mode: "execute",
     path: `/api/projects/${encodeURIComponent(projectId)}/annotations/`,
     query: compactObject({
@@ -552,6 +579,7 @@ async function posthogGetAnnotation(input: PosthogProviderActionInput, fetcher: 
     baseUrl: auth.baseUrl,
     bearerToken: auth.bearerToken,
     fetcher,
+    signal: input.signal,
     mode: "execute",
     path: `/api/projects/${encodeURIComponent(projectId)}/annotations/${encodeURIComponent(id)}/`,
     notFoundAsInvalidInput: true,
@@ -567,6 +595,7 @@ async function posthogCreateAnnotation(input: PosthogProviderActionInput, fetche
     baseUrl: auth.baseUrl,
     bearerToken: auth.bearerToken,
     fetcher,
+    signal: input.signal,
     mode: "execute",
     method: "POST",
     path: `/api/projects/${encodeURIComponent(projectId)}/annotations/`,
@@ -584,6 +613,7 @@ async function posthogUpdateAnnotation(input: PosthogProviderActionInput, fetche
     baseUrl: auth.baseUrl,
     bearerToken: auth.bearerToken,
     fetcher,
+    signal: input.signal,
     mode: "execute",
     method: "PATCH",
     path: `/api/projects/${encodeURIComponent(projectId)}/annotations/${encodeURIComponent(id)}/`,
@@ -602,6 +632,7 @@ async function posthogDeleteAnnotation(input: PosthogProviderActionInput, fetche
     baseUrl: auth.baseUrl,
     bearerToken: auth.bearerToken,
     fetcher,
+    signal: input.signal,
     mode: "execute",
     method: "PATCH",
     path: `/api/projects/${encodeURIComponent(projectId)}/annotations/${encodeURIComponent(id)}/`,
@@ -627,6 +658,7 @@ async function posthogListCohorts(input: PosthogProviderActionInput, fetcher: ty
     baseUrl: auth.baseUrl,
     bearerToken: auth.bearerToken,
     fetcher,
+    signal: input.signal,
     mode: "execute",
     path: `/api/projects/${encodeURIComponent(projectId)}/cohorts/`,
     query: {
@@ -644,6 +676,7 @@ async function posthogGetCohort(input: PosthogProviderActionInput, fetcher: type
     baseUrl: auth.baseUrl,
     bearerToken: auth.bearerToken,
     fetcher,
+    signal: input.signal,
     mode: "execute",
     path: `/api/projects/${encodeURIComponent(projectId)}/cohorts/${encodeURIComponent(id)}/`,
     notFoundAsInvalidInput: true,
@@ -657,6 +690,7 @@ async function posthogCreateCohort(input: PosthogProviderActionInput, fetcher: t
     baseUrl: auth.baseUrl,
     bearerToken: auth.bearerToken,
     fetcher,
+    signal: input.signal,
     mode: "execute",
     method: "POST",
     path: `/api/projects/${encodeURIComponent(projectId)}/cohorts/`,
@@ -672,6 +706,7 @@ async function posthogUpdateCohort(input: PosthogProviderActionInput, fetcher: t
     baseUrl: auth.baseUrl,
     bearerToken: auth.bearerToken,
     fetcher,
+    signal: input.signal,
     mode: "execute",
     method: "PATCH",
     path: `/api/projects/${encodeURIComponent(projectId)}/cohorts/${encodeURIComponent(id)}/`,
@@ -688,6 +723,7 @@ async function posthogDeleteCohort(input: PosthogProviderActionInput, fetcher: t
     baseUrl: auth.baseUrl,
     bearerToken: auth.bearerToken,
     fetcher,
+    signal: input.signal,
     mode: "execute",
     method: "PATCH",
     path: `/api/projects/${encodeURIComponent(projectId)}/cohorts/${encodeURIComponent(id)}/`,
@@ -713,6 +749,7 @@ async function posthogAddPersonsToStaticCohort(input: PosthogProviderActionInput
     baseUrl: auth.baseUrl,
     bearerToken: auth.bearerToken,
     fetcher,
+    signal: input.signal,
     mode: "execute",
     method: "PATCH",
     path: `/api/projects/${encodeURIComponent(projectId)}/cohorts/${encodeURIComponent(id)}/add_persons_to_static_cohort/`,
@@ -735,6 +772,7 @@ async function posthogGetCohortPersons(input: PosthogProviderActionInput, fetche
     baseUrl: auth.baseUrl,
     bearerToken: auth.bearerToken,
     fetcher,
+    signal: input.signal,
     mode: "execute",
     path: `/api/projects/${encodeURIComponent(projectId)}/cohorts/${encodeURIComponent(id)}/persons/`,
     query: compactObject({
@@ -761,6 +799,7 @@ async function posthogGetCohortCalculationHistory(input: PosthogProviderActionIn
     baseUrl: auth.baseUrl,
     bearerToken: auth.bearerToken,
     fetcher,
+    signal: input.signal,
     mode: "execute",
     path: `/api/projects/${encodeURIComponent(projectId)}/cohorts/${encodeURIComponent(id)}/calculation_history/`,
     notFoundAsInvalidInput: true,
@@ -778,6 +817,7 @@ async function posthogListInsights(input: PosthogProviderActionInput, fetcher: t
     baseUrl: auth.baseUrl,
     bearerToken: auth.bearerToken,
     fetcher,
+    signal: input.signal,
     mode: "execute",
     path: `/api/projects/${encodeURIComponent(projectId)}/insights/`,
     query: compactObject({
@@ -806,6 +846,7 @@ async function posthogGetInsight(input: PosthogProviderActionInput, fetcher: typ
     baseUrl: auth.baseUrl,
     bearerToken: auth.bearerToken,
     fetcher,
+    signal: input.signal,
     mode: "execute",
     path: `/api/projects/${encodeURIComponent(projectId)}/insights/${encodeURIComponent(id)}/`,
     query: compactObject({
@@ -825,6 +866,7 @@ async function posthogRunQuery(input: PosthogProviderActionInput, fetcher: typeo
     baseUrl: auth.baseUrl,
     bearerToken: auth.bearerToken,
     fetcher,
+    signal: input.signal,
     mode: "execute",
     path: `/api/projects/${encodeURIComponent(projectId)}/query/`,
     method: "POST",
@@ -871,6 +913,7 @@ async function posthogGetAsyncQueryStatus(input: PosthogProviderActionInput, fet
     baseUrl: auth.baseUrl,
     bearerToken: auth.bearerToken,
     fetcher,
+    signal: input.signal,
     mode: "execute",
     path: `/api/projects/${encodeURIComponent(projectId)}/query/${encodeURIComponent(queryId)}/`,
     notFoundAsInvalidInput: true,
@@ -887,6 +930,7 @@ async function posthogCancelQuery(input: PosthogProviderActionInput, fetcher: ty
     baseUrl: auth.baseUrl,
     bearerToken: auth.bearerToken,
     fetcher,
+    signal: input.signal,
     mode: "execute",
     method: "DELETE",
     path: `/api/projects/${encodeURIComponent(projectId)}/query/${encodeURIComponent(queryId)}/`,
@@ -907,6 +951,7 @@ async function posthogCreateInsight(input: PosthogProviderActionInput, fetcher: 
     baseUrl: auth.baseUrl,
     bearerToken: auth.bearerToken,
     fetcher,
+    signal: input.signal,
     mode: "execute",
     method: "POST",
     path: `/api/projects/${encodeURIComponent(projectId)}/insights/`,
@@ -924,6 +969,7 @@ async function posthogUpdateInsight(input: PosthogProviderActionInput, fetcher: 
     baseUrl: auth.baseUrl,
     bearerToken: auth.bearerToken,
     fetcher,
+    signal: input.signal,
     mode: "execute",
     method: "PATCH",
     path: `/api/projects/${encodeURIComponent(projectId)}/insights/${encodeURIComponent(id)}/`,
@@ -942,6 +988,7 @@ async function posthogDeleteInsight(input: PosthogProviderActionInput, fetcher: 
     baseUrl: auth.baseUrl,
     bearerToken: auth.bearerToken,
     fetcher,
+    signal: input.signal,
     mode: "execute",
     method: "DELETE",
     path: `/api/projects/${encodeURIComponent(projectId)}/insights/${encodeURIComponent(id)}/`,
@@ -962,6 +1009,7 @@ async function posthogListDashboards(input: PosthogProviderActionInput, fetcher:
     baseUrl: auth.baseUrl,
     bearerToken: auth.bearerToken,
     fetcher,
+    signal: input.signal,
     mode: "execute",
     path: `/api/environments/${encodeURIComponent(projectId)}/dashboards/`,
     query: compactObject({
@@ -988,6 +1036,7 @@ async function posthogGetDashboard(input: PosthogProviderActionInput, fetcher: t
     baseUrl: auth.baseUrl,
     bearerToken: auth.bearerToken,
     fetcher,
+    signal: input.signal,
     mode: "execute",
     path: `/api/environments/${encodeURIComponent(projectId)}/dashboards/${encodeURIComponent(id)}/`,
     query: compactObject({
@@ -1007,6 +1056,7 @@ async function posthogCreateDashboard(input: PosthogProviderActionInput, fetcher
     baseUrl: auth.baseUrl,
     bearerToken: auth.bearerToken,
     fetcher,
+    signal: input.signal,
     mode: "execute",
     method: "POST",
     path: `/api/environments/${encodeURIComponent(projectId)}/dashboards/`,
@@ -1024,6 +1074,7 @@ async function posthogUpdateDashboard(input: PosthogProviderActionInput, fetcher
     baseUrl: auth.baseUrl,
     bearerToken: auth.bearerToken,
     fetcher,
+    signal: input.signal,
     mode: "execute",
     method: "PATCH",
     path: `/api/environments/${encodeURIComponent(projectId)}/dashboards/${encodeURIComponent(id)}/`,
@@ -1042,6 +1093,7 @@ async function posthogDeleteDashboard(input: PosthogProviderActionInput, fetcher
     baseUrl: auth.baseUrl,
     bearerToken: auth.bearerToken,
     fetcher,
+    signal: input.signal,
     mode: "execute",
     method: "PATCH",
     path: `/api/environments/${encodeURIComponent(projectId)}/dashboards/${encodeURIComponent(id)}/`,
@@ -1069,6 +1121,7 @@ async function posthogRunDashboardInsights(input: PosthogProviderActionInput, fe
     baseUrl: auth.baseUrl,
     bearerToken: auth.bearerToken,
     fetcher,
+    signal: input.signal,
     mode: "execute",
     path: `/api/environments/${encodeURIComponent(projectId)}/dashboards/${encodeURIComponent(id)}/run_insights/`,
     query: compactObject({
@@ -1094,6 +1147,7 @@ async function posthogCopyDashboardTile(input: PosthogProviderActionInput, fetch
     baseUrl: auth.baseUrl,
     bearerToken: auth.bearerToken,
     fetcher,
+    signal: input.signal,
     mode: "execute",
     method: "POST",
     path: `/api/environments/${encodeURIComponent(projectId)}/dashboards/${encodeURIComponent(id)}/copy_tile/`,
@@ -1115,6 +1169,7 @@ async function posthogMoveDashboardTile(input: PosthogProviderActionInput, fetch
     baseUrl: auth.baseUrl,
     bearerToken: auth.bearerToken,
     fetcher,
+    signal: input.signal,
     mode: "execute",
     method: "PATCH",
     path: `/api/environments/${encodeURIComponent(projectId)}/dashboards/${encodeURIComponent(id)}/move_tile/`,
@@ -1138,6 +1193,7 @@ async function posthogReorderDashboardTiles(input: PosthogProviderActionInput, f
     baseUrl: auth.baseUrl,
     bearerToken: auth.bearerToken,
     fetcher,
+    signal: input.signal,
     mode: "execute",
     method: "POST",
     path: `/api/environments/${encodeURIComponent(projectId)}/dashboards/${encodeURIComponent(id)}/reorder_tiles/`,
@@ -1158,6 +1214,7 @@ async function posthogListDashboardCollaborators(input: PosthogProviderActionInp
     baseUrl: auth.baseUrl,
     bearerToken: auth.bearerToken,
     fetcher,
+    signal: input.signal,
     mode: "execute",
     path: `/api/environments/${encodeURIComponent(projectId)}/dashboards/${encodeURIComponent(dashboardId)}/collaborators/`,
     notFoundAsInvalidInput: true,
@@ -1177,6 +1234,7 @@ async function posthogAddDashboardCollaborator(input: PosthogProviderActionInput
     baseUrl: auth.baseUrl,
     bearerToken: auth.bearerToken,
     fetcher,
+    signal: input.signal,
     mode: "execute",
     method: "POST",
     path: `/api/environments/${encodeURIComponent(projectId)}/dashboards/${encodeURIComponent(dashboardId)}/collaborators/`,
@@ -1199,6 +1257,7 @@ async function posthogRemoveDashboardCollaborator(input: PosthogProviderActionIn
     baseUrl: auth.baseUrl,
     bearerToken: auth.bearerToken,
     fetcher,
+    signal: input.signal,
     mode: "execute",
     method: "DELETE",
     path: `/api/environments/${encodeURIComponent(projectId)}/dashboards/${encodeURIComponent(dashboardId)}/collaborators/${encodeURIComponent(userUuid)}/`,
@@ -1220,6 +1279,7 @@ async function posthogListFeatureFlags(input: PosthogProviderActionInput, fetche
     baseUrl: auth.baseUrl,
     bearerToken: auth.bearerToken,
     fetcher,
+    signal: input.signal,
     mode: "execute",
     path: `/api/projects/${encodeURIComponent(projectId)}/feature_flags/`,
     query: compactObject({
@@ -1247,6 +1307,7 @@ async function posthogGetFeatureFlag(input: PosthogProviderActionInput, fetcher:
     baseUrl: auth.baseUrl,
     bearerToken: auth.bearerToken,
     fetcher,
+    signal: input.signal,
     mode: "execute",
     path: `/api/projects/${encodeURIComponent(projectId)}/feature_flags/${encodeURIComponent(id)}/`,
     notFoundAsInvalidInput: true,
@@ -1262,6 +1323,7 @@ async function posthogCreateFeatureFlag(input: PosthogProviderActionInput, fetch
     baseUrl: auth.baseUrl,
     bearerToken: auth.bearerToken,
     fetcher,
+    signal: input.signal,
     mode: "execute",
     method: "POST",
     path: `/api/projects/${encodeURIComponent(projectId)}/feature_flags/`,
@@ -1279,6 +1341,7 @@ async function posthogUpdateFeatureFlag(input: PosthogProviderActionInput, fetch
     baseUrl: auth.baseUrl,
     bearerToken: auth.bearerToken,
     fetcher,
+    signal: input.signal,
     mode: "execute",
     method: "PATCH",
     path: `/api/projects/${encodeURIComponent(projectId)}/feature_flags/${encodeURIComponent(id)}/`,
@@ -1297,6 +1360,7 @@ async function posthogDeleteFeatureFlag(input: PosthogProviderActionInput, fetch
     baseUrl: auth.baseUrl,
     bearerToken: auth.bearerToken,
     fetcher,
+    signal: input.signal,
     mode: "execute",
     method: "PATCH",
     path: `/api/projects/${encodeURIComponent(projectId)}/feature_flags/${encodeURIComponent(id)}/`,
@@ -1322,6 +1386,7 @@ async function posthogGetFeatureFlagStatus(input: PosthogProviderActionInput, fe
     baseUrl: auth.baseUrl,
     bearerToken: auth.bearerToken,
     fetcher,
+    signal: input.signal,
     mode: "execute",
     path: `/api/projects/${encodeURIComponent(projectId)}/feature_flags/${encodeURIComponent(id)}/status/`,
     notFoundAsInvalidInput: true,
@@ -1338,6 +1403,7 @@ async function posthogGetFeatureFlagDependentFlags(input: PosthogProviderActionI
     baseUrl: auth.baseUrl,
     bearerToken: auth.bearerToken,
     fetcher,
+    signal: input.signal,
     mode: "execute",
     path: `/api/projects/${encodeURIComponent(projectId)}/feature_flags/${encodeURIComponent(id)}/dependent_flags/`,
     notFoundAsInvalidInput: true,
@@ -1353,6 +1419,7 @@ async function posthogGetFeatureFlagsLocalEvaluation(input: PosthogProviderActio
     baseUrl: auth.baseUrl,
     bearerToken: auth.bearerToken,
     fetcher,
+    signal: input.signal,
     mode: "execute",
     path: `/api/projects/${encodeURIComponent(projectId)}/feature_flags/local_evaluation/`,
     query: compactObject({
@@ -1368,12 +1435,14 @@ async function fetchPosthogCurrentUser(input: {
   bearerToken: string;
   baseUrl: string;
   fetcher: typeof fetch;
+  signal: AbortSignal | undefined;
   mode: "validate" | "execute";
 }) {
   return requestPosthogJson<Record<string, unknown>>({
     baseUrl: input.baseUrl,
     bearerToken: input.bearerToken,
     fetcher: input.fetcher,
+    signal: input.signal,
     mode: input.mode,
     path: posthogValidationPath,
   });
@@ -1398,6 +1467,7 @@ async function resolveOrganizationId(
     bearerToken: auth.bearerToken,
     baseUrl: auth.baseUrl,
     fetcher,
+    signal: input.signal,
     mode: "execute",
   });
   const organizationId = extractCurrentOrganizationId(user);
@@ -1420,35 +1490,34 @@ async function requestPosthogJson<T>(input: PosthogRequestOptions): Promise<T> {
     url.searchParams.set(key, String(value));
   }
 
-  let response: Response;
-  try {
-    response = await input.fetcher(url.toString(), {
+  return runProviderRequest({ label: "PostHog", signal: input.signal }, async (signal) => {
+    const response = await input.fetcher(url.toString(), {
       method: input.method ?? "GET",
       headers: buildPosthogHeaders(input.bearerToken),
       ...(input.body === undefined ? {} : { body: JSON.stringify(input.body) }),
+      signal,
     });
-  } catch (error) {
-    throw new ProviderRequestError(
-      502,
-      `posthog request failed: ${error instanceof Error ? error.message : String(error)}`,
-    );
-  }
 
-  if (!response.ok) {
-    const providerError = await readPosthogError(response);
-    throw mapPosthogError({
-      mode: input.mode,
-      status: response.status,
-      error: providerError,
-      notFoundAsInvalidInput: input.notFoundAsInvalidInput,
-    });
-  }
+    if (!response.ok) {
+      const providerError = await readPosthogError(response);
+      // The body read swallows failures, so an abort has to be re-raised here.
+      signal.throwIfAborted();
+      throw mapPosthogError({
+        mode: input.mode,
+        status: response.status,
+        error: providerError,
+        notFoundAsInvalidInput: input.notFoundAsInvalidInput,
+      });
+    }
 
-  if (response.status === 204) {
-    return {} as T;
-  }
+    if (response.status === 204) {
+      return {} as T;
+    }
 
-  return (await response.json().catch(() => ({}))) as T;
+    const payload = (await response.json().catch(() => ({}))) as T;
+    signal.throwIfAborted();
+    return payload;
+  });
 }
 
 function buildPosthogHeaders(bearerToken: string) {
