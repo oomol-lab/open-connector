@@ -15,7 +15,7 @@ export const proxy: ProviderProxyExecutor = defineProviderProxy({
 });
 
 export const credentialValidators: CredentialValidators = {
-  async apiKey(input, { fetcher }) {
-    return validatePagerDutyCredential({ apiKey: input.apiKey }, fetcher);
+  async apiKey(input, { fetcher, signal }) {
+    return validatePagerDutyCredential({ apiKey: input.apiKey }, fetcher, signal);
   },
 };
