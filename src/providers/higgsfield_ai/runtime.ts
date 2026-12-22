@@ -34,7 +34,9 @@ const higgsfieldAiValidationRequestId = "validation";
 const higgsfieldAiValidationPath = `/requests/${higgsfieldAiValidationRequestId}/status`;
 const higgsfieldAiValidationNotFoundStatus = "request_not_found";
 const higgsfieldAiDefaultImageModelId = "higgsfield-ai/soul/standard";
+const higgsfieldAiSoulV2ModelId = "higgsfield-ai/soul/v2/standard";
 const higgsfieldAiDefaultVideoModelId = "higgsfield-ai/dop/standard";
+const higgsfieldAiCinemaStudioModelId = "higgsfield/cinema-studio/4.0";
 
 type HiggsfieldAiRequestPhase = "validate" | "execute";
 type HiggsfieldAiGenerationStatus = "queued" | "in_progress" | "nsfw" | "failed" | "completed" | "canceled";
@@ -125,8 +127,32 @@ export const higgsfieldAiActionHandlers: ProviderActionHandlers<
   ProviderRuntimeHandler<HiggsfieldAiContext>
 > = {
   submit_image_generation(input, context) {
+    const explicitModelId = normalizeModelId(input.modelId);
+    const customReferenceId = optionalString(input.customReferenceId);
+    const rawArguments = readArgumentsObject(input.arguments);
+    const hasCustomReference =
+      customReferenceId !== undefined || optionalString(rawArguments.custom_reference_id) !== undefined;
+    if (hasCustomReference && explicitModelId === undefined) {
+      throw providerInputError(
+        "modelId is required when customReferenceId is provided (use higgsfield-ai/soul/standard for v1, higgsfield-ai/soul/v2/standard for v2, or higgsfield-ai/soul/cinema for cinema)",
+      );
+    }
+
+    const resolvedModelId = explicitModelId ?? higgsfieldAiDefaultImageModelId;
+    const batchSize = optionalInteger(input.batchSize);
+    const effectiveBatchSize = batchSize ?? optionalInteger(rawArguments.batch_size);
+    if (
+      resolvedModelId.startsWith("higgsfield-ai/soul/") &&
+      effectiveBatchSize !== undefined &&
+      effectiveBatchSize !== 1 &&
+      effectiveBatchSize !== 4
+    ) {
+      throw providerInputError("batchSize must be 1 or 4 for Higgsfield Soul models");
+    }
+
     return submitGenerationRequest(input, context, {
-      defaultModelId: higgsfieldAiDefaultImageModelId,
+      modelId: resolvedModelId,
+      rawArguments,
       baseBody: {
         prompt: requiredInputString(input.prompt, "prompt"),
         aspect_ratio: optionalString(input.aspectRatio),
@@ -134,22 +160,33 @@ export const higgsfieldAiActionHandlers: ProviderActionHandlers<
         enhance_prompt: optionalBoolean(input.enhancePrompt),
         style_id: optionalString(input.styleId),
         style_strength: optionalNumber(input.styleStrength),
-        custom_reference_id: optionalString(input.customReferenceId),
+        custom_reference_id: customReferenceId,
         custom_reference_strength: optionalNumber(input.customReferenceStrength),
         image_reference_url: optionalString(input.imageReferenceUrl),
-        batch_size: optionalInteger(input.batchSize),
+        batch_size: batchSize,
         seed: optionalInteger(input.seed),
         camera_fixed: optionalBoolean(input.cameraFixed),
       },
     });
   },
   submit_video_generation(input, context) {
+    const resolvedModelId = normalizeModelId(input.modelId) ?? higgsfieldAiDefaultVideoModelId;
+    const rawArguments = readArgumentsObject(input.arguments);
+    const imageUrl = optionalString(input.imageUrl);
+    const imageUrls = readOptionalUrlArray(input.imageUrls, "imageUrls");
+    const isCinemaStudio = resolvedModelId === higgsfieldAiCinemaStudioModelId;
+    const normalizedImageUrls =
+      isCinemaStudio && imageUrl !== undefined
+        ? [imageUrl, ...(imageUrls ?? []).filter((url) => url !== imageUrl)]
+        : imageUrls;
+
     return submitGenerationRequest(input, context, {
-      defaultModelId: higgsfieldAiDefaultVideoModelId,
+      modelId: resolvedModelId,
+      rawArguments,
       baseBody: {
         prompt: requiredInputString(input.prompt, "prompt"),
-        image_url: optionalString(input.imageUrl),
-        image_urls: readOptionalUrlArray(input.imageUrls, "imageUrls"),
+        image_url: isCinemaStudio ? undefined : imageUrl,
+        image_urls: normalizedImageUrls,
         duration: optionalInteger(input.duration),
         aspect_ratio: optionalString(input.aspectRatio),
         resolution: optionalString(input.resolution),
@@ -201,9 +238,10 @@ export const higgsfieldAiActionHandlers: ProviderActionHandlers<
   async list_soul_styles(
     input,
     context,
-  ): Promise<{ modelVersion: HiggsfieldAiSoulStyleVersion; styles: HiggsfieldAiSoulStyle[] }> {
+  ): Promise<{ modelVersion: HiggsfieldAiSoulStyleVersion; modelId: string; styles: HiggsfieldAiSoulStyle[] }> {
     const modelVersion = readSoulStyleVersion(input.modelVersion);
     const path = modelVersion === "v1" ? "/v1/text2image/soul-styles" : "/v1/text2image/soul-styles/v2";
+    const modelId = modelVersion === "v1" ? higgsfieldAiDefaultImageModelId : higgsfieldAiSoulV2ModelId;
     const { payload } = await requestHiggsfieldAi({
       context,
       method: "GET",
@@ -213,6 +251,7 @@ export const higgsfieldAiActionHandlers: ProviderActionHandlers<
     const rawItems = extractArrayEnvelope(payload, "styles", "Higgsfield AI soul styles response");
     return {
       modelVersion,
+      modelId,
       styles: rawItems.map(normalizeSoulStyle),
     };
   },
@@ -318,13 +357,13 @@ async function submitGenerationRequest(
   input: Record<string, unknown>,
   context: HiggsfieldAiContext,
   options: {
-    defaultModelId: string;
+    modelId: string;
+    rawArguments: Record<string, unknown>;
     baseBody: Record<string, unknown>;
   },
 ): Promise<HiggsfieldAiGenerationRequestState> {
-  const modelId = normalizeModelId(input.modelId) ?? options.defaultModelId;
   const body = {
-    ...readArgumentsObject(input.arguments),
+    ...options.rawArguments,
     ...compactObject(options.baseBody),
   };
   const query = compactObject({
@@ -334,7 +373,7 @@ async function submitGenerationRequest(
   const { payload } = await requestHiggsfieldAi({
     context,
     method: "POST",
-    path: `/${modelId}`,
+    path: `/${options.modelId}`,
     query,
     body,
     idempotencyKey,
@@ -576,22 +615,21 @@ function readCustomReferenceStatus(value: unknown): HiggsfieldAiCustomReferenceS
 }
 
 function readOptionalIdempotencyKey(value: unknown): string | undefined {
-  const key = optionalString(value);
-  if (key === undefined) return undefined;
-  if (key.length > 255) {
-    throw providerInputError("idempotencyKey must be at most 255 characters");
+  if (value === undefined) return undefined;
+  if (typeof value !== "string" || value.length === 0 || value.length > 255) {
+    throw providerInputError("idempotencyKey must be 1 to 255 visible ASCII characters");
   }
-  for (let index = 0; index < key.length; index += 1) {
-    const code = key.charCodeAt(index);
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
     if (code < 0x21 || code > 0x7e) {
       throw providerInputError("idempotencyKey must contain only visible ASCII characters");
     }
   }
-  return key;
+  return value;
 }
 
 function readSoulStyleVersion(value: unknown): HiggsfieldAiSoulStyleVersion {
-  if (value === undefined) return "v2";
+  if (value === undefined) return "v1";
   const version = optionalString(value);
   if (!version || !soulStyleVersionSet.has(version)) {
     throw providerInputError('modelVersion must be "v1" or "v2"');

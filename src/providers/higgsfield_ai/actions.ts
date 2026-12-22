@@ -42,7 +42,9 @@ const generationOutputSchema = s.actionOutput(
     statusUrl: s.nullable(s.url("The Higgsfield status URL for this request.")),
     cancelUrl: s.nullable(s.url("The Higgsfield cancel URL for this request.")),
     expiresAt: s.nullableString("Timestamp when generated media assets expire."),
-    expiresAfter: s.nullableInteger("Seconds until generated media assets expire."),
+    expiresAfter: s.nullableInteger(
+      "The retention duration in seconds after the request finishes before generated outputs expire.",
+    ),
     images: s.array("Generated image outputs when available.", imageResultSchema),
     video: s.nullable(videoResultSchema),
     audio: s.nullable(audioResultSchema),
@@ -114,13 +116,18 @@ export const higgsfieldAiActions: ProviderActionDefinition[] = [
           minimum: 0,
           maximum: 1,
         }),
-        customReferenceId: s.nonEmptyString("Soul ID custom reference identifier to preserve subject likeness."),
+        customReferenceId: s.nonEmptyString(
+          "Soul ID custom reference identifier to preserve subject likeness; requires an explicit matching modelId (higgsfield-ai/soul/standard for v1, higgsfield-ai/soul/v2/standard for v2, or higgsfield-ai/soul/cinema for cinema).",
+        ),
         customReferenceStrength: s.number("Strength of the custom reference between 0 and 1.", {
           minimum: 0,
           maximum: 1,
         }),
         imageReferenceUrl: s.url("Publicly accessible reference image URL to guide composition or subject."),
-        batchSize: s.integer("Number of images to generate in one batch.", { minimum: 1, maximum: 4 }),
+        batchSize: s.integer("Number of images to generate in one batch (Higgsfield Soul models accept 1 or 4).", {
+          minimum: 1,
+          maximum: 4,
+        }),
         seed: s.integer("Optional deterministic random seed.", { minimum: 1 }),
         cameraFixed: s.boolean("Whether the model camera should remain fixed."),
         idempotencyKey: idempotencyKeySchema,
@@ -217,7 +224,7 @@ export const higgsfieldAiActions: ProviderActionDefinition[] = [
     inputSchema: s.actionInput(
       {
         modelVersion: s.stringEnum(
-          "The Soul model version to fetch styles for (defaults to v2).",
+          "The Soul model version to fetch styles for (defaults to v1 to match submit_image_generation).",
           soulStyleModelVersionValues,
         ),
       },
@@ -227,6 +234,7 @@ export const higgsfieldAiActions: ProviderActionDefinition[] = [
     outputSchema: s.actionOutput(
       {
         modelVersion: s.stringEnum("The Soul model version for the returned styles.", soulStyleModelVersionValues),
+        modelId: s.nonEmptyString("The matching Higgsfield image generation modelId to use with these styles."),
         styles: s.array("Available Higgsfield Soul style presets.", soulStyleSchema),
       },
       "The Higgsfield Soul style presets list.",
