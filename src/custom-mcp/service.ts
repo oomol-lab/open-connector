@@ -3,7 +3,7 @@ import type { ResolvedCredential, RuntimeLogger } from "../core/types.ts";
 import type { OAuthClientConfig, OAuthClientConfigService } from "../oauth/oauth-client-config-service.ts";
 import type { CustomMcpStore } from "../server/storage/custom-mcp-store.ts";
 import type { CustomMcpCatalog } from "./catalog.ts";
-import type { CustomMcpRecord, CustomMcpRegistration, McpOAuthClientMetadata } from "./definition.ts";
+import type { CustomMcpRecord, CustomMcpRegistration, CustomMcpUpdate, McpOAuthClientMetadata } from "./definition.ts";
 
 import { isProviderId } from "../core/provider-id.ts";
 import { OAuthClientConfigError } from "../oauth/oauth-client-config-service.ts";
@@ -84,10 +84,16 @@ export class CustomMcpService {
       );
   }
 
-  async update(service: string, displayName: string, enabled: boolean): Promise<CustomMcpRecord> {
-    this.assertNameAvailable(displayName, service);
+  async update(service: string, settings: CustomMcpUpdate): Promise<CustomMcpRecord> {
+    this.assertNameAvailable(settings.displayName, service);
     const previous = this.get(service);
-    const record = { ...previous, displayName, enabled, revision: crypto.randomUUID() };
+    const record = {
+      ...previous,
+      displayName: settings.displayName,
+      enabled: settings.enabled,
+      protocolVersion: settings.protocolVersion ?? previous.protocolVersion,
+      revision: crypto.randomUUID(),
+    };
     await this.store.updateSettings(record, previous.revision);
     await this.catalog.refresh();
     return record;

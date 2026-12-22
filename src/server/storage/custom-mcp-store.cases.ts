@@ -17,6 +17,19 @@ export function customMcpStoreTests(getDatabase: () => RuntimeDatabase): void {
         revision: crypto.randomUUID(),
       };
     }
+    it("round-trips the protocol version and leaves absence unnormalized", async () => {
+      const store = getDatabase().customMcpStore;
+      const modern = { ...record(), protocolVersion: "modern" as const };
+      await store.create(modern);
+      const plain = record();
+      await store.create(plain);
+      const rows = await store.list();
+      expect(rows.find((row) => row.service === modern.service)).toEqual(modern);
+      expect(rows.find((row) => row.service === plain.service)).toEqual(plain);
+      const reset = { ...modern, revision: crypto.randomUUID(), protocolVersion: "legacy" as const };
+      await store.updateSettings(reset, modern.revision);
+      expect((await store.list()).find((row) => row.service === modern.service)).toEqual(reset);
+    });
     it("enforces unique normalized names and optimistic updates", async () => {
       const store = getDatabase().customMcpStore;
       const first = record();

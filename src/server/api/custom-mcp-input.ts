@@ -1,11 +1,7 @@
-import type { CustomMcpRegistration } from "../../custom-mcp/definition.ts";
+import type { CustomMcpRegistration, CustomMcpUpdate } from "../../custom-mcp/definition.ts";
 
 import { z } from "zod";
 
-interface UpdateCustomMcpInput {
-  displayName: string;
-  enabled: boolean;
-}
 interface SyncCustomMcpInput {
   connectionId?: string;
 }
@@ -30,14 +26,16 @@ export const customMcpCreateInput: z.ZodType<CustomMcpRegistration> = z.object({
   displayName: z.string().trim().min(1).max(100),
   endpoint: z.string().url().max(2048),
   transport: z.enum(["streamable_http", "sse"]).default("streamable_http"),
+  protocolVersion: z.enum(["legacy", "modern"]).optional(),
   auth: z.discriminatedUnion("type", [
     z.object({ type: z.literal("none") }),
     z.object({ type: z.literal("headers"), headers: z.array(header).min(1).max(20) }),
     z.object({ type: z.literal("oauth2"), client: client.optional(), manual: manualOAuth.optional() }),
   ]),
 });
-export const customMcpUpdateInput: z.ZodType<UpdateCustomMcpInput> = z.object({
+export const customMcpUpdateInput: z.ZodType<CustomMcpUpdate> = z.object({
   displayName: z.string().trim().min(1).max(100),
   enabled: z.boolean(),
+  protocolVersion: z.enum(["legacy", "modern"]).optional(),
 });
 export const customMcpSyncInput: z.ZodType<SyncCustomMcpInput> = z.object({ connectionId: z.string().optional() });

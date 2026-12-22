@@ -603,6 +603,37 @@ it("rejects conflicting or invalid service identifiers", async () => {
   }
 });
 
+it("stores and updates the protocol negotiation era", async () => {
+  const app = await createApp();
+  for (const protocolVersion of ["carrier-pigeon", 42, true]) {
+    const response = await request(app, "/api/custom-mcp", "POST", {
+      displayName: "Bad era",
+      endpoint: "https://mcp.example.com/mcp",
+      auth: { type: "none" },
+      protocolVersion,
+    });
+    expect(response.status).toBe(400);
+  }
+  const created = await request(app, "/api/custom-mcp", "POST", {
+    displayName: "Modern MCP",
+    endpoint: "https://mcp.example.com/mcp",
+    auth: { type: "none" },
+    protocolVersion: "modern",
+  });
+  expect(created.status).toBe(201);
+  expect((await created.json()).protocolVersion).toBe("modern");
+  const plain = await add(app);
+  expect(plain.protocolVersion).toBeUndefined();
+  const patch = (body: Record<string, unknown>) =>
+    request(app, `/api/custom-mcp/${plain.service}`, "PATCH", { ...body, displayName: "Inventory MCP", enabled: true });
+  const unchanged = await (await patch({})).json();
+  expect(unchanged.protocolVersion).toBeUndefined();
+  const reset = await (await patch({ protocolVersion: "legacy" })).json();
+  expect(reset.protocolVersion).toBe("legacy");
+  const kept = await (await patch({})).json();
+  expect(kept.protocolVersion).toBe("legacy");
+});
+
 it("validates authentication setup before publishing a provider", async () => {
   const app = await createApp();
   const manual = {

@@ -1,5 +1,6 @@
 import type { CustomMcpRecord } from "../../custom-mcp/definition.ts";
 import type { OAuthClientConfig } from "../../oauth/oauth-client-config-service.ts";
+import type { McpProtocolVersion } from "../../providers/mcp-client.ts";
 import type { ISecretCodec } from "../secrets/secret-codec-core.ts";
 import type { RequestStatement, RequestTransaction } from "./connection-request-store.ts";
 import type { RuntimeRow } from "./runtime-sql.ts";
@@ -10,9 +11,12 @@ import { parseJson, readString } from "./runtime-sql.ts";
 
 interface McpCreate extends Pick<
   CustomMcpRecord,
-  "service" | "displayName" | "endpoint" | "transport" | "auth" | "enabled" | "revision"
+  "service" | "displayName" | "endpoint" | "transport" | "auth" | "enabled" | "revision" | "protocolVersion"
 > {}
-interface McpSettingsUpdate extends Pick<CustomMcpRecord, "service" | "revision" | "displayName" | "enabled"> {}
+interface McpSettingsUpdate extends Pick<
+  CustomMcpRecord,
+  "service" | "revision" | "displayName" | "enabled" | "protocolVersion"
+> {}
 interface McpToolPublication extends Pick<CustomMcpRecord, "service" | "revision" | "actions" | "syncConnectionId"> {
   syncedAt: string;
 }
@@ -50,6 +54,8 @@ export class CustomMcpStore {
       displayName: readString(row, "display_name"),
       endpoint: readString(row, "endpoint"),
       transport: readString(row, "transport") as CustomMcpRecord["transport"],
+      protocolVersion:
+        row.protocol_version == null ? undefined : (readString(row, "protocol_version") as McpProtocolVersion),
       auth: parseJson(readString(row, "auth_json")),
       enabled: row.enabled === 1,
       actions: parseJson(readString(row, "actions_json")),
@@ -63,8 +69,8 @@ export class CustomMcpStore {
   async create(record: McpCreate, oauthClient?: OAuthClientConfig): Promise<void> {
     const statements: RequestStatement[] = [
       {
-        sql: `insert into custom_mcp (service, name_key, display_name, endpoint, transport, auth_json, enabled, actions_json, revision)
-        values (?, ?, ?, ?, ?, ?, ?, '[]', ?) on conflict do nothing returning service`,
+        sql: `insert into custom_mcp (service, name_key, display_name, endpoint, transport, auth_json, enabled, actions_json, revision, protocol_version)
+        values (?, ?, ?, ?, ?, ?, ?, '[]', ?, ?) on conflict do nothing returning service`,
         values: [
           record.service,
           customMcpNameKey(record.displayName),
@@ -74,6 +80,7 @@ export class CustomMcpStore {
           JSON.stringify(record.auth),
           record.enabled ? 1 : 0,
           record.revision,
+          record.protocolVersion ?? null,
         ],
       },
     ];
@@ -93,13 +100,14 @@ export class CustomMcpStore {
     const nameKey = customMcpNameKey(record.displayName);
     await this.write([
       {
-        sql: `update custom_mcp set name_key = ?, display_name = ?, enabled = ?, revision = ?
+        sql: `update custom_mcp set name_key = ?, display_name = ?, enabled = ?, revision = ?, protocol_version = ?
         where service = ? and revision = ? and not exists (select 1 from custom_mcp where name_key = ? and service <> ?) returning service`,
         values: [
           nameKey,
           record.displayName,
           record.enabled ? 1 : 0,
           record.revision,
+          record.protocolVersion ?? null,
           record.service,
           expectedRevision,
           nameKey,

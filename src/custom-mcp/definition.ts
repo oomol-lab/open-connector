@@ -4,7 +4,7 @@ import type {
   OAuth2AuthDefinition,
   ProviderDefinition,
 } from "../core/types.ts";
-import type { McpHttpTransport } from "../providers/mcp-client.ts";
+import type { McpHttpTransport, McpProtocolVersion } from "../providers/mcp-client.ts";
 
 export interface McpHeaderDefinition {
   name: string;
@@ -21,6 +21,8 @@ export interface CustomMcpRegistration {
   displayName: string;
   endpoint: string;
   transport: McpHttpTransport;
+  /** Negotiation era for the MCP endpoint; absent means legacy. */
+  protocolVersion?: McpProtocolVersion;
   auth:
     | { type: "none" }
     | { type: "headers"; headers: McpHeaderDefinition[] }
@@ -32,12 +34,21 @@ export interface CustomMcpRegistration {
         };
       };
 }
+export interface CustomMcpUpdate {
+  displayName: string;
+  enabled: boolean;
+  /** Negotiation era for the MCP endpoint; absent keeps the stored value on update. */
+  protocolVersion?: McpProtocolVersion;
+}
+
 /** Administrator-owned endpoint and authentication layout; credentials belong to connections. */
 export interface CustomMcpConfig {
   service: string;
   displayName: string;
   endpoint: string;
   transport: McpHttpTransport;
+  /** Negotiation era for the MCP endpoint; absent means legacy. */
+  protocolVersion?: McpProtocolVersion;
   auth: CustomMcpAuth;
   enabled: boolean;
 }
