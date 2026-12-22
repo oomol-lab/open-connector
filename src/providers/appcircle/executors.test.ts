@@ -123,4 +123,18 @@ describe("appcircle request cancellation and transport errors", () => {
 
     expect(result).toMatchObject({ ok: false, error: { message: "slow down", details: { status: 429 } } });
   });
+
+  it.each([401, 403])("preserves HTTP %i during token exchange and organization lookup", async (status) => {
+    const denied = () => Response.json({ message: "denied" }, { status });
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(denied())
+      .mockResolvedValueOnce(Response.json({ access_token: "token" }))
+      .mockResolvedValueOnce(denied());
+    vi.stubGlobal("fetch", fetcher);
+    const expected = { ok: false, error: { code: "provider_error", message: "denied", details: { status } } };
+    expect(await executors["appcircle.list_organizations"]!({}, createContext())).toMatchObject(expected);
+    expect(await executors["appcircle.list_organizations"]!({}, createContext())).toMatchObject(expected);
+    expect(new URL(String(fetcher.mock.calls[2]![0])).pathname).toBe("/identity/v1/organizations");
+  });
 });

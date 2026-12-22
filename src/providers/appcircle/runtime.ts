@@ -73,7 +73,6 @@ export async function validateAppcircleCredential(
     accessToken,
     fetcher,
     signal,
-    phase: "validate",
   });
   const result = normalizeOrganizationList(payload);
   const selectedOrganization = credential.organizationId
@@ -163,7 +162,6 @@ async function requestAppcircleJson(input: {
     accessToken,
     fetcher: input.fetcher,
     signal: input.signal,
-    phase: input.phase,
   });
 }
 
@@ -173,7 +171,6 @@ async function requestAppcircleJsonWithToken(input: {
   accessToken: string;
   fetcher: typeof fetch;
   signal?: AbortSignal;
-  phase: AppcirclePhase;
 }) {
   const url = new URL(`${appcircleApiBaseUrl}${input.path}`);
   for (const [name, value] of Object.entries(input.query ?? {})) {
@@ -193,7 +190,7 @@ async function requestAppcircleJsonWithToken(input: {
     });
     const payload = await readAppcirclePayload(response);
     if (!response.ok) {
-      throw mapAppcircleError(response.status, payload, input.phase);
+      throw mapAppcircleError(response.status, payload);
     }
     return payload;
   });
@@ -225,7 +222,7 @@ async function exchangeAppcircleAccessToken(
     });
     const body = await readAppcirclePayload(response);
     if (!response.ok) {
-      throw mapAppcircleError(response.status, body, phase);
+      throw mapAppcircleError(response.status, body);
     }
     return body;
   });
@@ -306,17 +303,12 @@ async function readAppcirclePayload(response: Response) {
   }
 }
 
-function mapAppcircleError(status: number, payload: unknown, phase: AppcirclePhase) {
+function mapAppcircleError(status: number, payload: unknown) {
   const message = extractAppcircleErrorMessage(payload) ?? `Appcircle request failed (${status})`;
   if (status === 400) {
     return providerInputError(message);
   }
-  if (status === 401) {
-    return new ProviderRequestError(phase === "validate" ? 400 : status, message);
-  }
-  if (status === 403) {
-    return new ProviderRequestError(403, message);
-  }
+  if (status === 401 || status === 403) return new ProviderRequestError(status, message, undefined, "provider_error");
   if (status === 429) {
     return new ProviderRequestError(429, message);
   }
