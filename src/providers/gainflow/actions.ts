@@ -400,12 +400,23 @@ export const gainflowActions: ActionDefinition[] = [
       {
         monitor_id: monitorIdSchema,
         status: s.stringEnum("`paused` stops the checks, `active` resumes them.", ["active", "paused"]),
-        name: s.string({ minLength: 1, maxLength: 120, description: "The new name." }),
-        prompt: s.string({ minLength: 1, maxLength: 1000, description: "New alert instructions in plain language." }),
+        name: s.nullable(
+          s.string({ minLength: 1, maxLength: 120, description: "The new name, or null to remove it." }),
+        ),
+        prompt: s.nullable(
+          s.string({
+            minLength: 1,
+            maxLength: 1000,
+            description: "New alert instructions in plain language, or null to remove them.",
+          }),
+        ),
         interval_sec: intervalSchema,
         when: s.stringEnum("Which kind of change sends an alert.", alertConditions),
-        threshold: thresholdSchema,
+        threshold: s.nullable(s.describe(thresholdSchema, "A new alert threshold, or null to remove it.")),
         ...destinationProperties,
+        webhook_id: s.nullable(
+          s.uuid("The ID of a webhook from the Gainflow account, or null to detach the current one."),
+        ),
       },
       { required: ["monitor_id"], minProperties: 2 },
     ),

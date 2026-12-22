@@ -140,4 +140,14 @@ describe("gainflow", () => {
     expect(isValidInput("lookup_brand", { domain: "gainflow.ai", url: pageUrl })).toBe(false);
     expect(isValidInput("update_monitor", { monitor_id: monitorId })).toBe(false);
   });
+
+  it("lets a monitor update clear the fields the API can clear", async () => {
+    const cleared = { name: null, prompt: null, threshold: null, webhook_id: null };
+    expect(isValidInput("update_monitor", { monitor_id: monitorId, ...cleared })).toBe(true);
+    expect(isValidInput("create_monitor", { url: pageUrl, threshold: null })).toBe(false);
+
+    const requests = stubFetch(() => Response.json({ id: monitorId }));
+    await executors["gainflow.update_monitor"]!({ monitor_id: monitorId, ...cleared }, context);
+    expect(requests[0]?.body).toEqual(cleared);
+  });
 });
