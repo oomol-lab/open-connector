@@ -66,7 +66,7 @@ const search = defineProviderAction("keenable", {
           acquired_at: s.string("Indexing time as an ISO 8601 timestamp, when available."),
         },
         {
-          optional: ["description", "snippet", "published_at", "acquired_at"],
+          optional: ["published_at", "acquired_at"],
           additionalProperties: true,
         },
       ),
