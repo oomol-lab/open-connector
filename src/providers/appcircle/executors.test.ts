@@ -123,4 +123,12 @@ describe("appcircle request cancellation and transport errors", () => {
 
     expect(result).toMatchObject({ ok: false, error: { message: "slow down", details: { status: 429 } } });
   });
+
+  it.each([401, 403])("preserves ambiguous HTTP %i without prompting for authorization", async (status) => {
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(Response.json({ message: "denied" }, { status })));
+    expect(await executors["appcircle.list_organizations"]!({}, createContext())).toMatchObject({
+      ok: false,
+      error: { code: "provider_error", details: { status } },
+    });
+  });
 });
