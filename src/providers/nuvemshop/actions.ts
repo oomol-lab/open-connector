@@ -97,7 +97,10 @@ const payload = {
     description: "Promotional price, or null to clear.",
     type: ["string", "number", "null"],
   },
-  stock: s.nullableInteger("Quantity in stock, or null for unlimited."),
+  stock: {
+    description: "Quantity in stock. Use an empty string for unlimited stock.",
+    anyOf: [{ type: "integer" }, { const: "" }],
+  },
   sku: s.string("Stock keeping unit."),
   values: s.array(
     "Localized attribute values in product attribute order.",

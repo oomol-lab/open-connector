@@ -122,7 +122,7 @@ const newProduct = s.object(
     estoque: fields({ ...stock, inicial: initial }),
     anexos: attachments,
     grade: s.array("Attribute names matching the variants.", s.string("Attribute name.")),
-    producao: production,
+    producao: s.nullable(production),
     kit: parts,
     variacoes: s.array("Variants.", variation),
   },
@@ -137,6 +137,7 @@ const newProduct = s.object(
           required: ["producao"],
           properties: {
             producao: {
+              type: "object",
               anyOf: [
                 { required: ["produtos"], properties: { produtos: { minItems: 1 } } },
                 { required: ["etapas"], properties: { etapas: { minItems: 1 } } },
