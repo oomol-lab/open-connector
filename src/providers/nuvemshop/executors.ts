@@ -3,7 +3,13 @@ import type { ProviderOAuthRuntime } from "../../oauth/oauth-token.ts";
 import type { OAuthProviderContext } from "../provider-executors.ts";
 import type { Route } from "./actions.ts";
 
-import { looseArray, optionalNumberLike, optionalRecord } from "../../core/cast.ts";
+import {
+  looseArray,
+  optionalNumberLike,
+  optionalRecord,
+  optionalString,
+  optionalStringArray,
+} from "../../core/cast.ts";
 import { encodePathSegment } from "../../core/request.ts";
 import { defineOAuthProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
@@ -13,6 +19,7 @@ import {
   ProviderRequestError,
   providerUserAgent,
   readProviderJsonBody,
+  readProviderErrorBody,
   runProviderRequest,
 } from "../provider-runtime.ts";
 import { routes } from "./actions.ts";
@@ -150,13 +157,27 @@ function execute(route: Route, input: Record<string, unknown>, context: OAuthPro
       signal,
     });
     if (!response.ok) {
-      await response.body?.cancel().catch(() => undefined);
-      if (response.status === 404 && route.name === "list_abandoned_checkouts") return { data: [] };
+      const { status } = response;
+      if (status === 404 && route.name === "list_abandoned_checkouts") {
+        await response.body?.cancel().catch(() => undefined);
+        return { data: [] };
+      }
+      let message = "Nuvemshop " + route.name + " failed (HTTP " + status + ")";
+      if (status === 400 || status === 422) {
+        const error = optionalRecord(await readProviderErrorBody(response, "Nuvemshop", signal));
+        const fields = Object.entries(error ?? {}).flatMap(
+          ([key, value]) => optionalStringArray(value)?.map((item) => key + ": " + item) ?? [],
+        );
+        const detail = optionalString(error?.description) ?? (fields.join("; ") || optionalString(error?.message));
+        if (detail) message += ": " + detail;
+      } else {
+        await response.body?.cancel().catch(() => undefined);
+      }
       throw new ProviderRequestError(
-        response.status,
-        "Nuvemshop " + route.name + " failed (HTTP " + response.status + ")",
+        status,
+        message,
         undefined,
-        "provider_error",
+        status === 401 || status === 403 ? "provider_error" : undefined,
       );
     }
     const data = await readProviderJsonBody(response, {

@@ -17,13 +17,17 @@ import { routes } from "./actions.ts";
 const baseUrl = "https://api.tiny.com.br/public-api/v3";
 const label = "Olist Tiny";
 
+interface RequestOptions {
+  method: string;
+  resource: string;
+  query?: Record<string, unknown>;
+  body?: unknown;
+}
+
 async function request(
   context: ProviderRequestContext,
   accessToken: string,
-  method: string,
-  resource: string,
-  query: Record<string, unknown> = {},
-  body?: unknown,
+  { method, resource, query = {}, body }: RequestOptions,
 ): Promise<Record<string, unknown>> {
   const url = new URL(baseUrl + resource);
   for (const [key, value] of Object.entries(query)) {
@@ -56,7 +60,7 @@ async function request(
           response.status,
           message || "Olist Tiny request failed",
           undefined,
-          "provider_error",
+          response.status === 401 || response.status === 403 ? "provider_error" : undefined,
         );
       }
       return Array.isArray(data) ? { items: data } : requiredResponseRecord(data, label);
@@ -66,7 +70,7 @@ async function request(
 
 export const credentialValidators: CredentialValidators = {
   async oauth2({ accessToken }, context) {
-    const company = await request(context, accessToken, "GET", "/info");
+    const company = await request(context, accessToken, { method: "GET", resource: "/info" });
     return {
       profile: {
         accountId: requiredResponseString(company.cpfCnpj, "Olist Tiny cpfCnpj"),
@@ -94,7 +98,7 @@ export const executors: ProviderExecutors = defineOAuthProviderExecutors(
           resource = resource.replace("{" + key + "}", String(query[key]));
           delete query[key];
         }
-        return request(context, context.accessToken, route.method, resource, query, body);
+        return request(context, context.accessToken, { method: route.method, resource, query, body });
       },
     ]),
   ),
