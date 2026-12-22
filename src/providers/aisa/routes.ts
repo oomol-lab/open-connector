@@ -566,63 +566,6 @@ export const aisaActionRoutes: Record<string, AisaActionRoute> = {
     },
     commaSeparated: ["showMax"],
   },
-  get_twitter_user: {
-    path: "/apis/v1/twitter/user/info",
-    query: { username: "userName" },
-  },
-  get_twitter_users: {
-    path: "/apis/v1/twitter/user/batch_info_by_ids",
-    query: { userIds: "userIds" },
-    commaSeparated: ["userIds"],
-  },
-  search_twitter_posts: {
-    path: "/apis/v1/twitter/tweet/advanced_search",
-    query: { query: "query", resultType: "queryType", cursor: "cursor" },
-  },
-  get_twitter_posts: {
-    path: "/apis/v1/twitter/tweets",
-    query: { postIds: "tweet_ids" },
-    commaSeparated: ["postIds"],
-  },
-  get_twitter_user_timeline: {
-    path: "/apis/v1/twitter/user/tweet_timeline",
-    query: {
-      userId: "userId",
-      includeReplies: "includeReplies",
-      includeParentPost: "includeParentTweet",
-      cursor: "cursor",
-    },
-  },
-  get_twitter_user_recent_posts: {
-    path: "/apis/v1/twitter/user/last_tweets",
-    query: {
-      userId: "userId",
-      username: "userName",
-      includeReplies: "includeReplies",
-      cursor: "cursor",
-    },
-  },
-  get_twitter_mentions: {
-    path: "/apis/v1/twitter/user/mentions",
-    query: {
-      username: "userName",
-      sinceTimestamp: "sinceTime",
-      untilTimestamp: "untilTime",
-      cursor: "cursor",
-    },
-  },
-  get_twitter_post_replies: {
-    path: "/apis/v1/twitter/tweet/replies",
-    query: { postId: "tweetId", cursor: "cursor" },
-  },
-  get_twitter_thread: {
-    path: "/apis/v1/twitter/tweet/thread_context",
-    query: { postId: "tweetId", cursor: "cursor" },
-  },
-  get_twitter_trends: {
-    path: "/apis/v1/twitter/trends",
-    query: { woeid: "woeid", count: "count" },
-  },
   enrich_apollo_person: {
     path: "/apis/v1/apollo/people/match",
     method: "POST",
