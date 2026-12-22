@@ -15,7 +15,7 @@ export const provider: ProviderDefinition = {
       label: "API Key",
       placeholder: "HIGGSFIELD_API_KEY",
       description:
-        "Higgsfield API key used with the Authorization: Key header. Create API credentials from the Higgsfield Cloud dashboard: https://cloud.higgsfield.ai.",
+        "Higgsfield API key used with the Authorization: Key header. Create API credentials from the Higgsfield Cloud dashboard: https://console.higgsfield.ai.",
       extraFields: [
         {
           key: "apiSecret",
@@ -25,7 +25,7 @@ export const provider: ProviderDefinition = {
           secret: true,
           placeholder: "HIGGSFIELD_API_SECRET",
           description:
-            "Higgsfield API secret paired with the API key for Authorization: Key authentication. Create API credentials from the Higgsfield Cloud dashboard: https://cloud.higgsfield.ai.",
+            "Higgsfield API secret paired with the API key for Authorization: Key authentication. Create API credentials from the Higgsfield Cloud dashboard: https://console.higgsfield.ai.",
         },
       ],
     },
