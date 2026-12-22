@@ -25,34 +25,37 @@ type DeepgramActionHandler = (
   input: Record<string, unknown>,
   fetcher: typeof fetch,
   apiKey: string,
+  signal?: AbortSignal,
 ) => Promise<unknown>;
 
 export const deepgramActionHandlers: ProviderActionHandlers<"deepgram", DeepgramActionHandler> = {
-  async list_projects(_input, fetcher, apiKey) {
+  async list_projects(_input, fetcher, apiKey, signal) {
     const payload = await requestDeepgramJson({
       path: "/projects",
       method: "GET",
       apiKey,
       fetcher,
       phase: "execute",
+      signal,
     });
 
     return normalizeProjectList(payload);
   },
-  async get_project(input, fetcher, apiKey) {
+  async get_project(input, fetcher, apiKey, signal) {
     const payload = await requestDeepgramJson({
       path: `/projects/${encodePathSegment(readRequiredString(input.projectId, "projectId"))}`,
       method: "GET",
       apiKey,
       fetcher,
       phase: "execute",
+      signal,
     });
 
     return {
       project: normalizeProject(payload),
     };
   },
-  async list_project_keys(input, fetcher, apiKey) {
+  async list_project_keys(input, fetcher, apiKey, signal) {
     const payload = await requestDeepgramJson({
       path: `/projects/${encodePathSegment(readRequiredString(input.projectId, "projectId"))}/keys`,
       method: "GET",
@@ -62,22 +65,24 @@ export const deepgramActionHandlers: ProviderActionHandlers<"deepgram", Deepgram
       }),
       fetcher,
       phase: "execute",
+      signal,
     });
 
     return normalizeProjectKeys(payload);
   },
-  async list_project_balances(input, fetcher, apiKey) {
+  async list_project_balances(input, fetcher, apiKey, signal) {
     const payload = await requestDeepgramJson({
       path: `/projects/${encodePathSegment(readRequiredString(input.projectId, "projectId"))}/balances`,
       method: "GET",
       apiKey,
       fetcher,
       phase: "execute",
+      signal,
     });
 
     return normalizeProjectBalances(payload);
   },
-  async list_models(input, fetcher, apiKey) {
+  async list_models(input, fetcher, apiKey, signal) {
     const payload = await requestDeepgramJson({
       path: "/models",
       method: "GET",
@@ -85,24 +90,26 @@ export const deepgramActionHandlers: ProviderActionHandlers<"deepgram", Deepgram
       params: buildIncludeOutdatedParams(input),
       fetcher,
       phase: "execute",
+      signal,
     });
 
     return normalizeModelList(payload);
   },
-  async get_model(input, fetcher, apiKey) {
+  async get_model(input, fetcher, apiKey, signal) {
     const payload = await requestDeepgramJson({
       path: `/models/${encodePathSegment(readRequiredString(input.modelId, "modelId"))}`,
       method: "GET",
       apiKey,
       fetcher,
       phase: "execute",
+      signal,
     });
 
     return {
       model: normalizeModel(payload),
     };
   },
-  async list_project_models(input, fetcher, apiKey) {
+  async list_project_models(input, fetcher, apiKey, signal) {
     const payload = await requestDeepgramJson({
       path: `/projects/${encodePathSegment(readRequiredString(input.projectId, "projectId"))}/models`,
       method: "GET",
@@ -110,17 +117,19 @@ export const deepgramActionHandlers: ProviderActionHandlers<"deepgram", Deepgram
       params: buildIncludeOutdatedParams(input),
       fetcher,
       phase: "execute",
+      signal,
     });
 
     return normalizeModelList(payload);
   },
-  async get_project_model(input, fetcher, apiKey) {
+  async get_project_model(input, fetcher, apiKey, signal) {
     const payload = await requestDeepgramJson({
       path: `/projects/${encodePathSegment(readRequiredString(input.projectId, "projectId"))}/models/${encodePathSegment(readRequiredString(input.modelId, "modelId"))}`,
       method: "GET",
       apiKey,
       fetcher,
       phase: "execute",
+      signal,
     });
 
     return {
@@ -132,6 +141,7 @@ export const deepgramActionHandlers: ProviderActionHandlers<"deepgram", Deepgram
 export async function validateDeepgramCredential(
   input: Record<string, string>,
   fetcher: typeof fetch,
+  signal?: AbortSignal,
 ): Promise<CredentialValidationResult> {
   const payload = await requestDeepgramJson({
     path: "/projects",
@@ -139,6 +149,7 @@ export async function validateDeepgramCredential(
     apiKey: input.apiKey,
     fetcher,
     phase: "validate",
+    signal,
   });
 
   const result = normalizeProjectList(payload);
@@ -164,8 +175,9 @@ async function requestDeepgramJson(input: {
   params?: Record<string, string | undefined>;
   fetcher: typeof fetch;
   phase: DeepgramPhase;
+  signal?: AbortSignal;
 }) {
-  return runProviderRequest({ label: "Deepgram" }, async (signal) => {
+  return runProviderRequest({ label: "Deepgram", signal: input.signal }, async (signal) => {
     const response = await input.fetcher(buildDeepgramUrl(input), {
       method: input.method,
       headers: buildDeepgramHeaders(input.apiKey),
@@ -212,6 +224,10 @@ async function readDeepgramPayload(response: Response) {
   try {
     return JSON.parse(text) as unknown;
   } catch {
+    // Keep a non-JSON error body as text so the upstream status still applies.
+    if (!response.ok) {
+      return text;
+    }
     throw new ProviderRequestError(502, "Deepgram returned invalid JSON");
   }
 }

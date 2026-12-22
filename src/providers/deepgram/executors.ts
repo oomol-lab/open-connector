@@ -11,7 +11,7 @@ const handlers = mapProviderActionSources(
   service,
   deepgramActionHandlers,
   (_name, handler) => (input: Record<string, unknown>, context: ApiKeyProviderContext) =>
-    handler(input, context.fetcher, context.apiKey),
+    handler(input, context.fetcher, context.apiKey, context.signal),
 );
 
 export const executors: ProviderExecutors = defineApiKeyProviderExecutors(service, handlers);
@@ -25,7 +25,7 @@ export const proxy: ProviderProxyExecutor = defineProviderProxy({
 });
 
 export const credentialValidators: CredentialValidators = {
-  async apiKey(input, { fetcher }) {
-    return validateDeepgramCredential({ apiKey: input.apiKey }, fetcher);
+  async apiKey(input, { fetcher, signal }) {
+    return validateDeepgramCredential({ apiKey: input.apiKey }, fetcher, signal);
   },
 };
