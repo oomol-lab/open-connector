@@ -12,6 +12,9 @@ import {
 
 const posthogUserAgent = providerUserAgent;
 const posthogValidationPath = "/api/users/@me/";
+// Blocking queries can wait 30 s in PostHog's queue and then execute, which outlasts the default provider timeout.
+// https://posthog.com/docs/api/queries
+const posthogQueryTimeoutMs = 120_000;
 
 type PosthogActionHandler = (input: PosthogProviderActionInput, fetcher: typeof fetch) => Promise<unknown>;
 
@@ -41,6 +44,7 @@ interface PosthogRequestOptions {
   path: string;
   fetcher: typeof fetch;
   signal: AbortSignal | undefined;
+  timeoutMs?: number;
   method?: string;
   query?: Record<string, string | number | boolean | undefined | null>;
   body?: unknown;
@@ -818,6 +822,7 @@ async function posthogListInsights(input: PosthogProviderActionInput, fetcher: t
     bearerToken: auth.bearerToken,
     fetcher,
     signal: input.signal,
+    timeoutMs: posthogQueryTimeoutMs,
     mode: "execute",
     path: `/api/projects/${encodeURIComponent(projectId)}/insights/`,
     query: compactObject({
@@ -847,6 +852,7 @@ async function posthogGetInsight(input: PosthogProviderActionInput, fetcher: typ
     bearerToken: auth.bearerToken,
     fetcher,
     signal: input.signal,
+    timeoutMs: posthogQueryTimeoutMs,
     mode: "execute",
     path: `/api/projects/${encodeURIComponent(projectId)}/insights/${encodeURIComponent(id)}/`,
     query: compactObject({
@@ -867,6 +873,7 @@ async function posthogRunQuery(input: PosthogProviderActionInput, fetcher: typeo
     bearerToken: auth.bearerToken,
     fetcher,
     signal: input.signal,
+    timeoutMs: posthogQueryTimeoutMs,
     mode: "execute",
     path: `/api/projects/${encodeURIComponent(projectId)}/query/`,
     method: "POST",
@@ -952,6 +959,7 @@ async function posthogCreateInsight(input: PosthogProviderActionInput, fetcher: 
     bearerToken: auth.bearerToken,
     fetcher,
     signal: input.signal,
+    timeoutMs: posthogQueryTimeoutMs,
     mode: "execute",
     method: "POST",
     path: `/api/projects/${encodeURIComponent(projectId)}/insights/`,
@@ -970,6 +978,7 @@ async function posthogUpdateInsight(input: PosthogProviderActionInput, fetcher: 
     bearerToken: auth.bearerToken,
     fetcher,
     signal: input.signal,
+    timeoutMs: posthogQueryTimeoutMs,
     mode: "execute",
     method: "PATCH",
     path: `/api/projects/${encodeURIComponent(projectId)}/insights/${encodeURIComponent(id)}/`,
@@ -1122,6 +1131,7 @@ async function posthogRunDashboardInsights(input: PosthogProviderActionInput, fe
     bearerToken: auth.bearerToken,
     fetcher,
     signal: input.signal,
+    timeoutMs: posthogQueryTimeoutMs,
     mode: "execute",
     path: `/api/environments/${encodeURIComponent(projectId)}/dashboards/${encodeURIComponent(id)}/run_insights/`,
     query: compactObject({
@@ -1490,7 +1500,7 @@ async function requestPosthogJson<T>(input: PosthogRequestOptions): Promise<T> {
     url.searchParams.set(key, String(value));
   }
 
-  return runProviderRequest({ label: "PostHog", signal: input.signal }, async (signal) => {
+  return runProviderRequest({ label: "PostHog", signal: input.signal, timeoutMs: input.timeoutMs }, async (signal) => {
     const response = await input.fetcher(url.toString(), {
       method: input.method ?? "GET",
       headers: buildPosthogHeaders(input.bearerToken),

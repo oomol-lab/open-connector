@@ -36,6 +36,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   setDefaultGuardedFetchDnsLookup(null);
 });
@@ -88,6 +89,28 @@ describe("posthog provider executors", () => {
         { fetcher: fetcher as typeof fetch, signal: controller.signal },
       ),
     ).rejects.toMatchObject({ status: 504 });
+  });
+
+  it("lets a blocking query outlast the default provider timeout", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async (_url: unknown, init?: RequestInit) =>
+          new Promise<Response>((resolve, reject) => {
+            init?.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true });
+            setTimeout(() => resolve(Response.json({ results: [[1]] })), 38_000);
+          }),
+      ),
+    );
+
+    const pending = executors["posthog.run_query"]!(
+      { project_id: "1", query: { kind: "HogQLQuery", query: "select 1" } },
+      createContext(),
+    );
+    await vi.advanceTimersByTimeAsync(38_000);
+
+    expect(await pending).toMatchObject({ ok: true, output: { results: [[1]] } });
   });
 
   it("keeps the upstream status of an HTTP error", async () => {
