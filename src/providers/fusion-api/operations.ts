@@ -2672,7 +2672,7 @@ export const fusionApiOperations: FusionApiOperation[] = [
         kind: "string",
         required: false,
         description: "Video generation model",
-        enumValues: ["doubao-seedance-2-5-260628"],
+        enumValues: ["doubao-seedance-2-5-260628", "doubao-seedance-2-6-261215"],
         defaultValue: "doubao-seedance-2-5-260628",
       },
       {
@@ -2752,7 +2752,7 @@ export const fusionApiOperations: FusionApiOperation[] = [
         kind: "string",
         required: false,
         description: "Video resolution",
-        enumValues: ["480p", "720p", "1080p"],
+        enumValues: ["480p", "720p", "1080p", "4k"],
         defaultValue: "720p",
       },
       {
@@ -2768,7 +2768,7 @@ export const fusionApiOperations: FusionApiOperation[] = [
         kind: "integer",
         required: false,
         description:
-          "Video duration in seconds. Seedance 2.5 supports 4 to 30 seconds or -1 (auto; edit mode requires -1).",
+          "Video duration in seconds. Seedance 2.5 and 2.6 support 4 to 30 seconds or -1 (auto; edit mode requires -1).",
         defaultValue: 5,
       },
       {

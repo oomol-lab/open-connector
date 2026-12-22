@@ -7,6 +7,7 @@ import { defineProviderAction } from "../../core/provider-definition.ts";
 const service = "seedance";
 
 export const defaultSeedanceModel = "doubao-seedance-2-5-260628";
+const seedance26Model = "doubao-seedance-2-6-261215";
 
 const taskIdSchema = s.nonEmptyString("The opaque Seedance task identifier returned by the selected connection.");
 const modelSchema: JsonSchema = {
@@ -14,10 +15,10 @@ const modelSchema: JsonSchema = {
     s.nonEmptyString("The Seedance Model ID or Endpoint ID used for Seedance video generation."),
     defaultSeedanceModel,
   ),
-  examples: [defaultSeedanceModel],
+  examples: [defaultSeedanceModel, seedance26Model],
 };
-const resolutionSchema = s.stringEnum("The generated video resolution.", ["480p", "720p", "1080p"]);
-const omniReferenceTaskTypeSchema = s.stringEnum("Guide Seedance 2.5 when classifying an all-modal reference task.", [
+const resolutionSchema = s.stringEnum("The generated video resolution.", ["480p", "720p", "1080p", "4k"]);
+const omniReferenceTaskTypeSchema = s.stringEnum("Guide Seedance when classifying an all-modal reference task.", [
   "auto",
   "reference",
   "edit",
@@ -193,7 +194,7 @@ const submitInputSchema = s.requireAnyProperty(
       ratio: s.withDefault(ratioSchema, "adaptive"),
       duration: s.withDefault(
         s.integer(
-          "The video duration in seconds. Seedance 2.5 supports 4 to 30 seconds or -1 (auto, required for edit mode).",
+          "The video duration in seconds. Seedance 2.5 and 2.6 support 4 to 30 seconds or -1 (auto, required for edit mode).",
         ),
         5,
       ),
