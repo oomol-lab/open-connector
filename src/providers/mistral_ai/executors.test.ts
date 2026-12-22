@@ -121,4 +121,88 @@ describe("mistral_ai provider executors", () => {
       },
     });
   });
+
+  it("reports an interrupted response body as a provider failure", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        const body = new ReadableStream({
+          pull(controller) {
+            controller.error(new TypeError("terminated"));
+          },
+        });
+        return new Response(body, { headers: { "content-type": "text/plain" } });
+      }),
+    );
+
+    const result = await executors["mistral_ai.list_models"]!({}, createContext());
+
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: "provider_error", message: "Mistral AI request failed: terminated" },
+    });
+  });
+
+  it.each([
+    ["list_models", {}],
+    ["create_chat_completion", { model: "mistral-small-latest", messages: [] }],
+    ["upload_file", { file: { name: "a.txt", content_base64: "aGk=" } }],
+    ["create_audio_transcription", { model: "voxtral-mini-latest", file_id: "file_1" }],
+  ])("reports a timeout from %s", async (actionName, input) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new DOMException("The operation timed out.", "TimeoutError");
+      }),
+    );
+
+    const result = await executors[`mistral_ai.${actionName}`]!(input, createContext());
+
+    expect(result).toMatchObject({ ok: false, error: { message: "Mistral AI request timed out" } });
+  });
+
+  it("reports a timeout during credential validation", async () => {
+    const fetcher = vi.fn(async () => {
+      throw new DOMException("The operation timed out.", "TimeoutError");
+    });
+
+    await expect(
+      credentialValidators.apiKey!(
+        { apiKey: "mistral_test_123", values: {} },
+        { fetcher: fetcher as unknown as typeof fetch },
+      ),
+    ).rejects.toMatchObject({ status: 504, message: "Mistral AI request timed out" });
+  });
+
+  it("gives inference requests longer than the default request budget", async () => {
+    vi.useFakeTimers();
+    try {
+      let requestSignal: AbortSignal | undefined;
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(
+          (_url: unknown, init: RequestInit) =>
+            new Promise<Response>((_resolve, reject) => {
+              requestSignal = init.signal!;
+              requestSignal.addEventListener("abort", () => reject(requestSignal!.reason));
+            }),
+        ),
+      );
+
+      const pending = executors["mistral_ai.create_chat_completion"]!(
+        { model: "mistral-small-latest", messages: [] },
+        createContext(),
+      );
+      await vi.advanceTimersByTimeAsync(299_000);
+      expect(requestSignal?.aborted).toBe(false);
+      await vi.advanceTimersByTimeAsync(1_000);
+
+      await expect(pending).resolves.toMatchObject({
+        ok: false,
+        error: { message: "Mistral AI request timed out" },
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

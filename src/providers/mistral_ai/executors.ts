@@ -27,11 +27,15 @@ import {
   ProviderRequestError,
   providerUserAgent,
   readProviderErrorTextBody,
+  runProviderRequest,
 } from "../provider-runtime.ts";
 
 const service = "mistral_ai";
 const mistralApiBaseUrl = "https://api.mistral.ai";
 const maxRemoteUploadBytes = 100 * 1024 * 1024;
+const mistralRequestLabel = "Mistral AI";
+// Inference and file transfers can outlast the shared 30-second budget.
+const longRequestTimeoutMs = 300_000;
 
 type MistralRequestPhase = "validate" | "execute";
 type MistralActionKind = "json" | "multipart" | "download";
@@ -208,12 +212,17 @@ export const proxy: ProviderProxyExecutor = defineProviderProxy({
 
 export const credentialValidators: CredentialValidators = {
   async apiKey(input, { fetcher, signal }) {
-    const response = await fetcher(`${mistralApiBaseUrl}/v1/models`, {
-      headers: mistralHeaders(input.apiKey),
-      signal,
+    const payload = await runProviderRequest({ label: mistralRequestLabel, signal }, async (requestSignal) => {
+      const response = await fetcher(`${mistralApiBaseUrl}/v1/models`, {
+        headers: mistralHeaders(input.apiKey),
+        signal: requestSignal,
+      });
+      await assertMistralResponse(response, "validate", requestSignal);
+      return (await response.json().catch((error: unknown) => {
+        if (!(error instanceof SyntaxError)) throw error;
+        return {};
+      })) as { data?: Array<{ id?: unknown }> };
     });
-    await assertMistralResponse(response, "validate");
-    const payload = (await response.json().catch(() => ({}))) as { data?: Array<{ id?: unknown }> };
 
     return {
       profile: {
@@ -261,7 +270,6 @@ async function executeJsonMistralAction(
   const requestInit: RequestInit = {
     method: spec.method,
     headers: mistralHeaders(context.apiKey),
-    signal: context.signal,
   };
 
   if (spec.method === "POST" || spec.method === "PUT" || spec.method === "PATCH") {
@@ -270,14 +278,26 @@ async function executeJsonMistralAction(
     requestInit.body = JSON.stringify(compactJson(remainingInput));
   }
 
-  const response = await context.fetcher(url, requestInit);
-  await assertMistralResponse(response, "execute");
+  const timeoutMs = spec.method === "POST" ? longRequestTimeoutMs : undefined;
+  return runMistralRequest(context, url, requestInit, timeoutMs);
+}
 
-  if (response.status === 204) {
-    return { deleted: true };
-  }
+async function runMistralRequest(
+  context: ApiKeyProviderContext,
+  url: string,
+  requestInit: RequestInit,
+  timeoutMs?: number,
+): Promise<unknown> {
+  return runProviderRequest({ label: mistralRequestLabel, signal: context.signal, timeoutMs }, async (signal) => {
+    const response = await context.fetcher(url, { ...requestInit, signal });
+    await assertMistralResponse(response, "execute", signal);
 
-  return readMistralResponse(response);
+    if (response.status === 204) {
+      return { deleted: true };
+    }
+
+    return readMistralResponse(response);
+  });
 }
 
 async function executeMultipartMistralAction(
@@ -296,15 +316,12 @@ async function executeMultipartMistralAction(
     }
   }
 
-  const response = await context.fetcher(url, {
-    method: spec.method,
-    headers: mistralMultipartHeaders(context.apiKey),
-    body: formData,
-    signal: context.signal,
-  });
-
-  await assertMistralResponse(response, "execute");
-  return readMistralResponse(response);
+  return runMistralRequest(
+    context,
+    url,
+    { method: spec.method, headers: mistralMultipartHeaders(context.apiKey), body: formData },
+    longRequestTimeoutMs,
+  );
 }
 
 async function executeAudioTranscriptionAction(
@@ -331,15 +348,12 @@ async function executeAudioTranscriptionAction(
     }
   }
 
-  const response = await context.fetcher(url, {
-    method: spec.method,
-    headers: mistralMultipartHeaders(context.apiKey),
-    body: formData,
-    signal: context.signal,
-  });
-
-  await assertMistralResponse(response, "execute");
-  return readMistralResponse(response);
+  return runMistralRequest(
+    context,
+    url,
+    { method: spec.method, headers: mistralMultipartHeaders(context.apiKey), body: formData },
+    longRequestTimeoutMs,
+  );
 }
 
 async function downloadMistralFile(input: Record<string, unknown>, context: ApiKeyProviderContext): Promise<unknown> {
@@ -356,22 +370,28 @@ async function downloadMistralFile(input: Record<string, unknown>, context: ApiK
     ),
   );
 
-  const response = await context.fetcher(`${mistralApiBaseUrl}/v1/files/${encodeURIComponent(fileId)}/content`, {
-    headers: mistralHeaders(context.apiKey, false),
-    signal: context.signal,
-  });
-  await assertMistralResponse(response, "execute");
-
   const fileName = optionalString(metadata?.filename) ?? `${fileId}.bin`;
-  const mimeType =
-    optionalString(metadata?.mimetype) ?? response.headers.get("content-type") ?? "application/octet-stream";
-  const stored = await storeResponseInTransit(response, context.transitFiles, {
-    name: fileName,
-    mimeType,
-    fieldName: fileName,
-    createError: (message) => new ProviderRequestError(413, message),
-    signal: context.signal,
-  });
+  const transitFiles = context.transitFiles;
+  const stored = await runProviderRequest(
+    { label: mistralRequestLabel, signal: context.signal, timeoutMs: longRequestTimeoutMs },
+    async (signal) => {
+      const response = await context.fetcher(`${mistralApiBaseUrl}/v1/files/${encodeURIComponent(fileId)}/content`, {
+        headers: mistralHeaders(context.apiKey, false),
+        signal,
+      });
+      await assertMistralResponse(response, "execute", signal);
+
+      const mimeType =
+        optionalString(metadata?.mimetype) ?? response.headers.get("content-type") ?? "application/octet-stream";
+      return storeResponseInTransit(response, transitFiles, {
+        name: fileName,
+        mimeType,
+        fieldName: fileName,
+        createError: (message) => new ProviderRequestError(413, message),
+        signal,
+      });
+    },
+  );
 
   return {
     content: {
@@ -511,30 +531,38 @@ async function readRemoteUploadSource(
   context: ProviderRequestContext,
 ): Promise<UploadSource> {
   const url = readPublicFileUrl(fileUrl, "file.url");
-  const response = await context.fetcher(url, {
-    headers: {
-      "accept": "*/*",
-      "user-agent": providerUserAgent,
+  const { bytes, contentType } = await runProviderRequest(
+    { label: mistralRequestLabel, signal: context.signal, timeoutMs: longRequestTimeoutMs },
+    async (signal) => {
+      const response = await context.fetcher(url, {
+        headers: {
+          "accept": "*/*",
+          "user-agent": providerUserAgent,
+        },
+        signal,
+      });
+      if (!response.ok) {
+        throw new ProviderRequestError(
+          response.status >= 500 ? 502 : response.status,
+          `failed to fetch file.url: ${response.status}`,
+        );
+      }
+
+      return {
+        bytes: await readBoundedResponseBytes(response, {
+          maxBytes: maxRemoteUploadBytes,
+          fieldName: "file.url",
+          createError: (message) => new ProviderRequestError(413, message),
+        }),
+        contentType: response.headers.get("content-type"),
+      };
     },
-    signal: context.signal,
-  });
-  if (!response.ok) {
-    throw new ProviderRequestError(
-      response.status >= 500 ? 502 : response.status,
-      `failed to fetch file.url: ${response.status}`,
-    );
-  }
+  );
 
   return {
-    file: new Blob([
-      await readBoundedResponseBytes(response, {
-        maxBytes: maxRemoteUploadBytes,
-        fieldName: "file.url",
-        createError: (message) => new ProviderRequestError(413, message),
-      }),
-    ]),
+    file: new Blob([bytes]),
     fileName,
-    mimeType: mimeType ?? response.headers.get("content-type") ?? "application/octet-stream",
+    mimeType: mimeType ?? contentType ?? "application/octet-stream",
   };
 }
 
@@ -594,19 +622,24 @@ async function readMistralResponse(response: Response): Promise<unknown> {
   if (contentType.includes("application/json")) {
     try {
       return await response.json();
-    } catch {
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error;
       throw new ProviderRequestError(502, "mistral_ai returned malformed JSON");
     }
   }
   return response.text();
 }
 
-async function assertMistralResponse(response: Response, phase: MistralRequestPhase): Promise<void> {
+async function assertMistralResponse(
+  response: Response,
+  phase: MistralRequestPhase,
+  signal: AbortSignal,
+): Promise<void> {
   if (response.ok) {
     return;
   }
 
-  const error = await readMistralError(response);
+  const error = await readMistralError(response, signal);
   if (response.status === 429) {
     throw new ProviderRequestError(429, error.message);
   }
@@ -623,8 +656,8 @@ async function assertMistralResponse(response: Response, phase: MistralRequestPh
   throw new ProviderRequestError(response.status || 502, error.message);
 }
 
-async function readMistralError(response: Response): Promise<{ type: string; message: string }> {
-  const rawText = (await readProviderErrorTextBody(response, "mistral_ai error response")).trim();
+async function readMistralError(response: Response, signal: AbortSignal): Promise<{ type: string; message: string }> {
+  const rawText = (await readProviderErrorTextBody(response, "mistral_ai error response", signal)).trim();
   const fallbackMessage = `mistral_ai request failed with ${response.status}`;
 
   if (!rawText) {
