@@ -61,13 +61,13 @@ const search = defineProviderAction("keenable", {
         {
           title: s.string("Page title."),
           url: s.string("Page URL."),
-          description: s.string("Page description."),
+          description: s.string("Deprecated and empty when present; use snippet."),
           snippet: s.string("Relevant page excerpt, when available."),
           published_at: s.string("Publication time as an ISO 8601 timestamp, when available."),
           acquired_at: s.string("Indexing time as an ISO 8601 timestamp, when available."),
         },
         {
-          optional: ["snippet", "published_at", "acquired_at"],
+          optional: ["description", "snippet", "published_at", "acquired_at"],
           additionalProperties: true,
         },
       ),
