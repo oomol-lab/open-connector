@@ -9,7 +9,7 @@ import {
   optionalString,
   requiredString,
 } from "../../core/cast.ts";
-import { ProviderRequestError } from "../provider-runtime.ts";
+import { ProviderRequestError, readProviderErrorBody, runProviderRequest } from "../provider-runtime.ts";
 
 const amaraApiBaseUrl = "https://amara.org/api";
 
@@ -745,22 +745,24 @@ async function amaraRequest(input: AmaraRequestInput, context: AmaraActionContex
     headers["content-type"] = "application/json";
   }
 
-  const response = await context.fetcher(url, {
-    method: input.method ?? "GET",
-    headers,
-    body: input.body ? JSON.stringify(input.body) : undefined,
-    signal: context.signal,
+  return runProviderRequest({ label: "Amara", signal: context.signal }, async (signal) => {
+    const response = await context.fetcher(url, {
+      method: input.method ?? "GET",
+      headers,
+      body: input.body ? JSON.stringify(input.body) : undefined,
+      signal,
+    });
+
+    await assertAmaraResponse(response, mode, signal);
+
+    if (input.responseType === "empty" || response.status === 204) {
+      return null;
+    }
+    if (input.responseType === "text") {
+      return response.text();
+    }
+    return response.json();
   });
-
-  await assertAmaraResponse(response, mode);
-
-  if (input.responseType === "empty" || response.status === 204) {
-    return null;
-  }
-  if (input.responseType === "text") {
-    return response.text();
-  }
-  return response.json();
 }
 
 function buildAmaraUrl(path: string, query?: Record<string, string | number | boolean | undefined>) {
@@ -923,43 +925,40 @@ function requireBoolean(input: JsonRecord, key: string) {
   return value;
 }
 
-async function assertAmaraResponse(response: Response, mode: "validate" | "execute") {
+async function assertAmaraResponse(response: Response, mode: "validate" | "execute", signal: AbortSignal) {
   if (response.ok) {
     return;
   }
 
-  const error = await readAmaraError(response);
+  const message = await readAmaraErrorMessage(response, signal);
 
   if (response.status === 429) {
-    throw new ProviderRequestError(429, error.message);
+    throw new ProviderRequestError(429, message);
   }
   if (mode === "validate" && (response.status === 401 || response.status === 403)) {
-    throw new ProviderRequestError(400, error.message);
+    throw new ProviderRequestError(400, message);
   }
   if (mode === "execute" && response.status === 401) {
-    throw new ProviderRequestError(401, error.message);
+    throw new ProviderRequestError(401, message);
   }
   if (response.status === 400 || response.status === 404) {
-    throw new ProviderRequestError(response.status, error.message);
+    throw new ProviderRequestError(response.status, message);
   }
   if (response.status === 403) {
-    throw new ProviderRequestError(403, error.message);
+    throw new ProviderRequestError(403, message);
   }
 
-  throw new ProviderRequestError(response.status || 500, error.message);
+  throw new ProviderRequestError(response.status || 500, message);
 }
 
-async function readAmaraError(response: Response) {
-  try {
-    const payload = (await response.json()) as JsonRecord;
-    const detail = optionalString(payload.detail);
-    const description = optionalString(payload.description);
-    const error = optionalString(payload.error);
-    const message = detail ?? description ?? error ?? `amara request failed with ${response.status}`;
-    const code = optionalString(payload.code) ?? optionalString(payload.error_code);
-    return { code, message };
-  } catch {
-    const message = (await response.text().catch(() => "")) || `amara request failed with ${response.status}`;
-    return { code: undefined, message };
-  }
+async function readAmaraErrorMessage(response: Response, signal: AbortSignal) {
+  const payload = await readProviderErrorBody(response, "amara", signal);
+  const record = optionalRecord(payload);
+  return (
+    optionalString(record?.detail) ??
+    optionalString(record?.description) ??
+    optionalString(record?.error) ??
+    optionalString(payload) ??
+    `amara request failed with ${response.status}`
+  );
 }

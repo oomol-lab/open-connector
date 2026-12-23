@@ -170,3 +170,7 @@ html[lang="zh-TW"] {
     "SF Pro TC", "SF Pro Text", "PingFang TC", "Hiragino Sans CNS", "Segoe UI", "Microsoft JhengHei UI",
     "Microsoft JhengHei", "Noto Sans CJK TC", "Noto Sans TC", "Source Han Sans TC", system-ui, sans-serif;
 }
+/* Korean puts spaces between words, so wrap there instead of inside a word. */
+html[lang="ko"] {
+  word-break: keep-all;
+}

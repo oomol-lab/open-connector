@@ -3,6 +3,7 @@ import { createAppI18n, resolveInitialLang, supportedLangs } from "./i18n";
 import en from "./locales/en.json";
 import fr from "./locales/fr.json";
 import ja from "./locales/ja.json";
+import ko from "./locales/ko.json";
 import ru from "./locales/ru.json";
 import zhCN from "./locales/zh-CN.json";
 import zhTW from "./locales/zh-TW.json";
@@ -41,6 +42,7 @@ describe("resolveInitialLang", () => {
   it("matches a detected language against its region sub-tag", () => {
     expect(resolveInitialLang({ storedLang: null, detectedLang: "en-US" })).toBe("en");
     expect(resolveInitialLang({ storedLang: null, detectedLang: "fr-CA" })).toBe("fr");
+    expect(resolveInitialLang({ storedLang: null, detectedLang: "ko-KR" })).toBe("ko");
   });
 
   it("resolves Traditional Chinese regions and scripts to zh-TW", () => {
@@ -63,7 +65,12 @@ describe("resolveInitialLang", () => {
   });
 
   it("falls back to English for unsupported values", () => {
-    expect(resolveInitialLang({ storedLang: "de", detectedLang: "ko" })).toBe("en");
+    expect(resolveInitialLang({ storedLang: "de", detectedLang: "es" })).toBe("en");
+  });
+
+  it("does not match a language that only shares a prefix with a supported one", () => {
+    // Konkani (kok) is not Korean (ko).
+    expect(resolveInitialLang({ storedLang: null, detectedLang: "kok-IN" })).toBe("en");
   });
 });
 
@@ -71,6 +78,7 @@ describe("createAppI18n", () => {
   it("creates an i18n instance with app translations", () => {
     const french = createAppI18n("fr");
     const japanese = createAppI18n("ja");
+    const korean = createAppI18n("ko");
     const russian = createAppI18n("ru");
     const simplifiedChinese = createAppI18n("zh-CN");
     const traditionalChinese = createAppI18n("zh-TW");
@@ -80,6 +88,10 @@ describe("createAppI18n", () => {
     expect(french.t("language.fr")).toBe("Français");
     expect(french.t("providers.categories.all")).toBe("Toutes les catégories");
     expect(japanese.t("providers.categories.all")).toBe("すべてのカテゴリー");
+    expect(korean.lang).toBe("ko");
+    expect(korean.t("nav.providers")).toBe("프로바이더");
+    expect(korean.t("language.ko")).toBe("한국어");
+    expect(korean.t("providers.categories.all")).toBe("모든 카테고리");
     expect(russian.lang).toBe("ru");
     expect(russian.t("nav.providers")).toBe("Провайдеры");
     expect(russian.t("language.ru")).toBe("Русский");
@@ -89,7 +101,7 @@ describe("createAppI18n", () => {
     expect(traditionalChinese.t("nav.providers")).toBe("服務提供者");
     expect(traditionalChinese.t("language.zh-TW")).toBe("繁體中文");
     expect(traditionalChinese.t("providers.categories.all")).toBe("所有分類");
-    expect(supportedLangs).toEqual(["en", "zh-CN", "zh-TW", "ja", "ru", "fr"]);
+    expect(supportedLangs).toEqual(["en", "zh-CN", "zh-TW", "ja", "ru", "fr", "ko"]);
   });
 });
 
@@ -130,7 +142,7 @@ describe("locales", () => {
   // reordering is the translation ("Local MCP client" -> "Client MCP local").
   // The heuristic cannot separate that from a locale fronting a Latin acronym
   // ("MCP URL" -> ru "URL MCP"), so such a value goes on englishTerms above.
-  const nonLatinScriptLangs = new Set(["zh-CN", "zh-TW", "ja", "ru"]);
+  const nonLatinScriptLangs = new Set(["zh-CN", "zh-TW", "ja", "ru", "ko"]);
 
   it.each([
     ["zh-CN", zhCN],
@@ -138,6 +150,7 @@ describe("locales", () => {
     ["ja", ja],
     ["ru", ru],
     ["fr", fr],
+    ["ko", ko],
   ] satisfies [string, LocaleTree][])(
     "%s matches the en keys and placeholders and leaves no multi-word English value untranslated",
     (lang, locale) => {

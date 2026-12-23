@@ -1,10 +1,18 @@
+import type { ProviderFetch } from "../provider-runtime.ts";
+
 import { optionalRecord, optionalString } from "../../core/cast.ts";
-import { ProviderRequestError, providerInputError } from "../provider-runtime.ts";
+import { ProviderRequestError, providerInputError, runProviderRequest } from "../provider-runtime.ts";
 
 export const dopplerApiBaseUrl = "https://api.doppler.com";
 
 type DopplerRequestPhase = "validate" | "execute";
 type DopplerQueryValue = string | number | boolean | readonly string[] | undefined;
+
+export interface DopplerActionContext {
+  accessToken: string;
+  fetcher: ProviderFetch;
+  signal?: AbortSignal;
+}
 
 interface DopplerRequestInput {
   method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
@@ -12,21 +20,20 @@ interface DopplerRequestInput {
   query?: Record<string, DopplerQueryValue>;
   body?: Record<string, unknown>;
   headers?: Record<string, string>;
+  timeoutMs?: number;
 }
 
 export async function dopplerRequest(
-  accessToken: string,
+  context: DopplerActionContext,
   input: DopplerRequestInput,
-  fetcher: typeof fetch,
   phase: DopplerRequestPhase,
 ): Promise<unknown> {
-  return (await dopplerRequestWithResponse(accessToken, input, fetcher, phase)).payload;
+  return (await dopplerRequestWithResponse(context, input, phase)).payload;
 }
 
 export async function dopplerRequestWithResponse(
-  accessToken: string,
+  context: DopplerActionContext,
   input: DopplerRequestInput,
-  fetcher: typeof fetch,
   phase: DopplerRequestPhase,
 ): Promise<{ response: Response; payload: unknown }> {
   const url = new URL(input.path, dopplerApiBaseUrl);
@@ -43,30 +50,27 @@ export async function dopplerRequestWithResponse(
     url.searchParams.set(key, String(value));
   }
 
-  let response: Response;
-  let payload: unknown;
-  try {
-    const headers: Record<string, string> = {
-      Authorization: `Bearer ${accessToken}`,
-      accept: "application/json",
-    };
-    mergeHeaders(headers, input.headers);
-    if (input.body !== undefined) {
-      headers["content-type"] = "application/json";
-    }
-
-    response = await fetcher(url, {
-      method: input.method ?? "GET",
-      headers,
-      body: input.body === undefined ? undefined : JSON.stringify(input.body),
-    });
-    payload = await readDopplerPayload(response);
-  } catch (error) {
-    throw new ProviderRequestError(
-      502,
-      error instanceof Error ? `Doppler request failed: ${error.message}` : "Doppler request failed",
-    );
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${context.accessToken}`,
+    accept: "application/json",
+  };
+  mergeHeaders(headers, input.headers);
+  if (input.body !== undefined) {
+    headers["content-type"] = "application/json";
   }
+
+  const { response, payload } = await runProviderRequest(
+    { label: "Doppler", signal: context.signal, timeoutMs: input.timeoutMs },
+    async (signal) => {
+      const response = await context.fetcher(url, {
+        method: input.method ?? "GET",
+        headers,
+        body: input.body === undefined ? undefined : JSON.stringify(input.body),
+        signal,
+      });
+      return { response, payload: await readDopplerPayload(response) };
+    },
+  );
 
   if (!response.ok) {
     throw createDopplerError(response, payload, phase);

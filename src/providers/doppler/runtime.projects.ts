@@ -1,82 +1,72 @@
 import type { CredentialValidationResult } from "../../core/types.ts";
 import type { ProviderActionHandlerSubset } from "../provider-executors.ts";
+import type { DopplerActionContext } from "./runtime.shared.ts";
 
 import { nullableString, optionalBoolean, optionalRecord, optionalString, compactObject } from "../../core/cast.ts";
 import { ProviderRequestError } from "../provider-runtime.ts";
 import { dopplerApiBaseUrl, dopplerRequest, readArray, readObject } from "./runtime.shared.ts";
 
-interface DopplerProjectActionContext {
-  accessToken: string;
-  fetcher: typeof fetch;
-}
-
-type DopplerProjectActionHandler = (
-  input: Record<string, unknown>,
-  context: DopplerProjectActionContext,
-) => Promise<unknown>;
+type DopplerProjectActionHandler = (input: Record<string, unknown>, context: DopplerActionContext) => Promise<unknown>;
 
 export const dopplerProjectActionHandlers: ProviderActionHandlerSubset<"doppler", DopplerProjectActionHandler> = {
   get_auth_me(_input, context) {
-    return dopplerGetAuthMe(context.accessToken, context.fetcher);
+    return dopplerGetAuthMe(context);
   },
   list_projects(input, context) {
-    return dopplerListProjects(input, context.accessToken, context.fetcher);
+    return dopplerListProjects(input, context);
   },
   get_project(input, context) {
-    return dopplerGetProject(input, context.accessToken, context.fetcher);
+    return dopplerGetProject(input, context);
   },
   create_project(input, context) {
-    return dopplerCreateProject(input, context.accessToken, context.fetcher);
+    return dopplerCreateProject(input, context);
   },
   update_project(input, context) {
-    return dopplerUpdateProject(input, context.accessToken, context.fetcher);
+    return dopplerUpdateProject(input, context);
   },
   delete_project(input, context) {
-    return dopplerDeleteProject(input, context.accessToken, context.fetcher);
+    return dopplerDeleteProject(input, context);
   },
   list_environments(input, context) {
-    return dopplerListEnvironments(input, context.accessToken, context.fetcher);
+    return dopplerListEnvironments(input, context);
   },
   get_environment(input, context) {
-    return dopplerGetEnvironment(input, context.accessToken, context.fetcher);
+    return dopplerGetEnvironment(input, context);
   },
   create_environment(input, context) {
-    return dopplerCreateEnvironment(input, context.accessToken, context.fetcher);
+    return dopplerCreateEnvironment(input, context);
   },
   update_environment(input, context) {
-    return dopplerUpdateEnvironment(input, context.accessToken, context.fetcher);
+    return dopplerUpdateEnvironment(input, context);
   },
   delete_environment(input, context) {
-    return dopplerDeleteEnvironment(input, context.accessToken, context.fetcher);
+    return dopplerDeleteEnvironment(input, context);
   },
   list_configs(input, context) {
-    return dopplerListConfigs(input, context.accessToken, context.fetcher);
+    return dopplerListConfigs(input, context);
   },
   get_config(input, context) {
-    return dopplerGetConfig(input, context.accessToken, context.fetcher);
+    return dopplerGetConfig(input, context);
   },
   create_config(input, context) {
-    return dopplerCreateConfig(input, context.accessToken, context.fetcher);
+    return dopplerCreateConfig(input, context);
   },
   update_config(input, context) {
-    return dopplerUpdateConfig(input, context.accessToken, context.fetcher);
+    return dopplerUpdateConfig(input, context);
   },
   delete_config(input, context) {
-    return dopplerDeleteConfig(input, context.accessToken, context.fetcher);
+    return dopplerDeleteConfig(input, context);
   },
   clone_config(input, context) {
-    return dopplerCloneConfig(input, context.accessToken, context.fetcher);
+    return dopplerCloneConfig(input, context);
   },
   set_config_inheritable(input, context) {
-    return dopplerSetConfigInheritable(input, context.accessToken, context.fetcher);
+    return dopplerSetConfigInheritable(input, context);
   },
 };
 
-export async function validateDopplerCredential(
-  accessToken: string,
-  fetcher: typeof fetch,
-): Promise<CredentialValidationResult> {
-  const token = await fetchCurrentToken(accessToken, fetcher, "validate");
+export async function validateDopplerCredential(context: DopplerActionContext): Promise<CredentialValidationResult> {
+  const token = await fetchCurrentToken(context, "validate");
   const tokenSlug = optionalString(token.slug);
   const tokenPreview = optionalString(token.token_preview);
 
@@ -102,13 +92,13 @@ export async function validateDopplerCredential(
   };
 }
 
-async function dopplerGetAuthMe(accessToken: string, fetcher: typeof fetch) {
-  return normalizeToken(await fetchCurrentToken(accessToken, fetcher, "execute"));
+async function dopplerGetAuthMe(context: DopplerActionContext) {
+  return normalizeToken(await fetchCurrentToken(context, "execute"));
 }
 
-async function dopplerListProjects(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function dopplerListProjects(input: Record<string, unknown>, context: DopplerActionContext) {
   const payload = await dopplerRequest(
-    accessToken,
+    context,
     {
       path: "/v3/projects",
       query: {
@@ -116,7 +106,6 @@ async function dopplerListProjects(input: Record<string, unknown>, accessToken: 
         per_page: asOptionalNumber(input.perPage),
       },
     },
-    fetcher,
     "execute",
   );
   const record = readObject(payload, "projects list");
@@ -128,14 +117,13 @@ async function dopplerListProjects(input: Record<string, unknown>, accessToken: 
   });
 }
 
-async function dopplerGetProject(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function dopplerGetProject(input: Record<string, unknown>, context: DopplerActionContext) {
   const project = asRequiredString(input.project, "project");
   const payload = await dopplerRequest(
-    accessToken,
+    context,
     {
       path: `/v3/projects/${encodeURIComponent(project)}`,
     },
-    fetcher,
     "execute",
   );
   const record = readObject(payload, "project");
@@ -146,9 +134,9 @@ async function dopplerGetProject(input: Record<string, unknown>, accessToken: st
   };
 }
 
-async function dopplerCreateProject(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function dopplerCreateProject(input: Record<string, unknown>, context: DopplerActionContext) {
   const payload = await dopplerRequest(
-    accessToken,
+    context,
     {
       method: "POST",
       path: "/v3/projects",
@@ -157,7 +145,6 @@ async function dopplerCreateProject(input: Record<string, unknown>, accessToken:
         description: optionalString(input.description),
       }),
     },
-    fetcher,
     "execute",
   );
   const record = readObject(payload, "created project");
@@ -167,9 +154,9 @@ async function dopplerCreateProject(input: Record<string, unknown>, accessToken:
   };
 }
 
-async function dopplerUpdateProject(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function dopplerUpdateProject(input: Record<string, unknown>, context: DopplerActionContext) {
   const payload = await dopplerRequest(
-    accessToken,
+    context,
     {
       method: "POST",
       path: "/v3/projects/project",
@@ -179,7 +166,6 @@ async function dopplerUpdateProject(input: Record<string, unknown>, accessToken:
         description: optionalString(input.description),
       }),
     },
-    fetcher,
     "execute",
   );
   const record = readObject(payload, "updated project");
@@ -189,9 +175,9 @@ async function dopplerUpdateProject(input: Record<string, unknown>, accessToken:
   };
 }
 
-async function dopplerDeleteProject(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function dopplerDeleteProject(input: Record<string, unknown>, context: DopplerActionContext) {
   const payload = await dopplerRequest(
-    accessToken,
+    context,
     {
       method: "DELETE",
       path: "/v3/projects/project",
@@ -199,23 +185,21 @@ async function dopplerDeleteProject(input: Record<string, unknown>, accessToken:
         project: asRequiredInputString(input.project, "project"),
       },
     },
-    fetcher,
     "execute",
   );
 
   return normalizeSuccessResult(payload);
 }
 
-async function dopplerListEnvironments(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function dopplerListEnvironments(input: Record<string, unknown>, context: DopplerActionContext) {
   const payload = await dopplerRequest(
-    accessToken,
+    context,
     {
       path: "/v3/environments",
       query: {
         project: asRequiredInputString(input.project, "project"),
       },
     },
-    fetcher,
     "execute",
   );
   const record = readObject(payload, "environments list");
@@ -227,9 +211,9 @@ async function dopplerListEnvironments(input: Record<string, unknown>, accessTok
   });
 }
 
-async function dopplerGetEnvironment(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function dopplerGetEnvironment(input: Record<string, unknown>, context: DopplerActionContext) {
   const payload = await dopplerRequest(
-    accessToken,
+    context,
     {
       path: "/v3/environments/environment",
       query: {
@@ -237,7 +221,6 @@ async function dopplerGetEnvironment(input: Record<string, unknown>, accessToken
         environment: asRequiredInputString(input.environment, "environment"),
       },
     },
-    fetcher,
     "execute",
   );
   const record = readObject(payload, "environment");
@@ -247,9 +230,9 @@ async function dopplerGetEnvironment(input: Record<string, unknown>, accessToken
   };
 }
 
-async function dopplerCreateEnvironment(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function dopplerCreateEnvironment(input: Record<string, unknown>, context: DopplerActionContext) {
   const payload = await dopplerRequest(
-    accessToken,
+    context,
     {
       method: "POST",
       path: "/v3/environments",
@@ -262,7 +245,6 @@ async function dopplerCreateEnvironment(input: Record<string, unknown>, accessTo
         personal_configs: optionalBoolean(input.personalConfigs),
       }),
     },
-    fetcher,
     "execute",
   );
   const record = readObject(payload, "created environment");
@@ -272,9 +254,9 @@ async function dopplerCreateEnvironment(input: Record<string, unknown>, accessTo
   };
 }
 
-async function dopplerUpdateEnvironment(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function dopplerUpdateEnvironment(input: Record<string, unknown>, context: DopplerActionContext) {
   const payload = await dopplerRequest(
-    accessToken,
+    context,
     {
       method: "PUT",
       path: "/v3/environments/environment",
@@ -288,7 +270,6 @@ async function dopplerUpdateEnvironment(input: Record<string, unknown>, accessTo
         personal_configs: optionalBoolean(input.personalConfigs),
       }),
     },
-    fetcher,
     "execute",
   );
   const record = readObject(payload, "updated environment");
@@ -298,9 +279,9 @@ async function dopplerUpdateEnvironment(input: Record<string, unknown>, accessTo
   };
 }
 
-async function dopplerDeleteEnvironment(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function dopplerDeleteEnvironment(input: Record<string, unknown>, context: DopplerActionContext) {
   const payload = await dopplerRequest(
-    accessToken,
+    context,
     {
       method: "DELETE",
       path: "/v3/environments/environment",
@@ -309,16 +290,15 @@ async function dopplerDeleteEnvironment(input: Record<string, unknown>, accessTo
         environment: asRequiredInputString(input.environment, "environment"),
       },
     },
-    fetcher,
     "execute",
   );
 
   return normalizeSuccessResult(payload);
 }
 
-async function dopplerListConfigs(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function dopplerListConfigs(input: Record<string, unknown>, context: DopplerActionContext) {
   const payload = await dopplerRequest(
-    accessToken,
+    context,
     {
       path: "/v3/configs",
       query: {
@@ -328,7 +308,6 @@ async function dopplerListConfigs(input: Record<string, unknown>, accessToken: s
         per_page: asOptionalNumber(input.perPage),
       },
     },
-    fetcher,
     "execute",
   );
   const record = readObject(payload, "configs list");
@@ -340,17 +319,16 @@ async function dopplerListConfigs(input: Record<string, unknown>, accessToken: s
   });
 }
 
-async function dopplerGetConfig(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function dopplerGetConfig(input: Record<string, unknown>, context: DopplerActionContext) {
   const config = asRequiredString(input.config, "config");
   const payload = await dopplerRequest(
-    accessToken,
+    context,
     {
       path: `/v3/configs/${encodeURIComponent(config)}`,
       query: {
         project: asRequiredString(input.project, "project"),
       },
     },
-    fetcher,
     "execute",
   );
   const record = readObject(payload, "config");
@@ -361,9 +339,9 @@ async function dopplerGetConfig(input: Record<string, unknown>, accessToken: str
   };
 }
 
-async function dopplerCreateConfig(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function dopplerCreateConfig(input: Record<string, unknown>, context: DopplerActionContext) {
   const payload = await dopplerRequest(
-    accessToken,
+    context,
     {
       method: "POST",
       path: "/v3/configs",
@@ -373,7 +351,6 @@ async function dopplerCreateConfig(input: Record<string, unknown>, accessToken: 
         name: asRequiredInputString(input.name, "name"),
       },
     },
-    fetcher,
     "execute",
   );
   const record = readObject(payload, "created config");
@@ -383,9 +360,9 @@ async function dopplerCreateConfig(input: Record<string, unknown>, accessToken: 
   };
 }
 
-async function dopplerUpdateConfig(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function dopplerUpdateConfig(input: Record<string, unknown>, context: DopplerActionContext) {
   const payload = await dopplerRequest(
-    accessToken,
+    context,
     {
       method: "POST",
       path: "/v3/configs/config",
@@ -395,7 +372,6 @@ async function dopplerUpdateConfig(input: Record<string, unknown>, accessToken: 
         name: asRequiredInputString(input.name, "name"),
       },
     },
-    fetcher,
     "execute",
   );
   const record = readObject(payload, "updated config");
@@ -405,9 +381,9 @@ async function dopplerUpdateConfig(input: Record<string, unknown>, accessToken: 
   };
 }
 
-async function dopplerDeleteConfig(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function dopplerDeleteConfig(input: Record<string, unknown>, context: DopplerActionContext) {
   const payload = await dopplerRequest(
-    accessToken,
+    context,
     {
       method: "DELETE",
       path: "/v3/configs/config",
@@ -416,16 +392,15 @@ async function dopplerDeleteConfig(input: Record<string, unknown>, accessToken: 
         config: asRequiredInputString(input.config, "config"),
       },
     },
-    fetcher,
     "execute",
   );
 
   return normalizeSuccessResult(payload);
 }
 
-async function dopplerCloneConfig(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function dopplerCloneConfig(input: Record<string, unknown>, context: DopplerActionContext) {
   const payload = await dopplerRequest(
-    accessToken,
+    context,
     {
       method: "POST",
       path: "/v3/configs/config/clone",
@@ -435,7 +410,6 @@ async function dopplerCloneConfig(input: Record<string, unknown>, accessToken: s
         name: asRequiredInputString(input.name, "name"),
       },
     },
-    fetcher,
     "execute",
   );
   const record = readObject(payload, "cloned config");
@@ -445,9 +419,9 @@ async function dopplerCloneConfig(input: Record<string, unknown>, accessToken: s
   };
 }
 
-async function dopplerSetConfigInheritable(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function dopplerSetConfigInheritable(input: Record<string, unknown>, context: DopplerActionContext) {
   const payload = await dopplerRequest(
-    accessToken,
+    context,
     {
       method: "POST",
       path: "/v3/configs/config/inheritable",
@@ -457,7 +431,6 @@ async function dopplerSetConfigInheritable(input: Record<string, unknown>, acces
         inheritable: asRequiredBoolean(input.inheritable, "inheritable"),
       },
     },
-    fetcher,
     "execute",
   );
   const record = readObject(payload, "config inheritable");
@@ -468,13 +441,12 @@ async function dopplerSetConfigInheritable(input: Record<string, unknown>, acces
   };
 }
 
-async function fetchCurrentToken(accessToken: string, fetcher: typeof fetch, phase: "validate" | "execute") {
+async function fetchCurrentToken(context: DopplerActionContext, phase: "validate" | "execute") {
   const payload = await dopplerRequest(
-    accessToken,
+    context,
     {
       path: "/v3/me",
     },
-    fetcher,
     phase,
   );
 
