@@ -10,7 +10,7 @@ import type {
 } from "./model";
 import type { CSSProperties, ComponentType, ReactNode, SubmitEvent } from "react";
 
-import { useTranslate } from "@embra/i18n/react";
+import { useLang, useTranslate } from "@embra/i18n/react";
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -166,14 +166,16 @@ interface ConnectionFormProps {
   onRefresh(): void;
   onConfigureOAuthClient(): void;
   onOAuthClientModeChange(mode: OAuthClientMode): void;
+  onCancelReconnect?(): void;
   onConnectionPendingChange?(connectionName?: string): void;
 }
 
 interface ConnectionManagerProps {
   connections: ConnectionRecord[];
   selectedConnectionName?: string;
-  creating: boolean;
   canAdd: boolean;
+  onRefresh(): void;
+  onConfigureOAuthClient(): void;
   onSelect(connectionName: string): void;
   onAdd(): void;
   onClearSelection(): void;
@@ -1082,7 +1084,8 @@ function ProviderNotFound(props: { service: string }): ReactNode {
 
 function ProviderDetail(props: ProviderDetailProps): ReactNode {
   const t = useTranslate();
-  const [selectedConnectionName, setSelectedConnectionName] = useState<string>();
+  const [selection, setSelection] = useState<{ name: string; authorizationId?: string }>();
+  const selectedConnectionName = selection?.name;
   const [creatingConnection, setCreatingConnection] = useState(props.connections.length === 0);
   const [newConnectionName, setNewConnectionName] = useState(
     props.connections.length === 0 ? defaultConnectionName : "",
@@ -1105,6 +1108,7 @@ function ProviderDetail(props: ProviderDetailProps): ReactNode {
     props.oauthConfig?.oauthSource?.mode === "saas" ||
     Boolean(selectedConnection?.saas);
   const supportsCredentialConnections = props.provider.auth.some((auth) => shouldShowConnectionActions(auth));
+  const reconnecting = locallyAvailable && selectedConnection && isLocalOAuth(selectedConnection);
   const connectionEditorOpen = !supportsCredentialConnections || creatingConnection || selectedConnection != null;
   const formConnectionName = creatingConnection ? newConnectionName.trim() : (selectedConnectionName ?? "");
   const newConnectionNameError = creatingConnection
@@ -1118,7 +1122,7 @@ function ProviderDetail(props: ProviderDetailProps): ReactNode {
         ? t("providers.connectionDescriptions.adding")
         : selectedConnection
           ? t("providers.connectionDescriptions.connected", {
-              authType: selectedConnection.authType,
+              authType: authTypeLabel(selectedConnection.authType, t),
             })
           : props.connectionStatus.connected
             ? t("providers.connectionDescriptions.saved", { count: props.connections.length })
@@ -1127,10 +1131,18 @@ function ProviderDetail(props: ProviderDetailProps): ReactNode {
               : t("providers.connectionDescriptions.notConnected", { name: props.provider.displayName });
 
   useEffect(() => {
+    if (
+      reconnecting &&
+      selectedConnection.oauthAuthorizationId &&
+      selectedConnection.oauthAuthorizationId !== selection?.authorizationId
+    ) {
+      setSelection(undefined);
+      return;
+    }
     if (creatingConnection && pendingConnectionName) {
       const createdConnection = connectionByName(props.connections, pendingConnectionName);
       if (createdConnection) {
-        setSelectedConnectionName(pendingConnectionName);
+        setSelection(isLocalOAuth(createdConnection) ? undefined : { name: pendingConnectionName });
         setCreatingConnection(false);
         setNewConnectionName("");
         setPendingConnectionName(undefined);
@@ -1142,11 +1154,11 @@ function ProviderDetail(props: ProviderDetailProps): ReactNode {
 
     if (!creatingConnection && selectedConnectionName && !connectionByName(props.connections, selectedConnectionName)) {
       if (props.connections.length === 0) {
-        setSelectedConnectionName(undefined);
+        setSelection(undefined);
         setCreatingConnection(true);
         setNewConnectionName(defaultConnectionName);
       } else {
-        setSelectedConnectionName(undefined);
+        setSelection(undefined);
         setSelectedAuthType(initialAuthType(props.provider, undefined));
         setOAuthClientMode("configured");
       }
@@ -1157,7 +1169,16 @@ function ProviderDetail(props: ProviderDetailProps): ReactNode {
       setCreatingConnection(true);
       setNewConnectionName(defaultConnectionName);
     }
-  }, [creatingConnection, pendingConnectionName, props.connections, props.provider, selectedConnectionName]);
+  }, [
+    creatingConnection,
+    pendingConnectionName,
+    props.connections,
+    props.provider,
+    selectedConnectionName,
+    reconnecting,
+    selectedConnection,
+    selection,
+  ]);
 
   useEffect(() => {
     setSelectedAuthType(initialAuthType(props.provider, selectedConnection));
@@ -1165,7 +1186,7 @@ function ProviderDetail(props: ProviderDetailProps): ReactNode {
 
   function selectConnection(connectionName: string): void {
     const connection = connectionByName(props.connections, connectionName);
-    setSelectedConnectionName(connectionName);
+    setSelection({ name: connectionName, authorizationId: connection?.oauthAuthorizationId });
     setCreatingConnection(false);
     setNewConnectionName("");
     setSelectedAuthType(initialAuthType(props.provider, connection));
@@ -1173,7 +1194,7 @@ function ProviderDetail(props: ProviderDetailProps): ReactNode {
   }
 
   function startNewConnection(): void {
-    setSelectedConnectionName(undefined);
+    setSelection(undefined);
     setCreatingConnection(true);
     setNewConnectionName("");
     setPendingConnectionName(undefined);
@@ -1189,7 +1210,7 @@ function ProviderDetail(props: ProviderDetailProps): ReactNode {
   }
 
   function clearConnectionSelection(): void {
-    setSelectedConnectionName(undefined);
+    setSelection(undefined);
     setCreatingConnection(false);
     setNewConnectionName("");
     setPendingConnectionName(undefined);
@@ -1253,8 +1274,16 @@ function ProviderDetail(props: ProviderDetailProps): ReactNode {
         <section className="detail-panel provider-detail-card provider-connection-card">
           <div className="provider-panel-title-row">
             <div>
-              <h3>{t("providers.connection")}</h3>
-              <p>{connectionDescription}</p>
+              <h3>
+                {reconnecting
+                  ? t("providers.buttons.reconnectProvider", { name: props.provider.displayName })
+                  : t("providers.connection")}
+              </h3>
+              {reconnecting ? (
+                <p className="wrap-anywhere">{connectionDisplayLabel(selectedConnection)}</p>
+              ) : !connectionEditorOpen && props.connections.every(isLocalOAuth) ? null : (
+                <p>{connectionDescription}</p>
+              )}
             </div>
             {connectionEditorOpen && locallyAvailable && hasMultipleAuthMethods ? (
               <ToggleGroup
@@ -1318,11 +1347,14 @@ function ProviderDetail(props: ProviderDetailProps): ReactNode {
             </div>
           ) : null}
           {supportsCredentialConnections &&
-          (props.connections.length > 0 || (!creatingConnection && locallyAvailable)) ? (
+          !reconnecting &&
+          !creatingConnection &&
+          (props.connections.length > 0 || locallyAvailable) ? (
             <ConnectionManager
               connections={props.connections}
               selectedConnectionName={selectedConnectionName}
-              creating={creatingConnection}
+              onRefresh={props.onRefresh}
+              onConfigureOAuthClient={() => setOAuthAppDialogOpen(true)}
               canAdd={locallyAvailable}
               onSelect={selectConnection}
               onAdd={startNewConnection}
@@ -1333,7 +1365,6 @@ function ProviderDetail(props: ProviderDetailProps): ReactNode {
             <UnavailableProviderConnection
               provider={props.provider}
               connection={selectedConnection}
-              connectionName={formConnectionName}
               onRefresh={props.onRefresh}
             />
           ) : selectedAuth ? (
@@ -1349,6 +1380,7 @@ function ProviderDetail(props: ProviderDetailProps): ReactNode {
               onRefresh={props.onRefresh}
               onConfigureOAuthClient={() => setOAuthAppDialogOpen(true)}
               onOAuthClientModeChange={changeOAuthClientMode}
+              onCancelReconnect={reconnecting ? clearConnectionSelection : undefined}
               onConnectionPendingChange={creatingConnection ? setPendingConnectionName : undefined}
             >
               {creatingConnection && supportsCredentialConnections ? (
@@ -1607,7 +1639,13 @@ export function oauthAuthorizationRequestBody(
   return body;
 }
 
+function isLocalOAuth(connection: ConnectionRecord): boolean {
+  return connection.authType === "oauth2" && !connection.saas;
+}
+
 function ConnectionManager(props: ConnectionManagerProps): ReactNode {
+  const locale = useLang();
+  const [pending, setPending] = useState(false);
   const t = useTranslate();
   return (
     <div className="connection-manager">
@@ -1615,7 +1653,7 @@ function ConnectionManager(props: ConnectionManagerProps): ReactNode {
         <div className="connection-list" aria-label={t("providers.savedConnections")}>
           {props.connections.map((connection) => {
             const connectionName = connectionNameOf(connection);
-            const selected = !props.creating && connectionName === props.selectedConnectionName;
+            const selected = connectionName === props.selectedConnectionName;
             return (
               <div key={connection.id ?? `${connection.service}:${connectionName}`} className="connection-list-item">
                 <div className="connection-list-copy">
@@ -1626,46 +1664,74 @@ function ConnectionManager(props: ConnectionManagerProps): ReactNode {
                     ) : null}
                   </div>
                   <small>
-                    {authTypeLabel(connection.authType, t)}
-                    {connection.authType === "oauth2" ? " · " + t(connection.saas ? "saas.remote" : "saas.local") : ""}
+                    {connection.authType === "oauth2"
+                      ? t(connection.saas ? "saas.remote" : "saas.local")
+                      : authTypeLabel(connection.authType, t)}
                   </small>
                   {connection.sharedWith?.length ? (
                     <small>
-                      {t("providers.connectServices.sharedWith", { services: connection.sharedWith.join(", ") })}
+                      {t("providers.connectServices.sharedWith", {
+                        services: new Intl.ListFormat(locale).format(connection.sharedWith.map(googleServiceName)),
+                      })}
                     </small>
                   ) : null}
                 </div>
-                <Button
-                  variant={selected ? "default" : "outline"}
-                  size="sm"
-                  type="button"
-                  aria-pressed={selected}
-                  disabled={selected}
-                  onClick={() => props.onSelect(connectionName)}
-                >
-                  {t(selected ? "providers.buttons.selected" : "providers.buttons.manageConnection")}
-                </Button>
+                {props.canAdd && isLocalOAuth(connection) ? (
+                  <div className="connection-manager-actions">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={pending}
+                      onClick={() => props.onSelect(connectionName)}
+                    >
+                      {t("providers.buttons.reconnect")}
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={props.onConfigureOAuthClient}>
+                      <Settings size={16} />
+                      {t("saas.authorizationSettings")}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="text-destructive"
+                      disabled={pending}
+                      onClick={() => {
+                        if (
+                          window.confirm(
+                            t("providers.connectionMessages.confirmDisconnect", {
+                              name: connectionDisplayLabel(connection),
+                            }),
+                          )
+                        ) {
+                          void disconnect(connection, props.onRefresh, setPending, t);
+                        }
+                      }}
+                    >
+                      <Trash2 size={16} />
+                      {t("providers.buttons.disconnect")}
+                    </Button>
+                  </div>
+                ) : (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    type="button"
+                    onClick={selected ? props.onClearSelection : () => props.onSelect(connectionName)}
+                  >
+                    {t(selected ? "providers.buttons.clearSelection" : "providers.buttons.manageConnection")}
+                  </Button>
+                )}
               </div>
             );
           })}
         </div>
       ) : null}
 
-      {!props.creating ? (
-        <div className="connection-manager-actions">
-          {props.canAdd ? (
-            <Button className="connection-add-button" variant="outline" type="button" onClick={props.onAdd}>
-              <Plus size={16} />
-              {t("providers.buttons.addConnection")}
-            </Button>
-          ) : null}
-          {props.selectedConnectionName ? (
-            <Button variant="ghost" type="button" onClick={props.onClearSelection}>
-              <X size={16} />
-              {t("providers.buttons.clearSelection")}
-            </Button>
-          ) : null}
-        </div>
+      {props.canAdd ? (
+        <Button className="connection-add-button" variant="outline" type="button" onClick={props.onAdd}>
+          <Plus size={16} />
+          {t("providers.buttons.addConnection")}
+        </Button>
       ) : null}
     </div>
   );
@@ -1712,33 +1778,40 @@ function ConnectionNameField(props: {
   );
 }
 
+async function disconnect(
+  connection: ConnectionRecord,
+  onRefresh: () => void,
+  setPending: (pending: boolean) => void,
+  t: NonNullable<ReturnType<typeof useTranslate>>,
+  setStatus?: (status: string | null) => void,
+): Promise<void> {
+  setPending(true);
+  setStatus?.(t("providers.connectionMessages.disconnecting"));
+  try {
+    await apiDelete(connectionDeletePath(connection.service, connectionNameOf(connection)));
+    setStatus?.(null);
+    toast.success(t("providers.connectionMessages.disconnectNotice", { name: connectionNameOf(connection) }), {
+      description: connection.saas ? t("providers.connectionMessages.cloudDisconnectNotice") : undefined,
+    });
+    onRefresh();
+  } catch (error) {
+    setStatus?.(error instanceof Error ? error.message : t("providers.connectionMessages.disconnectFailed"));
+    toast.error(t("providers.connectionMessages.disconnectFailed"), {
+      description: error instanceof Error ? error.message : undefined,
+    });
+  } finally {
+    setPending(false);
+  }
+}
+
 function UnavailableProviderConnection(props: {
   provider: ProviderDefinition;
   connection?: AppData["connections"][number];
-  connectionName: string;
   onRefresh(): void;
 }): ReactNode {
   const t = useTranslate();
   const [pending, setPending] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
-
-  async function disconnect(): Promise<void> {
-    setPending(true);
-    setStatus(t("providers.connectionMessages.disconnecting"));
-    try {
-      await apiDelete(connectionDeletePath(props.provider.service, props.connectionName));
-      setStatus(null);
-      toast.success(t("providers.connectionMessages.disconnectNotice", { name: props.connectionName }), {
-        description: props.connection?.saas ? t("providers.connectionMessages.cloudDisconnectNotice") : undefined,
-      });
-      props.onRefresh();
-    } catch (error) {
-      setStatus(error instanceof Error ? error.message : t("providers.connectionMessages.disconnectFailed"));
-      toast.error(t("providers.connectionMessages.disconnectFailed"));
-    } finally {
-      setPending(false);
-    }
-  }
 
   return (
     <div className="form-grid">
@@ -1751,7 +1824,14 @@ function UnavailableProviderConnection(props: {
       </Alert>
       {props.connection ? (
         <div className="button-row">
-          <Button variant="outline" type="button" disabled={pending} onClick={() => void disconnect()}>
+          <Button
+            variant="outline"
+            type="button"
+            disabled={pending}
+            onClick={() =>
+              props.connection && void disconnect(props.connection, props.onRefresh, setPending, t, setStatus)
+            }
+          >
             <Trash2 size={16} />
             {t("providers.buttons.disconnect")}
           </Button>
@@ -1935,24 +2015,6 @@ function ConnectionForm(props: ConnectionFormProps): ReactNode {
     }
   }
 
-  async function disconnect(): Promise<void> {
-    setPending(true);
-    setStatus(t("providers.connectionMessages.disconnecting"));
-    try {
-      await apiDelete(connectionDeletePath(props.provider.service, props.connectionName));
-      setStatus(null);
-      toast.success(t("providers.connectionMessages.disconnectNotice", { name: props.connectionName }), {
-        description: props.connection?.saas ? t("providers.connectionMessages.cloudDisconnectNotice") : undefined,
-      });
-      props.onRefresh();
-    } catch (error) {
-      setStatus(error instanceof Error ? error.message : t("providers.connectionMessages.disconnectFailed"));
-      toast.error(t("providers.connectionMessages.disconnectFailed"));
-    } finally {
-      setPending(false);
-    }
-  }
-
   const showScopes = props.auth.type === "oauth2" && !remote && props.auth.supportsScopeSelection !== false;
   const displayedClient =
     showScopes && !connected && !needsOAuthClient && props.oauthClientMode === "configured"
@@ -2001,6 +2063,15 @@ function ConnectionForm(props: ConnectionFormProps): ReactNode {
               </ToggleGroupItem>
             </ToggleGroup>
           ) : null}
+          {props.onCancelReconnect && props.auth.type === "oauth2" ? (
+            <p className="text-sm text-muted-foreground">
+              {t(
+                props.connection?.sharedWith?.length
+                  ? "providers.connectionMessages.reconnectShared"
+                  : "providers.connectionMessages.reconnectHint",
+              )}
+            </p>
+          ) : null}
           {displayedClient ? (
             <div className="grid min-w-0 gap-2">
               <span className="text-[13px] font-semibold">{t("providers.oauthClientSettings.googleClient")}</span>
@@ -2014,7 +2085,8 @@ function ConnectionForm(props: ConnectionFormProps): ReactNode {
                 </Button>
               </div>
             </div>
-          ) : props.auth.type === "oauth2" ? (
+          ) : props.auth.type === "oauth2" &&
+            (!props.onCancelReconnect || needsOAuthClient || props.oauthClientMode === "manual" || remote) ? (
             <Alert variant={needsOAuthClient ? "warning" : "default"}>
               {needsOAuthClient ? <Settings size={16} /> : <ExternalLink size={16} />}
               <AlertDescription>
@@ -2087,6 +2159,11 @@ function ConnectionForm(props: ConnectionFormProps): ReactNode {
       </div>
       {showActions ? (
         <div className="button-row">
+          {props.onCancelReconnect ? (
+            <Button type="button" variant="outline" disabled={pending} onClick={props.onCancelReconnect}>
+              {t("providers.buttons.cancel")}
+            </Button>
+          ) : null}
           {needsOAuthClient ? (
             <Button type="button" onClick={props.onConfigureOAuthClient}>
               <Settings size={16} />
@@ -2099,6 +2176,7 @@ function ConnectionForm(props: ConnectionFormProps): ReactNode {
                 {submitLabel}
               </Button>
               {!displayedClient &&
+              !props.onCancelReconnect &&
               props.auth.type === "oauth2" &&
               (remote || props.oauthClientMode === "configured") ? (
                 <Button variant="outline" type="button" onClick={props.onConfigureOAuthClient}>
@@ -2108,8 +2186,15 @@ function ConnectionForm(props: ConnectionFormProps): ReactNode {
               ) : null}
             </>
           )}
-          {shouldShowDisconnectAction(props.connection) ? (
-            <Button variant="outline" type="button" disabled={pending} onClick={() => void disconnect()}>
+          {!props.onCancelReconnect && shouldShowDisconnectAction(props.connection) ? (
+            <Button
+              variant="outline"
+              type="button"
+              disabled={pending}
+              onClick={() =>
+                props.connection && void disconnect(props.connection, props.onRefresh, setPending, t, setStatus)
+              }
+            >
               <Trash2 size={16} />
               {t("providers.buttons.disconnect")}
             </Button>

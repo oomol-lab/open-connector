@@ -444,6 +444,7 @@ describe("ProvidersPage route shell", () => {
             authType: "oauth2",
             configured: true,
             default: true,
+            sharedWith: ["googlesheets"],
             profile: { displayName: "personal@example.com" },
             metadata: { accessToken: "must-not-render" },
           },
@@ -463,6 +464,11 @@ describe("ProvidersPage route shell", () => {
 
     expect(markup).toContain("default · personal@example.com");
     expect(markup).toContain("work · work@example.com");
+    expect(markup).toContain("Shares authorization with Google Sheets");
+    expect(markup).toContain(">Reconnect<");
+    expect(markup).toContain("Authorization settings");
+    expect(markup).toContain("Disconnect");
+    expect(markup).not.toContain('class="form-grid connection-form"');
     expect(markup).toContain("2 connections");
     expect(markup).toContain("Add Connection");
     expect(markup).not.toContain("Reconnect Gmail");
