@@ -87,13 +87,13 @@ interface OAuthAuthorizationTarget {
   /** Isolation scope the saved connection will carry; fixed when authorization starts. */
   scope?: string;
   retirementGeneration: string;
+  memberScopes?: string[];
   clientConfig?: OAuthClientSnapshot;
 }
 
 interface PreparedSharedTarget {
   binding: string;
-  target: OAuthAuthorizationTarget;
-  scopes: string[];
+  target: OAuthAuthorizationTarget & { memberScopes: string[] };
 }
 
 interface ConfiguredTarget {
@@ -422,7 +422,6 @@ export class OAuthFlowService {
     const now = new Date();
     const state = crypto.randomUUID();
     const pkceCodeVerifier = auth.pkce ? createPkceCodeVerifier() : undefined;
-    const sharedServices = await Promise.all(shared.map((selection) => this.prepareSharedTarget(selection)));
     const renewal = shared.length
       ? await this.connections.grantRenewal([service, ...shared.map((s) => s.service)], connectionName)
       : undefined;
@@ -431,20 +430,13 @@ export class OAuthFlowService {
         "connection_changed",
         "Restore the original Google OAuth client to reconnect this group.",
       );
+    const sharedServices = await Promise.all(shared.map((selection) => this.prepareSharedTarget(selection, renewal)));
     const clientBinding = batch ? this.getSignInKey(config, input.scope) : undefined;
     if (sharedServices.some((item) => item.binding !== clientBinding))
       throw new OAuthFlowError("invalid_input", "The selected OAuth clients cannot share a sign-in.");
-    const priorScopes = [input, ...shared].every((s) => s.authorizationOptionIds === undefined)
-      ? renewal?.requestedScopes
-      : undefined;
-    const authorizationScopes = priorScopes ?? [
-      ...new Set([
-        ...resolveRequestedOAuthScopes(
-          auth,
-          input.authorizationOptionIds ?? this.clientConfigs.getEffectiveScopes(service, config),
-        ),
-        ...sharedServices.flatMap(({ scopes }) => scopes),
-      ]),
+    const scopes = this.memberScopes(input, config, renewal);
+    const authorizationScopes = [
+      ...new Set([...scopes, ...sharedServices.flatMap(({ target }) => target.memberScopes)]),
     ];
     const redirectUri = this.clientConfigs.expectedRedirectUri(service, config);
     const pending: OAuthAuthorizationState = {
@@ -454,6 +446,7 @@ export class OAuthFlowService {
       retirementGeneration,
       clientBinding,
       renewal,
+      memberScopes: shared.length ? scopes : undefined,
       sharedTargets: shared.length > 0 ? sharedServices.map(({ target }) => target) : undefined,
       state,
       createdAt: now.toISOString(),
@@ -510,9 +503,32 @@ export class OAuthFlowService {
     };
   }
 
+  private memberScopes(
+    input: OAuthAuthorizationStartInput,
+    config: OAuthClientConfig,
+    renewal?: GrantRenewal,
+  ): string[] {
+    const { service, authorizationOptionIds } = input;
+    const auth = this.clientConfigs.getOAuthDefinition(service);
+    const saved = renewal?.members.find((member) => member.service === service)?.requestedScopes;
+    const selected = authorizationOptionIds ?? saved;
+    if (selected) return resolveRequestedOAuthScopes(auth, selected);
+    const defaults = this.clientConfigs.getEffectiveScopes(service, config);
+    if (!renewal) return defaults;
+    // Older grants recorded only the union. Never replay it or expand to newly configured defaults.
+    const prior = new Set(renewal.legacyScopes);
+    return resolveRequestedOAuthScopes(
+      auth,
+      defaults.filter((scope) => prior.has(scope)),
+    );
+  }
+
   /** What a service that joins the sign-in of another one needs when that sign-in completes. */
-  private async prepareSharedTarget(input: OAuthAuthorizationStartInput): Promise<PreparedSharedTarget> {
-    const { service, scope, connectionName, authorizationOptionIds } = input;
+  private async prepareSharedTarget(
+    input: OAuthAuthorizationStartInput,
+    renewal?: GrantRenewal,
+  ): Promise<PreparedSharedTarget> {
+    const { service, scope, connectionName } = input;
     this.connections.assertProviderAvailable(service);
     const config = await this.requireConfig(service);
     return {
@@ -522,11 +538,8 @@ export class OAuthFlowService {
         scope,
         retirementGeneration: await this.connections.getRetirementGeneration(service, connectionName),
         clientConfig: this.clientConfigs.snapshotReferencedClient(config),
+        memberScopes: this.memberScopes(input, config, renewal),
       },
-      scopes: resolveRequestedOAuthScopes(
-        this.clientConfigs.getOAuthDefinition(service),
-        authorizationOptionIds ?? this.clientConfigs.getEffectiveScopes(service, config),
-      ),
     };
   }
 
@@ -757,6 +770,7 @@ export class OAuthFlowService {
                 name: normalizeConnectionName(pending.connectionName),
                 service: target.service,
                 generation: target.retirementGeneration,
+                requestedScopes: target.memberScopes,
                 profile: credential.profile,
                 subject,
               };

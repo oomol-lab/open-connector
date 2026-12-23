@@ -12,6 +12,7 @@ export type OAuthCredential = Extract<ResolvedCredential, { authType: "oauth2" }
 
 export interface GrantReference {
   authType: "oauth_grant";
+  requestedScopes?: string[];
   grantId: string;
   profile: OAuthCredential["profile"];
   metadata: Record<string, unknown>;
@@ -21,6 +22,7 @@ export interface GrantMember {
   service: string;
   name: string;
   generation: string;
+  requestedScopes?: string[];
   profile: OAuthCredential["profile"];
   subject: string;
 }
@@ -41,8 +43,8 @@ export interface GrantRenewal {
   revision: string;
   subject: string;
   clientId: string;
-  requestedScopes?: string[];
-  members: { id: string; revision: string; service: string }[];
+  legacyScopes?: string[];
+  members: { id: string; revision: string; service: string; requestedScopes?: string[] }[];
 }
 
 export interface ProviderGrantStore {

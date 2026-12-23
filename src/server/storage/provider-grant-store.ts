@@ -1,6 +1,7 @@
 import type {
   GrantBinding,
   GrantMember,
+  GrantReference,
   GrantRenewal,
   OAuthCredential,
   ProviderGrant,
@@ -31,12 +32,13 @@ export class SqlProviderGrantStore implements ProviderGrantStore {
   private encodeMember(
     grantId: string,
     credential: OAuthCredential,
-    { profile, subject }: Pick<GrantMember, "profile" | "subject">,
+    { profile, subject, requestedScopes }: Pick<GrantMember, "profile" | "subject" | "requestedScopes">,
   ) {
     return this.codec.encode(
       JSON.stringify({
         authType: "oauth_grant",
         grantId,
+        requestedScopes,
         profile,
         metadata: {
           oauthAuthorizationId: credential.metadata.oauthAuthorizationId,
@@ -50,7 +52,7 @@ export class SqlProviderGrantStore implements ProviderGrantStore {
   async renewal(services: string[], name: string): Promise<GrantRenewal | undefined> {
     const [rows] = await this.transaction([
       {
-        sql: `select c.id,c.revision,c.service,g.id as grant_id,g.revision as grant_revision,g.value,
+        sql: `select c.id,c.revision,c.service,c.value as member_value,g.id as grant_id,g.revision as grant_revision,g.value,
         (select count(*) from connections where oauth_grant_id=g.id) as total
         from connections c left join provider_oauth_grants g on c.oauth_grant_id=g.id
           and c.source='local' and c.scope is null and g.scope is null and g.status in ('active','reauth_required')
@@ -74,17 +76,28 @@ export class SqlProviderGrantStore implements ProviderGrantStore {
     const clientId = credential.metadata.oauthClientId;
     if (typeof clientId !== "string" || !credential.profile.accountId)
       throw new ConnectionError("connection_changed", "Cannot verify the original Google grant.");
+    const members = await Promise.all(
+      rows.map(async (row) => {
+        const reference: GrantReference = JSON.parse(await this.codec.decode(readString(row, "member_value")));
+        if (reference.authType !== "oauth_grant" || reference.grantId !== first.grant_id)
+          throw new ConnectionError("connection_changed", "Invalid shared OAuth reference.");
+        return {
+          id: readString(row, "id"),
+          revision: readString(row, "revision"),
+          service: readString(row, "service"),
+          requestedScopes: reference.requestedScopes,
+        };
+      }),
+    );
     return {
       id: readString(first, "grant_id"),
       revision: readString(first, "grant_revision"),
       subject: credential.profile.accountId,
       clientId,
-      requestedScopes: readOAuthClientConfigMetadata(services[0]!, credential.metadata)?.requestedScopes,
-      members: rows.map((row) => ({
-        id: readString(row, "id"),
-        revision: readString(row, "revision"),
-        service: readString(row, "service"),
-      })),
+      legacyScopes: members.some((m) => !m.requestedScopes)
+        ? readOAuthClientConfigMetadata(services[0]!, credential.metadata)?.requestedScopes
+        : undefined,
+      members,
     };
   }
 
@@ -151,17 +164,17 @@ export class SqlProviderGrantStore implements ProviderGrantStore {
     const fences = members.map(({ service, name, generation }) => retirementMatches(service, name, generation));
     const time = new Date().toISOString();
     const inserts = await Promise.all(
-      members.map(async ({ service, name, profile, subject }) => ({
+      members.map(async (member) => ({
         sql: `insert into connections (id,revision,service,connection_name,value,updated_at,provider_account_id,oauth_grant_id)
         select ?,?,?,?,?,?,?,id from provider_oauth_grants where id = ? returning id`,
         values: [
           crypto.randomUUID(),
           crypto.randomUUID(),
-          service,
-          name,
-          await this.encodeMember(id, credential, { profile, subject }),
+          member.service,
+          member.name,
+          await this.encodeMember(id, credential, member),
           time,
-          profile.accountId,
+          member.profile.accountId,
           id,
         ],
       })),

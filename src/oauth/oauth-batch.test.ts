@@ -635,3 +635,102 @@ it.each([true, false])("reports the failing member and committed progress (share
   });
   expect(await connections()).toHaveLength(shared ? 0 : 1);
 });
+
+it.each(["detach", "delete"])("renews only the remaining Google members after Gmail leaves via %s", async (mode) => {
+  const { configure, request, start, callback } = await setup(true);
+  const all = ["gmail", "googledrive", "googlesheets"];
+  for (const service of all) await configure(service, "app");
+  const preview = async (name: string, group: string[]) => {
+    const response = await request("POST", batchPath + "/preview", {
+      services: group.map((service) => ({ service })),
+      connectionName: name,
+      sharedGroups: [group],
+    });
+    expect(response.status).toBe(200);
+    return response.json();
+  };
+  const initial = await start(
+    all.map((service) => ({ service })),
+    "work",
+    true,
+  );
+  expect((await callback(initial.authorizationUrl)).status).toBe(200);
+  if (mode === "detach")
+    expect((await callback((await start([{ service: "gmail" }], "work")).authorizationUrl)).status).toBe(200);
+  else expect((await request("DELETE", "/api/connections/gmail", { connectionName: "work" })).status).toBe(200);
+  const group = ["googlesheets", "googledrive"];
+  const fresh = await preview("fresh", group);
+  const renewal = await preview("work", group);
+  expect(renewal.groups[0].requestedScopes).toEqual(fresh.groups[0].requestedScopes);
+  const auth = await (await request("POST", batchPath, { planId: renewal.planId })).json();
+  expect(new URL(auth.authorizationUrl).searchParams.get("scope")!.split(" ")).toEqual(fresh.groups[0].requestedScopes);
+  expect((await callback(auth.authorizationUrl)).status).toBe(200);
+});
+
+it("retains each member's custom selection across partial overrides and repeated renewals", async () => {
+  const { configure, start, callback } = await setup();
+  for (const service of ["gmail", "googledrive", "googlesheets"]) await configure(service, "app");
+  const group = [
+    { service: "gmail", authorizationOptionIds: ["mail"] },
+    { service: "googledrive", authorizationOptionIds: ["drive.read", "common"] },
+    { service: "googlesheets", authorizationOptionIds: ["sheet.read", "common"] },
+  ];
+  await callback((await start(group, "work", true)).authorizationUrl);
+  await callback((await start([{ service: "gmail" }], "work")).authorizationUrl);
+  for (const authorizationOptionIds of [["sheet.write"], undefined]) {
+    const batch = await start(
+      [{ service: "googlesheets", authorizationOptionIds }, { service: "googledrive" }],
+      "work",
+      true,
+    );
+    expect(new URL(batch.authorizationUrl).searchParams.get("scope")!.split(" ").toSorted()).toEqual([
+      "common",
+      "drive.read",
+      "openid",
+      "sheet.write",
+    ]);
+    expect((await callback(batch.authorizationUrl)).status).toBe(200);
+  }
+});
+
+it("bounds legacy renewal by both current member scopes and the prior consent", async () => {
+  const { database, configure, start, callback } = await setup();
+  const services = ["googledrive", "googlesheets"];
+  const store = database.connectionStore;
+  const profile = { accountId: "same-user", displayName: "Account", grantedScopes: [] };
+  const requestedScopes = ["gmail.read", "googledrive.read", "googlesheets.read", "openid"];
+  for (const service of services) await configure(service, "app");
+  await store.grants.create(
+    {
+      authType: "oauth2",
+      accessToken: "old",
+      tokenType: "Bearer",
+      profile,
+      metadata: { oauthClientId: "app", oauthClientConfig: { clientId: "app", requestedScopes } },
+    },
+    await Promise.all(
+      services.map(async (service) => ({
+        service,
+        name: "legacy",
+        subject: "same-user",
+        profile,
+        generation: await store.getRetirementGeneration(service, "legacy"),
+      })),
+    ),
+  );
+  const batch = await start(
+    services.map((service) => ({ service })),
+    "legacy",
+    true,
+  );
+  expect(new URL(batch.authorizationUrl).searchParams.get("scope")!.split(" ").toSorted()).toEqual([
+    "googledrive.read",
+    "googlesheets.read",
+    "openid",
+  ]);
+  expect((await callback(batch.authorizationUrl)).status).toBe(200);
+  const renewed = await store.grants.renewal(services, "legacy");
+  expect(renewed?.members.map((member) => member.requestedScopes)).toEqual(
+    services.map((service) => [service + ".read", "openid"]),
+  );
+});

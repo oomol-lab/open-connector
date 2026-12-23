@@ -357,8 +357,15 @@ adding `"sharedGroups": [["gmail", "googledrive"]]`. Gmail, Google Drive and Goo
 one grant for new unscoped connections with matching OAuth client and endpoint settings.
 
 To restore a shared grant, preview the same connection name and **all current members** together.
-The preview marks an existing group with `renewal: true`. Omit authorization option IDs on all
-members to request the original combined scopes. The original OAuth client must still be configured
+The preview marks an existing group with `renewal: true`. Each member keeps its own requested scopes.
+Omitting `authorizationOptionIds` reuses that member's last selection, even when another member
+changes its selection. Renewal combines only current members' scopes, including required scopes.
+Leaving the group does not itself narrow an existing token. Review the preview before confirming.
+
+Older grants may only have a combined scope list. For those members the preview keeps configured
+scopes present in the previous request and adds required scopes. Supply explicit option IDs to
+restore custom selections that cannot be inferred. Successful renewal records the per-service choices.
+The original OAuth client must still be configured
 for all members. Confirm with the same Google account. Successful consent updates the grant in place,
 preserving connection IDs and trigger subscriptions. A changed group, a different account or a
 concurrent refresh can block the update. Preview again after resolving the conflict.
