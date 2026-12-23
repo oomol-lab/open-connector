@@ -4,13 +4,14 @@ import { I18n, detectLang } from "@embra/i18n";
 import en from "./locales/en.json";
 import fr from "./locales/fr.json";
 import ja from "./locales/ja.json";
+import ko from "./locales/ko.json";
 import ru from "./locales/ru.json";
 import zhCN from "./locales/zh-CN.json";
 import zhTW from "./locales/zh-TW.json";
 
-export type AppLang = "en" | "zh-CN" | "zh-TW" | "ja" | "ru" | "fr";
+export type AppLang = "en" | "zh-CN" | "zh-TW" | "ja" | "ru" | "fr" | "ko";
 
-export const supportedLangs = ["en", "zh-CN", "zh-TW", "ja", "ru", "fr"] as const satisfies readonly AppLang[];
+export const supportedLangs = ["en", "zh-CN", "zh-TW", "ja", "ru", "fr", "ko"] as const satisfies readonly AppLang[];
 export const langStorageKey = "oomol-connect.lang";
 
 const locales = {
@@ -20,6 +21,7 @@ const locales = {
   ja,
   ru,
   fr,
+  ko,
 } satisfies Locales;
 
 export function createAppI18n(initialLang: AppLang): I18n {
@@ -55,8 +57,7 @@ function matchAppLang(value: string | null): AppLang | undefined {
   if (!value) {
     return undefined;
   }
-  const locale = value.toLowerCase();
-  const subtags = locale.split("-");
+  const subtags = value.toLowerCase().split("-");
   // Chinese cannot be matched on a prefix: zh-HK and zh-Hant-TW are Traditional,
   // zh-Hans-CN and zh-SG are Simplified. Same split as the OAuth completion page.
   // An explicit script wins over the region, so zh-Hans-HK stays Simplified.
@@ -66,5 +67,5 @@ function matchAppLang(value: string | null): AppLang | undefined {
     }
     return subtags.some((subtag) => traditionalChineseSubtags.has(subtag)) ? "zh-TW" : "zh-CN";
   }
-  return supportedLangs.find((lang) => locale.startsWith(lang.toLowerCase()));
+  return supportedLangs.find((lang) => lang === subtags[0]);
 }

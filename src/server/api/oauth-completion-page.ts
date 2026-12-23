@@ -151,6 +151,30 @@ export const oauthCompletionStrings = {
     refusedTitle: "Авторизация не завершена",
     refusedBody: "Подключение не создано. Закройте это окно, чтобы вернуться в исходное приложение.",
   },
+  "ko": {
+    badge: "연결됨",
+    title: "연결이 완료되었습니다",
+    body: "이 창을 닫고 원래 앱에서 계속 진행해 주세요.",
+    closeButton: "창 닫기",
+    autoClose: "%N%초 후 자동으로 닫힙니다.",
+    manualClose: "이제 이 창을 닫아도 됩니다.",
+    checkingTitle: "연결을 완료하는 중",
+    checking: "콘솔 로그인 상태를 확인하는 중…",
+    signIn: "콘솔을 열어 로그인",
+    login: "콘솔에 로그인한 뒤 다시 확인해 주세요. 인증을 시작한 브라우저와 콘솔 주소를 그대로 사용해야 합니다.",
+    retry: "다시 확인",
+    missing: "인증 요청 정보가 없습니다. 원래 앱으로 돌아가 주세요.",
+    retrying: "아직 연결을 확인하지 못했습니다. 다시 시도하는 중…",
+    waiting: "인증 결과를 기다리는 중…",
+    failed: "인증을 완료하지 못했습니다. 원래 앱으로 돌아가 주세요.",
+    network: "Connect에 연결할 수 없습니다. 네트워크를 확인한 뒤 다시 시도해 주세요.",
+    notFound: "요청을 찾을 수 없거나 요청이 만료되었습니다. 원래 앱으로 돌아가 주세요.",
+    forbidden: "동기화가 거부되었습니다. OOMOL_CONNECT_ORIGIN이 콘솔 주소와 일치하는지 확인해 주세요.",
+    refusedBadge: "연결 안 됨",
+    cancelledTitle: "인증이 취소되었습니다",
+    refusedTitle: "인증이 완료되지 않았습니다",
+    refusedBody: "계정이 연결되지 않았습니다. 이 창을 닫고 원래 앱으로 돌아가 주세요.",
+  },
 };
 
 export const oauthCompletionStyles = `
@@ -168,6 +192,9 @@ export const oauthCompletionStyles = `
 }
 * {
   box-sizing: border-box;
+}
+:root:lang(ko) {
+  word-break: keep-all;
 }
 body {
   min-height: 100vh;
