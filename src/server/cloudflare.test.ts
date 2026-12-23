@@ -99,6 +99,23 @@ describe("cloudflare worker", () => {
     ]);
   });
 
+  it("waits on the boot promise so an interrupted cold start cannot orphan it", async () => {
+    const env = createEnv();
+    const bootPromises: Promise<unknown>[] = [];
+    const ctx: Parameters<typeof worker.fetch>[2] = {
+      waitUntil: (promise) => {
+        bootPromises.push(promise);
+      },
+      passThroughOnException() {},
+    };
+    const response = await worker.fetch(new Request("https://boot-wait.example.com/health"), env, ctx);
+    expect(response.status).toBe(200);
+    expect(bootPromises).toHaveLength(1);
+    // The waited promise is the memoized boot promise itself, so the creating invocation stays alive
+    // until the application exists and the isolate-level cache slot can never hold a dead promise.
+    await expect(Promise.resolve(bootPromises[0])).resolves.toMatchObject({ app: expect.anything() });
+  });
+
   it.each(["", " ", "\t\n"])(
     "fails closed for an empty or whitespace administrator token with OAuth enabled (%j)",
     async (adminToken) => {
