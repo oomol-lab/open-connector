@@ -9,7 +9,12 @@ import { compactObject, optionalInteger, optionalRecord, optionalString } from "
 import { requireApiKeyCredential } from "../provider-credentials.ts";
 import { defineProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
-import { ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
+import {
+  ProviderRequestError,
+  providerUserAgent,
+  readProviderErrorBody,
+  runProviderRequest,
+} from "../provider-runtime.ts";
 
 const service = "surveymethods";
 const surveyMethodsApiBaseUrl = "https://api.surveymethods.com/v1";
@@ -26,6 +31,7 @@ interface SurveyMethodsActionInput {
 }
 interface Context extends SurveyMethodsCredentials {
   fetcher: typeof fetch;
+  signal?: AbortSignal;
 }
 
 const actionNames = [
@@ -44,6 +50,7 @@ const handlers = Object.fromEntries(
       executeSurveyMethodsAction(
         { apiKey: context.apiKey, providerMetadata: { loginId: context.loginId }, actionName: name, input },
         context.fetcher,
+        context.signal,
       ),
   ]),
 );
@@ -57,6 +64,7 @@ export const executors: ProviderExecutors = defineProviderExecutors<Context>({
       apiKey: credential.apiKey,
       loginId: requireLoginId(credential.values.loginId ?? credential.metadata.loginId),
       fetcher,
+      signal: context.signal,
     };
   },
 });
@@ -71,6 +79,7 @@ export const credentialValidators: CredentialValidators = {
       path: "/users/details/",
       method: "GET",
       fetcher: context.fetcher,
+      signal: context.signal,
       phase: "validate",
     });
     const account = requireObjectField(payload, "user", "SurveyMethods account response");
@@ -102,7 +111,11 @@ export const proxy: ProviderProxyExecutor = defineProviderProxy({
   skipDnsValidation: true,
 });
 
-async function executeSurveyMethodsAction(input: SurveyMethodsActionInput, fetcher: typeof fetch) {
+async function executeSurveyMethodsAction(
+  input: SurveyMethodsActionInput,
+  fetcher: typeof fetch,
+  signal: AbortSignal | undefined,
+) {
   const credentials = readSurveyMethodsCredentials({
     apiKey: input.apiKey,
     loginId: requireLoginId(input.providerMetadata?.loginId),
@@ -112,6 +125,7 @@ async function executeSurveyMethodsAction(input: SurveyMethodsActionInput, fetch
     credentials,
     ...request,
     fetcher,
+    signal,
     phase: "execute",
   });
   return normalizeActionOutput(input.actionName, payload);
@@ -278,12 +292,12 @@ async function requestSurveyMethodsJson(input: {
   method: string;
   body?: Record<string, unknown>;
   fetcher: typeof fetch;
+  signal?: AbortSignal;
   phase: SurveyMethodsRequestPhase;
 }) {
   const url = `${surveyMethodsApiBaseUrl}/${encodeURIComponent(input.credentials.loginId)}/${encodeURIComponent(input.credentials.apiKey)}${input.path}`;
-  let response: Response;
-  try {
-    response = await input.fetcher(url, {
+  return runProviderRequest({ label: "SurveyMethods", signal: input.signal }, async (signal) => {
+    const response = await input.fetcher(url, {
       method: input.method,
       headers: {
         "accept": "application/json",
@@ -291,24 +305,16 @@ async function requestSurveyMethodsJson(input: {
         "user-agent": providerUserAgent,
       },
       body: input.body ? JSON.stringify(input.body) : undefined,
+      signal,
     });
-  } catch (error) {
-    throw new ProviderRequestError(
-      502,
-      error instanceof Error ? `SurveyMethods request failed: ${error.message}` : "SurveyMethods request failed",
-    );
-  }
-  const payload = await response.json().catch(() => null);
-  if (!response.ok) {
-    const message =
-      optionalString(optionalRecord(payload)?.status) ?? `SurveyMethods request failed with HTTP ${response.status}`;
-    if (response.status === 401) {
-      throw new ProviderRequestError(401, message);
+    if (!response.ok) {
+      const payload = await readProviderErrorBody(response, "SurveyMethods", signal);
+      const message =
+        optionalString(optionalRecord(payload)?.status) ?? `SurveyMethods request failed with HTTP ${response.status}`;
+      throw new ProviderRequestError(response.status, message);
     }
-    if (response.status === 429) throw new ProviderRequestError(429, message);
-    throw new ProviderRequestError(response.status, message);
-  }
-  return payload;
+    return response.json() as Promise<unknown>;
+  });
 }
 
 function readSurveyMethodsCredentials(input: Record<string, string>): SurveyMethodsCredentials {
