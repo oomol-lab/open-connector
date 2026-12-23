@@ -14,7 +14,7 @@ import {
   requiredResponseRecord,
   requiredResponseString,
 } from "../provider-runtime.ts";
-import { routes } from "./actions.ts";
+import { defaultSiteId, routes } from "./actions.ts";
 const apiOrigin = "https://api.mercadolibre.com";
 
 interface MercadoLivreRequest {
@@ -73,7 +73,7 @@ async function requestMercadoLivre(
 }
 function buildRequest(route: (typeof routes)[number], input: Record<string, unknown>, userId: string) {
   const actionName = route.name;
-  const values: Record<string, unknown> = { site_id: "MLB", ...input, seller: userId };
+  const values: Record<string, unknown> = { site_id: defaultSiteId, ...input, seller: userId };
   const path = route.path
     .split("/")
     .map((part) => {

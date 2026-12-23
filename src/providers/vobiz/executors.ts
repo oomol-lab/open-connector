@@ -25,6 +25,11 @@ export const executors: ProviderExecutors = defineProviderExecutors({
 export const proxy: ProviderProxyExecutor = defineProviderProxy({
   service,
   baseUrl: vobizApiBaseUrl,
+  // Account details can include auth_secret. Only proxy known operational routes.
+  allowedEndpoint: (endpoint) =>
+    /^\/Account\/[A-Za-z0-9_-]+\/(?:balance\/[A-Za-z]+|numbers|cdr(?:\/[A-Za-z0-9_-]+)?|Call(?:\/[A-Za-z0-9_-]+)?|Recording)\/?$/.test(
+      endpoint.split("?")[0]!,
+    ),
   skipDnsValidation: true,
   auth: {
     type: "credential_headers",

@@ -253,7 +253,12 @@ const noteOutput = {
   edited_by_id: id("Note editor ID."),
   edited_at: s.string("Last edit timestamp.", { format: "date-time" }),
 };
-export const endpoints: { action: ActionDefinition; method: string; route: string }[] = [
+interface Endpoint {
+  action: ActionDefinition;
+  method: string;
+  route: string;
+}
+export const endpoints: Endpoint[] = [
   ...family("contact", contact, ["name", "created_at"]),
   ...family("organization", organization, ["name", "created_at", "updated_at"]),
   ...family(

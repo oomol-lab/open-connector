@@ -5,7 +5,11 @@ import type { ProviderActionHandlers } from "../provider-executors.ts";
 import type { ProviderFetch } from "../provider-runtime.ts";
 import type { MondayActionHandler } from "./runtime-common.ts";
 
-import { readOAuthRevocationPayload, requestTokenRevocation } from "../../oauth/oauth-token.ts";
+import {
+  selectOAuthRevocationToken,
+  readOAuthRevocationPayload,
+  requestTokenRevocation,
+} from "../../oauth/oauth-token.ts";
 import {
   combineProviderActionHandlers,
   defineProviderExecutors,
@@ -132,8 +136,9 @@ async function mondayAuthorization(context: ExecutionContext): Promise<string> {
 }
 
 export const oauth: ProviderOAuthRuntime = {
-  async revokeAccessToken({ refreshToken, clientConfig, fetcher, createError }) {
-    if (!refreshToken) return;
+  async revokeAccessToken({ accessToken, refreshToken, clientConfig, fetcher, createError }) {
+    const selected = selectOAuthRevocationToken({ accessToken, refreshToken });
+    if (!selected) return;
     await requestTokenRevocation({
       revocationUrl: "https://auth.monday.com/oauth_ms/oauth/revoke",
       fetcher,
@@ -141,8 +146,7 @@ export const oauth: ProviderOAuthRuntime = {
       request: {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          token: refreshToken,
-          token_type_hint: "refresh_token",
+          ...selected,
           client_id: clientConfig.clientId,
           client_secret: clientConfig.clientSecret,
         }),

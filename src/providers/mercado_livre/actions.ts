@@ -18,9 +18,10 @@ const item_id = s.string("Listing ID including the site prefix.", { pattern: "^[
 const category_id = s.string("Category ID including the site prefix.", {
   pattern: "^[A-Za-z0-9]+$",
 });
+export const defaultSiteId = "MLB";
 const site_id = s.string("Site code. Defaults to MLB for Brazil.", {
   pattern: "^[A-Z]{3}$",
-  default: "MLB",
+  default: defaultSiteId,
 });
 const shipment_id = s.string("Shipment ID from the order.", { pattern: "^[0-9]+$" });
 const question_id = s.string("Buyer question ID.", { pattern: "^[1-9][0-9]*$" });

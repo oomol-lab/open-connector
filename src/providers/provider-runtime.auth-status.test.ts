@@ -112,12 +112,6 @@ const authFailureCases: AuthFailureCase[] = [
     credential: apiKeyCredential,
   },
   {
-    service: "monday",
-    executors: mondayExecutors,
-    actionId: "monday.list_boards",
-    credential: apiKeyCredential,
-  },
-  {
     service: "teable",
     executors: teableExecutors,
     actionId: "teable.list_spaces",
@@ -233,6 +227,28 @@ describe.each(authFailureCases)("$service execute-phase credential failures", (t
 
     expect(result).toMatchObject({ ok: false, error: { code: "authorization_failed" } });
     expect(httpStatusOf(result)).toBe(403);
+  });
+});
+
+describe("monday execute-phase credential failures", () => {
+  it.each([401, 403])("preserves an ambiguous HTTP %i as a provider error", async (status) => {
+    stubUnauthorizedUpstream(status);
+    expect(await mondayExecutors["monday.list_boards"]!({}, contextFor(apiKeyCredential))).toMatchObject({
+      ok: false,
+      error: { code: "provider_error", details: { status } },
+    });
+  });
+  it("requires reauthorization for OAUTH21_TOKEN_REQUIRED", async () => {
+    vi.stubGlobal("fetch", async () =>
+      Response.json(
+        { errors: [{ message: "Upgrade", extensions: { code: "OAUTH21_TOKEN_REQUIRED" } }] },
+        { status: 401 },
+      ),
+    );
+    expect(await mondayExecutors["monday.list_boards"]!({}, contextFor(apiKeyCredential))).toMatchObject({
+      ok: false,
+      error: { code: "authorization_failed" },
+    });
   });
 });
 
