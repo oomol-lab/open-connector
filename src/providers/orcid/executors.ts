@@ -4,7 +4,14 @@ import type { OAuthProviderContext } from "../provider-executors.ts";
 import { compactObject, optionalRecord, optionalString } from "../../core/cast.ts";
 import { defineOAuthProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
-import { ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
+import {
+  encodeNonDotPathSegment,
+  ProviderRequestError,
+  providerUserAgent,
+  readProviderErrorBody,
+  runProviderRequest,
+} from "../provider-runtime.ts";
+
 const service = "orcid";
 const baseUrl = "https://pub.orcid.org/v3.0";
 const orcidUserInfoUrl = "https://orcid.org/oauth/userinfo";
@@ -40,7 +47,7 @@ const handlers = {
   },
   async get_record(input: Record<string, unknown>, context: OAuthProviderContext) {
     const orcidId = normalize(string(input.orcidId, "orcidId"));
-    const payload = await request(new URL(`${baseUrl}/${orcidId}/record`), context);
+    const payload = await request(new URL(`${baseUrl}/${encodeNonDotPathSegment(orcidId)}/record`), context);
     const person = objectOrEmpty(payload.person);
     const name = objectOrEmpty(person.name);
     const given = objectOrEmpty(name["given-names"]).value;
@@ -53,7 +60,7 @@ const handlers = {
   },
   async get_works(input: Record<string, unknown>, context: OAuthProviderContext) {
     const orcidId = normalize(string(input.orcidId, "orcidId"));
-    const payload = await request(new URL(`${baseUrl}/${orcidId}/works`), context);
+    const payload = await request(new URL(`${baseUrl}/${encodeNonDotPathSegment(orcidId)}/works`), context);
     return { orcidId, works: array(payload.group), raw: payload };
   },
 };
@@ -63,18 +70,24 @@ export const executors: ProviderExecutors = defineOAuthProviderExecutors(service
 
 export const credentialValidators: CredentialValidators = {
   async oauth2(input, { fetcher, signal }) {
-    const response = await fetcher(orcidUserInfoUrl, {
-      headers: {
-        "accept": "application/json",
-        "authorization": `Bearer ${input.accessToken}`,
-        "user-agent": providerUserAgent,
-      },
-      signal,
-    });
-    const user = await readOrcidJsonResponse(response, {
-      invalidJson: "ORCID userinfo returned invalid JSON",
-      invalidPayload: "ORCID userinfo response is invalid",
-      requestFailed: "ORCID userinfo request failed",
+    const user = await runProviderRequest({ label: "ORCID userinfo", signal }, async (signal) => {
+      const response = await fetcher(orcidUserInfoUrl, {
+        headers: {
+          "accept": "application/json",
+          "authorization": `Bearer ${input.accessToken}`,
+          "user-agent": providerUserAgent,
+        },
+        signal,
+      });
+      return readOrcidJsonResponse(
+        response,
+        {
+          invalidJson: "ORCID userinfo returned invalid JSON",
+          invalidPayload: "ORCID userinfo response is invalid",
+          requestFailed: "ORCID userinfo request failed",
+        },
+        signal,
+      );
     });
     const orcidId = optionalString(user.sub) ?? optionalString(user.orcid);
     if (!orcidId) {
@@ -97,30 +110,31 @@ export const credentialValidators: CredentialValidators = {
   },
 };
 async function request(url: URL, context: OAuthProviderContext): Promise<Record<string, unknown>> {
-  const response = await context.fetcher(url, {
-    headers: {
-      "accept": "application/vnd.orcid+json",
-      "authorization": `Bearer ${context.accessToken}`,
-      "user-agent": providerUserAgent,
-    },
-    signal: context.signal,
-  });
-  return readOrcidJsonResponse(response, {
-    invalidJson: "ORCID returned invalid JSON",
-    invalidPayload: "ORCID response is invalid",
-    requestFailed: "ORCID request failed",
+  return runProviderRequest({ label: "ORCID", signal: context.signal }, async (signal) => {
+    const response = await context.fetcher(url, {
+      headers: {
+        "accept": "application/vnd.orcid+json",
+        "authorization": `Bearer ${context.accessToken}`,
+        "user-agent": providerUserAgent,
+      },
+      signal,
+    });
+    return readOrcidJsonResponse(
+      response,
+      {
+        invalidJson: "ORCID returned invalid JSON",
+        invalidPayload: "ORCID response is invalid",
+        requestFailed: "ORCID request failed",
+      },
+      signal,
+    );
   });
 }
 async function readOrcidJsonResponse(
   response: Response,
   messages: OrcidResponseMessages,
+  signal: AbortSignal,
 ): Promise<Record<string, unknown>> {
-  let payload: unknown;
-  try {
-    payload = await response.json();
-  } catch {
-    throw new ProviderRequestError(502, messages.invalidJson);
-  }
   if (!response.ok) {
     throw new ProviderRequestError(
       response.status === 401 || response.status === 403
@@ -131,8 +145,16 @@ async function readOrcidJsonResponse(
             ? 400
             : 502,
       messages.requestFailed,
-      payload,
+      await readProviderErrorBody(response, "ORCID", signal),
     );
+  }
+  let payload: unknown;
+  try {
+    payload = await response.json();
+  } catch (error) {
+    // Aborts and broken bodies are left to runProviderRequest.
+    if (!(error instanceof SyntaxError)) throw error;
+    throw new ProviderRequestError(502, messages.invalidJson);
   }
   const record = optionalRecord(payload);
   if (!record) {
