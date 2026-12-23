@@ -159,6 +159,8 @@ export interface SaasProviderConfig {
 }
 
 export interface OAuthConfig {
+  clientRef?: string;
+  clientOptions?: { id: string; name: string; clientId: string; services: string[]; expectedRedirectUri: string }[];
   configSource?: "environment" | "stored" | null;
   missingFields?: string[];
   oauthSource?: OAuthSource;

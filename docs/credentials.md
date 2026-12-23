@@ -314,6 +314,27 @@ curl -s -X POST http://localhost:3000/api/oauth/authorizations \
   -d '{"service":"github","connectionName":"work"}'
 ```
 
+### Reusing a Google OAuth client
+
+In the local OAuth settings for Gmail, Google Drive or Google Sheets, select a saved client or
+create a named client. Saving a selection reuses its client ID, secret and callback. Each service
+keeps its own requested scopes. Selecting the same client still starts independent sign-ins by
+default. Sharing a grant requires separate confirmation.
+
+The admin endpoint `GET /api/oauth/configs` lists compatible `clientOptions`. To use one, send
+its `id` as `clientRef` and its matching `clientId` to `PUT /api/oauth/configs/:service`. To
+create a reusable client, supply `clientName`, `clientId` and `clientSecret` instead. Include
+`requestedScopes` to override the target service defaults. A legacy configuration becomes a saved
+client only when selected for reuse or explicitly saved as a named client. Reload the list after
+saving because the selected client now has a persistent ID. Existing token snapshots are unchanged.
+
+To rotate the secret, update a bound service with the same client reference and ID and the new
+secret. New connections using that reference resolve its current secret even if the service later
+switches to another app. Environment clients are read-only and their secrets stay in the deployment.
+Resetting a service unlinks its configuration. Delete an unused stored client through the client
+picker or `DELETE /api/oauth/clients/:id`. A configuration, connection or grant still using the
+client blocks deletion. Upgrade all instances before creating references.
+
 ### Connecting Several Services
 
 With at least two configured local OAuth apps, choose **Connect several services** on the Providers page.

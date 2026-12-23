@@ -323,6 +323,7 @@ export class OAuthFlowService {
       extra: { ...configured.extra, ...input.extra },
       secretExtra: { ...configured.secretExtra, ...input.secretExtra },
     });
+    config.clientRef = configured.clientRef;
     const connectionName = input.target?.connectionName ?? input.connectionName ?? crypto.randomUUID();
     const { pending, authorizationUrl } = await this.prepareAuthorization(
       {
@@ -447,7 +448,7 @@ export class OAuthFlowService {
       redirectUri,
       clientConfig: input.clientConfig
         ? config
-        : (this.clientConfigs.snapshotEnvironmentClient(config) ?? (requestConfig || auth.issuer ? config : undefined)),
+        : (this.clientConfigs.snapshotReferencedClient(config) ?? (requestConfig || auth.issuer ? config : undefined)),
     };
 
     const authorizationUrl = new URL(this.clientConfigs.resolveEndpointUrl(service, auth.authorizationUrl, config));
@@ -505,7 +506,7 @@ export class OAuthFlowService {
         service,
         scope,
         retirementGeneration: await this.connections.getRetirementGeneration(service, connectionName),
-        clientConfig: this.clientConfigs.snapshotEnvironmentClient(config),
+        clientConfig: this.clientConfigs.snapshotReferencedClient(config),
       },
       scopes: resolveRequestedOAuthScopes(
         this.clientConfigs.getOAuthDefinition(service),
@@ -535,7 +536,8 @@ export class OAuthFlowService {
           auth.authorizationRequestFields,
           config.extra,
           config.secretExtra,
-          !!this.clientConfigs.snapshotEnvironmentClient(config),
+          config.clientRef,
+          !!this.clientConfigs.snapshotReferencedClient(config),
           scope,
           clientId,
           clientSecret,

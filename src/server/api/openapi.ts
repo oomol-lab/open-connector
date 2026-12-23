@@ -106,6 +106,13 @@ const actionFailureMetaSchema = jsonSchema.object(
 const oauthClientConfigRequestSchema = jsonSchema.object(
   {
     clientId: jsonSchema.string({ description: "OAuth app client id." }),
+    clientRef: jsonSchema.string({
+      description:
+        "Reuse a compatible client from clientOptions. The client ID must match. Only a bound service can rotate its secret.",
+    }),
+    clientName: jsonSchema.string({
+      description: "Create a new reusable Google client. Mutually exclusive with clientRef.",
+    }),
     clientSecret: jsonSchema.string({
       description:
         "OAuth app client secret. When updating the default app with the same clientId, omission preserves the stored secret. Required for a new confidential client.",
@@ -501,6 +508,17 @@ export function createOpenApiDocument(options: OpenApiDocumentOptions = {}): Ope
       type: "array",
       items: { $ref: "#/components/schemas/OAuthClientConfigSummary" },
     }),
+    "/api/oauth/clients/{id}": {
+      delete: {
+        tags: ["OAuth"],
+        summary: "Delete an unused reusable OAuth client.",
+        responses: {
+          200: jsonResponse(jsonSchema.requiredObject("Deleted client", { id: jsonSchema.string() })),
+          400: jsonResponse({ $ref: "#/components/schemas/ErrorResponse" }),
+          409: jsonResponse({ $ref: "#/components/schemas/ErrorResponse" }),
+        },
+      },
+    },
     "/api/oauth/configs/{service}": createOAuthConfigPath(),
     "/api/oauth/authorizations": createOAuthAuthorizationPath(),
     "/api/oauth/authorizations/batch": createOAuthAuthorizationBatchPath(false),
@@ -1087,6 +1105,16 @@ export function createOpenApiDocument(options: OpenApiDocumentOptions = {}): Ope
             customClientAvailable: jsonSchema.boolean({
               description: "Whether the console may use a connection-scoped OAuth client for this provider.",
             }),
+            clientRef: jsonSchema.string({ description: "Current client selection for the admin console." }),
+            clientOptions: jsonSchema.array(
+              jsonSchema.requiredObject("Compatible clients, listed only in the admin console.", {
+                id: jsonSchema.string(),
+                name: jsonSchema.string(),
+                clientId: jsonSchema.string(),
+                services: jsonSchema.array(jsonSchema.string()),
+                expectedRedirectUri: jsonSchema.string(),
+              }),
+            ),
             clientId: jsonSchema.nullable(jsonSchema.string({ description: "Configured OAuth client id." })),
             expectedRedirectUri: jsonSchema.string({
               description:

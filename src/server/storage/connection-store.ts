@@ -6,6 +6,7 @@ import type { RequestTransaction } from "./connection-request-store.ts";
 import type { RuntimeRow } from "./runtime-sql.ts";
 
 import { ConnectionError } from "../../connection-error.ts";
+import { credentialClientRef } from "../../oauth/oauth-client-config-service.ts";
 import { GrantRefreshInProgress } from "../../oauth/provider-grant.ts";
 import { HttpRequestError } from "../api/http-utils.ts";
 import { initializeRetirement, lockRetirement, retirementMatches } from "./connection-retirement.ts";
@@ -142,10 +143,10 @@ export class SqlConnectionStore implements IConnectionStore {
         ...fence.values,
       ]),
       {
-        sql: `insert into connections (id, revision, service, connection_name, value, updated_at, provider_account_id, scope)
-          select ?, ?, ?, ?, ?, ?, ?, ? where ${fence.sql} on conflict (service, connection_name) do update set
+        sql: `insert into connections (id, revision, service, connection_name, value, updated_at, provider_account_id, scope,client_ref)
+          select ?, ?, ?, ?, ?, ?, ?, ?, ? where ${fence.sql} on conflict (service, connection_name) do update set
           revision = excluded.revision, value = excluded.value, updated_at = excluded.updated_at, scope = excluded.scope,
-          source = 'local', oauth_grant_id = null, managed_project_id = null, provider_config_id = null, external_user_id = null,
+          source = 'local', oauth_grant_id = null,client_ref=excluded.client_ref, managed_project_id = null, provider_config_id = null, external_user_id = null,
           remote_account_id = null, local_request_id = null, provider_account_id = excluded.provider_account_id
           where connections.scope is not distinct from excluded.scope
           and (not exists (select 1 from trigger_subscriptions where connection_id = connections.id and mode <> 'resource-set' and status in ('active', 'deleting'))
@@ -161,6 +162,7 @@ export class SqlConnectionStore implements IConnectionStore {
             ? credential.profile.accountId
             : null,
           scope ?? null,
+          credentialClientRef(credential),
           ...fence.values,
         ],
       },
@@ -200,7 +202,7 @@ export class SqlConnectionStore implements IConnectionStore {
     const [, [row]] = await this.transaction([
       { sql: "update connections set revision = revision where id = ?", values: [input.id] },
       {
-        sql: `update connections set revision = ?, value = ?, updated_at = ?, provider_account_id = ?
+        sql: `update connections set revision = ?, value = ?, updated_at = ?,client_ref=?, provider_account_id = ?
         ${shared ? "" : ", oauth_grant_id = null"}
         where service = ? and connection_name = ? and id = ? and revision = ? and source = 'local'
         ${shared ? "and oauth_grant_id = ?" : refresh ? "and oauth_grant_id is null" : ""}
@@ -210,6 +212,7 @@ export class SqlConnectionStore implements IConnectionStore {
           crypto.randomUUID(),
           value,
           new Date().toISOString(),
+          credentialClientRef(input.credential),
           input.credential.authType !== "no_auth" && input.credential.metadata.providerAccountVerified === true
             ? input.credential.profile.accountId
             : null,

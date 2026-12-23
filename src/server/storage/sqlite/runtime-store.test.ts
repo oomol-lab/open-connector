@@ -166,6 +166,7 @@ describe("SqliteRuntimeDatabase", () => {
       "0024_tenant_connect.sql",
       "0025_custom_mcp_protocol_version.sql",
       "0026_provider_oauth_grants.sql",
+      "0027_provider_oauth_clients.sql",
     ];
     expect(entries.filter((entry) => entry.message === "sqlite migration started")).toEqual(
       migrations.map((migration) => ({ fields: { migration }, message: "sqlite migration started" })),

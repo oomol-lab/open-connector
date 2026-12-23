@@ -156,6 +156,7 @@ export async function createConnectApp(options: ConnectAppOptions): Promise<Conn
     catalog,
     origin: options.publicOrigin,
     store: options.runtimeDatabase.oauthClientConfigStore,
+    clients: options.runtimeDatabase.providerClients,
     isCustomClientConfigAvailable: (service) => options.secretCodec.encrypted && isCustomClientConfigAllowed(service),
     environmentClients: readOAuthClientEnvironment(options.oauthClientEnvironment ?? {}, options.catalog.providers),
   });

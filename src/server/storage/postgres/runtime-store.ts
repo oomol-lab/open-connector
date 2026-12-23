@@ -40,6 +40,7 @@ import { ConnectionRequestStore } from "../connection-request-store.ts";
 import { SqlConnectionStore } from "../connection-store.ts";
 import { CustomMcpStore } from "../custom-mcp-store.ts";
 import { SqlOAuthStateStore } from "../oauth-state-store.ts";
+import { SqlProviderClientStore } from "../provider-client-store.ts";
 import {
   listRunLogs,
   parseJson,
@@ -70,6 +71,7 @@ export class PostgresRuntimeDatabase implements RuntimeDatabase {
   readonly connectionRequestStore: ConnectionRequestStore;
   readonly connectionStore: IConnectionStore;
   readonly triggerStore: SqlTriggerStore;
+  readonly providerClients: SqlProviderClientStore;
   readonly oauthClientConfigStore: IOAuthClientConfigStore;
   readonly oauthStateStore: SqlOAuthStateStore;
   readonly runtimeTokenStore: IRuntimeTokenStore;
@@ -115,6 +117,7 @@ export class PostgresRuntimeDatabase implements RuntimeDatabase {
     this.connectionStore = new SqlConnectionStore(transaction, this.secretCodec, true);
     this.triggerStore = new SqlTriggerStore(transaction, this.secretCodec);
     this.saasProjectStore = new SaasProjectStore(transaction, this.secretCodec);
+    this.providerClients = new SqlProviderClientStore(transaction, this.secretCodec);
     this.oauthClientConfigStore = new PostgresOAuthClientConfigStore(pool, this.secretCodec);
     this.oauthStateStore = new SqlOAuthStateStore(transaction, this.secretCodec);
     this.runtimeTokenStore = new PostgresRuntimeTokenStore(pool);
@@ -168,6 +171,7 @@ export class PostgresRuntimeDatabase implements RuntimeDatabase {
       delete from connections;
       delete from provider_oauth_grants;
         delete from oauth_client_configs;
+      delete from provider_oauth_clients;
         delete from oauth_states;
         delete from connection_requests;
         delete from runtime_tokens;
@@ -185,7 +189,7 @@ export class PostgresRuntimeDatabase implements RuntimeDatabase {
     await runInTransaction(this.pool, async (client) => {
       await client.query("select pg_advisory_xact_lock(1326382671, 2)");
       await client.query(
-        "lock table connections, provider_oauth_grants, oauth_client_configs, oauth_states, connection_requests, idempotency_records, managed_project, oauth_sources, saas_cleanup, instance_identity, trigger_subscriptions, trigger_source_applications in access exclusive mode",
+        "lock table connections, provider_oauth_clients, provider_oauth_grants, oauth_client_configs, oauth_states, connection_requests, idempotency_records, managed_project, oauth_sources, saas_cleanup, instance_identity, trigger_subscriptions, trigger_source_applications in access exclusive mode",
       );
 
       const project = await client.query<RuntimeRow>("select value from managed_project where id = 1");
@@ -215,6 +219,12 @@ export class PostgresRuntimeDatabase implements RuntimeDatabase {
           readString(row, "id"),
         ]);
       }
+      const apps = await client.query<RuntimeRow>("select id,value from provider_oauth_clients");
+      for (const row of apps.rows)
+        await client.query("update provider_oauth_clients set value=$1 where id=$2", [
+          await nextSecretCodec.encode(await this.secretCodec.decode(readString(row, "value"))),
+          readString(row, "id"),
+        ]);
       const grants = await client.query<RuntimeRow>(
         "select id,value from provider_oauth_grants where value is not null",
       );
@@ -376,7 +386,7 @@ class PostgresOAuthClientConfigStore implements IOAuthClientConfigStore {
       `
         insert into oauth_client_configs (service, value, updated_at)
         values ($1, $2, $3)
-        on conflict(service) do update set value = excluded.value, updated_at = excluded.updated_at
+        on conflict(service) do update set client_ref=null, value = excluded.value, updated_at = excluded.updated_at
       `,
       [config.service, await this.secretCodec.encode(JSON.stringify(config)), new Date().toISOString()],
     );

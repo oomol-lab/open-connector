@@ -55,7 +55,7 @@ function oauthProvider(
   };
 }
 
-async function setup(realDefinitions = false) {
+async function setup(realDefinitions = false, oauthClientEnvironment: Record<string, string> = {}) {
   const tenant = clientField("tenant", "extra");
   const providers = [
     ...[gmail, drive, sheets].map(({ service, auth }) => {
@@ -77,6 +77,11 @@ async function setup(realDefinitions = false) {
     tokenType: "Bearer",
     metadata: {},
   }));
+  const refreshAccessToken = vi.fn<NonNullable<ProviderOAuthRuntime["refreshAccessToken"]>>(async () => ({
+    accessToken: "fresh",
+    tokenType: "Bearer",
+    metadata: {},
+  }));
   const revokeAccessToken = vi.fn<NonNullable<ProviderOAuthRuntime["revokeAccessToken"]>>(async () => {});
   const validateCredential = vi.fn<(service: string) => Promise<CredentialValidationResult>>(async (service) => ({
     profile: { accountId: "user", displayName: service },
@@ -85,6 +90,7 @@ async function setup(realDefinitions = false) {
   const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
   const { app } = await createConnectApp({
     adminToken: "batch-test-admin",
+    oauthClientEnvironment,
     logger,
     catalog: createCatalogStore(providers),
     runtimeDatabase: database,
@@ -95,7 +101,7 @@ async function setup(realDefinitions = false) {
           async () => ({
             executors: {},
             credentialValidators: { oauth2: () => validateCredential(service) },
-            oauth: { exchangeCode, revokeAccessToken },
+            oauth: { exchangeCode, revokeAccessToken, refreshAccessToken },
           }),
         ]),
       ),
@@ -146,6 +152,7 @@ async function setup(realDefinitions = false) {
     callback,
     connections,
     exchangeCode,
+    refreshAccessToken,
     revokeAccessToken,
     validateCredential,
   };
@@ -179,6 +186,118 @@ it.each([
       expect.objectContaining({ service, connectionName: "work", oauthAuthorizationId: signIns[0].state }),
     );
   }
+});
+
+it("reuses an existing client without sharing consent or persisting its secret twice", async () => {
+  const { request, configure, start, callback, exchangeCode, database, revokeAccessToken } = await setup(true);
+  await configure("gmail", "google", { clientSecret: "only-stored-once", requestedScopes: ["openid"] });
+  const configs = async () =>
+    (await (await request("GET", "/api/oauth/configs")).json()) as {
+      service: string;
+      clientRef?: string;
+      clientOptions?: { id: string; services: string[] }[];
+      requestedScopes?: string[];
+    }[];
+  const options = (await configs()).find((c) => c.service === "googledrive")!.clientOptions!;
+  expect(options).toHaveLength(1);
+  const body = { clientId: "google", clientRef: options[0]!.id, requestedScopes: ["profile"] };
+  expect((await request("PUT", "/api/oauth/configs/jira", body)).status).toBe(400);
+  expect((await request("PUT", "/api/oauth/configs/googledrive", body)).status).toBe(200);
+  const listing = await configs();
+  const gmail = listing.find((c) => c.service === "gmail")!;
+  const drive = listing.find((c) => c.service === "googledrive")!;
+  expect(gmail.clientRef).toBeTruthy();
+  expect(gmail.clientRef).toBe(drive.clientRef);
+  expect(gmail.requestedScopes).toEqual(["openid"]);
+  expect(drive.requestedScopes).toEqual(["profile"]);
+  expect(JSON.stringify(listing)).not.toContain("only-stored-once");
+  expect(await database.providerClients.list()).toHaveLength(1);
+  const services = [{ service: "gmail" }, { service: "googledrive" }];
+  for (const { service } of services)
+    expect(await database.oauthClientConfigStore.get(service)).toMatchObject({
+      clientSecret: "",
+      clientRef: gmail.clientRef,
+    });
+  const { authorizationUrl, signIns } = await start(services);
+  expect(signIns).toHaveLength(2);
+  const next = await callback(authorizationUrl);
+  expect((await callback(next.headers.get("location")!)).status).toBe(200);
+  expect(exchangeCode).toHaveBeenCalledTimes(2);
+  for (const row of await database.connectionStore.list())
+    expect(row.credential).toMatchObject({
+      authType: "oauth2",
+      metadata: { oauthClientConfig: { clientRef: gmail.clientRef, clientSecret: "" } },
+    });
+  const remove = () => request("DELETE", "/api/oauth/clients/" + gmail.clientRef);
+  expect((await remove()).status).toBe(409);
+  await configure("gmail", "google", { clientRef: gmail.clientRef, clientSecret: "rotated" });
+  for (const { service } of services) await request("DELETE", "/api/oauth/configs/" + service);
+  expect((await remove()).status).toBe(409);
+  await request("DELETE", "/api/connections/googledrive", { revoke: true });
+  expect(revokeAccessToken.mock.calls[0]?.[0].clientConfig.clientSecret).toBe("rotated");
+  await request("DELETE", "/api/connections/gmail");
+  expect((await remove()).status).toBe(200);
+});
+
+it("binds a shared grant to its original client across rotation and changes to service defaults", async () => {
+  const { request, configure, start, callback, database, revokeAccessToken, refreshAccessToken, exchangeCode } =
+    await setup(true);
+  await configure("gmail", "one", { clientName: "Work" });
+  const [client] = await database.providerClients.list();
+  const clientRef = client!.id;
+  const link = (fields: Record<string, unknown>) =>
+    request("PUT", "/api/oauth/configs/googledrive", { clientId: "one", clientRef, ...fields });
+  expect((await link({ clientId: "other" })).status).toBe(400);
+  expect((await link({ clientSecret: "override" })).status).toBe(400);
+  expect((await link({})).status).toBe(200);
+  const services = [{ service: "gmail" }, { service: "googledrive" }];
+  const stale = await start(services, undefined, true);
+  expect((await link({ clientSecret: "replaced" })).status).toBe(200);
+  expect((await callback(stale.authorizationUrl)).status).toBe(400);
+  expect(exchangeCode).not.toHaveBeenCalled();
+  exchangeCode.mockResolvedValueOnce({
+    accessToken: "expired",
+    refreshToken: "refresh",
+    tokenType: "Bearer",
+    expiresAt: new Date(0).toISOString(),
+    metadata: {},
+  });
+  expect((await callback((await start(services, undefined, true)).authorizationUrl)).status).toBe(200);
+  expect((await link({ clientSecret: "latest" })).status).toBe(200);
+  await configure("gmail", "two", { clientName: "Other" });
+  await request("DELETE", "/api/oauth/configs/googledrive");
+  expect((await request("DELETE", "/api/oauth/clients/" + clientRef)).status).toBe(409);
+  await request("DELETE", "/api/connections/googledrive");
+  await request("DELETE", "/api/connections/gmail", { revoke: true });
+  expect(refreshAccessToken.mock.calls[0]?.[0].clientConfig).toMatchObject({ clientId: "one", clientSecret: "latest" });
+  expect(revokeAccessToken.mock.calls[0]?.[0].clientConfig.clientSecret).toBe("latest");
+  expect((await request("DELETE", "/api/oauth/clients/" + clientRef)).status).toBe(200);
+});
+
+it("reuses a deployment client by reference without writing the deployment secret", async () => {
+  const { request, start, callback, database, exchangeCode } = await setup(true, {
+    OAUTH_GMAIL_CLIENT_ID: "env",
+    OAUTH_GMAIL_CLIENT_SECRET: "deployment-secret",
+  });
+  const body = { clientId: "env", clientRef: "env:gmail" };
+  expect((await request("PUT", "/api/oauth/configs/googledrive", body)).status).toBe(200);
+  expect((await request("PUT", "/api/oauth/configs/googledrive", { ...body, clientSecret: "bad" })).status).toBe(400);
+  const { authorizationUrl } = await start([{ service: "gmail" }, { service: "googledrive" }], undefined, true);
+  expect((await callback(authorizationUrl)).status).toBe(200);
+  expect(exchangeCode.mock.calls[0]?.[0].clientConfig.clientSecret).toBe("deployment-secret");
+  expect(await database.providerClients.list()).toEqual([]);
+  expect(await database.oauthClientConfigStore.get("googledrive")).toMatchObject({
+    clientSecret: "",
+    clientRef: "env:gmail",
+  });
+  const row = await database.connectionStore.get("gmail", "default");
+  if (!row || row.credential?.authType !== "oauth_grant") throw new Error("Missing grant");
+  const grant = await database.connectionStore.grants.read({
+    id: row.id,
+    revision: row.revision,
+    grantId: row.credential.grantId,
+  });
+  expect(JSON.stringify(grant)).not.toContain("deployment-secret");
 });
 
 it("combines built-in Google scopes and keeps the following service independent", async () => {

@@ -13,6 +13,62 @@ const credential = {
 };
 
 export function connectionStoreTests(getDatabase: () => RuntimeDatabase): void {
+  it("promotes legacy clients atomically and protects referenced credentials during secret rotation", async () => {
+    const { providerClients, oauthClientConfigStore, connectionStore } = getDatabase();
+    const clients = providerClients!;
+    const source = {
+      service: "gmail",
+      clientId: "abc",
+      clientSecret: "first",
+      extra: {},
+      secretExtra: {},
+      requestedScopes: ["gmail.read"],
+    };
+    await oauthClientConfigStore.set(source);
+    const target = { ...source, service: "googledrive", clientSecret: "", requestedScopes: ["drive.read"] };
+    const application = {
+      id: crypto.randomUUID(),
+      family: "google" as const,
+      name: "Test client",
+      clientId: source.clientId,
+      clientSecret: source.clientSecret,
+      revision: "",
+    };
+    await clients.bind(target, application, source);
+    await expect(clients.bind(target, { ...application, id: crypto.randomUUID() }, source)).rejects.toMatchObject({
+      code: "connection_changed",
+    });
+    const entries = await clients.list();
+    expect(entries).toHaveLength(1);
+    const client = entries[0]!;
+    for (const config of [source, target]) {
+      expect(await oauthClientConfigStore.get(config.service)).toMatchObject({
+        ...config,
+        clientSecret: "",
+        clientRef: client.id,
+      });
+    }
+    await clients.bind({ ...target, clientSecret: "second" }, client);
+    await expect(clients.bind({ ...target, clientSecret: "stale" }, client)).rejects.toMatchObject({
+      code: "connection_changed",
+    });
+    expect((await clients.list())[0]!.clientSecret).toBe("second");
+    await expect(clients.delete(client.id)).rejects.toMatchObject({ code: "connection_changed" });
+    await connectionStore.set("gmail", "one", {
+      authType: "oauth2",
+      accessToken: "token",
+      tokenType: "Bearer",
+      profile: credential.profile,
+      metadata: { oauthClientConfig: { clientRef: client.id } },
+    });
+    await oauthClientConfigStore.delete(source.service);
+    await oauthClientConfigStore.delete(target.service);
+    await expect(clients.delete(client.id)).rejects.toMatchObject({ code: "connection_changed" });
+    await connectionStore.delete("gmail", "one");
+    await clients.delete(client.id);
+    expect(await clients.list()).toEqual([]);
+  });
+
   async function shared() {
     const store = getDatabase().connectionStore;
     const grants = store.grants!;

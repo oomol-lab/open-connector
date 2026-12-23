@@ -126,6 +126,7 @@ export type CustomCredentialAuthDefinition = {
  * callback URL to this local runtime.
  */
 export type OAuth2AuthDefinition = {
+  clientFamily?: "google";
   sharedAuthorization?: "google-workspace-v1";
   /** Auth discriminator used by catalog clients and connection routes. */
   type: "oauth2";

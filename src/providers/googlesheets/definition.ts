@@ -20,6 +20,7 @@ export const provider: ProviderDefinition = {
   auth: [
     {
       type: "oauth2",
+      clientFamily: "google",
       sharedAuthorization: "google-workspace-v1",
       requiredScopes: ["openid", "email", "profile"],
       authorizationUrl: "https://accounts.google.com/o/oauth2/v2/auth",

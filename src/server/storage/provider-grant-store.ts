@@ -9,6 +9,7 @@ import type { ISecretCodec } from "../secrets/secret-codec-core.ts";
 import type { RequestStatement, RequestTransaction } from "./connection-request-store.ts";
 
 import { ConnectionError } from "../../connection-error.ts";
+import { credentialClientRef } from "../../oauth/oauth-client-config-service.ts";
 import { lockRetirement, retirementMatches } from "./connection-retirement.ts";
 import { readString } from "./runtime-sql.ts";
 
@@ -63,14 +64,15 @@ export class SqlProviderGrantStore implements ProviderGrantStore {
         .toSorted((a, b) => a.service.localeCompare(b.service))
         .map((m) => lockRetirement(m.service, m.name, m.generation)),
       {
-        sql: `insert into provider_oauth_grants (id,protocol,value,status,revision,updated_at)
-          select ?,'google-workspace-v1',?,'active',?,? where ${fences.map((f) => f.sql).join(" and ")}
+        sql: `insert into provider_oauth_grants (id,protocol,value,status,revision,updated_at,client_ref)
+          select ?,'google-workspace-v1',?,'active',?,?,? where ${fences.map((f) => f.sql).join(" and ")}
           and not exists (select 1 from connections where ${members.map(() => "(service = ? and connection_name = ?)").join(" or ")})`,
         values: [
           id,
           await this.codec.encode(JSON.stringify(credential)),
           crypto.randomUUID(),
           time,
+          credentialClientRef(credential),
           ...fences.flatMap((f) => f.values),
           ...members.flatMap((m) => [m.service, m.name]),
         ],

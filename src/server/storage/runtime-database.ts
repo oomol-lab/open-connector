@@ -1,6 +1,6 @@
 import type { IConnectionStore } from "../../connection-store.ts";
 import type { IMarketplaceStore } from "../../marketplace/marketplace-service.ts";
-import type { IOAuthClientConfigStore } from "../../oauth/oauth-client-config-service.ts";
+import type { IOAuthClientConfigStore, ProviderClientStore } from "../../oauth/oauth-client-config-service.ts";
 import type { IOAuthStateStore } from "../../oauth/oauth-flow-service.ts";
 import type { TriggerStore } from "../../triggers/store.ts";
 import type { ConnectionRequestStore } from "./connection-request-store.ts";
@@ -18,6 +18,7 @@ export interface RuntimeDatabase {
   connectionRequestStore: ConnectionRequestStore;
   connectionStore: IConnectionStore;
   triggerStore: TriggerStore;
+  providerClients?: ProviderClientStore;
   oauthClientConfigStore: IOAuthClientConfigStore;
   oauthStateStore: IOAuthStateStore;
   runtimeTokenStore: IRuntimeTokenStore;

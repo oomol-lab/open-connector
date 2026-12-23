@@ -288,6 +288,8 @@ export function createConsoleOAuthRoutes({
       oauthClientConfigs.upsertConfig({
         service,
         clientId: optionalString(body.clientId) ?? "",
+        clientName: readOptionalRawString(body, "clientName"),
+        clientRef: readOptionalRawString(body, "clientRef"),
         clientSecret: readOptionalRawString(body, "clientSecret"),
         requestedScopes: readOptionalStringArray(body, "requestedScopes"),
         redirectUri: readOptionalRawString(body, "redirectUri"),
@@ -296,6 +298,10 @@ export function createConsoleOAuthRoutes({
       }),
     );
   });
+
+  app.delete("/api/oauth/clients/:id", async (context) =>
+    writeOAuthResult(context, oauthClientConfigs.deleteClient(context.req.param("id"))),
+  );
 
   app.delete("/api/oauth/configs/:service", async (context) => {
     const service = context.req.param("service");
