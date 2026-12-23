@@ -11,7 +11,9 @@ import {
   optionalString,
 } from "../../core/cast.ts";
 import {
+  encodeNonDotPathSegment,
   ProviderRequestError,
+  providerResponseError,
   providerUserAgent,
   readProviderErrorTextBody,
   readProviderJsonBody,
@@ -55,7 +57,8 @@ export async function validateVobizCredential(
     signal,
     phase: "validate",
   });
-  const accountId = optionalString(account.auth_id) ?? authId;
+  const accountId = optionalString(account.auth_id);
+  if (!accountId) throw providerResponseError("Vobiz account response is missing auth_id");
   return {
     profile: {
       accountId,
@@ -66,7 +69,7 @@ export async function validateVobizCredential(
 }
 
 function accountPath(context: VobizActionContext, suffix: string): string {
-  return `/Account/${encodeURIComponent(context.authId)}${suffix}`;
+  return `/Account/${encodeNonDotPathSegment(context.authId)}${suffix}`;
 }
 
 async function vobizGetAccount(_input: Record<string, unknown>, context: VobizActionContext): Promise<unknown> {
@@ -90,7 +93,7 @@ async function vobizGetBalance(input: Record<string, unknown>, context: VobizAct
   const currency = (optionalString(input.currency) ?? "INR").toUpperCase();
   const payload = await vobizRequest<VobizPayload>({
     ...context,
-    path: accountPath(context, `/balance/${encodeURIComponent(currency)}`),
+    path: accountPath(context, `/balance/${encodeNonDotPathSegment(currency)}`),
     phase: "execute",
   });
   return {
@@ -161,7 +164,7 @@ async function vobizGetCall(input: Record<string, unknown>, context: VobizAction
   const callUuid = requiredInputString(input.callUuid, "callUuid");
   const payload = await vobizRequest<{ data?: VobizPayload }>({
     ...context,
-    path: accountPath(context, `/cdr/${encodeURIComponent(callUuid)}`),
+    path: accountPath(context, `/cdr/${encodeNonDotPathSegment(callUuid)}`),
     phase: "execute",
   });
   return normalizeVobizCallRecord(optionalRecord(payload.data) ?? {});
@@ -194,8 +197,10 @@ async function vobizCreateCall(input: Record<string, unknown>, context: VobizAct
     body,
     phase: "execute",
   });
+  const requestUuid = optionalString(payload.request_uuid);
+  if (!requestUuid) throw providerResponseError("Vobiz create call response is missing request_uuid");
   return {
-    requestUuid: optionalString(payload.request_uuid) ?? "",
+    requestUuid,
     apiId: optionalString(payload.api_id) ?? null,
     message: optionalString(payload.message) ?? null,
   };
@@ -206,7 +211,7 @@ async function vobizHangupCall(input: Record<string, unknown>, context: VobizAct
   await vobizRequest<unknown>({
     ...context,
     method: "DELETE",
-    path: accountPath(context, `/Call/${encodeURIComponent(callUuid)}/`),
+    path: accountPath(context, `/Call/${encodeNonDotPathSegment(callUuid)}/`),
     phase: "execute",
   });
   return { callUuid, hungUp: true };
@@ -254,14 +259,18 @@ async function vobizRequest<T>(input: VobizRequestInput): Promise<T> {
     });
 
     if (response.ok) {
-      return (await readProviderJsonBody(response, {
-        emptyBody: {},
-        invalidJsonMessage: "Vobiz returned an invalid JSON response",
-        invalidJsonStatus: 502,
-      })) as T;
+      const payload = optionalRecord(
+        await readProviderJsonBody(response, {
+          emptyBody: input.method === "DELETE" ? {} : undefined,
+          invalidJsonMessage: "Vobiz returned an invalid JSON response",
+          invalidJsonStatus: 502,
+        }),
+      );
+      if (!payload) throw providerResponseError("Vobiz returned an empty or non-object response");
+      return payload as T;
     }
 
-    const message = await readVobizError(response);
+    const message = await readVobizError(response, signal);
     if (response.status === 429) throw new ProviderRequestError(429, message);
     if (input.phase === "validate" && (response.status === 401 || response.status === 403)) {
       throw new ProviderRequestError(400, message);
@@ -285,8 +294,10 @@ function normalizeVobizPhoneNumber(payload: VobizPayload): Record<string, unknow
 }
 
 function normalizeVobizCallRecord(payload: VobizPayload): Record<string, unknown> {
+  const callUuid = optionalString(payload.uuid) ?? optionalString(payload.call_uuid);
+  if (!callUuid) throw providerResponseError("Vobiz call record is missing its UUID");
   return {
-    callUuid: optionalString(payload.uuid) ?? optionalString(payload.call_uuid) ?? "",
+    callUuid,
     direction: optionalString(payload.call_direction) ?? null,
     from: optionalString(payload.caller_id_number) ?? null,
     to: optionalString(payload.destination_number) ?? null,
@@ -322,9 +333,9 @@ function normalizeVobizRecording(payload: VobizPayload): Record<string, unknown>
   };
 }
 
-async function readVobizError(response: Response): Promise<string> {
+async function readVobizError(response: Response, signal: AbortSignal): Promise<string> {
   const fallback = `Vobiz request failed with ${response.status}`;
-  const rawText = (await readProviderErrorTextBody(response, "Vobiz error response")).trim();
+  const rawText = (await readProviderErrorTextBody(response, "Vobiz error response", signal)).trim();
   if (!rawText) {
     return fallback;
   }

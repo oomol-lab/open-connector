@@ -210,6 +210,53 @@ describe("Vobiz actions", () => {
     });
   });
 
+  it("rejects empty successful responses outside hangup and missing identifiers", async () => {
+    const { fetcher } = capture(undefined, { status: 204 });
+    await expect(validateVobizCredential(context, fetcher)).rejects.toMatchObject({ status: 502 });
+    await expect(vobizActionHandlers.get_account({}, { ...context, fetcher })).rejects.toMatchObject({ status: 502 });
+    for (const send of [fetcher, capture({}).fetcher]) {
+      await expect(
+        vobizActionHandlers.create_call(
+          { from: "a", to: "b", answerUrl: "https://example.org/answer" },
+          { ...context, fetcher: send },
+        ),
+      ).rejects.toMatchObject({ status: 502 });
+      await expect(
+        vobizActionHandlers.get_call({ callUuid: "call-1" }, { ...context, fetcher: send }),
+      ).rejects.toMatchObject({ status: 502 });
+    }
+  });
+
+  it.each([".", ".."])("rejects a dot segment %s before sending a request", async (value) => {
+    const { fetcher, calls } = capture({});
+    const ctx = { ...context, fetcher };
+    await expect(vobizActionHandlers.get_call({ callUuid: value }, ctx)).rejects.toMatchObject({ status: 400 });
+    await expect(vobizActionHandlers.hangup_call({ callUuid: value }, ctx)).rejects.toMatchObject({ status: 400 });
+    await expect(vobizActionHandlers.get_balance({ currency: value }, ctx)).rejects.toMatchObject({ status: 400 });
+    await expect(vobizActionHandlers.get_balance({}, { ...ctx, authId: value })).rejects.toMatchObject({ status: 400 });
+    expect(calls).toHaveLength(0);
+  });
+
+  it("propagates a custom cancellation reason during error body reads", async () => {
+    const controller = new AbortController();
+    const fetcher: ProviderFetch = async () =>
+      new Response(
+        new ReadableStream(
+          {
+            pull(stream) {
+              controller.abort(new Error("cancelled"));
+              stream.error(controller.signal.reason);
+            },
+          },
+          { highWaterMark: 0 },
+        ),
+        { status: 500 },
+      );
+    await expect(
+      vobizActionHandlers.get_account({}, { ...context, fetcher, signal: controller.signal }),
+    ).rejects.toMatchObject({ status: 504 });
+  });
+
   it("validates credentials into a readable profile", async () => {
     const { fetcher } = capture({ auth_id: "MA_TESTACCT", name: "Acme" });
     await expect(validateVobizCredential(context, fetcher)).resolves.toMatchObject({
