@@ -679,6 +679,7 @@ it("carries manual authorizationParams into the stored definition and the consen
       authorizationParams: {
         access_type: "offline",
         prompt: "consent",
+        resource: "https://other.example/resource",
         redirect_uri: "https://displaced.example/steal",
         state: "displaced",
       },
@@ -697,6 +698,7 @@ it("carries manual authorizationParams into the stored definition and the consen
   const pending = await start.json();
   expect(start.status, JSON.stringify(pending)).toBe(200);
   const authorize = new URL(pending.authorizationUrl);
+  expect(authorize.searchParams.getAll("resource")).toEqual([record.endpoint]);
   expect(authorize.searchParams.get("access_type")).toBe("offline");
   expect(authorize.searchParams.get("prompt")).toBe("consent");
   expect(authorize.searchParams.get("redirect_uri")).toBe("https://connector.example/oauth/callback");
