@@ -56,6 +56,7 @@ const select =
 
 export const outlookMessageReceived: PollDefinition = {
   buildOutputs: eventsPollOutputs,
+  saas: { operations: ["read"] },
   snapshot,
   async poll(context) {
     const config = resolveConfig(context.config);

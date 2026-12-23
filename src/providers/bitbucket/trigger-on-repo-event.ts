@@ -9,6 +9,7 @@ import { snapshot } from "./trigger-on-repo-event.definition.ts";
 
 export const bitbucketRepoEvent: IntegrationDefinition = {
   callback: { headers: ["x-event-key", "x-hook-uuid", "x-request-uuid", "x-hub-signature"], query: [] },
+  saas: { operations: ["reconcile", "receive"] },
   snapshot,
   initialState: { checkpoint: null, subscription: {} },
   async reconcile(context) {

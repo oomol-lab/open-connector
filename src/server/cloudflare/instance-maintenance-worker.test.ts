@@ -44,18 +44,24 @@ it("authenticates and pins the database before accessing D1", async () => {
 it("atomically rolls back earlier deletes when a later D1 batch statement fails", async () => {
   const f = await setup();
   await f.database.saasProjectStore.setSource("example", { managedProjectId: "managed", providerConfigId: "config" });
+  f.binding.exec(`insert into connections (id, service, connection_name, value, updated_at, source)
+    values ('cloud', 'github', 'cloud', 'value', 'now', 'saas'), ('local', 'github', 'work', 'value', 'now', 'local');
+    insert into trigger_subscriptions (id, mode, token_id, connection_id, trigger_id, status, reconcile_at, value)
+    select id, 'webhook', 'owner', id, 'github.on_repo_event', 'active', 0, 'value' from connections;`);
+  const subscriptions = f.binding.prepare("select id from trigger_subscriptions order by id");
   f.binding.exec(
     "create trigger fail_reset before delete on managed_project begin select raise(abort, 'injected failure'); end",
   );
   const batch = vi.spyOn(f.binding, "batch");
   expect((await f.reset()).status).toBe(500);
   expect(batch).toHaveBeenCalledTimes(1);
-  expect(batch.mock.calls[0][0]).toHaveLength(7);
+  expect((await subscriptions.all()).results).toEqual([{ id: "cloud" }, { id: "local" }]);
   expect(await f.database.saasProjectStore.getInstanceId()).toBe(f.body.expectedInstanceId);
   expect(await f.database.saasProjectStore.getSource("example")).toBeDefined();
   expect(await f.database.saasProjectStore.getProject()).toEqual(f.project);
   f.binding.exec("drop trigger fail_reset");
   expect((await f.reset()).status).toBe(200);
+  expect((await subscriptions.all()).results).toEqual([{ id: "local" }]);
 });
 
 it("recovers a lost reset response without deleting data created after the committed operation", async () => {

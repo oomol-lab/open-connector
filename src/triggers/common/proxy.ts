@@ -1,3 +1,9 @@
+/** Only explicitly verified operations can use a cloud-authorized account. */
+export interface SaasTriggerTransport {
+  readonly operations: readonly ("read" | "receive" | "reconcile")[];
+  readonly endpoint?: (path: string) => string;
+}
+
 export interface ConnectorProxyRequest {
   readonly body?: unknown;
   readonly endpoint: string;

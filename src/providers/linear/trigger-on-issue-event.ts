@@ -8,6 +8,7 @@ import { verifyHexHmac } from "../../triggers/signature.ts";
 import { snapshot } from "./trigger-on-issue-event.definition.ts";
 
 export const linearIssueEvent: IntegrationDefinition = {
+  saas: { operations: ["reconcile", "receive"] },
   snapshot,
   callback: { headers: ["linear-signature", "linear-delivery"], query: [] },
   initialState: { checkpoint: null, subscription: {} },

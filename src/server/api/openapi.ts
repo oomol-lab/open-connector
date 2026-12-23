@@ -712,7 +712,7 @@ export function createOpenApiDocument(options: OpenApiDocumentOptions = {}): Ope
         tags: ["Triggers"],
         summary: "Execute a registered Provider Trigger operation.",
         description:
-          "Requires independent Trigger grants. Stateful operations require a persistent runtime token and native local connection; remote state and credentials stay server-owned.",
+          "Requires independent Trigger grants and a persistent runtime token for stateful operations. Cloud OAuth supports read on selected polling triggers and reconcile and receive on selected webhook triggers. Other triggers require a local connection.",
         parameters: [
           { name: "service", in: "path", required: true, schema: jsonSchema.string() },
           { name: "triggerId", in: "path", required: true, schema: jsonSchema.string() },

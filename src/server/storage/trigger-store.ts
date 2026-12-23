@@ -1,7 +1,7 @@
 import type { SourceApplication } from "../../triggers/sources/persistent.ts";
 import type { TriggerSubscription, TriggerStore } from "../../triggers/store.ts";
 import type { ISecretCodec } from "../secrets/secret-codec-core.ts";
-import type { RequestTransaction } from "./connection-request-store.ts";
+import type { RequestStatement, RequestTransaction } from "./connection-request-store.ts";
 import type { RuntimeRow } from "./runtime-sql.ts";
 
 import { HttpRequestError } from "../api/http-utils.ts";
@@ -93,13 +93,13 @@ export class SqlTriggerStore implements TriggerStore {
     const value = await this.codec.encode(JSON.stringify(record));
     const [, , [row]] = await this.transaction([
       {
-        sql: "update connections set revision = revision where id = ? and revision = ? and source = 'local' returning id",
+        sql: "update connections set revision = revision where id = ? and revision = ? returning id",
         values: [record.connectionId, record.connectionRevision],
       },
       { sql: "update runtime_tokens set name = name where id = ? returning id", values: [record.tokenId] },
       {
         sql: `insert into trigger_subscriptions (id, mode, token_id, connection_id, trigger_id, status, reconcile_at, value)
-        select ?, ?, ?, ?, ?, ?, ?, ? where exists (select 1 from connections where id = ? and revision = ? and source = 'local')
+        select ?, ?, ?, ?, ?, ?, ?, ? where exists (select 1 from connections where id = ? and revision = ? and (source = 'local' or (source = 'saas' and ? = 'webhook')))
         and (? = 'resource-set' or exists (select 1 from runtime_tokens where id = ?))
         on conflict (id) do nothing returning value`,
         values: [
@@ -113,6 +113,7 @@ export class SqlTriggerStore implements TriggerStore {
           value,
           record.connectionId,
           record.connectionRevision,
+          record.mode,
           record.mode,
           record.tokenId,
         ],
@@ -141,13 +142,33 @@ export class SqlTriggerStore implements TriggerStore {
 
   async saveFlowTrigger(record: TriggerSubscription, owner: string, now: number): Promise<boolean> {
     const value = await this.codec.encode(JSON.stringify(record));
-    const [[row]] = await this.transaction([
-      {
-        sql: `update trigger_subscriptions set status = ?, reconcile_at = ?, maintenance_at = ?, value = ?
-      where id = ? and lease_owner = ? and lease_until > ? returning id`,
-        values: [record.status, record.reconcileAt, now + 60_000, value, record.id, owner, now],
-      },
-    ]);
+    // A deleted webhook no longer blocks account replacement. Fence its reactivation like a new insert.
+    const activate = record.mode === "webhook" && record.status === "active";
+    const statements: RequestStatement[] = [];
+    if (activate)
+      statements.push({
+        sql: `update connections set revision = revision where id = ? and revision = ?
+        and exists (select 1 from trigger_subscriptions where id = ? and status = 'deleted')`,
+        values: [record.connectionId, record.connectionRevision, record.id],
+      });
+    const guard = activate
+      ? `and (status <> 'deleted' or exists (select 1 from connections where id = ? and revision = ?))`
+      : "";
+    statements.push({
+      sql: `update trigger_subscriptions set status = ?, reconcile_at = ?, maintenance_at = ?, value = ?
+        where id = ? and lease_owner = ? and lease_until > ? ${guard} returning id`,
+      values: [
+        record.status,
+        record.reconcileAt,
+        now + 60_000,
+        value,
+        record.id,
+        owner,
+        now,
+        ...(activate ? [record.connectionId, record.connectionRevision] : []),
+      ],
+    });
+    const [row] = (await this.transaction(statements)).at(-1)!;
     return !!row;
   }
 

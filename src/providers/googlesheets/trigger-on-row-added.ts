@@ -54,6 +54,7 @@ const quotaMarkers = ["ratelimitexceeded", "dailylimitexceeded"];
 
 export const googleSheetsRowAdded: PollDefinition = {
   buildOutputs: eventsPollOutputs,
+  saas: { operations: ["read"] },
   snapshot,
   async poll(context) {
     const config = resolveConfig(context.config);

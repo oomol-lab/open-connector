@@ -62,6 +62,7 @@ const quotaReasons = new Set(["rateLimitExceeded", "userRateLimitExceeded", "quo
 
 export const googleCalendarEventChanged: PollDefinition = {
   buildOutputs: eventsPollOutputs,
+  saas: { operations: ["read"] },
   snapshot,
   async poll(context) {
     const config = resolveConfig(context.config);

@@ -24,6 +24,7 @@ interface Config {
 export const githubRepoEvent: IntegrationDefinition = {
   callback: { headers: ["x-github-delivery", "x-github-event", "x-hub-signature-256"], query: [] },
   initialState: { checkpoint: null, subscription: {} },
+  saas: { operations: ["reconcile", "receive"] },
   snapshot,
   async receive(context) {
     const signature = context.header("x-hub-signature-256");

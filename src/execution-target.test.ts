@@ -70,6 +70,7 @@ it("binds a local credential to the selected service", async () => {
       resolveConnection: async () => ({ source: "local", summary: account, credential }),
     },
   });
+  if (target.kind !== "local") throw new Error("Expected local credential");
   expect(await target.getCredential("example")).toBe(credential);
   expect(await target.getCredential("other")).toBeUndefined();
 });
@@ -86,4 +87,31 @@ it.each(["proxy", "trigger"] as const)("rejects the final Marketplace source for
       },
     }),
   ).rejects.toMatchObject({ kind: "unsupported" });
+});
+
+it("resolves the SaaS account reference for trigger execution", async () => {
+  await expect(
+    resolveExecutionTarget({
+      service: "example",
+      operation: "trigger",
+      policy,
+      connections: {
+        getConnectionSummary: async () => account,
+        resolveConnection: async () => ({
+          source: "saas",
+          summary: { ...account, status: "active", comment: null },
+          reference: {
+            managedProjectId: "project",
+            providerConfigId: "config",
+            externalUserId: "user",
+            connectedAccountId: "account",
+            localRequestId: "request",
+          },
+        }),
+      },
+    }),
+  ).resolves.toMatchObject({
+    kind: "saas",
+    reference: { connectedAccountId: "account" },
+  });
 });

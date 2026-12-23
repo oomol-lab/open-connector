@@ -1,5 +1,5 @@
 import type { TriggerConfigOption, TriggerConfigOptionsContext } from "./configOptions.ts";
-import type { ConnectorProxy } from "./proxy.ts";
+import type { ConnectorProxy, SaasTriggerTransport } from "./proxy.ts";
 import type { JsonValue, TriggerKeySnapshot } from "./types.ts";
 
 export const maximumPollCheckpointBytes: number = 64 * 1024;
@@ -32,6 +32,7 @@ export function eventsPollOutputs(events: readonly PollEvent[]): Readonly<Record
 }
 
 export interface PollDefinition {
+  readonly saas?: SaasTriggerTransport;
   readonly buildOutputs: (events: readonly PollEvent[]) => Readonly<Record<string, JsonValue>>;
   readonly configOptions?: (context: TriggerConfigOptionsContext) => Promise<readonly TriggerConfigOption[]>;
   readonly poll: (context: PollContext) => Promise<PollResult>;

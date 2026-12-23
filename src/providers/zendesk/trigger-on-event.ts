@@ -19,6 +19,7 @@ const signatureToleranceMs = 5 * 60 * 1_000;
 export const zendeskEvent: IntegrationDefinition = {
   callback: { headers: ["x-zendesk-webhook-signature", "x-zendesk-webhook-signature-timestamp"], query: [] },
   initialState: { checkpoint: null, subscription: {} },
+  saas: { operations: ["reconcile", "receive"] },
   snapshot,
   async receive(context) {
     const signingSecret = subscriptionSecret(context.state);

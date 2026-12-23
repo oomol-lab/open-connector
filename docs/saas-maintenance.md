@@ -92,10 +92,10 @@ node scripts/runtime-data.ts reset-instance --yes
 ```
 
 The command displays the current instance ID and affected counts, then atomically removes
-SaaS connections, SaaS authorization requests, source defaults, project configuration and
+SaaS connections and their local Trigger subscriptions, SaaS authorization requests, source defaults, project configuration and
 cleanup records, and assigns a new instance ID. Local connections, local authorization
 requests, Marketplace configuration and unrelated runtime data remain. No SaaS requests are
-sent. Preserve the existing encryption key to read the retained local data.
+sent. The reset leaves provider webhooks on the original deployment untouched. Preserve the existing encryption key to read the retained local data.
 
 To restore the original deployment from backup, retain its instance ID and do not run this
 command. Ordinary `reset --yes` clears runtime data while preserving instance identity and

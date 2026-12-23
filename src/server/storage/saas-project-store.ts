@@ -52,6 +52,8 @@ export function queueSaasConnections(where: string, values: RequestStatement["va
       select 'account:' || managed_project_id || ':' || remote_account_id,
         managed_project_id, provider_config_id, external_user_id, remote_account_id, ?, service
       from connections where source = 'saas' and (${where})
+        and not exists (select 1 from trigger_subscriptions where connection_id = connections.id
+          and mode <> 'resource-set' and status in ('active', 'deleting'))
       on conflict (id) do nothing`,
     values: [Date.now(), ...values],
   };
@@ -220,6 +222,17 @@ export class SaasProjectStore {
       : undefined;
   }
 
+  /** An expired or superseded OAuth request may resolve to an account still in use. */
+  async hasConnectedAccount(projectId: string, accountId: string): Promise<boolean> {
+    const [[row]] = await this.transaction([
+      {
+        sql: "select 1 from connections where managed_project_id = ? and remote_account_id = ? limit 1",
+        values: [projectId, accountId],
+      },
+    ]);
+    return !!row;
+  }
+
   async saveCleanupAccount(task: SaasCleanup, accountId: string): Promise<boolean> {
     const [[row]] = await this.transaction([
       {
@@ -278,6 +291,7 @@ export class SaasProjectStore {
     const guard = "exists (select 1 from instance_identity where id = 1 and instance_id = ?)";
     const results = await this.transaction([
       ...[
+        "delete from trigger_subscriptions where connection_id in (select id from connections where source = 'saas') and",
         "delete from connections where source = 'saas' and",
         "delete from connection_requests where kind = 'saas' and",
         "delete from oauth_sources where",
@@ -290,8 +304,8 @@ export class SaasProjectStore {
       },
       { sql: "select instance_id from instance_identity where id = 1", values: [] },
     ]);
-    if (results[5].length) return "reset";
-    return results[6][0]?.instance_id === input.newInstanceId ? "already_reset" : "conflict";
+    if (results[6].length) return "reset";
+    return results[7][0]?.instance_id === input.newInstanceId ? "already_reset" : "conflict";
   }
 
   async finishCleanup(task: SaasCleanup): Promise<boolean> {

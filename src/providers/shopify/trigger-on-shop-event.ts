@@ -28,6 +28,7 @@ export const shopifyShopEvent: IntegrationDefinition = {
     query: ["open_flow_callback"],
   },
   initialState: { checkpoint: null, subscription: {} },
+  saas: { operations: ["reconcile", "receive"] },
   snapshot,
   receive(context) {
     if (!sameSecret(context.query("open_flow_callback"), context.callbackSecret)) {

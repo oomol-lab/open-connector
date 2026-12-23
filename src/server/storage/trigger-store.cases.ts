@@ -130,6 +130,17 @@ export function triggerStoreTests(getDatabase: () => RuntimeDatabase): void {
     expect(await database.connectionStore.get("github", "trigger-account")).toBeUndefined();
   });
 
+  it("rejects reactivation after the selected connection was replaced", async () => {
+    const { database, record } = await fixture();
+    const store = database.triggerStore;
+    await store.insertFlowTrigger(record);
+    await store.claimFlowTrigger(record.id, "owner", 1, 100);
+    expect(await store.saveFlowTrigger({ ...record, status: "deleted" }, "owner", 2)).toBe(true);
+    await database.connectionStore.set("github", "trigger-account", credential("other"));
+    expect(await store.saveFlowTrigger(record, "owner", 3)).toBe(false);
+    expect((await store.getFlowTrigger(record.id))?.status).toBe("deleted");
+  });
+
   it("refuses stale connection creation and revoked owners and retains abandoned records", async () => {
     const { database, connection, token, record } = await fixture();
     const replaced = await database.connectionStore.set("github", "trigger-account", credential("different"));

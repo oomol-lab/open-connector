@@ -66,6 +66,7 @@ const permanentReasons = new Set(["insufficientFilePermissions", "appNotAuthoriz
 
 export const googleDriveFileChange: PollDefinition = {
   buildOutputs: eventsPollOutputs,
+  saas: { operations: ["read"], endpoint: (path) => path.replace(/^\/drive\/v3\//, "/") },
   snapshot,
   async poll(context) {
     const config = resolveConfig(context.config);

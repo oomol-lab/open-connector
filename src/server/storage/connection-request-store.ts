@@ -441,7 +441,11 @@ export class ConnectionRequestStore {
       and lease_id = ? and lease_until > ? and expires_at > ?`;
     const activeValues = [pending.connectionRequestId, lease.leaseId, now, new Date(now - 86_400_000).toISOString()];
     const target = pending.target
-      ? "exists (select 1 from connections where id = ? and revision = ? and not exists (select 1 from trigger_subscriptions where connection_id = connections.id and mode <> 'resource-set' and status in ('active', 'deleting')))"
+      ? `exists (select 1 from connections where id = ? and revision = ? and (
+          not exists (select 1 from trigger_subscriptions where connection_id = connections.id and mode <> 'resource-set' and status in ('active', 'deleting'))
+          or (source = 'saas' and managed_project_id = connection_requests.managed_project_id
+            and provider_config_id = connection_requests.provider_config_id and external_user_id = connection_requests.external_user_id
+            and remote_account_id = connection_requests.remote_account_id)))`
       : "not exists (select 1 from connections where service = ? and connection_name = ?)";
     const targetValues = pending.target ? [id, pending.target.revision] : [pending.service, pending.connectionName];
     const results = await this.transaction([
@@ -456,7 +460,7 @@ export class ConnectionRequestStore {
           select ?, ?, service, ?, candidate_value, ?, 'saas', managed_project_id, provider_config_id, external_user_id, remote_account_id, id
           from connection_requests where ${active} and ${target}
           on conflict (id) do update set revision = excluded.revision, value = excluded.value, updated_at = excluded.updated_at,
-            source = excluded.source, managed_project_id = excluded.managed_project_id, provider_config_id = excluded.provider_config_id,
+            source = excluded.source, provider_account_id = null, managed_project_id = excluded.managed_project_id, provider_config_id = excluded.provider_config_id,
             external_user_id = excluded.external_user_id, remote_account_id = excluded.remote_account_id, local_request_id = excluded.local_request_id returning id`,
         values: [id, revision, pending.connectionName, new Date(now).toISOString(), ...activeValues, ...targetValues],
       },

@@ -4,6 +4,7 @@ import type { ActionPolicySnapshot } from "../core/action-policy.ts";
 import type { RuntimeExecutionOptions } from "../core/runtime-execution.ts";
 import type { OAuthClientConfigService } from "../oauth/oauth-client-config-service.ts";
 import type { IProviderLoader } from "../providers/provider-loader.ts";
+import type { SaasExecutionService } from "../saas/saas-execution-service.ts";
 import type { RuntimeGrant } from "../server/storage/runtime-token-service.ts";
 import type { IntegrationDefinition } from "./common/integration.ts";
 import type { PollDefinition } from "./common/poll.ts";
@@ -11,6 +12,7 @@ import type { ConnectorProxy } from "./common/proxy.ts";
 import type { TriggerRequest } from "./request.ts";
 import type { TriggerStore, TriggerSubscription } from "./store.ts";
 
+import { isDeepStrictEqual } from "node:util";
 import { ConnectionError } from "../connection-error.ts";
 import { optionalInteger, optionalRecord, optionalString } from "../core/cast.ts";
 import { connectionExecutionError, ExecutionError } from "../core/execution-error.ts";
@@ -19,6 +21,7 @@ import { withRuntimeExecution } from "../core/runtime-execution.ts";
 import { resolveExecutionTarget } from "../execution-target.ts";
 import { readOAuthClientConfigMetadata } from "../oauth/oauth-client-config-service.ts";
 import { withProviderHttpDispatchResult } from "../providers/provider-runtime.ts";
+import { SaasError } from "../saas/saas-client.ts";
 import { resolveTriggerConfig } from "./common/config.ts";
 import { PermanentIntegrationError, validateListenerPage } from "./common/integration.ts";
 import {
@@ -29,6 +32,7 @@ import {
 import { executeSubscription, executeSubscriptionOperation } from "./subscriptions.ts";
 
 interface TriggerRunnerOptions extends RuntimeExecutionOptions {
+  saas?: SaasExecutionService;
   oauthClientConfigs?: Pick<OAuthClientConfigService, "getConfig">;
   catalog: CatalogStore;
   providerLoader: IProviderLoader;
@@ -111,7 +115,8 @@ export class TriggerRunner {
       );
     }
     const target = await this.target(
-      input.service,
+      definition,
+      input.request.operation,
       input.connectionName,
       input.connectionId,
       input.signal,
@@ -226,7 +231,14 @@ export class TriggerRunner {
 
   async cleanup(record: TriggerSubscription, save: () => Promise<void>, signal: AbortSignal): Promise<void> {
     return withRuntimeExecution(this.options, { operation: "trigger", service: record.service }, async () => {
-      const target = await this.target(record.service, undefined, record.connectionId, signal);
+      const definition = await this.definition(record.service, record.triggerId);
+      const target = await this.target(
+        definition,
+        record.mode === "resource" ? "resource" : "reconcile",
+        undefined,
+        record.connectionId,
+        signal,
+      );
       if (target.owner.providerAccountId !== record.providerAccountId)
         throw new ExecutionError(
           "trigger_connection_error",
@@ -234,7 +246,6 @@ export class TriggerRunner {
           "conflict",
         );
       record.connectionRevision = target.owner.connectionRevision;
-      const definition = await this.definition(record.service, record.triggerId);
       if (record.mode === "resource") {
         if (!("resources" in definition) || !definition.resources)
           throw new ExecutionError("trigger_not_supported", "Resource subscriptions are unavailable.", "unsupported");
@@ -295,13 +306,15 @@ export class TriggerRunner {
   }
 
   private async target(
-    service: string,
+    definition: IntegrationDefinition | PollDefinition,
+    operation: TriggerRequest["operation"],
     connectionName: string | undefined,
     connectionId: string | undefined,
     signal: AbortSignal,
     policy?: ActionPolicySnapshot,
   ) {
     try {
+      const service = definition.snapshot.provider;
       const target = await resolveExecutionTarget({
         connections: this.options.connections,
         service,
@@ -311,6 +324,54 @@ export class TriggerRunner {
         policy,
         signal,
       });
+      if (target.kind === "saas") {
+        const transport = definition.saas;
+        if (!transport?.operations.some((allowed) => allowed === operation))
+          throw new ExecutionError(
+            "trigger_source_not_supported",
+            "This trigger operation requires a local connection. For hosted subscriptions, use POST /v1/saas/trigger-subscriptions. See https://connector.oomol.com/public/saas/docs",
+            "unsupported",
+          );
+        const saas = this.options.saas;
+        if (!saas) throw new SaasError("oauth_source_unavailable", "SaaS execution is unavailable.", 503);
+        const stored = await this.options.connections.getStoredConnection(target.summary.id);
+        if (
+          stored.source !== "saas" ||
+          stored.service !== service ||
+          !isDeepStrictEqual(stored.reference, target.reference) ||
+          stored.profile.accountId !== target.summary.profile.accountId
+        )
+          throw new ExecutionError(
+            "trigger_connection_error",
+            "The selected connection changed during Trigger execution.",
+            "conflict",
+          );
+        if (operation === "reconcile") await saas.requireProxyProject(stored.reference, service, signal);
+        const proxy: ConnectorProxy = {
+          authType: target.summary.authType,
+          providerAccountId: stored.profile.accountId,
+          execute: async (request, requestSignal = signal) => {
+            signal.throwIfAborted();
+            const input = transport.endpoint ? { ...request, endpoint: transport.endpoint(request.endpoint) } : request;
+            const result = await withProviderHttpDispatch(
+              { operation: "trigger", service, connectionId: stored.id, connectionName: stored.connectionName },
+              () => saas.executeProxy(stored.reference, service, input, requestSignal),
+              this.options.providerHttpDispatch,
+            );
+            signal.throwIfAborted();
+            return result.response;
+          },
+        };
+        return {
+          proxy,
+          owner: {
+            service,
+            connectionId: stored.id,
+            connectionRevision: stored.revision,
+            providerAccountId: stored.profile.accountId,
+          },
+        };
+      }
       const credential = await target.getCredential(service);
       if (!credential || credential.authType === "no_auth" || !target.summary)
         throw new ExecutionError("connection_not_found", "Trigger connection not found.", "not_found");
@@ -408,6 +469,8 @@ export class TriggerRunner {
       return await run();
     } catch (error) {
       if (error instanceof Error) {
+        // Poll and webhook adapters wrap transport errors. Preserve SaaS status and Retry-After.
+        if (error.cause instanceof SaasError) throw error.cause;
         if (error.name === "IntegrationConnectionError" || error.name === "PollConnectionError")
           throw new ExecutionError("trigger_connection_error", "The Trigger connection could not be used.", "conflict");
         if (error.name === "TransientIntegrationError" || error.name === "TransientPollError")

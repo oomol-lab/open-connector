@@ -109,6 +109,10 @@ export class SaasCleanupService {
           if (!(await this.options.store.saveCleanupAccount(task, accountId))) continue;
           task.connectedAccountId = accountId;
         }
+        if (await this.options.store.hasConnectedAccount(project.id, accountId)) {
+          await this.options.store.finishCleanup(task);
+          continue;
+        }
         signal.throwIfAborted();
         await this.client.deleteAccount(
           project,

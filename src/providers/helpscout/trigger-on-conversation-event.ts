@@ -15,6 +15,7 @@ function helpScoutSigningSecret(callbackSecret: string): string {
 
 export const helpscoutConversationEvent: IntegrationDefinition = {
   callback: { headers: ["x-helpscout-event", "x-helpscout-signature"], query: [] },
+  saas: { operations: ["reconcile", "receive"] },
   snapshot,
   initialState: { checkpoint: null, subscription: {} },
   async reconcile(context) {

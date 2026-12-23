@@ -107,6 +107,50 @@ and billing interface. Use execution IDs and timestamps to correlate calls. Conn
 display a live balance or impose a new project spending cap. Metering events and cleanup
 counters are not rate-limit or cost-limit guarantees.
 
+## Provider Triggers
+
+Select the saved connection by its local ID and call the [Trigger execution endpoint](runtime-api.md#provider-triggers).
+Grant the Trigger and connection to the runtime token. The provider configuration on SaaS must
+support proxy execution, but the runtime token does not need a general proxy grant.
+
+| Trigger                           | Operations             |
+| --------------------------------- | ---------------------- |
+| `airtable.on_record_changed`      | `read`                 |
+| `gmail.on_message_received`       | `read`                 |
+| `googlecalendar.on_event_changed` | `read`                 |
+| `googledrive.on_file_change`      | `read`                 |
+| `googlesheets.on_row_added`       | `read`                 |
+| `notion.on_database_page_event`   | `read`                 |
+| `one_drive.on_item_changed`       | `read`                 |
+| `outlook.on_message_received`     | `read`                 |
+| `bitbucket.on_repo_event`         | `reconcile`, `receive` |
+| `clickup.on_task_event`           | `reconcile`, `receive` |
+| `github.on_repo_event`            | `reconcile`, `receive` |
+| `helpscout.on_conversation_event` | `reconcile`, `receive` |
+| `linear.on_issue_event`           | `reconcile`, `receive` |
+| `shopify.on_shop_event`           | `reconcile`, `receive` |
+| `typeform.on_form_response`       | `reconcile`, `receive` |
+| `zendesk.on_event`                | `reconcile`, `receive` |
+
+The Hosted Trigger catalog also includes API key connections, custom credentials and app-level
+signing configurations that cloud OAuth does not expose to Connect. For those triggers, use a
+supported local connection or a [Hosted subscription](https://connector.oomol.com/public/saas/docs).
+
+Connect runs the Trigger locally. Provider API calls use the saved cloud account and count
+toward project usage. One poll can make several calls. On failure keep the previous checkpoint
+and honor any `Retry-After` header. Start with a fresh checkpoint when switching accounts.
+
+For webhooks, use a persistent runtime token and an account with webhook management permissions.
+Connect registers the webhook through the SaaS proxy and stores verification secrets locally.
+The provider calls your HTTPS endpoint directly. Forward the
+original body, callback query and signature headers to `receive` for local verification.
+No project webhook or Hosted Trigger subscription is required. Subscribing to the same events through both modes can deliver duplicates.
+
+Cancel active subscriptions before replacing a connection or disconnecting the account.
+Reauthorization during an active subscription must retain the same project, provider configuration,
+external user and connected account. If the original account is unavailable, verify removal of the
+provider webhook manually before abandoning cleanup.
+
 ## Unknown results, long outages and lost databases
 
 SaaS request results are retained through their expiry plus 24 hours; account deletion is

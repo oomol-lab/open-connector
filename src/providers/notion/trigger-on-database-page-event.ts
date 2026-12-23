@@ -50,6 +50,7 @@ interface QueryPage {
 
 export const notionDatabasePageEvent: PollDefinition = {
   buildOutputs: eventsPollOutputs,
+  saas: { operations: ["read"] },
   snapshot,
   async poll(context) {
     const config = resolveConfig(context.config);

@@ -7,6 +7,7 @@ import { snapshot } from "./trigger-on-form-response.definition.ts";
 
 export const typeformResponse: IntegrationDefinition = {
   callback: { headers: ["typeform-signature"], query: [] },
+  saas: { operations: ["reconcile", "receive"] },
   snapshot,
   initialState: { checkpoint: null, subscription: {} },
   async reconcile(context) {

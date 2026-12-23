@@ -1,7 +1,7 @@
 import type { CreateEventSource, UpdateEventSource, EventSource } from "../sources/configuration.ts";
 import type { EventSourceDefinition } from "../sources/definition.ts";
 import type { TriggerConfigOption, TriggerConfigOptionsContext } from "./configOptions.ts";
-import type { ConnectorProxyRequest, ConnectorProxyResult, ConnectorProxy } from "./proxy.ts";
+import type { ConnectorProxyRequest, ConnectorProxyResult, ConnectorProxy, SaasTriggerTransport } from "./proxy.ts";
 import type { IntegrationEndpointMethod, JsonValue, TriggerKeySnapshot } from "./types.ts";
 
 import { isJsonObject, isJsonValue } from "./json.ts";
@@ -134,6 +134,7 @@ export type ResourceDefinition =
   | { readonly reconcile: (context: IntegrationReconcileContext) => Promise<IntegrationReconcileResult> };
 
 export interface IntegrationDefinition {
+  readonly saas?: SaasTriggerTransport;
   readonly maximumBodyBytes?: number;
   readonly callback?: { readonly headers: readonly string[]; readonly query: readonly string[] };
   readonly handshake?: (input: {

@@ -128,6 +128,7 @@ export async function executeSubscription(
       return { result, checkpoint: existing.checkpoint, subscription: { id }, reconcileAt: existing.reconcileAt };
   }
   return withSubscription(store, id, signal, async (record, save) => {
+    if (record.status === "deleted") record.connectionRevision = owner.connectionRevision;
     return executeSubscriptionOperation(record, save, definition, input, proxy, signal);
   });
 }

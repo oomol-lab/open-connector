@@ -48,6 +48,7 @@ const staleIterator = "LIST_RECORDS_ITERATOR_NOT_AVAILABLE";
 
 export const airtableRecordChanged: PollDefinition = {
   buildOutputs: eventsPollOutputs,
+  saas: { operations: ["read"] },
   snapshot,
   async poll(context) {
     const config = resolveConfig(context.config);

@@ -28,10 +28,7 @@ interface ResolveExecutionTargetInput {
 
 /** Authorize before credential refresh and recheck the resolved identity before dispatch. */
 export function resolveExecutionTarget(
-  input: ResolveExecutionTargetInput & { operation: "trigger" },
-): Promise<Extract<ExecutionTarget, { kind: "local" }>>;
-export function resolveExecutionTarget(
-  input: ResolveExecutionTargetInput & { operation: "proxy" },
+  input: ResolveExecutionTargetInput & { operation: "proxy" | "trigger" },
 ): Promise<Exclude<ExecutionTarget, { kind: "marketplace" }>>;
 export function resolveExecutionTarget(input: ResolveExecutionTargetInput): Promise<ExecutionTarget>;
 export async function resolveExecutionTarget(input: ResolveExecutionTargetInput): Promise<ExecutionTarget> {
@@ -58,7 +55,7 @@ export async function resolveExecutionTarget(input: ResolveExecutionTargetInput)
       );
       input.signal?.throwIfAborted();
       authorize(connection.summary);
-      if (input.operation === "trigger" && connection.source !== "local") {
+      if (input.operation === "trigger" && connection.source === "marketplace") {
         throw new ExecutionError(
           "trigger_source_not_supported",
           "Triggers require a local connection; this connection source is not supported.",

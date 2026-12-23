@@ -21,6 +21,7 @@ function webhook(value: unknown): ManagedWebhook {
 
 export const clickupTaskEvent: IntegrationDefinition = {
   callback: { headers: ["x-signature"], query: [] },
+  saas: { operations: ["reconcile", "receive"], endpoint: (path) => `/api/v2${path}` },
   snapshot,
   initialState: { checkpoint: null, subscription: {} },
   async reconcile(context) {

@@ -190,6 +190,7 @@ export async function createConnectApp(options: ConnectAppOptions): Promise<Conn
   });
 
   const triggers = new TriggerRunner({
+    saas,
     network,
     oauthClientConfigs,
     providerHttpDispatch: options.providerHttpDispatch,

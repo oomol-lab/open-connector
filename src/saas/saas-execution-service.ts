@@ -51,6 +51,16 @@ export class SaasExecutionService {
     signal?: AbortSignal,
   ): Promise<SaasProxyResult> {
     const request = await parseSaasProxyRequest(input);
+    const project = await this.requireProxyProject(reference, service, signal);
+    return this.execute(project, () => this.options.client.executeProxy(project, reference, service, request, signal));
+  }
+
+  /** Check support before persisting a webhook binding that will require remote cleanup. */
+  async requireProxyProject(
+    reference: SaasConnectionReference,
+    service: string,
+    signal?: AbortSignal,
+  ): Promise<ManagedProject> {
     const { project, config } = await this.options.projects.resolveExecutionConfig(
       service,
       reference.providerConfigId,
@@ -59,7 +69,7 @@ export class SaasExecutionService {
     );
     if (!config.proxyAvailable)
       throw new SaasError("proxy_not_supported", "The selected SaaS connection does not support proxy execution.", 501);
-    return this.execute(project, () => this.options.client.executeProxy(project, reference, service, request, signal));
+    return project;
   }
 
   private async execute<T>(project: ManagedProject, request: () => Promise<T>): Promise<T> {
