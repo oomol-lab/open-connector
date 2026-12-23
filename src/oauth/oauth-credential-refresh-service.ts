@@ -110,6 +110,7 @@ export class OAuthCredentialRefreshService implements IOAuthCredentialRefresher 
     return {
       ...refreshed,
       authType: "oauth2",
+      // Providers only return the token they received. Keep the previous one here when a refresh omits it.
       refreshToken: refreshed.refreshToken ?? credential.refreshToken,
       // `expires_in` is optional on a refresh response, and a credential without an
       // expiry is never treated as expired again, so the token silently stops being

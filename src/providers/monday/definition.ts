@@ -14,7 +14,9 @@ export const provider: ProviderDefinition = {
     {
       type: "oauth2",
       authorizationUrl: "https://auth.monday.com/oauth2/authorize",
-      tokenUrl: "https://auth.monday.com/oauth2/token",
+      tokenUrl: "https://auth.monday.com/oauth_ms/oauth/token",
+      requiredScopes: ["me:read", "account:read"],
+      pkce: { method: "S256" },
       scopes: getMondayAuthorizationScopes(),
       tokenEndpointAuthMethod: "client_secret_post",
     },
