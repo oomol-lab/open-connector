@@ -1,52 +1,45 @@
 import type { ProviderActionHandlerSubset } from "../provider-executors.ts";
+import type { DopplerActionContext } from "./runtime.shared.ts";
 
 import { nullableString, optionalBoolean, optionalRecord, optionalString, compactObject } from "../../core/cast.ts";
 import { ProviderRequestError } from "../provider-runtime.ts";
 import { dopplerRequest, dopplerRequestWithResponse, readObject } from "./runtime.shared.ts";
 
-interface DopplerSecretActionContext {
-  accessToken: string;
-  fetcher: typeof fetch;
-}
-
-type DopplerSecretActionHandler = (
-  input: Record<string, unknown>,
-  context: DopplerSecretActionContext,
-) => Promise<unknown>;
+type DopplerSecretActionHandler = (input: Record<string, unknown>, context: DopplerActionContext) => Promise<unknown>;
 
 export const dopplerSecretActionHandlers: ProviderActionHandlerSubset<"doppler", DopplerSecretActionHandler> = {
   list_secrets(input, context) {
-    return dopplerListSecrets(input, context.accessToken, context.fetcher);
+    return dopplerListSecrets(input, context);
   },
   list_secret_names(input, context) {
-    return dopplerListSecretNames(input, context.accessToken, context.fetcher);
+    return dopplerListSecretNames(input, context);
   },
   get_secret(input, context) {
-    return dopplerGetSecret(input, context.accessToken, context.fetcher);
+    return dopplerGetSecret(input, context);
   },
   download_secrets(input, context) {
-    return dopplerDownloadSecrets(input, context.accessToken, context.fetcher);
+    return dopplerDownloadSecrets(input, context);
   },
   update_secrets(input, context) {
-    return dopplerUpdateSecrets(input, context.accessToken, context.fetcher);
+    return dopplerUpdateSecrets(input, context);
   },
   delete_secret(input, context) {
-    return dopplerDeleteSecret(input, context.accessToken, context.fetcher);
+    return dopplerDeleteSecret(input, context);
   },
   update_secret_note(input, context) {
-    return dopplerUpdateSecretNote(input, context.accessToken, context.fetcher);
+    return dopplerUpdateSecretNote(input, context);
   },
   issue_dynamic_secret_lease(input, context) {
-    return dopplerIssueDynamicSecretLease(input, context.accessToken, context.fetcher);
+    return dopplerIssueDynamicSecretLease(input, context);
   },
   revoke_dynamic_secret_lease(input, context) {
-    return dopplerRevokeDynamicSecretLease(input, context.accessToken, context.fetcher);
+    return dopplerRevokeDynamicSecretLease(input, context);
   },
 };
 
-async function dopplerListSecrets(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function dopplerListSecrets(input: Record<string, unknown>, context: DopplerActionContext) {
   const payload = await dopplerRequest(
-    accessToken,
+    context,
     {
       path: "/v3/configs/config/secrets",
       query: {
@@ -57,7 +50,6 @@ async function dopplerListSecrets(input: Record<string, unknown>, accessToken: s
         dynamic_secrets_ttl_sec: asOptionalNumber(input.dynamicSecretsTtlSec),
       },
     },
-    fetcher,
     "execute",
   );
   const record = readObject(payload, "secrets list");
@@ -67,9 +59,9 @@ async function dopplerListSecrets(input: Record<string, unknown>, accessToken: s
   };
 }
 
-async function dopplerGetSecret(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function dopplerGetSecret(input: Record<string, unknown>, context: DopplerActionContext) {
   const payload = await dopplerRequest(
-    accessToken,
+    context,
     {
       path: "/v3/configs/config/secret",
       query: {
@@ -78,7 +70,6 @@ async function dopplerGetSecret(input: Record<string, unknown>, accessToken: str
         name: asRequiredString(input.name, "name"),
       },
     },
-    fetcher,
     "execute",
   );
   const record = readObject(payload, "secret");
@@ -89,9 +80,9 @@ async function dopplerGetSecret(input: Record<string, unknown>, accessToken: str
   };
 }
 
-async function dopplerListSecretNames(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function dopplerListSecretNames(input: Record<string, unknown>, context: DopplerActionContext) {
   const payload = await dopplerRequest(
-    accessToken,
+    context,
     {
       path: "/v3/configs/config/secrets/names",
       query: {
@@ -101,7 +92,6 @@ async function dopplerListSecretNames(input: Record<string, unknown>, accessToke
         include_dynamic_secrets: optionalBoolean(input.includeDynamicSecrets),
       },
     },
-    fetcher,
     "execute",
   );
   const record = readObject(payload, "secret names");
@@ -111,10 +101,10 @@ async function dopplerListSecretNames(input: Record<string, unknown>, accessToke
   };
 }
 
-async function dopplerDownloadSecrets(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function dopplerDownloadSecrets(input: Record<string, unknown>, context: DopplerActionContext) {
   const format = optionalString(input.format) ?? "json";
   const { payload } = await dopplerRequestWithResponse(
-    accessToken,
+    context,
     {
       path: "/v3/configs/config/secrets/download",
       query: {
@@ -130,7 +120,6 @@ async function dopplerDownloadSecrets(input: Record<string, unknown>, accessToke
         accept: format === "json" || format === "dotnet-json" ? "application/json" : "text/plain",
       },
     },
-    fetcher,
     "execute",
   );
 
@@ -147,9 +136,9 @@ async function dopplerDownloadSecrets(input: Record<string, unknown>, accessToke
   };
 }
 
-async function dopplerUpdateSecrets(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function dopplerUpdateSecrets(input: Record<string, unknown>, context: DopplerActionContext) {
   const payload = await dopplerRequest(
-    accessToken,
+    context,
     {
       method: "POST",
       path: "/v3/configs/config/secrets",
@@ -159,7 +148,6 @@ async function dopplerUpdateSecrets(input: Record<string, unknown>, accessToken:
         secrets: readStringRecord(input.secrets, "secrets"),
       },
     },
-    fetcher,
     "execute",
   );
   const record = readObject(payload, "updated secrets");
@@ -169,9 +157,9 @@ async function dopplerUpdateSecrets(input: Record<string, unknown>, accessToken:
   };
 }
 
-async function dopplerDeleteSecret(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function dopplerDeleteSecret(input: Record<string, unknown>, context: DopplerActionContext) {
   await dopplerRequest(
-    accessToken,
+    context,
     {
       method: "DELETE",
       path: "/v3/configs/config/secret",
@@ -181,7 +169,6 @@ async function dopplerDeleteSecret(input: Record<string, unknown>, accessToken: 
         name: asRequiredString(input.name, "name"),
       },
     },
-    fetcher,
     "execute",
   );
 
@@ -190,9 +177,9 @@ async function dopplerDeleteSecret(input: Record<string, unknown>, accessToken: 
   };
 }
 
-async function dopplerUpdateSecretNote(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function dopplerUpdateSecretNote(input: Record<string, unknown>, context: DopplerActionContext) {
   const payload = await dopplerRequest(
-    accessToken,
+    context,
     {
       method: "POST",
       path: "/v3/projects/project/note",
@@ -204,7 +191,6 @@ async function dopplerUpdateSecretNote(input: Record<string, unknown>, accessTok
         note: asRequiredString(input.note, "note"),
       },
     },
-    fetcher,
     "execute",
   );
   const record = readObject(payload, "secret note");
@@ -215,13 +201,9 @@ async function dopplerUpdateSecretNote(input: Record<string, unknown>, accessTok
   };
 }
 
-async function dopplerIssueDynamicSecretLease(
-  input: Record<string, unknown>,
-  accessToken: string,
-  fetcher: typeof fetch,
-) {
+async function dopplerIssueDynamicSecretLease(input: Record<string, unknown>, context: DopplerActionContext) {
   const payload = await dopplerRequest(
-    accessToken,
+    context,
     {
       method: "POST",
       path: "/v3/configs/config/dynamic_secrets/dynamic_secret/leases",
@@ -232,7 +214,6 @@ async function dopplerIssueDynamicSecretLease(
         ttl_sec: asRequiredNumber(input.ttlSec, "ttlSec"),
       },
     },
-    fetcher,
     "execute",
   );
   const record = readObject(payload, "dynamic secret lease");
@@ -245,13 +226,9 @@ async function dopplerIssueDynamicSecretLease(
   });
 }
 
-async function dopplerRevokeDynamicSecretLease(
-  input: Record<string, unknown>,
-  accessToken: string,
-  fetcher: typeof fetch,
-) {
+async function dopplerRevokeDynamicSecretLease(input: Record<string, unknown>, context: DopplerActionContext) {
   const payload = await dopplerRequest(
-    accessToken,
+    context,
     {
       method: "DELETE",
       path: "/v3/configs/config/dynamic_secrets/dynamic_secret/leases/lease",
@@ -262,7 +239,6 @@ async function dopplerRevokeDynamicSecretLease(
         slug: asRequiredString(input.slug, "slug"),
       },
     },
-    fetcher,
     "execute",
   );
   const record = optionalRecord(payload);

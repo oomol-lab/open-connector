@@ -1,18 +1,11 @@
 import type { ProviderActionHandlerSubset } from "../provider-executors.ts";
+import type { DopplerActionContext } from "./runtime.shared.ts";
 
 import { nullableString, optionalString, compactObject } from "../../core/cast.ts";
 import { ProviderRequestError } from "../provider-runtime.ts";
 import { dopplerRequest, readObject } from "./runtime.shared.ts";
 
-interface DopplerTokenActionContext {
-  accessToken: string;
-  fetcher: typeof fetch;
-}
-
-type DopplerTokenActionHandler = (
-  input: Record<string, unknown>,
-  context: DopplerTokenActionContext,
-) => Promise<unknown>;
+type DopplerTokenActionHandler = (input: Record<string, unknown>, context: DopplerActionContext) => Promise<unknown>;
 
 export const dopplerTokenActionHandlers: Record<
   "list_service_tokens" | "create_service_token" | "delete_service_token",
@@ -20,19 +13,19 @@ export const dopplerTokenActionHandlers: Record<
 > &
   ProviderActionHandlerSubset<"doppler", DopplerTokenActionHandler> = {
   list_service_tokens(input, context) {
-    return dopplerListServiceTokens(input, context.accessToken, context.fetcher);
+    return dopplerListServiceTokens(input, context);
   },
   create_service_token(input, context) {
-    return dopplerCreateServiceToken(input, context.accessToken, context.fetcher);
+    return dopplerCreateServiceToken(input, context);
   },
   delete_service_token(input, context) {
-    return dopplerDeleteServiceToken(input, context.accessToken, context.fetcher);
+    return dopplerDeleteServiceToken(input, context);
   },
 };
 
-async function dopplerListServiceTokens(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function dopplerListServiceTokens(input: Record<string, unknown>, context: DopplerActionContext) {
   const payload = await dopplerRequest(
-    accessToken,
+    context,
     {
       path: "/v3/configs/config/tokens",
       query: {
@@ -40,7 +33,6 @@ async function dopplerListServiceTokens(input: Record<string, unknown>, accessTo
         config: asRequiredString(input.config, "config"),
       },
     },
-    fetcher,
     "execute",
   );
   const record = readObject(payload, "service tokens");
@@ -50,9 +42,9 @@ async function dopplerListServiceTokens(input: Record<string, unknown>, accessTo
   };
 }
 
-async function dopplerCreateServiceToken(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function dopplerCreateServiceToken(input: Record<string, unknown>, context: DopplerActionContext) {
   const payload = await dopplerRequest(
-    accessToken,
+    context,
     {
       method: "POST",
       path: "/v3/configs/config/tokens",
@@ -64,7 +56,6 @@ async function dopplerCreateServiceToken(input: Record<string, unknown>, accessT
         expire_at: optionalString(input.expireAt),
       }),
     },
-    fetcher,
     "execute",
   );
   const record = readObject(payload, "created service token");
@@ -74,7 +65,7 @@ async function dopplerCreateServiceToken(input: Record<string, unknown>, accessT
   };
 }
 
-async function dopplerDeleteServiceToken(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function dopplerDeleteServiceToken(input: Record<string, unknown>, context: DopplerActionContext) {
   const slug = optionalString(input.slug);
   const token = optionalString(input.token);
   if (!slug && !token) {
@@ -82,7 +73,7 @@ async function dopplerDeleteServiceToken(input: Record<string, unknown>, accessT
   }
 
   await dopplerRequest(
-    accessToken,
+    context,
     {
       method: "DELETE",
       path: "/v3/configs/config/tokens/token",
@@ -93,7 +84,6 @@ async function dopplerDeleteServiceToken(input: Record<string, unknown>, accessT
         token,
       }),
     },
-    fetcher,
     "execute",
   );
 

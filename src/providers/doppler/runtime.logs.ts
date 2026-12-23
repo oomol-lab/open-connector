@@ -1,28 +1,24 @@
 import type { ProviderActionHandlerSubset } from "../provider-executors.ts";
+import type { DopplerActionContext } from "./runtime.shared.ts";
 
 import { optionalBoolean, optionalRecord, optionalString, compactObject } from "../../core/cast.ts";
 import { ProviderRequestError } from "../provider-runtime.ts";
 import { dopplerRequest, readObject } from "./runtime.shared.ts";
 
-interface DopplerLogActionContext {
-  accessToken: string;
-  fetcher: typeof fetch;
-}
-
-type DopplerLogActionHandler = (input: Record<string, unknown>, context: DopplerLogActionContext) => Promise<unknown>;
+type DopplerLogActionHandler = (input: Record<string, unknown>, context: DopplerActionContext) => Promise<unknown>;
 
 export const dopplerLogActionHandlers: ProviderActionHandlerSubset<"doppler", DopplerLogActionHandler> = {
   list_config_logs(input, context) {
-    return dopplerListConfigLogs(input, context.accessToken, context.fetcher);
+    return dopplerListConfigLogs(input, context);
   },
   get_config_log(input, context) {
-    return dopplerGetConfigLog(input, context.accessToken, context.fetcher);
+    return dopplerGetConfigLog(input, context);
   },
 };
 
-async function dopplerListConfigLogs(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function dopplerListConfigLogs(input: Record<string, unknown>, context: DopplerActionContext) {
   const payload = await dopplerRequest(
-    accessToken,
+    context,
     {
       path: "/v3/configs/config/logs",
       query: {
@@ -32,7 +28,6 @@ async function dopplerListConfigLogs(input: Record<string, unknown>, accessToken
         per_page: asOptionalNumber(input.perPage),
       },
     },
-    fetcher,
     "execute",
   );
   const record = readObject(payload, "config logs");
@@ -43,9 +38,9 @@ async function dopplerListConfigLogs(input: Record<string, unknown>, accessToken
   });
 }
 
-async function dopplerGetConfigLog(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function dopplerGetConfigLog(input: Record<string, unknown>, context: DopplerActionContext) {
   const payload = await dopplerRequest(
-    accessToken,
+    context,
     {
       path: "/v3/configs/config/log",
       query: {
@@ -54,7 +49,6 @@ async function dopplerGetConfigLog(input: Record<string, unknown>, accessToken: 
         log: asRequiredString(input.log, "log"),
       },
     },
-    fetcher,
     "execute",
   );
   const record = readObject(payload, "config log");

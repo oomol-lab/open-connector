@@ -1,17 +1,16 @@
 import type { ProviderActionHandlerSubset } from "../provider-executors.ts";
+import type { DopplerActionContext } from "./runtime.shared.ts";
 
 import { nullableString, optionalBoolean, optionalRecord, optionalString, compactObject } from "../../core/cast.ts";
 import { ProviderRequestError } from "../provider-runtime.ts";
 import { dopplerRequest, readArray, readObject } from "./runtime.shared.ts";
 
-interface DopplerIntegrationActionContext {
-  accessToken: string;
-  fetcher: typeof fetch;
-}
+/** With `await_initial_sync`, Doppler answers only once the initial sync completes, which can outlast the default budget. */
+const initialSyncTimeoutMs = 300_000;
 
 type DopplerIntegrationActionHandler = (
   input: Record<string, unknown>,
-  context: DopplerIntegrationActionContext,
+  context: DopplerActionContext,
 ) => Promise<unknown>;
 
 export const dopplerIntegrationActionHandlers: Record<
@@ -20,29 +19,28 @@ export const dopplerIntegrationActionHandlers: Record<
 > &
   ProviderActionHandlerSubset<"doppler", DopplerIntegrationActionHandler> = {
   list_integrations(input, context) {
-    return dopplerListIntegrations(input, context.accessToken, context.fetcher);
+    return dopplerListIntegrations(input, context);
   },
   get_integration(input, context) {
-    return dopplerGetIntegration(input, context.accessToken, context.fetcher);
+    return dopplerGetIntegration(input, context);
   },
   get_sync(input, context) {
-    return dopplerGetSync(input, context.accessToken, context.fetcher);
+    return dopplerGetSync(input, context);
   },
   create_sync(input, context) {
-    return dopplerCreateSync(input, context.accessToken, context.fetcher);
+    return dopplerCreateSync(input, context);
   },
   delete_sync(input, context) {
-    return dopplerDeleteSync(input, context.accessToken, context.fetcher);
+    return dopplerDeleteSync(input, context);
   },
 };
 
-async function dopplerListIntegrations(_input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function dopplerListIntegrations(_input: Record<string, unknown>, context: DopplerActionContext) {
   const payload = await dopplerRequest(
-    accessToken,
+    context,
     {
       path: "/v3/integrations",
     },
-    fetcher,
     "execute",
   );
   const record = readObject(payload, "integrations");
@@ -55,16 +53,15 @@ async function dopplerListIntegrations(_input: Record<string, unknown>, accessTo
   });
 }
 
-async function dopplerGetIntegration(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function dopplerGetIntegration(input: Record<string, unknown>, context: DopplerActionContext) {
   const payload = await dopplerRequest(
-    accessToken,
+    context,
     {
       path: "/v3/integrations/integration",
       query: {
         integration: asRequiredString(input.integration, "integration"),
       },
     },
-    fetcher,
     "execute",
   );
   const record = readObject(payload, "integration");
@@ -74,9 +71,9 @@ async function dopplerGetIntegration(input: Record<string, unknown>, accessToken
   };
 }
 
-async function dopplerGetSync(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function dopplerGetSync(input: Record<string, unknown>, context: DopplerActionContext) {
   const payload = await dopplerRequest(
-    accessToken,
+    context,
     {
       path: "/v3/configs/config/syncs/sync",
       query: {
@@ -85,7 +82,6 @@ async function dopplerGetSync(input: Record<string, unknown>, accessToken: strin
         sync: asRequiredString(input.sync, "sync"),
       },
     },
-    fetcher,
     "execute",
   );
   const record = readObject(payload, "sync");
@@ -95,9 +91,10 @@ async function dopplerGetSync(input: Record<string, unknown>, accessToken: strin
   };
 }
 
-async function dopplerCreateSync(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function dopplerCreateSync(input: Record<string, unknown>, context: DopplerActionContext) {
+  const awaitInitialSync = optionalBoolean(input.awaitInitialSync);
   const payload = await dopplerRequest(
-    accessToken,
+    context,
     {
       method: "POST",
       path: "/v3/configs/config/syncs",
@@ -109,10 +106,10 @@ async function dopplerCreateSync(input: Record<string, unknown>, accessToken: st
         integration: asRequiredString(input.integration, "integration"),
         data: asRequiredObject(input.data, "data"),
         import_option: optionalString(input.importOption),
-        await_initial_sync: optionalBoolean(input.awaitInitialSync),
+        await_initial_sync: awaitInitialSync,
       }),
+      timeoutMs: awaitInitialSync ? initialSyncTimeoutMs : undefined,
     },
-    fetcher,
     "execute",
   );
   const record = readObject(payload, "created sync");
@@ -122,9 +119,9 @@ async function dopplerCreateSync(input: Record<string, unknown>, accessToken: st
   };
 }
 
-async function dopplerDeleteSync(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function dopplerDeleteSync(input: Record<string, unknown>, context: DopplerActionContext) {
   const payload = await dopplerRequest(
-    accessToken,
+    context,
     {
       method: "DELETE",
       path: "/v3/configs/config/syncs/sync",
@@ -135,7 +132,6 @@ async function dopplerDeleteSync(input: Record<string, unknown>, accessToken: st
         delete_from_target: asRequiredBoolean(input.deleteFromTarget, "deleteFromTarget"),
       },
     },
-    fetcher,
     "execute",
   );
 

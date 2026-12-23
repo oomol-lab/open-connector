@@ -6,6 +6,7 @@ import type {
 } from "../../core/types.ts";
 import type { ProviderActionHandlers, ProviderRuntimeHandler } from "../provider-executors.ts";
 import type { ProviderFetch } from "../provider-runtime.ts";
+import type { DopplerActionContext } from "./runtime.shared.ts";
 
 import { requireApiKeyCredential } from "../provider-credentials.ts";
 import { combineProviderActionHandlers, defineProviderExecutors } from "../provider-executors.ts";
@@ -17,11 +18,6 @@ import { dopplerProjectActionHandlers, validateDopplerCredential } from "./runti
 import { dopplerSecretActionHandlers } from "./runtime.secrets.ts";
 import { dopplerApiBaseUrl } from "./runtime.shared.ts";
 import { dopplerTokenActionHandlers } from "./runtime.tokens.ts";
-
-interface DopplerActionContext {
-  accessToken: string;
-  fetcher: ProviderFetch;
-}
 
 const service = "doppler";
 
@@ -45,7 +41,8 @@ export const executors: ProviderExecutors = defineProviderExecutors<DopplerActio
     const credential = await requireApiKeyCredential(context, service);
     return {
       accessToken: credential.apiKey,
-      fetcher: withDefaultSignal(fetcher, context.signal),
+      fetcher,
+      signal: context.signal,
     };
   },
 });
@@ -58,14 +55,6 @@ export const proxy: ProviderProxyExecutor = defineProviderProxy({
 
 export const credentialValidators: CredentialValidators = {
   async apiKey(input, { fetcher, signal }) {
-    return validateDopplerCredential(input.apiKey, withDefaultSignal(fetcher, signal));
+    return validateDopplerCredential({ accessToken: input.apiKey, fetcher, signal });
   },
 };
-
-function withDefaultSignal(fetcher: ProviderFetch, signal: AbortSignal | undefined): ProviderFetch {
-  return ((url: URL | RequestInfo, init?: RequestInit) =>
-    fetcher(url, {
-      ...init,
-      signal: init?.signal ?? signal,
-    })) as ProviderFetch;
-}
