@@ -27,6 +27,7 @@ import {
   Megaphone,
   MessagesSquare,
   Plus,
+  RefreshCw,
   Search,
   Settings,
   ShoppingBag,
@@ -173,11 +174,10 @@ interface ConnectionFormProps {
 interface ConnectionManagerProps {
   connections: ConnectionRecord[];
   selectedConnectionName?: string;
-  canAdd: boolean;
+  locallyAvailable: boolean;
   onRefresh(): void;
   onConfigureOAuthClient(): void;
   onSelect(connectionName: string): void;
-  onAdd(): void;
   onClearSelection(): void;
 }
 
@@ -1285,6 +1285,12 @@ function ProviderDetail(props: ProviderDetailProps): ReactNode {
                 <p>{connectionDescription}</p>
               )}
             </div>
+            {supportsCredentialConnections && locallyAvailable && !creatingConnection && !reconnecting ? (
+              <Button size="sm" variant="outline" type="button" onClick={startNewConnection}>
+                <Plus size={16} />
+                {t("providers.buttons.addConnection")}
+              </Button>
+            ) : null}
             {connectionEditorOpen && locallyAvailable && hasMultipleAuthMethods ? (
               <ToggleGroup
                 className="auth-method-control bg-muted p-[3px]"
@@ -1346,18 +1352,14 @@ function ProviderDetail(props: ProviderDetailProps): ReactNode {
               </Button>
             </div>
           ) : null}
-          {supportsCredentialConnections &&
-          !reconnecting &&
-          !creatingConnection &&
-          (props.connections.length > 0 || locallyAvailable) ? (
+          {supportsCredentialConnections && !reconnecting && !creatingConnection && props.connections.length > 0 ? (
             <ConnectionManager
               connections={props.connections}
               selectedConnectionName={selectedConnectionName}
               onRefresh={props.onRefresh}
               onConfigureOAuthClient={() => setOAuthAppDialogOpen(true)}
-              canAdd={locallyAvailable}
+              locallyAvailable={locallyAvailable}
               onSelect={selectConnection}
-              onAdd={startNewConnection}
               onClearSelection={clearConnectionSelection}
             />
           ) : null}
@@ -1648,91 +1650,74 @@ function ConnectionManager(props: ConnectionManagerProps): ReactNode {
   const [pending, setPending] = useState(false);
   const t = useTranslate();
   return (
-    <div className="connection-manager">
-      {props.connections.length > 0 ? (
-        <div className="connection-list" aria-label={t("providers.savedConnections")}>
-          {props.connections.map((connection) => {
-            const connectionName = connectionNameOf(connection);
-            const selected = connectionName === props.selectedConnectionName;
-            return (
-              <div key={connection.id ?? `${connection.service}:${connectionName}`} className="connection-list-item">
-                <div className="connection-list-copy">
-                  <div className="connection-list-title">
-                    <strong>{connectionDisplayLabel(connection)}</strong>
-                    {connectionName === defaultConnectionName ? (
-                      <Badge>{t("providers.defaultConnection")}</Badge>
-                    ) : null}
-                  </div>
-                  <small>
-                    {connection.authType === "oauth2"
-                      ? t(connection.saas ? "saas.remote" : "saas.local")
-                      : authTypeLabel(connection.authType, t)}
-                  </small>
-                  {connection.sharedWith?.length ? (
-                    <small>
-                      {t("providers.connectServices.sharedWith", {
-                        services: new Intl.ListFormat(locale).format(connection.sharedWith.map(googleServiceName)),
-                      })}
-                    </small>
-                  ) : null}
-                </div>
-                {props.canAdd && isLocalOAuth(connection) ? (
-                  <div className="connection-manager-actions">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={pending}
-                      onClick={() => props.onSelect(connectionName)}
-                    >
-                      {t("providers.buttons.reconnect")}
-                    </Button>
-                    <Button size="sm" variant="ghost" onClick={props.onConfigureOAuthClient}>
-                      <Settings size={16} />
-                      {t("saas.authorizationSettings")}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="text-destructive"
-                      disabled={pending}
-                      onClick={() => {
-                        if (
-                          window.confirm(
-                            t("providers.connectionMessages.confirmDisconnect", {
-                              name: connectionDisplayLabel(connection),
-                            }),
-                          )
-                        ) {
-                          void disconnect(connection, props.onRefresh, setPending, t);
-                        }
-                      }}
-                    >
-                      <Trash2 size={16} />
-                      {t("providers.buttons.disconnect")}
-                    </Button>
-                  </div>
-                ) : (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    type="button"
-                    onClick={selected ? props.onClearSelection : () => props.onSelect(connectionName)}
-                  >
-                    {t(selected ? "providers.buttons.clearSelection" : "providers.buttons.manageConnection")}
-                  </Button>
-                )}
+    <div className="connection-list" aria-label={t("providers.savedConnections")}>
+      {props.connections.map((connection) => {
+        const connectionName = connectionNameOf(connection);
+        const selected = connectionName === props.selectedConnectionName;
+        return (
+          <div key={connection.id ?? `${connection.service}:${connectionName}`} className="connection-list-item">
+            <div className="connection-list-copy">
+              <div className="connection-list-title">
+                <strong>{connectionDisplayLabel(connection)}</strong>
+                {connectionName === defaultConnectionName ? <Badge>{t("providers.defaultConnection")}</Badge> : null}
               </div>
-            );
-          })}
-        </div>
-      ) : null}
-
-      {props.canAdd ? (
-        <Button className="connection-add-button" variant="outline" type="button" onClick={props.onAdd}>
-          <Plus size={16} />
-          {t("providers.buttons.addConnection")}
-        </Button>
-      ) : null}
+              <small>
+                {connection.authType === "oauth2"
+                  ? t(connection.saas ? "saas.remote" : "saas.local")
+                  : authTypeLabel(connection.authType, t)}
+              </small>
+              {connection.sharedWith?.length ? (
+                <small>
+                  {t("providers.connectServices.sharedWith", {
+                    services: new Intl.ListFormat(locale).format(connection.sharedWith.map(googleServiceName)),
+                  })}
+                </small>
+              ) : null}
+            </div>
+            {props.locallyAvailable && isLocalOAuth(connection) ? (
+              <div className="connection-manager-actions">
+                <Button size="sm" variant="outline" disabled={pending} onClick={() => props.onSelect(connectionName)}>
+                  <RefreshCw size={16} />
+                  {t("providers.buttons.reconnect")}
+                </Button>
+                <Button size="sm" variant="outline" onClick={props.onConfigureOAuthClient}>
+                  <Settings size={16} />
+                  {t("saas.authorizationSettings")}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="text-destructive hover:text-destructive"
+                  disabled={pending}
+                  onClick={() => {
+                    if (
+                      window.confirm(
+                        t("providers.connectionMessages.confirmDisconnect", {
+                          name: connectionDisplayLabel(connection),
+                        }),
+                      )
+                    ) {
+                      void disconnect(connection, props.onRefresh, setPending, t);
+                    }
+                  }}
+                >
+                  <Trash2 size={16} />
+                  {t("providers.buttons.disconnect")}
+                </Button>
+              </div>
+            ) : (
+              <Button
+                variant="outline"
+                size="sm"
+                type="button"
+                onClick={selected ? props.onClearSelection : () => props.onSelect(connectionName)}
+              >
+                {t(selected ? "providers.buttons.clearSelection" : "providers.buttons.manageConnection")}
+              </Button>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }

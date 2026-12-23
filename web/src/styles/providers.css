@@ -579,7 +579,7 @@
   line-height: 1.45;
 }
 
-.provider-connection-card > .connection-manager,
+.provider-connection-card > .connection-list,
 .provider-connection-card > .connection-form,
 .provider-detail-card > .tag-list,
 .provider-detail-card > .linked-list,
@@ -600,11 +600,6 @@
 
 .provider-connection-card .auth-method-control {
   margin-bottom: 0;
-}
-
-.connection-manager {
-  display: grid;
-  gap: 12px;
 }
 
 .connection-list {
@@ -657,10 +652,6 @@
   display: flex;
   align-items: center;
   gap: 12px;
-}
-
-.connection-add-button {
-  justify-self: start;
 }
 
 .connection-manager-actions {
@@ -770,6 +761,13 @@
 
   .provider-detail-actions {
     justify-content: flex-start;
+  }
+}
+
+@media (max-width: 480px) {
+  .connection-manager-actions {
+    display: grid;
+    grid-template-columns: 1fr;
   }
 }
 
