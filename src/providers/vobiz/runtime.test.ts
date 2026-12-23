@@ -1,6 +1,7 @@
 import type { ProviderFetch } from "../provider-runtime.ts";
 
 import { describe, expect, it } from "vitest";
+import { proxy } from "./executors.ts";
 import { validateVobizCredential, vobizActionHandlers } from "./runtime.ts";
 
 const context = {
@@ -264,3 +265,18 @@ describe("Vobiz actions", () => {
     });
   });
 });
+
+it.each(["/auth/me", "/auth/me?x=1", "https://api.vobiz.ai/api/v1/auth/me", "/Account/MA_test/"])(
+  "blocks account details before looking up credentials for %s",
+  async (endpoint) => {
+    const result = await proxy(
+      { method: "GET", endpoint },
+      {
+        getCredential: async () => {
+          throw Error("unexpected credential access");
+        },
+      },
+    );
+    expect(result).toMatchObject({ ok: false, error: { code: "invalid_input" } });
+  },
+);

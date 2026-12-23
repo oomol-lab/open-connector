@@ -5,9 +5,17 @@ import type { ProviderActionHandlers } from "../provider-executors.ts";
 import type { OAuthProviderContext } from "../provider-executors.ts";
 
 import { compactObject, optionalString, requiredBoolean, requiredRecord } from "../../core/cast.ts";
+import { storeResponseInTransit } from "../../core/request.ts";
 import { defineOAuthProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
-import { providerInputError, requiredInputString, ProviderRequestError } from "../provider-runtime.ts";
+import {
+  encodeNonDotPathSegment,
+  requiredResponseRecord,
+  runProviderRequest,
+  providerInputError,
+  requiredInputString,
+  ProviderRequestError,
+} from "../provider-runtime.ts";
 import { microsoftGraphJson, microsoftGraphRequest } from "./microsoft-graph.ts";
 import { outlookMessageReceived } from "./trigger-on-message-received.ts";
 
@@ -36,6 +44,8 @@ interface OutlookRequestInput {
 }
 
 const outlookActionHandlers: ProviderActionHandlers<"outlook", OutlookActionHandler> = {
+  list_attachments: listAttachments,
+  download_attachment: downloadAttachment,
   get_profile(_input, deps) {
     return getProfile(deps);
   },
@@ -589,3 +599,63 @@ function asObject(value: unknown): Record<string, unknown> {
 }
 
 export const triggers: readonly (IntegrationDefinition | PollDefinition)[] = [outlookMessageReceived];
+
+async function listAttachments(input: Record<string, unknown>, context: OutlookRuntimeDeps) {
+  const messageId = encodeNonDotPathSegment(requiredInputString(input.messageId, "messageId"));
+  const collection = `me/messages/${messageId}/attachments`;
+  const nextLink = optionalString(input.nextLink);
+  const payload = await microsoftGraphJson<{ "value"?: unknown[]; "@odata.nextLink"?: unknown }>(
+    nextLink ?? collection,
+    {
+      ...graphRequestOptions(context),
+      allowNextLink: (pathname) => {
+        let target: string;
+        try {
+          target = trimTrailingSlash(pathname)
+            .split("/")
+            .map((segment) => encodeURIComponent(decodeURIComponent(segment)))
+            .join("/");
+        } catch {
+          return false;
+        }
+        return target === `/v1.0/${collection}` || target === `/v1.0/me/messages('${messageId}')/attachments`;
+      },
+      query: nextLink
+        ? undefined
+        : {
+            $select: "id,name,contentType,size,isInline,lastModifiedDateTime,microsoft.graph.fileAttachment/contentId",
+          },
+    },
+  );
+  if (!Array.isArray(payload?.value)) throw new ProviderRequestError(502, "Missing Outlook attachment list");
+  return {
+    attachments: payload.value.map((item) => {
+      const { contentBytes: _bytes, ...metadata } = requiredResponseRecord(item, "Outlook attachment");
+      return metadata;
+    }),
+    nextLink: optionalString(payload["@odata.nextLink"]) ?? null,
+  };
+}
+
+async function downloadAttachment(input: Record<string, unknown>, context: OutlookRuntimeDeps) {
+  const messageId = requiredInputString(input.messageId, "messageId");
+  const attachmentId = requiredInputString(input.attachmentId, "attachmentId");
+  const name = optionalString(input.filename)?.trim() || "outlook-attachment";
+  const store = context.transitFiles;
+  if (!store) throw new ProviderRequestError(503, "Outlook downloads require transit storage.");
+  return runProviderRequest({ label: "Outlook attachment", signal: context.signal }, async (signal) => {
+    const response = await microsoftGraphRequest(
+      `me/messages/${encodeNonDotPathSegment(messageId)}/attachments/${encodeNonDotPathSegment(attachmentId)}/$value`,
+      { ...graphRequestOptions(context), signal },
+    );
+    const mimeType = response.headers.get("content-type") ?? "application/octet-stream";
+    const { fileId, sizeBytes, downloadUrl } = await storeResponseInTransit(response, store, {
+      name,
+      mimeType,
+      fieldName: "Outlook attachment",
+      signal,
+      createError: (message) => new ProviderRequestError(413, message),
+    });
+    return { messageId, attachmentId, file: { fileId, name, mimeType, sizeBytes, downloadUrl } };
+  });
+}

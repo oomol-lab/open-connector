@@ -220,13 +220,9 @@ function createMondayError(status: number | undefined, payload: unknown, phase: 
     return new ProviderRequestError(429, message);
   }
 
-  if (phase === "validate" && (status === 401 || status === 403 || code === "Unauthorized")) {
-    return providerInputError(message);
-  }
-
-  if (phase === "execute" && status === 401) {
-    return new ProviderRequestError(401, message);
-  }
+  if (code === "OAUTH21_TOKEN_REQUIRED")
+    return new ProviderRequestError(401, message, undefined, "authorization_failed");
+  if (status === 401 || status === 403) return new ProviderRequestError(status, message, undefined, "provider_error");
 
   if (phase === "execute" && isMondayPermissionErrorCode(code)) {
     return new ProviderRequestError(403, message);
@@ -234,7 +230,6 @@ function createMondayError(status: number | undefined, payload: unknown, phase: 
 
   if (
     status === 400 ||
-    status === 403 ||
     status === 404 ||
     status === 422 ||
     code === "InvalidArgumentException" ||

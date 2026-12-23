@@ -45,6 +45,7 @@ const bodyContentType = s.stringEnum(["text", "html"], {
   description: "Preferred Outlook body content type for the response.",
 });
 const importance = s.stringEnum(["low", "normal", "high"], { description: "Message importance." });
+const attachmentId = nonEmptyString("Attachment ID returned by list_attachments.");
 const messageId = nonEmptyString("Outlook message ID.");
 const mailFolderId = nonEmptyString("Outlook mail folder ID.");
 const nextLink = s.url("Opaque pagination URL returned by a previous Outlook response.");
@@ -207,6 +208,58 @@ const actions: OutlookActionSource[] = [
       "messageId",
     ]),
     outlookMessage,
+  ),
+  action(
+    "list_attachments",
+    "read",
+    "List attachment metadata for an Outlook message, including inline attachments. Pass id and name to download_attachment.",
+    outlookReadScopes,
+    [outlookProviderScopes.mailRead],
+    input({ messageId, nextLink: s.url("Pagination URL returned for this message.") }, ["messageId"]),
+    s.requiredObject("One page of attachment metadata.", {
+      attachments: s.array(
+        "Outlook attachments without file contents.",
+        s.object("Attachment metadata.", {
+          "id": attachmentId,
+          "name": s.string("Attachment display name."),
+          "@odata.type": s.optional(s.string("Graph attachment type. Reference attachments cannot be downloaded.")),
+          "contentType": s.optional(s.nullableString("Attachment MIME type.")),
+          "contentId": s.optional(
+            s.nullableString("File attachment Content-ID to match a cid: reference in the HTML message body."),
+          ),
+          "size": s.optional(s.integer("Attachment size in bytes.")),
+          "isInline": s.optional(s.boolean("Whether the attachment is embedded in the message.")),
+          "lastModifiedDateTime": s.optional(s.string("When the attachment was last modified.")),
+        }),
+      ),
+      nextLink: s.nullableString("Pagination URL, or null on the last page."),
+    }),
+  ),
+  action(
+    "download_attachment",
+    "read",
+    "Download a file or an Outlook item as MIME to transit storage. Reference attachments cannot be downloaded.",
+    outlookReadScopes,
+    [outlookProviderScopes.mailRead],
+    input(
+      {
+        messageId,
+        attachmentId,
+        filename: nonEmptyString("Suggested filename from list_attachments. Defaults to outlook-attachment."),
+      },
+      ["messageId", "attachmentId"],
+    ),
+    s.requiredObject("Downloaded attachment.", {
+      messageId,
+      attachmentId,
+      file: s.requiredObject("Transit file.", {
+        fileId: s.nonEmptyString("Transit file ID."),
+        name: s.string("Filename."),
+        mimeType: s.string("Attachment content type."),
+        sizeBytes: s.nonNegativeInteger("Size in bytes."),
+        downloadUrl: s.string("Transit download URL."),
+      }),
+    }),
   ),
   action(
     "move_message",
