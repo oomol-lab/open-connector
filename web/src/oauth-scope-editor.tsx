@@ -6,6 +6,8 @@ import { ChevronRight } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { Label } from "./components/ui/label";
 import { StringArrayInput } from "./components/ui/string-array-input";
+import { oauthScopeAccess, optionalOAuthScopes } from "./oauth-scope-access";
+import { OAuthScopePicker } from "./oauth-scope-picker";
 import { normalizeOAuthScopes, toggleOAuthScope } from "./oauth-scopes";
 
 interface OAuthScopeSelection {
@@ -18,6 +20,8 @@ interface OAuthScopeSelection {
 
 interface OAuthScopeEditorProps {
   options: OAuthAuthorizationOption[] | undefined;
+  /** Default scopes, which the user can leave out. */
+  defaultScopes?: string[];
   requiredScopes?: string[];
   selection: OAuthScopeSelection;
 }
@@ -29,10 +33,12 @@ export function useOAuthScopeSelection(
   const [requestedScopes, setScopes] = useState<string[] | undefined>();
   const [custom, setCustom] = useState(false);
   const scopes = requestedScopes ?? defaultScopes ?? [];
+  // Every data refresh brings an equal list in a new array, which must not undo the selection.
+  const defaultsKey = JSON.stringify(defaultScopes);
   useEffect(() => {
     setScopes(undefined);
     setCustom(false);
-  }, [defaultScopes]);
+  }, [defaultsKey]);
   return {
     selectedScopes: normalizeOAuthScopes([...scopes, ...requiredScopes]),
     custom,
@@ -47,15 +53,38 @@ export function useOAuthScopeSelection(
   };
 }
 
-export function OAuthScopeEditor({ options, selection, requiredScopes }: OAuthScopeEditorProps): ReactNode {
+export function OAuthScopeEditor(props: OAuthScopeEditorProps): ReactNode {
+  const { options, selection, defaultScopes = [], requiredScopes = [] } = props;
   const t = useTranslate();
   const id = useId();
-  const showBasicPermissions =
+  const optional = optionalOAuthScopes(defaultScopes, [...requiredScopes, ...(options ?? []).map(({ id }) => id)]);
+  const onlyBasicPermissions =
     selection.custom &&
-    Boolean(requiredScopes?.length) &&
-    selection.selectedScopes.every((scope) => requiredScopes?.includes(scope));
+    selection.selectedScopes.every((scope) => requiredScopes.includes(scope) || oauthScopeAccess(scope) === "basic");
+
+  function changeScopes(scopes: string[], selected: boolean): void {
+    selection.setCustom(true);
+    selection.setScopes(
+      selected
+        ? [...selection.selectedScopes, ...scopes]
+        : selection.selectedScopes.filter((scope) => !scopes.includes(scope)),
+    );
+  }
+
   return (
     <div className="grid min-w-0 gap-4">
+      {optional.read.length + optional.write.length > 0 ? (
+        <OAuthScopePicker scopes={optional} selected={new Set(selection.selectedScopes)} onChange={changeScopes} />
+      ) : null}
+      {onlyBasicPermissions ? (
+        <p id={`${id}-help`} className="text-sm text-muted-foreground">
+          {t(
+            selection.selectedScopes.length > 0
+              ? "providers.oauthClientSettings.emptyScopes"
+              : "providers.permissions.none",
+          )}
+        </p>
+      ) : null}
       {options?.length ? (
         <fieldset className="min-w-0">
           <legend className="mb-3 text-sm font-medium">{t("providers.oauthClientSettings.additionalScopes")}</legend>
@@ -112,7 +141,7 @@ export function OAuthScopeEditor({ options, selection, requiredScopes }: OAuthSc
             <StringArrayInput
               key={selection.custom ? "custom" : "default"}
               id={`${id}-custom`}
-              aria-describedby={showBasicPermissions ? `${id}-help` : undefined}
+              aria-describedby={onlyBasicPermissions ? `${id}-help` : undefined}
               value={selection.selectedScopes}
               readOnly={!selection.custom}
               readOnlyItems={requiredScopes}
@@ -120,11 +149,6 @@ export function OAuthScopeEditor({ options, selection, requiredScopes }: OAuthSc
               onChange={selection.setScopes}
               placeholder={t("providers.oauthClientSettings.scopePlaceholder")}
             />
-            {showBasicPermissions ? (
-              <p id={`${id}-help`} className="text-sm text-muted-foreground">
-                {t("providers.oauthClientSettings.emptyScopes")}
-              </p>
-            ) : null}
           </div>
         </div>
       </details>

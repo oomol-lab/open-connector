@@ -54,8 +54,12 @@ For local OAuth, configure your provider's OAuth client through the console or
 
 Defaults cover the provider's ordinary capabilities. Most connection forms can proceed directly to
 OAuth. Only explicitly defined `authorizationOptions` become extra permission controls, with localized
-labels and descriptions; do not turn default or required scope lists into checkboxes. Selecting an
-extra permission adds it to the effective defaults. Advanced scope editing replaces the request list.
+labels and descriptions. Selecting an extra permission adds it to the effective defaults. Advanced
+scope editing replaces the request list.
+
+A form can also let the user leave out default scopes. The console offers them as a read group and a
+write group, both selected at first, and folds the single scopes below. Do not offer `requiredScopes`,
+which the runtime always adds.
 
 Omit `requestedScopes` to use the configured defaults. An explicit array replaces the defaults;
 `[]` requests only the `requiredScopes` that the runtime adds for connection validation or renewal.

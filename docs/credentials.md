@@ -203,9 +203,17 @@ an empty array; the runtime adds only `requiredScopes` needed for connection val
 Unknown scopes are accepted and upstream APIs determine actual permissions. Config summaries expose
 both `requestedScopes` and the resulting `effectiveScopes`, which describe a future request, not a grant.
 
-The connection form displays only curated extra permissions, such as GitHub repository deletion.
-These options have localized labels and descriptions and extend the defaults when selected.
-Use advanced scope settings to replace the default request with your own list.
+The connection form offers the default permissions as **Read** and **Write and other**, both selected
+at first. Clear a group, or single permissions below it, to connect with less access. The console
+sorts permissions by scope name: a name that does not clearly say read-only is listed under **Write
+and other**. Permissions that only identify the account or keep it signed in are not offered as choices
+and stay in the request.
+
+Curated extra permissions, such as GitHub repository deletion, have localized labels and descriptions
+and extend the defaults when selected. Use advanced scope settings to replace the default request with
+your own list. There you can also remove permissions that are not offered as choices, except the
+`requiredScopes` of the provider.
+The form always opens with the defaults of the OAuth client configuration, also for an existing connection.
 Editing the same OAuth client's credentials in the console preserves its saved scope selection;
 replacing the client uses provider defaults.
 

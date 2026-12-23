@@ -2021,6 +2021,7 @@ function ConnectionForm(props: ConnectionFormProps): ReactNode {
       {props.auth.type === "oauth2" && !remote && props.auth.supportsScopeSelection !== false ? (
         <OAuthScopeEditor
           options={authorizationOptions}
+          defaultScopes={defaultScopes}
           selection={scopeSelection}
           requiredScopes={props.auth.requiredScopes}
         />

@@ -435,6 +435,13 @@
       "additionalScopes": "額外權限",
       "advancedScopes": "進階設定"
     },
+    "permissions": {
+      "title": "申請的權限",
+      "read": "讀取",
+      "write": "寫入及其他",
+      "individual": "逐項選擇權限",
+      "none": "未選擇任何權限，服務提供者可能會拒絕此請求。"
+    },
     "execution": {
       "executable": "可執行",
       "catalogOnly": "僅供目錄查閱"

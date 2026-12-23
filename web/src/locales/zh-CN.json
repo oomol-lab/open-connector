@@ -435,6 +435,13 @@
       "additionalScopes": "额外权限",
       "advancedScopes": "高级设置"
     },
+    "permissions": {
+      "title": "申请的权限",
+      "read": "读取",
+      "write": "写入及其他",
+      "individual": "逐项选择权限",
+      "none": "未选择任何权限，提供商可能会拒绝此请求。"
+    },
     "execution": {
       "executable": "可执行",
       "catalogOnly": "仅目录"

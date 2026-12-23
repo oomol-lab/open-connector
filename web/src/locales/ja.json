@@ -435,6 +435,13 @@
       "additionalScopes": "追加の権限",
       "advancedScopes": "詳細設定"
     },
+    "permissions": {
+      "title": "要求する権限",
+      "read": "読み取り",
+      "write": "書き込みとその他",
+      "individual": "権限を個別に選択",
+      "none": "権限が選択されていません。プロバイダーが要求を拒否する場合があります。"
+    },
     "execution": {
       "executable": "実行可能",
       "catalogOnly": "カタログのみ"
