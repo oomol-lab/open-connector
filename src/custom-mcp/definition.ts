@@ -29,7 +29,10 @@ export interface CustomMcpRegistration {
     | {
         type: "oauth2";
         client?: { clientId: string; clientSecret?: string };
-        manual?: Pick<OAuth2AuthDefinition, "authorizationUrl" | "tokenUrl" | "scopes" | "tokenEndpointAuthMethod"> & {
+        manual?: Pick<
+          OAuth2AuthDefinition,
+          "authorizationUrl" | "tokenUrl" | "scopes" | "tokenEndpointAuthMethod" | "authorizationParams"
+        > & {
           issuer: string;
         };
       };

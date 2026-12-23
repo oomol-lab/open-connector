@@ -666,6 +666,71 @@ it("validates authentication setup before publishing a provider", async () => {
   expect(await response.text()).not.toContain('"secret"');
 });
 
+it("carries manual authorizationParams into the stored definition and the consent URL without displacing server-generated parameters", async () => {
+  const app = await createApp();
+  const record = await add(app, {
+    type: "oauth2",
+    client: { clientId: "client" },
+    manual: {
+      issuer: "https://auth.example.com",
+      authorizationUrl: "https://auth.example.com/authorize",
+      tokenUrl: "https://auth.example.com/token",
+      tokenEndpointAuthMethod: "none",
+      authorizationParams: {
+        access_type: "offline",
+        prompt: "consent",
+        resource: "https://other.example/resource",
+        redirect_uri: "https://displaced.example/steal",
+        state: "displaced",
+      },
+    },
+  });
+  expect(record.auth).toMatchObject({
+    type: "oauth2",
+    definition: { authorizationParams: { access_type: "offline", prompt: "consent" } },
+  });
+  const stored = (await database.customMcpStore.list())[0];
+  expect(stored.auth).toMatchObject({
+    type: "oauth2",
+    definition: { authorizationParams: { access_type: "offline", prompt: "consent" } },
+  });
+  const start = await request(app, "/api/oauth/authorizations", "POST", { service: record.service });
+  const pending = await start.json();
+  expect(start.status, JSON.stringify(pending)).toBe(200);
+  const authorize = new URL(pending.authorizationUrl);
+  expect(authorize.searchParams.getAll("resource")).toEqual([record.endpoint]);
+  expect(authorize.searchParams.get("access_type")).toBe("offline");
+  expect(authorize.searchParams.get("prompt")).toBe("consent");
+  expect(authorize.searchParams.get("redirect_uri")).toBe("https://connector.example/oauth/callback");
+  expect(authorize.searchParams.get("state")).toBe(pending.state);
+  expect(authorize.searchParams.get("code_challenge")).toBeTruthy();
+  expect(authorize.searchParams.get("code_challenge_method")).toBe("S256");
+});
+
+it("keeps the consent URL unchanged when manual authorizationParams are absent", async () => {
+  const app = await createApp();
+  const record = await add(app, {
+    type: "oauth2",
+    client: { clientId: "client" },
+    manual: {
+      issuer: "https://auth.example.com",
+      authorizationUrl: "https://auth.example.com/authorize",
+      tokenUrl: "https://auth.example.com/token",
+      tokenEndpointAuthMethod: "none",
+    },
+  });
+  const stored = (await database.customMcpStore.list())[0];
+  expect(JSON.stringify(stored.auth)).not.toContain("authorizationParams");
+  const start = await request(app, "/api/oauth/authorizations", "POST", { service: record.service });
+  const pending = await start.json();
+  expect(start.status, JSON.stringify(pending)).toBe(200);
+  const authorize = new URL(pending.authorizationUrl);
+  expect(authorize.searchParams.has("access_type")).toBe(false);
+  expect(authorize.searchParams.has("prompt")).toBe(false);
+  expect(authorize.searchParams.get("response_type")).toBe("code");
+  expect(authorize.searchParams.get("code_challenge_method")).toBe("S256");
+});
+
 it("does not reserve a service when OAuth validation or encryption fails", async () => {
   const app = await createApp();
   const input = {
