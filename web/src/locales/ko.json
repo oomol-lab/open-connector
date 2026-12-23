@@ -435,6 +435,13 @@
       "additionalScopes": "추가 권한",
       "advancedScopes": "고급 설정"
     },
+    "permissions": {
+      "title": "요청할 권한",
+      "read": "읽기",
+      "write": "쓰기 및 기타",
+      "individual": "개별 권한 선택",
+      "none": "선택한 권한이 없습니다. 서비스 제공자가 이 요청을 거부할 수 있습니다."
+    },
     "execution": {
       "executable": "실행 가능",
       "catalogOnly": "카탈로그 전용"
