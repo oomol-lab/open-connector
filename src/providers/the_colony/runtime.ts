@@ -4,10 +4,11 @@ import type { ProviderFetch } from "../provider-runtime.ts";
 
 import { compactObject, optionalNumber, optionalRecord, optionalString, requiredString } from "../../core/cast.ts";
 import {
-  createProviderTimeout,
   providerUserAgent,
   ProviderRequestError,
   providerInputError,
+  readProviderErrorBody,
+  runProviderRequest,
 } from "../provider-runtime.ts";
 
 export const theColonyApiBaseUrl = "https://thecolony.cc/api/v1";
@@ -209,7 +210,7 @@ export async function validateTheColonyCredential(
 
 async function requestTheColonyJson(input: TheColonyRequestInput): Promise<unknown> {
   const accessToken = await exchangeTheColonyToken(input.context, input.phase);
-  const response = await fetchTheColony({
+  return fetchTheColony({
     url: buildTheColonyUrl(input.path, input.query),
     init: {
       method: input.method,
@@ -223,15 +224,14 @@ async function requestTheColonyJson(input: TheColonyRequestInput): Promise<unkno
     phase: input.phase,
     signal: input.context.signal,
   });
-  const payload = await readTheColonyPayload(response);
-  if (!response.ok) {
-    throw mapTheColonyError(response.status, payload, input.phase);
-  }
-  return payload;
 }
 
-async function exchangeTheColonyToken(context: ApiKeyProviderContext, phase: TheColonyRequestPhase): Promise<string> {
-  const response = await fetchTheColony({
+/** Exchange the stored API key for the short-lived bearer token The Colony API requires. */
+export async function exchangeTheColonyToken(
+  context: ApiKeyProviderContext,
+  phase: TheColonyRequestPhase,
+): Promise<string> {
+  const payload = await fetchTheColony({
     url: buildTheColonyUrl(theColonyTokenPath),
     init: {
       method: "POST",
@@ -248,10 +248,6 @@ async function exchangeTheColonyToken(context: ApiKeyProviderContext, phase: The
     phase,
     signal: context.signal,
   });
-  const payload = await readTheColonyPayload(response);
-  if (!response.ok) {
-    throw mapTheColonyError(response.status, payload, phase);
-  }
 
   const token = optionalString(readObjectPayload(payload, "The Colony token response").access_token);
   if (!token) {
@@ -266,24 +262,15 @@ async function fetchTheColony(input: {
   fetcher: ProviderFetch;
   phase: TheColonyRequestPhase;
   signal?: AbortSignal;
-}): Promise<Response> {
-  const timeout = createProviderTimeout(input.signal);
-  try {
-    return await input.fetcher(input.url.toString(), {
-      ...input.init,
-      signal: timeout.signal,
-    });
-  } catch (error) {
-    if (timeout.didTimeout()) {
-      throw new ProviderRequestError(504, "The Colony request timed out");
+}): Promise<unknown> {
+  return runProviderRequest({ label: "The Colony", signal: input.signal }, async (signal) => {
+    const response = await input.fetcher(input.url.toString(), { ...input.init, signal });
+    if (!response.ok) {
+      const payload = await readProviderErrorBody(response, "The Colony", signal);
+      throw mapTheColonyError(response.status, payload, input.phase);
     }
-    throw new ProviderRequestError(
-      502,
-      error instanceof Error ? `The Colony request failed: ${error.message}` : "The Colony request failed",
-    );
-  } finally {
-    timeout.cleanup();
-  }
+    return readTheColonyPayload(response);
+  });
 }
 
 function buildTheColonyUrl(path: string, query?: Record<string, QueryValue>): URL {
