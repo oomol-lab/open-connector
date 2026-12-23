@@ -3,7 +3,7 @@ import type { ProviderActionHandlers } from "../provider-executors.ts";
 import type { BearerProviderContext } from "../provider-executors.ts";
 
 import { compactObject, looseArray, optionalRecord, recordOrEmpty } from "../../core/cast.ts";
-import { ProviderRequestError } from "../provider-runtime.ts";
+import { ProviderRequestError, runProviderRequest } from "../provider-runtime.ts";
 
 const tiktokBusinessApiBaseUrl = "https://business-api.tiktok.com";
 const tiktokBusinessUserInfoUrl = `${tiktokBusinessApiBaseUrl}/open_api/v1.3/user/info/`;
@@ -86,6 +86,7 @@ export const tiktokBusinessActionHandlers: ProviderActionHandlers<"tiktok_busine
 export async function validateTikTokBusinessCredential(
   input: { accessToken: string; metadata: Record<string, unknown> },
   fetcher: typeof fetch,
+  signal?: AbortSignal,
 ): Promise<CredentialValidationResult> {
   const envelope = await tiktokBusinessJsonEnvelopeRequest<{
     core_user_id?: unknown;
@@ -96,6 +97,7 @@ export async function validateTikTokBusinessCredential(
   }>({
     url: tiktokBusinessUserInfoUrl,
     fetcher,
+    signal,
     accessToken: input.accessToken,
   });
   const user = recordOrEmpty(envelope.data);
@@ -142,6 +144,7 @@ async function listAdvertisers(input: Record<string, unknown>, context: TikTokBu
   }>({
     url: tiktokBusinessAdvertiserUrl,
     fetcher: context.fetcher,
+    signal: context.signal,
     accessToken: context.accessToken,
   });
 
@@ -404,6 +407,7 @@ async function tiktokBusinessGet<T>(
   return tiktokBusinessJsonEnvelopeRequest<T>({
     url: buildTikTokBusinessUrl(path, query, apiVersion),
     fetcher: context.fetcher,
+    signal: context.signal,
     accessToken: context.accessToken,
   });
 }
@@ -411,22 +415,26 @@ async function tiktokBusinessGet<T>(
 async function tiktokBusinessJsonEnvelopeRequest<T>(options: {
   url: string;
   fetcher: typeof fetch;
+  signal: AbortSignal | undefined;
   method?: string;
   body?: unknown;
   accessToken?: string;
 }): Promise<TikTokBusinessEnvelope<T>> {
-  const response = await options.fetcher(options.url, {
-    method: options.method ?? (options.body === undefined ? "GET" : "POST"),
-    headers: buildTikTokBusinessHeaders(options.accessToken, options.body !== undefined),
-    body: options.body === undefined ? undefined : JSON.stringify(options.body),
+  return runProviderRequest({ label: "tiktok business", signal: options.signal }, async (signal) => {
+    const response = await options.fetcher(options.url, {
+      method: options.method ?? (options.body === undefined ? "GET" : "POST"),
+      headers: buildTikTokBusinessHeaders(options.accessToken, options.body !== undefined),
+      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      signal,
+    });
+    const envelope = await readTikTokBusinessEnvelope<T>(response, signal);
+
+    if (!response.ok || (typeof envelope.code === "number" && envelope.code !== 0)) {
+      throw createTikTokBusinessError(response.status, envelope);
+    }
+
+    return envelope;
   });
-  const envelope = await readTikTokBusinessEnvelope<T>(response);
-
-  if (!response.ok || (typeof envelope.code === "number" && envelope.code !== 0)) {
-    throw createTikTokBusinessError(response.status, envelope);
-  }
-
-  return envelope;
 }
 
 function buildTikTokBusinessHeaders(accessToken: string | undefined, hasBody: boolean) {
@@ -437,10 +445,11 @@ function buildTikTokBusinessHeaders(accessToken: string | undefined, hasBody: bo
   };
 }
 
-async function readTikTokBusinessEnvelope<T>(response: Response) {
+async function readTikTokBusinessEnvelope<T>(response: Response, signal: AbortSignal) {
   try {
     return (await response.json()) as TikTokBusinessEnvelope<T>;
   } catch {
+    if (signal.aborted) throw signal.reason;
     if (!response.ok) throw createTikTokBusinessError(response.status, {});
     throw new ProviderRequestError(502, "tiktok business returned an invalid JSON response");
   }

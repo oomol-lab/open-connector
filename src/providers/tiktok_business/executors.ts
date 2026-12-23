@@ -10,23 +10,25 @@ const service = "tiktok_business";
 export const executors: ProviderExecutors = defineBearerProviderExecutors(service, tiktokBusinessActionHandlers);
 
 export const credentialValidators: CredentialValidators = {
-  oauth2(input, { fetcher }): ReturnType<typeof validateTikTokBusinessCredential> {
+  oauth2(input, { fetcher, signal }): ReturnType<typeof validateTikTokBusinessCredential> {
     return validateTikTokBusinessCredential(
       {
         accessToken: input.accessToken,
         metadata: input.metadata,
       },
       fetcher,
+      signal,
     );
   },
 
-  apiKey(input, { fetcher }): ReturnType<typeof validateTikTokBusinessCredential> {
+  apiKey(input, { fetcher, signal }): ReturnType<typeof validateTikTokBusinessCredential> {
     return validateTikTokBusinessCredential(
       {
         accessToken: input.apiKey,
         metadata: {},
       },
       fetcher,
+      signal,
     );
   },
 };
