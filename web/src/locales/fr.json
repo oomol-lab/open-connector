@@ -434,6 +434,13 @@
       "additionalScopes": "Autorisations supplémentaires",
       "advancedScopes": "Paramètres avancés"
     },
+    "permissions": {
+      "title": "Autorisations à demander",
+      "read": "Lecture",
+      "write": "Écriture et autres",
+      "individual": "Choisir les autorisations une par une",
+      "none": "Aucune autorisation n’est sélectionnée. Le fournisseur peut refuser cette demande."
+    },
     "execution": {
       "executable": "Exécutable",
       "catalogOnly": "Catalogue uniquement"

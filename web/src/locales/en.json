@@ -434,6 +434,13 @@
       "additionalScopes": "Additional permissions",
       "advancedScopes": "Advanced settings"
     },
+    "permissions": {
+      "title": "Permissions to request",
+      "read": "Read",
+      "write": "Write and other",
+      "individual": "Choose individual permissions",
+      "none": "No permissions are selected. The provider may refuse this request."
+    },
     "execution": {
       "executable": "Executable",
       "catalogOnly": "Catalog only"

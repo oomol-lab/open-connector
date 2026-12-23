@@ -1,0 +1,33 @@
+/** What a permission allows. `basic` only identifies the account or keeps it signed in. */
+export type OAuthScopeAccess = "basic" | "read" | "write";
+
+/** Permissions the user can leave out of a request. */
+export interface OptionalOAuthScopes {
+  read: string[];
+  write: string[];
+}
+
+const basicScope =
+  /^(openid|email|profile|offline|offline[_.]access|refresh_token|User\.Read|https:\/\/www\.googleapis\.com\/auth\/userinfo\..+)$/;
+const writeWord = /^(write|readwrite|rw|manage|edit|modify|admin|create|update|delete|send|full)$/;
+const readWord = /^(read|readonly|r|search|history|retrieve)$/;
+
+/**
+ * Classifies a scope by its name, because providers publish no machine-readable access level. A name that does not
+ * clearly say read-only counts as `write`, so choosing only read permissions never grants more than reading.
+ */
+export function oauthScopeAccess(scope: string): OAuthScopeAccess {
+  if (basicScope.test(scope)) return "basic";
+  const words = scope
+    .replace(/^https?:\/\/[^/]+\//, "")
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .toLowerCase()
+    .split(/[^a-z]+/);
+  return words.some((word) => readWord.test(word)) && !words.some((word) => writeWord.test(word)) ? "read" : "write";
+}
+
+export function optionalOAuthScopes(scopes: string[], requiredScopes: string[] = []): OptionalOAuthScopes {
+  const withAccess = (access: OAuthScopeAccess): string[] =>
+    scopes.filter((scope) => !requiredScopes.includes(scope) && oauthScopeAccess(scope) === access);
+  return { read: withAccess("read"), write: withAccess("write") };
+}
