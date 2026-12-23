@@ -4,7 +4,12 @@ import type { ProviderActionHandlers, ApiKeyProviderContext } from "../provider-
 import { compactObject, optionalBoolean, optionalNumber, optionalRecord, optionalString } from "../../core/cast.ts";
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
-import { providerUserAgent, ProviderRequestError } from "../provider-runtime.ts";
+import {
+  providerUserAgent,
+  ProviderRequestError,
+  readProviderErrorBody,
+  runProviderRequest,
+} from "../provider-runtime.ts";
 
 const service = "refiner";
 const refinerApiBaseUrl = "https://api.refiner.io/v1";
@@ -317,43 +322,34 @@ async function requestRefinerJson(options: RefinerRequestOptions): Promise<unkno
     headers.set("Content-Type", "application/json");
     body = JSON.stringify(options.body);
   }
-  let response: Response;
-  try {
-    response = await options.context.fetcher(url, {
+  return runProviderRequest({ label: "Refiner", signal: options.context.signal }, async (signal) => {
+    const response = await options.context.fetcher(url, {
       method: options.method ?? "GET",
       headers,
       body,
-      signal: options.context.signal,
+      signal,
     });
-  } catch (error) {
-    throw new ProviderRequestError(
-      502,
-      error instanceof Error ? `Refiner request failed: ${error.message}` : "Refiner request failed",
-    );
-  }
-  const payload = await parseRefinerPayload(response);
-  if (!response.ok) {
-    throw mapRefinerError(response, payload, options.mode);
-  }
-  return payload;
+    if (!response.ok) {
+      const errorBody = await readProviderErrorBody(response, "Refiner", signal);
+      const payload = typeof errorBody === "string" ? { message: errorBody } : errorBody;
+      throw mapRefinerError(response, payload, options.mode);
+    }
+    return parseRefinerPayload(response);
+  });
 }
 
 async function parseRefinerPayload(response: Response): Promise<unknown> {
-  const contentType = response.headers.get("content-type") ?? "";
-  if (contentType.includes("application/json")) {
-    try {
-      return await response.json();
-    } catch {
-      throw new ProviderRequestError(502, "Refiner returned invalid JSON");
-    }
-  }
+  const isJson = response.headers.get("content-type")?.includes("application/json") ?? false;
   const text = await response.text();
-  if (!text) {
+  if (!text && !isJson) {
     return {};
   }
   try {
     return JSON.parse(text) as unknown;
   } catch {
+    if (isJson) {
+      throw new ProviderRequestError(502, "Refiner returned invalid JSON");
+    }
     return { message: text };
   }
 }
@@ -364,7 +360,7 @@ function mapRefinerError(
   mode: RefinerRequestOptions["mode"],
 ): ProviderRequestError {
   const message =
-    extractRefinerMessage(optionalRecord(payload) ?? undefined) ??
+    pickNonEmptyString(optionalRecord(payload) ?? {}, "message", "error", "detail") ??
     `Refiner request failed with status ${response.status}`;
   if (response.status === 400 || response.status === 404) {
     return new ProviderRequestError(400, message, payload);
@@ -406,10 +402,7 @@ function requireArrayField(value: unknown, fieldName: string): unknown[] {
   return value;
 }
 
-function extractRefinerMessage(payload: Record<string, unknown> | undefined): string {
-  if (!payload) {
-    return "Refiner request completed.";
-  }
+function extractRefinerMessage(payload: Record<string, unknown>): string {
   return pickNonEmptyString(payload, "message", "error", "detail") ?? "Refiner request completed.";
 }
 
