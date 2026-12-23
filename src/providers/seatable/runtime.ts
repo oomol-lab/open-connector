@@ -13,12 +13,12 @@ import {
 } from "../../core/cast.ts";
 import { assertPublicHttpUrl, isPrivateNetworkAccessAllowed } from "../../core/request.ts";
 import {
-  createProviderTimeout,
-  isAbortLikeError,
   providerInputError,
   providerUserAgent,
   ProviderRequestError,
+  readProviderErrorBody,
   requiredInputString,
+  runProviderRequest,
 } from "../provider-runtime.ts";
 
 interface SeaTableBaseAccess {
@@ -195,13 +195,15 @@ async function getBaseAccess(
   phase: "execute" | "validate",
   signal?: AbortSignal,
 ): Promise<SeaTableBaseAccess> {
-  const timeout = createProviderTimeout(signal);
-  try {
+  return runProviderRequest({ label: "SeaTable", signal }, async (signal) => {
     const response = await fetcher(new URL("api/v2.1/dtable/app-access-token/", serverUrl), {
       headers: requestHeaders(apiToken),
-      signal: timeout.signal,
+      signal,
     });
-    const record = requireResponseObject(await readJsonResponse(response, phase, "generate Base-Token"), "Base-Token");
+    const record = requireResponseObject(
+      await readJsonResponse(response, phase, "generate Base-Token", signal),
+      "Base-Token",
+    );
     return {
       accessToken: requireResponseString(record.access_token, "access_token"),
       baseUuid: requireResponseString(record.dtable_uuid, "dtable_uuid"),
@@ -209,14 +211,7 @@ async function getBaseAccess(
       baseName: optionalString(record.dtable_name) ?? null,
       workspaceId: optionalInteger(record.workspace_id) ?? null,
     };
-  } catch (error) {
-    if (timeout.didTimeout() && isAbortLikeError(error)) {
-      throw new ProviderRequestError(504, "SeaTable request timed out");
-    }
-    throw error;
-  } finally {
-    timeout.cleanup();
-  }
+  });
 }
 
 async function requestBaseJson(
@@ -231,23 +226,15 @@ async function requestBaseJson(
   for (const [key, value] of Object.entries(options.query ?? {})) {
     if (value !== undefined) url.searchParams.set(key, String(value));
   }
-  const timeout = createProviderTimeout(context.signal);
-  try {
+  return runProviderRequest({ label: "SeaTable", signal: context.signal }, async (signal) => {
     const response = await context.fetcher(url, {
       method: options.method ?? "GET",
       headers: requestHeaders(context.access.accessToken, options.body !== undefined),
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
-      signal: timeout.signal,
+      signal,
     });
-    return await readJsonResponse(response, options.phase ?? "execute", path);
-  } catch (error) {
-    if (timeout.didTimeout() && isAbortLikeError(error)) {
-      throw new ProviderRequestError(504, "SeaTable request timed out");
-    }
-    throw error;
-  } finally {
-    timeout.cleanup();
-  }
+    return readJsonResponse(response, options.phase ?? "execute", path, signal);
+  });
 }
 
 function requestHeaders(token: string, jsonBody = false): Headers {
@@ -264,19 +251,24 @@ async function readJsonResponse(
   response: Response,
   phase: "execute" | "validate",
   operation: string,
+  signal: AbortSignal,
 ): Promise<unknown> {
-  let payload: unknown;
-  try {
-    payload = await response.json();
-  } catch {
-    throw new ProviderRequestError(502, `SeaTable returned invalid JSON for ${operation}`);
+  if (response.ok) {
+    try {
+      return await response.json();
+    } catch (error) {
+      // Aborts and broken bodies are left to runProviderRequest.
+      if (!(error instanceof SyntaxError)) throw error;
+      throw new ProviderRequestError(502, `SeaTable returned invalid JSON for ${operation}`);
+    }
   }
-  if (response.ok) return payload;
+  const payload = await readProviderErrorBody(response, "SeaTable", signal);
   const record = optionalRecord(payload);
   const message =
     optionalString(record?.error_message) ??
     optionalString(record?.error) ??
     optionalString(record?.message) ??
+    optionalString(payload) ??
     `SeaTable ${operation} failed with HTTP ${response.status}`;
   if (response.status === 401 || response.status === 403) {
     throw new ProviderRequestError(phase === "validate" ? 400 : response.status, message, payload);
