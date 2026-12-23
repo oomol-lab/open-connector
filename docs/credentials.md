@@ -355,6 +355,14 @@ Each service accepts `authorizationOptionIds` just like a single authorization.
 To share Google consent, submit that request to `/api/oauth/authorizations/batch/preview` instead,
 adding `"sharedGroups": [["gmail", "googledrive"]]`. Gmail, Google Drive and Google Sheets can share
 one grant for new unscoped connections with matching OAuth client and endpoint settings.
+
+To restore a shared grant, preview the same connection name and **all current members** together.
+The preview marks an existing group with `renewal: true`. Omit authorization option IDs on all
+members to request the original combined scopes. The original OAuth client must still be configured
+for all members. Confirm with the same Google account. Successful consent updates the grant in place,
+preserving connection IDs and trigger subscriptions. A changed group, a different account or a
+concurrent refresh can block the update. Preview again after resolving the conflict.
+
 Review each group's `services` and `requestedScopes`. Confirm by sending only
 `{"planId":"<returned planId>"}` to `/api/oauth/authorizations/batch` in the same admin session.
 Open the returned `authorizationUrl`. Each entry of `signIns` lists the services whose connections
@@ -363,13 +371,19 @@ will report its `state` as `oauthAuthorizationId`. Complete the flow within 15 m
 **All members receive the combined permissions.** Full Drive access can allow writes to Sheets even if
 Sheets requested only read access. The runtime still enforces connection, action, proxy and trigger policies.
 One shared group commits together after all members verify the same Google identity. A failed group
-creates no local connections. The third party may still retain your consent.
+creates no local connections and leaves any existing grant unchanged. The third party may still retain your consent.
+For batch callback validation errors, `error.details` lists `connectedServices` (earlier successful
+sign-ins), `failedGroup`, `failedService` when identifiable, and `remainingServices` (not attempted).
+The chain stops on failure. Retry just the failed group and remaining services.
 
 The admin connection list reports sibling services in `sharedWith` while a grant has multiple members.
 Disconnecting one member does not narrow the remaining grant. Reconnecting one member separately
 detaches it. Only the last disconnect can request revocation with `revoke: true`; earlier requests report
 `skipped` and do not schedule future revocation. Google revocation can affect other sign-ins under
-the same Google Cloud project. Default disconnect only removes local access.
+the same Google Cloud project. Even after a member detaches, the runtime skips remote revocation
+when another local Google OAuth connection has the same subject or either subject is unknown.
+This conservative check spans client IDs because they do not establish project isolation.
+It cannot detect connections outside this runtime. Default disconnect only removes local access.
 
 Apply the provider grant migration and upgrade every instance before creating shared connections.
 Existing credentials need no conversion. Before downgrading to a version without grant support,

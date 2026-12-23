@@ -23,11 +23,11 @@ import type {
 } from "./core/types.ts";
 import type { MarketplacePricing, MarketplaceService } from "./marketplace/marketplace-service.ts";
 import type { IOAuthCredentialRefresher, OAuthRevocationOutcome } from "./oauth/oauth-credential-refresh-service.ts";
-import type { GrantMember } from "./oauth/provider-grant.ts";
+import type { GrantMember, GrantRenewal } from "./oauth/provider-grant.ts";
 import type { IProviderLoader } from "./providers/provider-loader.ts";
 
 import { ConnectionError } from "./connection-error.ts";
-import { optionalString } from "./core/cast.ts";
+import { optionalRecord, optionalString } from "./core/cast.ts";
 import { normalizeCredentialValues } from "./core/credential-fields.ts";
 import { apiKeyCredentialFields } from "./core/provider-setup.ts";
 import { CredentialResolver, isOAuthCredentialExpired } from "./credential-resolver.ts";
@@ -494,15 +494,16 @@ export class ConnectionService {
     );
   }
 
-  async assertNewGrantMember(service: string, name?: string): Promise<void> {
+  async grantRenewal(services: string[], name?: string): Promise<GrantRenewal | undefined> {
     if (!this.store.grants) throw new ConnectionError("oauth_refresh_unavailable", "Shared OAuth storage unavailable.");
-    if (await this.store.get(service, normalizeConnectionName(name)))
-      throw new ConnectionError("connection_changed", "Shared sign-in requires a new connection name.");
+    return this.store.grants.renewal(services, normalizeConnectionName(name));
   }
 
-  async saveGrant(credential: OAuthCredential, members: GrantMember[]): Promise<void> {
+  async saveGrant(credential: OAuthCredential, members: GrantMember[], renewal?: GrantRenewal): Promise<void> {
     if (!this.store.grants) throw new ConnectionError("oauth_refresh_unavailable", "Shared OAuth storage unavailable.");
-    const ids = await this.store.grants.create(credential, members);
+    const ids = renewal
+      ? await this.store.grants.renew(credential, members, renewal)
+      : await this.store.grants.create(credential, members);
     if (!this.onConnected) return;
     await Promise.all(
       ids.map(async (id, index) => {
@@ -745,11 +746,11 @@ export class ConnectionService {
       if (owner && reference && this.store.grants) {
         const grant = await this.store.grants.revoking(reference.grantId, owner);
         if (grant) {
-          revoked = await this.revokeDeletedCredential(service, connectionName, grant);
+          revoked = await this.revokeDeletedCredential(service, connectionName, grant, options.within);
           await this.store.grants.revoked(reference.grantId, owner, revoked === "failed");
         }
       } else if (options.revoke === true) {
-        revoked = await this.revokeDeletedCredential(service, connectionName, stored?.credential);
+        revoked = await this.revokeDeletedCredential(service, connectionName, stored?.credential, options.within);
       }
       const provider = this.catalog.providers.find((provider) => provider.service === service);
       if (provider && this.supportsAuth(provider, "no_auth")) {
@@ -763,10 +764,43 @@ export class ConnectionService {
   /** End a grant that was issued but never stored, such as one whose scope was deleted during authorization. */
   async revokeUnstoredCredential(service: string, credential: OAuthCredential): Promise<void> {
     try {
+      if (await this.hasGoogleSibling(service, credential)) return;
       await this.oauthCredentials?.revoke?.(service, credential);
     } catch (error) {
       this.logger?.warn({ service, error: describeError(error) }, "oauth token revocation failed");
     }
+  }
+
+  // Google revocation can affect other clients in the same project. Client IDs alone
+  // cannot prove isolation. Skip if another local Google connection might be the same user.
+  private async hasGoogleSibling(
+    service: string,
+    credential: Extract<ResolvedCredential, { authType: "oauth2" }>,
+    within?: ScopeFilter,
+  ): Promise<boolean> {
+    const services = this.catalog.providers
+      .filter((p) =>
+        p.auth?.some((auth) => auth.type === "oauth2" && auth.tokenUrl === "https://oauth2.googleapis.com/token"),
+      )
+      .map((p) => p.service);
+    if (!services.includes(service)) return false;
+    const rows = this.store.revocationCandidates
+      ? await this.store.revocationCandidates(services, within)
+      : within
+        ? undefined
+        : await this.store.list();
+    if (!rows) return true;
+    const subject = optionalString(optionalRecord(credential.metadata.currentAccount)?.sub);
+    return rows.some((row) => {
+      if (
+        !services.includes(row.service) ||
+        row.source === "saas" ||
+        (row.credential.authType !== "oauth2" && row.credential.authType !== "oauth_grant")
+      )
+        return false;
+      const other = optionalString(optionalRecord(row.credential.metadata.currentAccount)?.sub);
+      return !subject || !other || other === subject;
+    });
   }
 
   /**
@@ -779,6 +813,7 @@ export class ConnectionService {
     service: string,
     connectionName: string,
     credential: StoredLocalConnection["credential"] | undefined,
+    within?: ScopeFilter,
   ): Promise<OAuthRevocationOutcome> {
     const refresher = this.oauthCredentials;
     if (!refresher?.revoke) {
@@ -789,6 +824,7 @@ export class ConnectionService {
       return "unsupported";
     }
     try {
+      if (await this.hasGoogleSibling(service, credential, within)) return "skipped";
       const outcome = await refresher.revoke(service, credential);
       this.logger?.info({ ...logContext, revoked: outcome }, "oauth token revocation completed");
       return outcome;

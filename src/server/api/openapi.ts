@@ -2063,7 +2063,7 @@ function createConnectionPath(): Record<string, unknown> {
                 service: jsonSchema.string(),
                 configured: { const: false, type: "boolean" },
                 revoked: jsonSchema.stringEnum(
-                  "What the disconnect did about token revocation at the provider: done (the provider accepted the revocation request), failed (it refused or could not be reached; the credential is deleted here regardless), unsupported (no supported revocation protocol, no OAuth token held, or a SaaS connection) or skipped (the request body did not set revoke: true, the default, or another connection of the same sign-in remains).",
+                  "What the disconnect did about token revocation at the provider: done (the provider accepted the revocation request), failed (it refused or could not be reached; the credential is deleted here regardless), unsupported (no supported revocation protocol, no OAuth token held, or a SaaS connection) or skipped (the request body did not set revoke: true, the default, or another connection may share the grant or Google account).",
                   ["done", "failed", "unsupported", "skipped"],
                 ),
               },
@@ -2091,7 +2091,8 @@ function createOAuthAuthorizationBatchPath(preview: boolean): Record<string, unk
   };
   if (preview)
     fields.sharedGroups = jsonSchema.array(strings, {
-      description: "Explicit groups of compatible new Gmail, Drive and Sheets connections. Omit for separate sign-ins.",
+      description:
+        "Compatible new Gmail, Drive and Sheets connections or all existing members of one grant. Omit for separate sign-ins.",
     });
   const selection = jsonSchema.object(fields, { required: ["services"] });
   const planId = jsonSchema.string({ description: "A single-use preview bound to this administrator session." });
@@ -2119,7 +2120,11 @@ function createOAuthAuthorizationBatchPath(preview: boolean): Record<string, unk
             ? jsonSchema.requiredObject("Review the scopes requested by each sign-in.", {
                 planId,
                 groups: jsonSchema.array(
-                  jsonSchema.requiredObject("One sign-in.", { services: strings, requestedScopes: strings }),
+                  jsonSchema.requiredObject("One sign-in.", {
+                    services: strings,
+                    requestedScopes: strings,
+                    renewal: jsonSchema.boolean({ description: "Updates an existing grant in place." }),
+                  }),
                 ),
               })
             : jsonSchema.requiredObject("OAuth batch authorization start response.", {

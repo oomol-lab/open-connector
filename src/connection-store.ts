@@ -66,5 +66,7 @@ export interface IConnectionStore {
     target?: Pick<StoredConnection, "id" | "revision">,
     revokeOwner?: string,
   ): Promise<void>;
+  /** Undefined when another scope may be affected. Never expose its credentials. */
+  revocationCandidates?(services: string[], within?: ScopeFilter): Promise<StoredConnection[] | undefined>;
   list(within?: ScopeFilter): Promise<StoredConnection[]>;
 }

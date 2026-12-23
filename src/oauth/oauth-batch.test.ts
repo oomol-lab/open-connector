@@ -14,6 +14,7 @@ import { ProviderLoader } from "../providers/provider-loader.ts";
 import { createConnectApp } from "../server/connect-app.ts";
 import { TransitFileService } from "../server/files/transit-files.ts";
 import { PlainTextSecretCodec } from "../server/secrets/secret-codec-core.ts";
+import { RuntimeTokenService } from "../server/storage/runtime-token-service.ts";
 import { SqliteRuntimeDatabase } from "../server/storage/sqlite/runtime-store.ts";
 
 const batchPath = "/api/oauth/authorizations/batch";
@@ -234,8 +235,9 @@ it("reuses an existing client without sharing consent or persisting its secret t
   for (const { service } of services) await request("DELETE", "/api/oauth/configs/" + service);
   expect((await remove()).status).toBe(409);
   await request("DELETE", "/api/connections/googledrive", { revoke: true });
+  expect(revokeAccessToken).not.toHaveBeenCalled();
+  await request("DELETE", "/api/connections/gmail", { revoke: true });
   expect(revokeAccessToken.mock.calls[0]?.[0].clientConfig.clientSecret).toBe("rotated");
-  await request("DELETE", "/api/connections/gmail");
   expect((await remove()).status).toBe(200);
 });
 
@@ -470,13 +472,21 @@ it("keeps the runtime connection allowlist independent of shared consent and rec
   expect(revokeAccessToken).not.toHaveBeenCalled();
 });
 
-it("does not overwrite an existing member and claims concurrent revocation once", async () => {
+it("rejects mixed membership and claims concurrent revocation once", async () => {
   const { request, configure, start, callback, revokeAccessToken } = await setup();
   const group = ["gmail", "googledrive"];
   const services = group.map((service) => ({ service }));
   for (const service of group) await configure(service, "app");
   await callback((await start(services, undefined, true)).authorizationUrl);
-  expect((await request("POST", batchPath + "/preview", { services, sharedGroups: [group] })).status).toBe(409);
+  await configure("googlesheets", "app");
+  expect(
+    (
+      await request("POST", batchPath + "/preview", {
+        services: [...services, { service: "googlesheets" }],
+        sharedGroups: [[...group, "googlesheets"]],
+      })
+    ).status,
+  ).toBe(409);
   const results = await Promise.all(
     group.map(
       async (service) =>
@@ -501,15 +511,127 @@ it("revokes a shared grant only with its last connection", async () => {
   expect(revokeAccessToken).toHaveBeenCalledTimes(1);
 });
 
-it("still revokes a connection that had its own sign-in", async () => {
+it("protects other sign-ins for the same Google subject even across different client IDs", async () => {
   const { request, configure, callback, revokeAccessToken } = await setup();
   for (const service of ["gmail", "googledrive"]) {
-    await configure(service, "app");
+    await configure(service, service);
     const started = await (await request("POST", "/api/oauth/authorizations", { service })).json();
     expect(Object.keys(started)).toEqual(["authorizationUrl", "state"]);
     await callback(started.authorizationUrl);
   }
   const removed = await request("DELETE", "/api/connections/gmail", { revoke: true });
-  expect((await removed.json()).revoked).toBe("done");
+  expect((await removed.json()).revoked).toBe("skipped");
+  expect(revokeAccessToken).not.toHaveBeenCalled();
+  expect((await (await request("DELETE", "/api/connections/googledrive", { revoke: true })).json()).revoked).toBe(
+    "done",
+  );
   expect(revokeAccessToken).toHaveBeenCalledTimes(1);
+});
+
+it("restores an invalid grant in place and fences stale consent and refresh writes", async () => {
+  const { database, configure, start, callback, connections, request } = await setup();
+  const group = ["gmail", "googledrive", "googlesheets"];
+  const services = group.map((service) => ({ service }));
+  for (const service of group) await configure(service, "app");
+  await callback((await start(services, "work", true)).authorizationUrl);
+  const grants = database.connectionStore.grants;
+  const target = (await grants.renewal(group, "work"))!;
+  const binding = { ...target.members[0]!, grantId: target.id };
+  const { record: token } = await new RuntimeTokenService(database.runtimeTokenStore).createToken("trigger-owner", {
+    allowedActions: [],
+    blockedActions: ["*"],
+    allowedProxies: [],
+    allowedTriggers: ["gmail.on_email"],
+  });
+  const subscription = await database.triggerStore.insertFlowTrigger({
+    id: "test-trigger",
+    mode: "webhook",
+    tokenId: token.id,
+    connectionId: binding.id,
+    connectionRevision: binding.revision,
+    providerAccountId: "user",
+    service: binding.service,
+    triggerId: "gmail.on_email",
+    requestKey: "binding",
+    config: {},
+    endpointUrl: "https://callback.example/hook",
+    callbackNonce: "nonce",
+    callbackSecret: "callback-secret",
+    checkpoint: null,
+    subscription: { remoteId: "original" },
+    reconcileAt: Date.now() + 3600000,
+    status: "active",
+  });
+  expect(await grants.acquire(binding, target.revision, "refresh")).toBe(true);
+  expect(await grants.finish(target.id, target.revision, "refresh", undefined, true)).toBe(true);
+  expect((await connections()).map((c: { status: string }) => c.status)).toEqual(group.map(() => "reauth_required"));
+  expect(
+    (
+      await request("POST", batchPath + "/preview", {
+        services: services.slice(0, 2),
+        connectionName: "work",
+        sharedGroups: [group.slice(0, 2)],
+      })
+    ).status,
+  ).toBe(409);
+  const stale = await start(services, "work", true);
+  const renewal = await start(services.toReversed(), "work", true);
+  expect((await callback(renewal.authorizationUrl)).status).toBe(200);
+  const after = (await grants.renewal(group, "work"))!;
+  expect(after.id).toBe(target.id);
+  expect(await database.triggerStore.getFlowTrigger(subscription.id)).toEqual(subscription);
+  expect(after.members.map((m) => m.id)).toEqual(target.members.map((m) => m.id));
+  for (const row of await connections())
+    expect(row).toMatchObject({ status: "active", oauthAuthorizationId: renewal.signIns[0].state });
+  expect((await callback(stale.authorizationUrl)).status).toBe(400);
+  expect(await grants.acquire(binding, target.revision, "late")).toBe(false);
+});
+
+it("rejects a different Google subject and concurrent detachment while renewing", async () => {
+  const { configure, start, callback, connections, validateCredential, request, revokeAccessToken } = await setup();
+  const services = [{ service: "gmail" }, { service: "googledrive" }];
+  for (const { service } of services) await configure(service, "app");
+  await callback((await start(services, undefined, true)).authorizationUrl);
+  const before = await connections();
+  const wrong = { profile: { accountId: "different" }, metadata: { currentAccount: { sub: "different" } } };
+  validateCredential.mockResolvedValueOnce(wrong).mockResolvedValueOnce(wrong);
+  expect((await callback((await start(services, undefined, true)).authorizationUrl)).status).toBe(400);
+  expect(await connections()).toEqual(before);
+  const stale = await start(services, undefined, true);
+  await callback((await start([services[0]!])).authorizationUrl);
+  expect((await callback(stale.authorizationUrl)).status).toBe(400);
+  expect((await (await request("DELETE", "/api/connections/gmail", { revoke: true })).json()).revoked).toBe("skipped");
+  expect(revokeAccessToken).not.toHaveBeenCalled();
+  expect(await connections()).toHaveLength(1);
+});
+
+it.each([true, false])("reports the failing member and committed progress (shared=%s)", async (shared) => {
+  const { configure, start, callback, connections, validateCredential } = await setup();
+  const names = ["gmail", "googledrive", shared ? "googlesheets" : "jira"];
+  for (const service of names) await configure(service, "app");
+  validateCredential.mockImplementation(async (service) => {
+    if (service === "googledrive") throw new Error("validation failed");
+    return { profile: { accountId: "user" }, metadata: { currentAccount: { sub: "same-user" } } };
+  });
+  const first = await callback(
+    (
+      await start(
+        names.map((service) => ({ service })),
+        undefined,
+        shared,
+      )
+    ).authorizationUrl,
+  );
+  const response = shared ? first : await callback(first.headers.get("location")!);
+  expect(response.status).toBe(400);
+  expect((await response.json()).error).toMatchObject({
+    code: "credential_verification_failed",
+    details: {
+      failedService: "googledrive",
+      failedGroup: shared ? names : ["googledrive"],
+      connectedServices: shared ? [] : ["gmail"],
+      remainingServices: shared ? [] : ["jira"],
+    },
+  });
+  expect(await connections()).toHaveLength(shared ? 0 : 1);
 });

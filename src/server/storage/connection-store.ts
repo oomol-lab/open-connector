@@ -57,6 +57,24 @@ export class SqlConnectionStore implements IConnectionStore {
     return this.selectOne("id = ?", [id], within);
   }
 
+  async revocationCandidates(services: string[], within?: ScopeFilter): Promise<StoredConnection[] | undefined> {
+    const match = "source='local' and service in (" + services.map(() => "?").join(",") + ")";
+    const candidates = scopeWhere(match, services, within);
+    const [rows, other] = await this.transaction([
+      { sql: `${selectConnections} where ${candidates.sql}`, values: candidates.values },
+      ...(within
+        ? [
+            {
+              sql: `select 1 from connections where ${match} and scope is distinct from ? limit 1`,
+              values: [...services, within.scope ?? null],
+            },
+          ]
+        : []),
+    ]);
+    if (other?.length) return undefined;
+    return Promise.all(rows.map((row) => this.read(row)));
+  }
+
   async list(within?: ScopeFilter): Promise<StoredConnection[]> {
     const where = scopeWhere("1 = 1", [], within);
     const [rows] = await this.transaction([

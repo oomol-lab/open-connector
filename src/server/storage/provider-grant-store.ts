@@ -1,6 +1,7 @@
 import type {
   GrantBinding,
   GrantMember,
+  GrantRenewal,
   OAuthCredential,
   ProviderGrant,
   ProviderGrantStore,
@@ -9,7 +10,7 @@ import type { ISecretCodec } from "../secrets/secret-codec-core.ts";
 import type { RequestStatement, RequestTransaction } from "./connection-request-store.ts";
 
 import { ConnectionError } from "../../connection-error.ts";
-import { credentialClientRef } from "../../oauth/oauth-client-config-service.ts";
+import { credentialClientRef, readOAuthClientConfigMetadata } from "../../oauth/oauth-client-config-service.ts";
 import { lockRetirement, retirementMatches } from "./connection-retirement.ts";
 import { readString } from "./runtime-sql.ts";
 
@@ -27,6 +28,123 @@ export class SqlProviderGrantStore implements ProviderGrantStore {
     this.now = postgres ? "cast(extract(epoch from clock_timestamp()) as bigint)" : "unixepoch()";
   }
 
+  private encodeMember(
+    grantId: string,
+    credential: OAuthCredential,
+    { profile, subject }: Pick<GrantMember, "profile" | "subject">,
+  ) {
+    return this.codec.encode(
+      JSON.stringify({
+        authType: "oauth_grant",
+        grantId,
+        profile,
+        metadata: {
+          oauthAuthorizationId: credential.metadata.oauthAuthorizationId,
+          providerAccountVerified: true,
+          currentAccount: { sub: subject },
+        },
+      }),
+    );
+  }
+
+  async renewal(services: string[], name: string): Promise<GrantRenewal | undefined> {
+    const [rows] = await this.transaction([
+      {
+        sql: `select c.id,c.revision,c.service,g.id as grant_id,g.revision as grant_revision,g.value,
+        (select count(*) from connections where oauth_grant_id=g.id) as total
+        from connections c left join provider_oauth_grants g on c.oauth_grant_id=g.id
+          and c.source='local' and c.scope is null and g.scope is null and g.status in ('active','reauth_required')
+        where c.connection_name=? and c.service in (${services.map(() => "?").join(",")}) order by c.service`,
+        values: [name, ...services],
+      },
+    ]);
+    const first = rows[0];
+    if (!first) return undefined;
+    if (
+      !first.grant_id ||
+      rows.length !== services.length ||
+      Number(first.total) !== services.length ||
+      rows.some((row) => row.grant_id !== first.grant_id)
+    )
+      throw new ConnectionError(
+        "connection_changed",
+        "Select all and only the members of one shared grant, or use a new connection name.",
+      );
+    const credential: OAuthCredential = JSON.parse(await this.codec.decode(readString(first, "value")));
+    const clientId = credential.metadata.oauthClientId;
+    if (typeof clientId !== "string" || !credential.profile.accountId)
+      throw new ConnectionError("connection_changed", "Cannot verify the original Google grant.");
+    return {
+      id: readString(first, "grant_id"),
+      revision: readString(first, "grant_revision"),
+      subject: credential.profile.accountId,
+      clientId,
+      requestedScopes: readOAuthClientConfigMetadata(services[0]!, credential.metadata)?.requestedScopes,
+      members: rows.map((row) => ({
+        id: readString(row, "id"),
+        revision: readString(row, "revision"),
+        service: readString(row, "service"),
+      })),
+    };
+  }
+
+  async renew(credential: OAuthCredential, members: GrantMember[], target: GrantRenewal): Promise<string[]> {
+    if (credential.profile.accountId !== target.subject || credential.metadata.oauthClientId !== target.clientId)
+      throw new ConnectionError("connection_changed", "Reconnect with the original Google account and OAuth client.");
+    const revision = crypto.randomUUID();
+    const time = new Date().toISOString();
+    const bindings = members.map((member) => target.members.find((row) => row.service === member.service)!);
+    // Lock members in service order before the grant, matching disconnect's lock order.
+    // Gate all member writes on the fresh revision so a failed compare-and-swap writes nothing, including on D1.
+    const results = await this.transaction([
+      ...target.members.map(({ id }) => ({ sql: "update connections set revision=revision where id=?", values: [id] })),
+      {
+        sql: `update provider_oauth_grants set value=?,revision=?,updated_at=?,status='active',lease_owner=null,lease_until=null,client_ref=?
+        where id=? and revision=? and status in ('active','reauth_required') and scope is null
+        and (lease_until is null or lease_until<=${this.now})
+        and (select count(*) from connections where oauth_grant_id=provider_oauth_grants.id)=?
+        and ${target.members.map(() => bound).join(" and ")}
+        and ${members
+          .map(
+            () => `not exists (select 1 from connections c join trigger_subscriptions t on t.connection_id=c.id
+          where c.id=? and t.mode <> 'resource-set' and t.status in ('active','deleting')
+          and (c.provider_account_id is null or c.provider_account_id<>?))`,
+          )
+          .join(" and ")} returning id`,
+        values: [
+          await this.codec.encode(JSON.stringify(credential)),
+          revision,
+          time,
+          credentialClientRef(credential),
+          target.id,
+          target.revision,
+          members.length,
+          ...target.members.flatMap((m) => [m.id, m.revision]),
+          ...members.flatMap((m, i) => [bindings[i]!.id, m.profile.accountId]),
+        ],
+      },
+      ...(await Promise.all(
+        members.map(async (member, i) => ({
+          sql: `update connections set revision=?,value=?,updated_at=?,provider_account_id=?
+          where id=? and oauth_grant_id=? and exists (select 1 from provider_oauth_grants where id=? and revision=?) returning id`,
+          values: [
+            crypto.randomUUID(),
+            await this.encodeMember(target.id, credential, member),
+            time,
+            member.profile.accountId,
+            bindings[i]!.id,
+            target.id,
+            target.id,
+            revision,
+          ],
+        })),
+      )),
+    ]);
+    if (!results[target.members.length]?.length)
+      throw new ConnectionError("connection_changed", "The shared grant changed or is refreshing. Preview it again.");
+    return bindings.map((row) => row.id);
+  }
+
   async create(credential: OAuthCredential, members: GrantMember[]): Promise<string[]> {
     if (members.length < 2) throw new Error("A shared grant requires multiple connections.");
     const id = crypto.randomUUID();
@@ -41,18 +159,7 @@ export class SqlProviderGrantStore implements ProviderGrantStore {
           crypto.randomUUID(),
           service,
           name,
-          await this.codec.encode(
-            JSON.stringify({
-              authType: "oauth_grant",
-              grantId: id,
-              profile,
-              metadata: {
-                oauthAuthorizationId: credential.metadata.oauthAuthorizationId,
-                providerAccountVerified: true,
-                currentAccount: { sub: subject },
-              },
-            }),
-          ),
+          await this.encodeMember(id, credential, { profile, subject }),
           time,
           profile.accountId,
           id,

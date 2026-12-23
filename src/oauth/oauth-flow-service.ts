@@ -16,6 +16,7 @@ import type {
   OAuthClientSnapshot,
 } from "./oauth-client-config-service.ts";
 import type { OAuthTokenResult } from "./oauth-token.ts";
+import type { GrantRenewal } from "./provider-grant.ts";
 
 import { createHash, randomBytes } from "node:crypto";
 import { ConnectionError } from "../connection-error.ts";
@@ -107,7 +108,7 @@ interface PreparedSignIn {
 
 interface BatchPreview {
   planId: string;
-  groups: { services: string[]; requestedScopes: string[] }[];
+  groups: { services: string[]; requestedScopes: string[]; renewal: boolean }[];
 }
 
 function members(pending: OAuthAuthorizationState): OAuthAuthorizationTarget[] {
@@ -130,6 +131,8 @@ export interface OAuthAuthorizationState extends OAuthAuthorizationTarget {
   connectionName?: string;
   /** Other connections that the same sign-in creates under `connectionName`. */
   sharedTargets?: OAuthAuthorizationTarget[];
+  renewal?: GrantRenewal;
+  connectedServices?: string[];
   /** Sign-in to continue with once this one is complete. */
   remaining?: PreparedSignIn[];
   plan?: PreparedSignIn[];
@@ -237,11 +240,10 @@ export class OAuthFlowService {
           auth.issuer
         )
           throw new OAuthFlowError("invalid_input", "This provider does not support shared authorization.");
-        await this.connections.assertNewGrantMember(service, connectionName);
       }
       const scope = await this.connections.getStoredScope(service, connectionName);
       if (shared && scope !== undefined)
-        throw new OAuthFlowError("invalid_input", "Only new unscoped connections can share authorization.");
+        throw new OAuthFlowError("invalid_input", "Only unscoped connections can share authorization.");
       const key = shared?.[0] ?? service;
       groups.set(key, [...(groups.get(key) ?? []), { ...selection, connectionName, scope }]);
     }
@@ -269,6 +271,7 @@ export class OAuthFlowService {
       groups: plan.map(({ pending }) => ({
         services: members(pending).map((t) => t.service),
         requestedScopes: pending.authorizationScopes ?? [],
+        renewal: !!pending.renewal,
       })),
     };
   }
@@ -291,9 +294,9 @@ export class OAuthFlowService {
     return this.activateBatch(await this.prepareBatch(input, []));
   }
 
-  private async activateBatch(plan: PreparedSignIn[]): Promise<OAuthBatchStart> {
+  private async activateBatch(plan: PreparedSignIn[], connectedServices: string[] = []): Promise<OAuthBatchStart> {
     const [first, ...remaining] = plan;
-    await this.states.set({ ...first!.pending, remaining });
+    await this.states.set({ ...first!.pending, remaining, connectedServices });
     return {
       authorizationUrl: first!.authorizationUrl,
       signIns: plan.map(({ pending }) => ({ state: pending.state, services: members(pending).map((t) => t.service) })),
@@ -420,10 +423,21 @@ export class OAuthFlowService {
     const state = crypto.randomUUID();
     const pkceCodeVerifier = auth.pkce ? createPkceCodeVerifier() : undefined;
     const sharedServices = await Promise.all(shared.map((selection) => this.prepareSharedTarget(selection)));
+    const renewal = shared.length
+      ? await this.connections.grantRenewal([service, ...shared.map((s) => s.service)], connectionName)
+      : undefined;
+    if (renewal && renewal.clientId !== config.clientId)
+      throw new ConnectionError(
+        "connection_changed",
+        "Restore the original Google OAuth client to reconnect this group.",
+      );
     const clientBinding = batch ? this.getSignInKey(config, input.scope) : undefined;
     if (sharedServices.some((item) => item.binding !== clientBinding))
       throw new OAuthFlowError("invalid_input", "The selected OAuth clients cannot share a sign-in.");
-    const authorizationScopes = [
+    const priorScopes = [input, ...shared].every((s) => s.authorizationOptionIds === undefined)
+      ? renewal?.requestedScopes
+      : undefined;
+    const authorizationScopes = priorScopes ?? [
       ...new Set([
         ...resolveRequestedOAuthScopes(
           auth,
@@ -439,6 +453,7 @@ export class OAuthFlowService {
       ...(input.scope === undefined ? {} : { scope: input.scope }),
       retirementGeneration,
       clientBinding,
+      renewal,
       sharedTargets: shared.length > 0 ? sharedServices.map(({ target }) => target) : undefined,
       state,
       createdAt: now.toISOString(),
@@ -553,6 +568,20 @@ export class OAuthFlowService {
   }
 
   private async checkBatch(pending: OAuthAuthorizationState): Promise<ConfiguredTarget[]> {
+    if (pending.sharedTargets) {
+      const current = await this.connections.grantRenewal(
+        members(pending).map((m) => m.service),
+        pending.connectionName,
+      );
+      if (
+        current?.id !== pending.renewal?.id ||
+        current?.revision !== pending.renewal?.revision ||
+        current?.members.some(
+          (m, i) => m.id !== pending.renewal?.members[i]?.id || m.revision !== pending.renewal.members[i]?.revision,
+        )
+      )
+        throw new ConnectionError("connection_changed", "The shared grant changed. Preview it again.");
+    }
     return Promise.all(
       members(pending).map(async (target) => {
         const { service, scope, retirementGeneration } = target;
@@ -565,7 +594,7 @@ export class OAuthFlowService {
           (await this.connections.getStoredScope(service, pending.connectionName)) !== scope
         )
           throw new OAuthFlowError("invalid_oauth_state", "The OAuth client or connection changed. Connect again.");
-        if (pending.sharedTargets) await this.connections.assertNewGrantMember(service, pending.connectionName);
+
         return { target, config: { ...config, requestedScopes: pending.authorizationScopes } };
       }),
     );
@@ -591,6 +620,15 @@ export class OAuthFlowService {
       throw new OAuthFlowError("invalid_oauth_state", "OAuth state is missing or expired.");
     }
 
+    const completed = pending.connectedServices ?? [];
+    const group = members(pending).map((m) => m.service);
+    const batchFailure = (error: ConnectionError | OAuthFlowError, failedService?: string) =>
+      new OAuthBatchError(error, {
+        failedService,
+        failedGroup: group,
+        connectedServices: completed,
+        remainingServices: pending.remaining?.flatMap(({ pending }) => members(pending).map((m) => m.service)) ?? [],
+      });
     try {
       assertOAuthIssuer(pending, input.callbackParameters?.iss);
       const auth = this.clientConfigs.getOAuthDefinition(pending.service);
@@ -706,21 +744,27 @@ export class OAuthFlowService {
       } else if (batch && pending.sharedTargets) {
         const validated = await Promise.all(
           batch.map(async ({ target }) => {
-            const credential = await this.connections.prepareOAuthCredential(
-              target.service,
-              oauthCredential,
-              input.signal,
-            );
-            const subject = optionalString(optionalRecord(credential.metadata.currentAccount)?.sub);
-            if (!subject || credential.metadata.providerAccountVerified !== true)
-              throw new OAuthFlowError("invalid_oauth_state", "Google did not verify the account.");
-            return {
-              name: normalizeConnectionName(pending.connectionName),
-              service: target.service,
-              generation: target.retirementGeneration,
-              profile: credential.profile,
-              subject,
-            };
+            try {
+              const credential = await this.connections.prepareOAuthCredential(
+                target.service,
+                oauthCredential,
+                input.signal,
+              );
+              const subject = optionalString(optionalRecord(credential.metadata.currentAccount)?.sub);
+              if (!subject || credential.metadata.providerAccountVerified !== true)
+                throw new OAuthFlowError("invalid_oauth_state", "Google did not verify the account.");
+              return {
+                name: normalizeConnectionName(pending.connectionName),
+                service: target.service,
+                generation: target.retirementGeneration,
+                profile: credential.profile,
+                subject,
+              };
+            } catch (error) {
+              if (error instanceof ConnectionError || error instanceof OAuthFlowError)
+                throw batchFailure(error, target.service);
+              throw error;
+            }
           }),
         );
         if (validated.some((member) => member.subject !== validated[0]!.subject))
@@ -728,7 +772,8 @@ export class OAuthFlowService {
         input.signal?.throwIfAborted();
         await this.checkBatch(pending);
         oauthCredential.profile.accountId = validated[0]!.subject;
-        await this.connections.saveGrant(oauthCredential, validated);
+        oauthCredential.metadata.currentAccount = { sub: validated[0]!.subject };
+        await this.connections.saveGrant(oauthCredential, validated, pending.renewal);
       } else {
         try {
           await this.connections.setOAuthCredential(
@@ -745,7 +790,9 @@ export class OAuthFlowService {
           throw error;
         }
       }
-      const next = pending.remaining?.length ? await this.activateBatch(pending.remaining) : undefined;
+      const next = pending.remaining?.length
+        ? await this.activateBatch(pending.remaining, [...completed, ...group])
+        : undefined;
       return {
         service: pending.service,
         connected: true,
@@ -773,6 +820,12 @@ export class OAuthFlowService {
         await this.requests.fail(request.connectionRequestId, code, message);
         throw new OAuthCallbackError(code, message, callbackReturnUri(request, "error", code, message), error);
       }
+      if (
+        pending.clientBinding &&
+        !(error instanceof OAuthBatchError) &&
+        (error instanceof OAuthFlowError || error instanceof ConnectionError)
+      )
+        throw batchFailure(error, pending.sharedTargets ? undefined : pending.service);
       throw error;
     }
   }
@@ -864,6 +917,19 @@ export class OAuthFlowError extends Error {
   constructor(code: string, message: string) {
     super(message);
     this.code = code;
+  }
+}
+
+export class OAuthBatchError extends OAuthFlowError {
+  readonly details: {
+    failedService?: string;
+    failedGroup: string[];
+    connectedServices: string[];
+    remainingServices: string[];
+  };
+  constructor(error: ConnectionError | OAuthFlowError, details: OAuthBatchError["details"]) {
+    super(error.code, details.failedService ? `${details.failedService}: ${error.message}` : error.message);
+    this.details = details;
   }
 }
 

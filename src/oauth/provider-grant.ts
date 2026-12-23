@@ -36,7 +36,18 @@ export interface ProviderGrant {
   credential: OAuthCredential;
 }
 
+export interface GrantRenewal {
+  id: string;
+  revision: string;
+  subject: string;
+  clientId: string;
+  requestedScopes?: string[];
+  members: { id: string; revision: string; service: string }[];
+}
+
 export interface ProviderGrantStore {
+  renewal(services: string[], name: string): Promise<GrantRenewal | undefined>;
+  renew(credential: OAuthCredential, members: GrantMember[], target: GrantRenewal): Promise<string[]>;
   create(credential: OAuthCredential, members: GrantMember[]): Promise<string[]>;
   read(binding: GrantBinding): Promise<ProviderGrant>;
   acquire(binding: GrantBinding, revision: string, owner: string): Promise<boolean>;

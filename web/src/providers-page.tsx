@@ -41,7 +41,7 @@ import { Link, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { defaultMarketplaceDiscoveryUrl, isDefaultMarketplace } from "../../src/marketplace/default-marketplace";
 import { apiDelete, apiPost, apiPut } from "./api";
-import { ConnectServices } from "./connect-services";
+import { ConnectServices, SharedReconnect } from "./connect-services";
 import { CredentialInput } from "./credential-input";
 import { AddCustomMcp, CustomMcpSettings } from "./custom-mcp";
 import { DefaultMarketplaceCatalog } from "./default-marketplace-catalog";
@@ -1084,7 +1084,7 @@ function ProviderNotFound(props: { service: string }): ReactNode {
 
 function ProviderDetail(props: ProviderDetailProps): ReactNode {
   const t = useTranslate();
-  const [selection, setSelection] = useState<{ name: string; authorizationId?: string }>();
+  const [selection, setSelection] = useState<{ name: string; authorizationId?: string; shared?: boolean }>();
   const selectedConnectionName = selection?.name;
   const [creatingConnection, setCreatingConnection] = useState(props.connections.length === 0);
   const [newConnectionName, setNewConnectionName] = useState(
@@ -1109,6 +1109,7 @@ function ProviderDetail(props: ProviderDetailProps): ReactNode {
     Boolean(selectedConnection?.saas);
   const supportsCredentialConnections = props.provider.auth.some((auth) => shouldShowConnectionActions(auth));
   const reconnecting = locallyAvailable && selectedConnection && isLocalOAuth(selectedConnection);
+  const reconnectGroup = reconnecting && selection?.shared && selectedConnection.sharedWith?.length;
   const connectionEditorOpen = !supportsCredentialConnections || creatingConnection || selectedConnection != null;
   const formConnectionName = creatingConnection ? newConnectionName.trim() : (selectedConnectionName ?? "");
   const newConnectionNameError = creatingConnection
@@ -1186,7 +1187,11 @@ function ProviderDetail(props: ProviderDetailProps): ReactNode {
 
   function selectConnection(connectionName: string): void {
     const connection = connectionByName(props.connections, connectionName);
-    setSelection({ name: connectionName, authorizationId: connection?.oauthAuthorizationId });
+    setSelection({
+      name: connectionName,
+      authorizationId: connection?.oauthAuthorizationId,
+      shared: !!connection?.sharedWith?.length,
+    });
     setCreatingConnection(false);
     setNewConnectionName("");
     setSelectedAuthType(initialAuthType(props.provider, connection));
@@ -1291,7 +1296,7 @@ function ProviderDetail(props: ProviderDetailProps): ReactNode {
                 {t("providers.buttons.addConnection")}
               </Button>
             ) : null}
-            {connectionEditorOpen && locallyAvailable && hasMultipleAuthMethods ? (
+            {connectionEditorOpen && !reconnectGroup && locallyAvailable && hasMultipleAuthMethods ? (
               <ToggleGroup
                 className="auth-method-control bg-muted p-[3px]"
                 type="single"
@@ -1368,6 +1373,15 @@ function ProviderDetail(props: ProviderDetailProps): ReactNode {
               provider={props.provider}
               connection={selectedConnection}
               onRefresh={props.onRefresh}
+            />
+          ) : reconnectGroup ? (
+            <SharedReconnect
+              key={selectedConnection.sharedWith!.join(",")}
+              services={[selectedConnection.service, ...selectedConnection.sharedWith!]}
+              name={formConnectionName}
+              onRefresh={props.onRefresh}
+              onCancel={clearConnectionSelection}
+              onSeparate={() => setSelection({ ...selection, shared: false })}
             />
           ) : selectedAuth ? (
             <ConnectionForm
@@ -1659,6 +1673,9 @@ function ConnectionManager(props: ConnectionManagerProps): ReactNode {
             <div className="connection-list-copy">
               <div className="connection-list-title">
                 <strong>{connectionDisplayLabel(connection)}</strong>
+                {connection.status === "reauth_required" ? (
+                  <Badge tone="warning">{t("providers.connectServices.reauthRequired")}</Badge>
+                ) : null}
                 {connectionName === defaultConnectionName ? <Badge>{t("providers.defaultConnection")}</Badge> : null}
               </div>
               <small>

@@ -16,7 +16,7 @@ import {
   requiredStringArray,
 } from "../../core/cast.ts";
 import { OAuthClientConfigError } from "../../oauth/oauth-client-config-service.ts";
-import { OAuthCallbackError, OAuthFlowError } from "../../oauth/oauth-flow-service.ts";
+import { OAuthBatchError, OAuthCallbackError, OAuthFlowError } from "../../oauth/oauth-flow-service.ts";
 import { scopeOwner } from "../storage/connection-request-store.ts";
 import { adminPlanOwner } from "./auth.ts";
 import {
@@ -539,6 +539,11 @@ export function createConsoleOAuthRoutes({
           },
           cancelled ? "oauth callback cancelled" : "oauth callback failed",
         );
+        if (error instanceof OAuthBatchError)
+          return context.json(
+            { error: { code: error.code, message: error.message, details: error.details } },
+            error.code === "unknown_service" ? 404 : 400,
+          );
         if (error instanceof OAuthCallbackError && error.returnUri) return context.redirect(error.returnUri);
         return jsonError(context, error.code === "unknown_service" ? 404 : 400, error.code, error.message);
       }

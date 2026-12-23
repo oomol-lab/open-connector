@@ -106,8 +106,9 @@ export interface ConnectionRecord {
   configured?: boolean;
   virtual?: boolean;
   default?: boolean;
-  /** Sign-in that issued the credential. Connections of one sign-in have the same value. */
+  status?: "active" | "reauth_required";
   sharedWith?: string[];
+  /** Sign-in that issued the credential. Connections of one sign-in have the same value. */
   oauthAuthorizationId?: string;
   profile?: Record<string, unknown> | null;
   metadata: Record<string, unknown>;

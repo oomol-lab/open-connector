@@ -87,8 +87,8 @@ export function connectionStoreTests(getDatabase: () => RuntimeDatabase): void {
       tokenType: "Bearer",
       refreshToken: "secret",
       expiresAt: new Date(0).toISOString(),
-      profile: credential.profile,
-      metadata: {},
+      profile: { ...credential.profile, accountId: "sub" },
+      metadata: { oauthClientId: "original" },
     };
     const ids = await grants.create(token, members);
     const rows = await Promise.all(
@@ -104,6 +104,33 @@ export function connectionStoreTests(getDatabase: () => RuntimeDatabase): void {
     expect(rows[0]!.grantId).toBe(rows[1]!.grantId);
     return { store, grants, token, members, first: rows[0]!, last: rows[1]! };
   }
+
+  it("checks revocation candidates without returning another scope's credentials", async () => {
+    const { store } = await shared();
+    const google = ["gmail", "googledrive"];
+    expect(await store.revocationCandidates!(google, { scope: undefined })).toHaveLength(2);
+    await store.set("gmail", "other", credential, "other");
+    expect(await store.revocationCandidates!(google, { scope: undefined })).toBeUndefined();
+    expect(await store.revocationCandidates!(google)).toHaveLength(3);
+  });
+
+  it("renews the exact grant once and refuses stale or leased writes", async () => {
+    const { grants, token, members, first, last, store } = await shared();
+    const target = (await grants.renewal(["gmail", "googledrive"], "shared"))!;
+    const next = { ...token, accessToken: "renewed", metadata: { ...token.metadata, oauthAuthorizationId: "new" } };
+    expect(await grants.acquire(first, target.revision, "refresh")).toBe(true);
+    await expect(grants.renew(next, members, target)).rejects.toMatchObject({ code: "connection_changed" });
+    expect(await grants.finish(target.id, target.revision, "refresh")).toBe(true);
+    expect(await grants.renew(next, members, target)).toEqual([first.id, last.id]);
+    await expect(grants.renew(token, members, target)).rejects.toMatchObject({ code: "connection_changed" });
+    for (const { id } of [first, last]) {
+      const row = await store.getById(id);
+      expect(row?.credential).toMatchObject({ grantId: target.id, metadata: { oauthAuthorizationId: "new" } });
+      expect((await grants.read({ id, revision: row!.revision, grantId: target.id })).credential.accessToken).toBe(
+        "renewed",
+      );
+    }
+  });
 
   it("shares one refresh across resolvers and returns each member's own profile", async () => {
     const { store, first, last, token } = await shared();

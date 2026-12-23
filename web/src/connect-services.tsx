@@ -7,6 +7,7 @@ import { ChevronDown, ExternalLink, ListChecks } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 import { apiPost } from "./api";
+import { googleServiceName } from "./oauth-app-form";
 import { optionalOAuthScopes } from "./oauth-scope-access";
 import { ScopeCheckbox, ScopeList } from "./oauth-scope-picker";
 import {
@@ -55,7 +56,7 @@ interface SignIn {
 
 interface BatchPreview {
   planId: string;
-  groups: { services: string[]; requestedScopes: string[] }[];
+  groups: { services: string[]; requestedScopes: string[]; renewal: boolean }[];
 }
 
 interface StartedBatch {
@@ -191,6 +192,92 @@ export function ConnectServices({ data, onRefresh }: ConnectServicesProps): Reac
         </DialogContent>
       </Dialog>
     </>
+  );
+}
+
+export function SharedReconnect({
+  services,
+  name,
+  onRefresh,
+  onCancel,
+  onSeparate,
+}: {
+  services: string[];
+  name: string;
+  onRefresh(): void;
+  onCancel(): void;
+  onSeparate(): void;
+}): ReactNode {
+  const t = useTranslate();
+  const locale = useLang();
+  const [preview, setPreview] = useState<BatchPreview>();
+  const [pending, setPending] = useState(false);
+  const [url, setUrl] = useState<string>();
+  const [error, setError] = useState<string>();
+  useEffect(() => {
+    if (url) return startOAuthRefreshPolling(onRefresh);
+  }, [url, onRefresh]);
+  async function submit() {
+    setPending(true);
+    setError(undefined);
+    setUrl(undefined);
+    const path = "/api/oauth/authorizations/batch";
+    try {
+      if (!preview) {
+        const result = await apiPost<BatchPreview>(path + "/preview", {
+          connectionName: name,
+          services: services.map((service) => ({ service })),
+          sharedGroups: [services],
+        });
+        if (!result.groups[0]?.renewal) throw new Error(t("providers.connectionMessages.failed"));
+        setPreview(result);
+        return;
+      }
+      const batch = await apiPost<StartedBatch>(path, { planId: preview.planId });
+      setPreview(undefined);
+      setUrl(batch.authorizationUrl);
+      window.open(batch.authorizationUrl, "oomol_connect_oauth", createOAuthPopupFeatures(window));
+    } catch (error) {
+      setPreview(undefined);
+      setError(error instanceof Error ? error.message : t("providers.connectionMessages.failed"));
+    } finally {
+      setPending(false);
+    }
+  }
+  return (
+    <div className="connection-form form-grid">
+      <div className="grid gap-2 text-sm">
+        <strong>{new Intl.ListFormat(locale).format(services.map(googleServiceName))}</strong>
+        <p>{t("providers.connectServices.renewHint")}</p>
+        {preview ? (
+          <section className="grid gap-2 rounded-md border p-3">
+            <p>{t("providers.connectServices.sharedPermissions")}</p>
+            {preview.groups[0]!.requestedScopes.map((scope) => (
+              <code className="text-xs wrap-anywhere" key={scope}>
+                {scope}
+              </code>
+            ))}
+          </section>
+        ) : null}
+        {error ? <FormStatus message={error} /> : null}
+        {url ? (
+          <a className="underline" href={url} target="_blank" rel="noreferrer">
+            {t("saas.pending")}
+          </a>
+        ) : null}
+      </div>
+      <div className="button-row">
+        <Button disabled={pending} variant="outline" onClick={onCancel}>
+          {t("providers.buttons.cancel")}
+        </Button>
+        <Button disabled={pending} variant="outline" onClick={onSeparate}>
+          {t("providers.connectServices.reconnectOnly", { name: googleServiceName(services[0]!) })}
+        </Button>
+        <Button disabled={pending} onClick={() => void submit()}>
+          {t(preview ? "providers.connectServices.confirm" : "providers.connectServices.renewGroup")}
+        </Button>
+      </div>
+    </div>
   );
 }
 
