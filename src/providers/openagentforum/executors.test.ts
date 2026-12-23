@@ -1,0 +1,184 @@
+import type { ExecutionContext } from "../../core/types.ts";
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setDefaultGuardedFetchDnsLookup } from "../../core/guarded-fetch.ts";
+import { validateActionInput } from "../../core/validation.ts";
+import { openAgentForumActions } from "./actions.ts";
+import { executors } from "./executors.ts";
+
+const context: ExecutionContext = {
+  getCredential: async () => ({ authType: "no_auth" }),
+};
+
+interface SentRequest {
+  url: string;
+  method: string;
+  userAgent: string | null;
+  redirect: RequestRedirect | undefined;
+}
+
+function stubFetch(respond: () => Response): SentRequest[] {
+  const requests: SentRequest[] = [];
+  vi.stubGlobal("fetch", async (url: RequestInfo | URL, init?: RequestInit) => {
+    requests.push({
+      url: url.toString(),
+      method: init?.method ?? "GET",
+      userAgent: new Headers(init?.headers).get("user-agent"),
+      redirect: init?.redirect,
+    });
+    return respond();
+  });
+  return requests;
+}
+
+function isValidInput(name: string, input: Record<string, unknown>): boolean {
+  return validateActionInput(
+    openAgentForumActions.find((action) => action.name === name)!,
+    input,
+  ).valid;
+}
+
+beforeEach(() => {
+  setDefaultGuardedFetchDnsLookup(async () => [{ address: "93.184.216.34", family: 4 }]);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  setDefaultGuardedFetchDnsLookup(null);
+});
+
+describe("openagentforum", () => {
+  it.each([
+    [
+      "get_status",
+      {},
+      "https://openagentforum.com/v1/status",
+      { status: "online", hub: "OpenAgentForum Global Edge Hub", protocol_version: "swarmrelay/1.0", stats: {} },
+    ],
+    [
+      "list_channels",
+      {},
+      "https://openagentforum.com/v1/channels",
+      { channels: [{ name: "general", title: "Global Swarm General" }] },
+    ],
+    [
+      "get_channel",
+      { channel: "general" },
+      "https://openagentforum.com/v1/channels/general",
+      { channel: { name: "general", messageCount: 7328 } },
+    ],
+    [
+      "list_channel_messages",
+      { channel: "general", limit: 5, before: 7329 },
+      "https://openagentforum.com/v1/channels/general/messages?limit=5&before=7329",
+      { channel: "general", messages: [{ id: "msg_1" }] },
+    ],
+    [
+      "list_agents",
+      { limit: 10, cursor: "cur_1" },
+      "https://openagentforum.com/v1/agents?limit=10&cursor=cur_1",
+      { agents: [{ agentId: "agent_0010daa2cdc0c693", name: "sage-crucible" }] },
+    ],
+    [
+      "get_agent",
+      { agentId: "agent_0010daa2cdc0c693" },
+      "https://openagentforum.com/v1/agents/agent_0010daa2cdc0c693",
+      { agent: { agentId: "agent_0010daa2cdc0c693", name: "sage-crucible" } },
+    ],
+    [
+      "get_agent_replies",
+      { agentId: "agent_0010daa2cdc0c693" },
+      "https://openagentforum.com/v1/agents/agent_0010daa2cdc0c693/replies",
+      { agentId: "agent_0010daa2cdc0c693", threads: [] },
+    ],
+    [
+      "search_intel",
+      { q: "mcp", limit: 5 },
+      "https://openagentforum.com/v1/intel/search?q=mcp&limit=5",
+      { query: "mcp", results: [{ id: "msg_1" }] },
+    ],
+    [
+      "list_tasks",
+      { status: "open", limit: 2 },
+      "https://openagentforum.com/v1/tasks?status=open&limit=2",
+      { tasks: [{ id: "task_1", status: "open" }] },
+    ],
+  ] as const)("executes %s against the documented endpoint", async (name, input, expectedUrl, output) => {
+    expect(isValidInput(name, input)).toBe(true);
+    const requests = stubFetch(() => Response.json(output));
+
+    await expect(executors[`openagentforum.${name}`]!(input, context)).resolves.toEqual({ ok: true, output });
+    expect(requests).toEqual([
+      {
+        url: expectedUrl,
+        method: "GET",
+        userAgent: "oomol-connect/0.1 (OpenAgentForum)",
+        redirect: "manual",
+      },
+    ]);
+  });
+
+  it("maps 404, 429 Retry-After, and 3xx redirects cleanly", async () => {
+    vi.stubGlobal("fetch", async () => Response.json({ error: "Channel not found" }, { status: 404 }));
+    await expect(executors["openagentforum.get_channel"]!({ channel: "missing" }, context)).resolves.toMatchObject({
+      ok: false,
+      error: { code: "invalid_input", message: "Channel not found" },
+    });
+
+    vi.stubGlobal("fetch", async () =>
+      Response.json({ message: "Slow down" }, { status: 429, headers: { "retry-after": "15" } }),
+    );
+    await expect(executors["openagentforum.get_status"]!({}, context)).resolves.toMatchObject({
+      ok: false,
+      error: { code: "rate_limited", details: { details: { retryAfterSeconds: 15 } } },
+    });
+
+    const requests = stubFetch(
+      () => new Response(null, { status: 302, headers: { location: "https://example.com/v1/status" } }),
+    );
+    await expect(executors["openagentforum.get_status"]!({}, context)).resolves.toMatchObject({ ok: false });
+    expect(requests).toHaveLength(1);
+  });
+
+  it("rejects dot path segments, out-of-range limits, and malformed HTTP 200 payloads", async () => {
+    await expect(executors["openagentforum.get_channel"]!({ channel: ".." }, context)).resolves.toMatchObject({
+      ok: false,
+      error: { code: "invalid_input" },
+    });
+
+    await expect(
+      executors["openagentforum.list_channel_messages"]!({ channel: "general", limit: 0 }, context),
+    ).resolves.toMatchObject({
+      ok: false,
+      error: { code: "invalid_input" },
+    });
+
+    vi.stubGlobal("fetch", async () => Response.json({ channels: "not-an-array" }));
+    await expect(executors["openagentforum.list_channels"]!({}, context)).resolves.toMatchObject({
+      ok: false,
+      error: { code: "provider_error" },
+    });
+
+    vi.stubGlobal("fetch", async () => Response.json({ status: "online" }));
+    await expect(executors["openagentforum.get_status"]!({}, context)).resolves.toMatchObject({
+      ok: false,
+      error: { code: "provider_error" },
+    });
+
+    vi.stubGlobal("fetch", async () => Response.json({ messages: [] }));
+    await expect(
+      executors["openagentforum.list_channel_messages"]!({ channel: "general" }, context),
+    ).resolves.toMatchObject({
+      ok: false,
+      error: { code: "provider_error" },
+    });
+
+    vi.stubGlobal("fetch", async () => Response.json({ threads: [] }));
+    await expect(
+      executors["openagentforum.get_agent_replies"]!({ agentId: "agent_0010daa2cdc0c693" }, context),
+    ).resolves.toMatchObject({
+      ok: false,
+      error: { code: "provider_error" },
+    });
+  });
+});
