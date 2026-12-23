@@ -3,10 +3,16 @@ import type { ProviderActionHandlers, ProviderActionSources, ProviderRuntimeHand
 
 import { defineProviderExecutors, mapProviderActionSources } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
-import { ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
+import {
+  ProviderRequestError,
+  providerUserAgent,
+  readProviderErrorBody,
+  runProviderRequest,
+} from "../provider-runtime.ts";
 
 interface Context {
   fetcher: typeof fetch;
+  signal?: AbortSignal;
 }
 
 const paths: ProviderActionSources<"indiegogo", string> = {
@@ -17,13 +23,20 @@ const paths: ProviderActionSources<"indiegogo", string> = {
 async function execute(input: Record<string, unknown>, context: Context, name: string, path: string): Promise<unknown> {
   const url = new URL(path, "https://www.indiegogo.com");
   if (input.urlName !== undefined) url.searchParams.set("urlName", String(input.urlName));
-  const response = await context.fetcher(url, {
-    headers: { "accept": "application/json", "user-agent": providerUserAgent },
-    redirect: "manual",
+  const payload = await runProviderRequest({ label: "Indiegogo", signal: context.signal }, async (signal) => {
+    const response = await context.fetcher(url, {
+      headers: { "accept": "application/json", "user-agent": providerUserAgent },
+      redirect: "manual",
+      signal,
+    });
+    if (!response.ok)
+      throw new ProviderRequestError(
+        response.status,
+        `Indiegogo request failed with status ${response.status}`,
+        await readProviderErrorBody(response, "Indiegogo", signal),
+      );
+    return response.json() as Promise<unknown>;
   });
-  const payload = await response.json().catch(() => null);
-  if (!response.ok)
-    throw new ProviderRequestError(response.status, `Indiegogo request failed with status ${response.status}`, payload);
   return name === "list_active_crowdfunding_projects"
     ? { projects: payload }
     : name === "get_creator"
@@ -39,7 +52,7 @@ const handlers: ProviderActionHandlers<"indiegogo", ProviderRuntimeHandler<Conte
 
 export const executors: ProviderExecutors = defineProviderExecutors<Context>({
   service: "indiegogo",
-  createContext: (_context, fetcher) => ({ fetcher }),
+  createContext: (context, fetcher) => ({ fetcher, signal: context.signal }),
   skipDnsValidation: true,
   handlers,
 });
