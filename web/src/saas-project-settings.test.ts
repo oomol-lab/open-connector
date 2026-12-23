@@ -76,4 +76,9 @@ it.each([false, true])("shows local app fields only for local authorization (clo
     ),
   );
   expect(html.includes("Local client fields")).toBe(!cloud);
+  if (!cloud) {
+    expect(html).toContain("<summary");
+    expect(html).not.toContain("Save source");
+    expect(html).not.toContain('id="oauth-source"');
+  }
 });

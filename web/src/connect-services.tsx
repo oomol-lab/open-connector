@@ -2,7 +2,7 @@ import type { AppData, AuthDefinition, ConnectionRecord, OAuthConfig, ProviderDe
 import type { OptionalOAuthScopes } from "./oauth-scope-access";
 import type { ReactNode, SubmitEvent } from "react";
 
-import { useTranslate } from "@embra/i18n/react";
+import { useLang, useTranslate } from "@embra/i18n/react";
 import { ChevronDown, ExternalLink, ListChecks } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { toast } from "sonner";
@@ -196,6 +196,7 @@ export function ConnectServices({ data, onRefresh }: ConnectServicesProps): Reac
 
 function ConnectServicesForm({ groups, connections, onRefresh, onConnected }: ConnectServicesFormProps): ReactNode {
   const t = useTranslate();
+  const locale = useLang();
   const nameId = useId();
   const [connectionName, setConnectionName] = useState("default");
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
@@ -233,6 +234,11 @@ function ConnectServicesForm({ groups, connections, onRefresh, onConnected }: Co
     .flatMap((group) => group.services.map((row) => row.provider.service))
     .filter((service) => services.some((s) => s.service === service) && !isConnected(service));
   const canShare = sharedServices.length > 1;
+  const displayNames = new Map(
+    groups.flatMap((group) => group.services.map(({ provider }) => [provider.service, provider.displayName] as const)),
+  );
+  const serviceNames = (ids: string[]) =>
+    new Intl.ListFormat(locale).format(ids.map((id) => displayNames.get(id) ?? id));
   const eligibleServices = sharedServices.join(",");
   useEffect(() => {
     setShare(false);
@@ -373,17 +379,22 @@ function ConnectServicesForm({ groups, connections, onRefresh, onConnected }: Co
           })}
         </div>
         {canShare ? (
-          <label className="flex items-start gap-2 text-sm">
-            <input
-              type="checkbox"
-              className="mt-1 size-4 shrink-0 accent-primary"
-              checked={share}
-              onChange={(event) => {
-                setShare(event.target.checked);
-                setPreview(undefined);
-              }}
-            />
-            {t("providers.connectServices.share", { services: sharedServices.join(", ") })}
+          <label className="grid cursor-pointer grid-cols-[1rem_minmax(0,1fr)] items-start gap-x-2.5 gap-y-1 text-sm">
+            <span className="flex h-5 items-center">
+              <input
+                type="checkbox"
+                className="m-0 size-4 shrink-0 cursor-pointer accent-primary"
+                checked={share}
+                onChange={(event) => {
+                  setShare(event.target.checked);
+                  setPreview(undefined);
+                }}
+              />
+            </span>
+            <span className="font-medium leading-5">{t("providers.connectServices.share")}</span>
+            <span className="col-start-2 text-[13px] leading-5 text-muted-foreground">
+              {t("providers.connectServices.shareHint", { services: serviceNames(sharedServices) })}
+            </span>
           </label>
         ) : null}
         {preview ? (
@@ -391,7 +402,7 @@ function ConnectServicesForm({ groups, connections, onRefresh, onConnected }: Co
             <p>{t("providers.connectServices.sharedPermissions")}</p>
             {preview.groups.map((group) => (
               <div key={group.services[0]}>
-                <strong>{group.services.join(", ")}</strong>
+                <strong>{serviceNames(group.services)}</strong>
                 {group.requestedScopes.map((scope) => (
                   <code className="block text-xs wrap-anywhere" key={scope}>
                     {scope}

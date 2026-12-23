@@ -1,13 +1,14 @@
 import type { AuthDefinition, CredentialField, OAuthClientSetup, OAuthConfig, ProviderDefinition } from "./model";
 import type { ReactNode, SubmitEvent } from "react";
 
-import { useTranslate } from "@embra/i18n/react";
-import { ExternalLink, Settings, Trash2 } from "lucide-react";
+import { useLang, useTranslate } from "@embra/i18n/react";
+import { useClipboard } from "foxact/use-clipboard";
+import { Check, ChevronDown, Copy, ExternalLink, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { apiDelete, apiPut } from "./api";
 import { CredentialInput } from "./credential-input";
 import { OAuthSourceForm } from "./saas-project-settings";
-import { FormStatus } from "./shared-ui";
+import { FormStatus, ProviderIcon } from "./shared-ui";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -19,6 +20,7 @@ interface OAuthAppFormProps {
   config?: OAuthConfig;
   onRefresh(): void;
   onSaved?(): void;
+  onCancel?(): void;
 }
 
 interface OAuthAppDialogProps extends OAuthAppFormProps {
@@ -45,10 +47,15 @@ export function OAuthAppDialog(props: OAuthAppDialogProps): ReactNode {
   const t = useTranslate();
   return (
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
-      <DialogContent className="max-h-[calc(100svh-2rem)] max-w-[min(560px,calc(100vw-2rem))] overflow-y-auto sm:max-w-[min(560px,calc(100vw-2rem))]">
-        <DialogHeader>
-          <DialogTitle>{t("saas.settingsTitle", { name: props.provider.displayName })}</DialogTitle>
-          <DialogDescription>{t("saas.settingsDescription")}</DialogDescription>
+      <DialogContent className="max-h-[calc(100svh-2rem)] grid-cols-1 gap-5 overflow-y-auto sm:max-w-[540px] sm:p-6">
+        <DialogHeader className="flex-row items-center gap-3 pr-6">
+          <ProviderIcon provider={props.provider} large />
+          <div className="grid min-w-0 gap-1.5">
+            <DialogTitle className="leading-snug">
+              {t("saas.settingsTitle", { name: props.provider.displayName })}
+            </DialogTitle>
+            <DialogDescription>{t("saas.settingsDescription")}</DialogDescription>
+          </div>
         </DialogHeader>
         <OAuthSourceForm
           service={props.provider.service}
@@ -60,6 +67,7 @@ export function OAuthAppDialog(props: OAuthAppDialogProps): ReactNode {
               auth={props.auth}
               config={props.config}
               onRefresh={props.onRefresh}
+              onCancel={() => props.onOpenChange(false)}
               onSaved={() => {
                 props.onSaved?.();
                 props.onOpenChange(false);
@@ -94,8 +102,53 @@ export function OAuthAppForm(props: OAuthAppFormProps): ReactNode {
   return <EditableOAuthAppForm {...props} />;
 }
 
+function googleServiceName(service: string): string {
+  switch (service) {
+    case "gmail":
+      return "Gmail";
+    case "googledrive":
+      return "Google Drive";
+    case "googlesheets":
+      return "Google Sheets";
+    default:
+      return service;
+  }
+}
+
+function CopyableValue({ label, value }: { label: string; value: string }): ReactNode {
+  const t = useTranslate();
+  const { copy, copied } = useClipboard();
+  const action = t(copied ? "oauthClients.secret.copied" : "oauthClients.secret.copy");
+  return (
+    <div className="grid min-w-0 grid-cols-1 gap-1.5">
+      <span className="text-[13px] font-semibold">{label}</span>
+      <div className="flex min-w-0 items-center gap-2 rounded-md border bg-muted/30 py-1 pr-1 pl-3 focus-within:ring-2 focus-within:ring-ring/40">
+        <input
+          readOnly
+          aria-label={label}
+          title={value}
+          value={value}
+          onFocus={(event) => event.currentTarget.select()}
+          className="min-w-0 flex-1 truncate bg-transparent font-mono text-xs outline-none focus:text-clip"
+        />
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          title={action}
+          aria-label={action + " " + label}
+          onClick={() => void copy(value)}
+        >
+          {copied ? <Check className="text-emerald-600" /> : <Copy className="text-muted-foreground" />}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 function EditableOAuthAppForm(props: OAuthAppFormProps): ReactNode {
   const t = useTranslate();
+  const locale = useLang();
   const configured = props.config?.configured ?? false;
   const clientConfigFields = useMemo(() => clientConfigFieldsFor(props.auth), [props.auth]);
   const [clientId, setClientId] = useState(() => props.config?.clientId ?? "");
@@ -170,60 +223,78 @@ function EditableOAuthAppForm(props: OAuthAppFormProps): ReactNode {
   }
 
   return (
-    <form className="form-grid" onSubmit={(event) => void submit(event)}>
+    <form className="grid min-w-0 grid-cols-1 gap-4" onSubmit={(event) => void submit(event)}>
       {options ? (
         <>
-          <Label className="field">
-            <span>{t("providers.oauthClientSettings.googleClient")}</span>
-            <select
-              className="h-9 w-full min-w-0 rounded-md border bg-background px-2 text-sm"
-              value={selection}
-              onChange={(event) => {
-                const ref = event.target.value;
-                setSelection(ref);
-                setClientSecret("");
-                setClientId(ref === props.config?.clientRef ? (props.config?.clientId ?? "") : "");
-                setStatus(null);
-              }}
-            >
-              {options.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name} · {item.clientId}
-                </option>
-              ))}
-              <option value="">{t("providers.oauthClientSettings.newGoogleClient")}</option>
-            </select>
-          </Label>
-          {selected ? (
-            <div className="grid gap-1 rounded-md border bg-muted/40 p-3 text-sm">
-              <code className="break-all text-xs">{selected.clientId}</code>
-              {selected.services.length ? (
-                <p>{t("providers.oauthClientSettings.usedBy", { services: selected.services.join(", ") })}</p>
-              ) : (
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={async () => {
-                    if (!window.confirm(t("providers.oauthClientSettings.deleteClientConfirm"))) return;
-                    try {
-                      await apiDelete("/api/oauth/clients/" + encodeURIComponent(selected.id));
-                      setSelection("");
-                      setClientId("");
-                      props.onRefresh();
-                    } catch (error) {
-                      setStatus(
-                        error instanceof Error ? error.message : t("providers.oauthClientSettings.resetFailed"),
-                      );
-                    }
+          <div className="grid min-w-0 gap-2">
+            <Label className="grid min-w-0 grid-cols-1 gap-2 text-[13px] font-semibold">
+              {t("providers.oauthClientSettings.googleClient")}
+              <div className="relative min-w-0">
+                <select
+                  className="h-9 w-full min-w-0 cursor-pointer appearance-none truncate rounded-md border border-input bg-background pr-9 pl-3 text-sm font-medium shadow-console-sm focus-visible:ring-2 focus-visible:ring-ring/40"
+                  value={selection}
+                  onChange={(event) => {
+                    const ref = event.target.value;
+                    setSelection(ref);
+                    setClientSecret("");
+                    setClientId(ref === props.config?.clientRef ? (props.config?.clientId ?? "") : "");
+                    setStatus(null);
                   }}
                 >
-                  {t("providers.oauthClientSettings.deleteClient")}
-                </Button>
-              )}
-              <p>{t("providers.oauthClientSettings.independentConsent")}</p>
-              {selected.id.startsWith("env:") ? <p>{t("providers.oauthClientSettings.managedByEnvironment")}</p> : null}
-              {canRotate && !legacy ? <p>{t("providers.oauthClientSettings.rotateHint")}</p> : null}
-            </div>
+                  {options.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {googleServiceName(item.name)}
+                      {options.length > 1
+                        ? " · " +
+                          (item.clientId.length > 24
+                            ? item.clientId.slice(0, 12) + "…" + item.clientId.split(".")[0]!.slice(-5)
+                            : item.clientId)
+                        : ""}
+                    </option>
+                  ))}
+                  <option value="">{t("providers.oauthClientSettings.newGoogleClient")}</option>
+                </select>
+                <ChevronDown className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground" />
+              </div>
+            </Label>
+            {selected ? (
+              <div className="grid min-w-0 gap-1 text-[13px] leading-5 text-muted-foreground">
+                {selected.services.length ? (
+                  <p>
+                    {t("providers.oauthClientSettings.usedBy", {
+                      services: new Intl.ListFormat(locale).format(selected.services.map(googleServiceName)),
+                    })}
+                  </p>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={async () => {
+                      if (!window.confirm(t("providers.oauthClientSettings.deleteClientConfirm"))) return;
+                      try {
+                        await apiDelete("/api/oauth/clients/" + encodeURIComponent(selected.id));
+                        setSelection("");
+                        setClientId("");
+                        props.onRefresh();
+                      } catch (error) {
+                        setStatus(
+                          error instanceof Error ? error.message : t("providers.oauthClientSettings.resetFailed"),
+                        );
+                      }
+                    }}
+                  >
+                    {t("providers.oauthClientSettings.deleteClient")}
+                  </Button>
+                )}
+                <p>{t("providers.oauthClientSettings.independentConsent")}</p>
+                {selected.id.startsWith("env:") ? (
+                  <p>{t("providers.oauthClientSettings.managedByEnvironment")}</p>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+          {selected && !editing ? (
+            <CopyableValue label={t("providers.oauthClientSettings.clientId")} value={selected.clientId} />
           ) : null}
           {editing ? (
             <Label className="field">
@@ -236,12 +307,7 @@ function EditableOAuthAppForm(props: OAuthAppFormProps): ReactNode {
       {editing && props.auth.clientSetup ? (
         <OAuthClientSetupSteps setup={props.auth.clientSetup} providerName={props.provider.displayName} />
       ) : null}
-      {callback ? (
-        <Label className="field">
-          <span>{t("providers.oauthClientSettings.callbackUrl")}</span>
-          <Input className="font-mono text-xs" value={callback} readOnly />
-        </Label>
-      ) : null}
+      {callback ? <CopyableValue label={t("providers.oauthClientSettings.callbackUrl")} value={callback} /> : null}
       {editing ? (
         <Label className="field">
           <span>{t("providers.oauthClientSettings.clientId")}</span>
@@ -258,7 +324,15 @@ function EditableOAuthAppForm(props: OAuthAppFormProps): ReactNode {
             onChange={(event) => setClientSecret(event.target.value)}
             required={!sameClient || props.config?.missingFields?.includes("clientSecret")}
           />
-          {sameClient ? <small>{t("providers.oauthClientSettings.storedSecretHint")}</small> : null}
+          {sameClient ? (
+            <small className="leading-5">
+              {t(
+                canRotate && !legacy && clientSecret
+                  ? "providers.oauthClientSettings.rotateHint"
+                  : "providers.oauthClientSettings.storedSecretHint",
+              )}
+            </small>
+          ) : null}
         </Label>
       ) : null}
       {clientConfigFields.map((field) => {
@@ -293,19 +367,30 @@ function EditableOAuthAppForm(props: OAuthAppFormProps): ReactNode {
           </div>
         );
       })}
-      <div className="button-row">
-        <Button type="submit">
-          <Settings size={16} />
-          {t(configured ? "providers.buttons.updateOAuthClient" : "providers.buttons.saveOAuthClient")}
-        </Button>
+      {status ? <FormStatus message={status} /> : null}
+      <div className="mt-1 flex flex-wrap items-center justify-end gap-2 border-t pt-4">
         {configured ? (
-          <Button variant="outline" type="button" onClick={() => void reset()}>
+          <Button
+            className="mr-auto text-muted-foreground max-sm:px-2"
+            aria-label={t("providers.buttons.resetOAuthClient")}
+            title={t("providers.buttons.resetOAuthClient")}
+            variant="ghost"
+            type="button"
+            onClick={() => void reset()}
+          >
             <Trash2 size={16} />
-            {t("providers.buttons.resetOAuthClient")}
+            <span className="hidden sm:inline">{t("providers.buttons.resetOAuthClient")}</span>
           </Button>
         ) : null}
+        {props.onCancel ? (
+          <Button variant="outline" type="button" onClick={props.onCancel}>
+            {t("common.cancel")}
+          </Button>
+        ) : null}
+        <Button type="submit">
+          {t(configured ? "providers.buttons.updateOAuthClient" : "providers.buttons.saveOAuthClient")}
+        </Button>
       </div>
-      {status ? <FormStatus message={status} /> : null}
     </form>
   );
 }
