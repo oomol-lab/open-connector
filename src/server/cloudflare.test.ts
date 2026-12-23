@@ -1,4 +1,5 @@
 import type { CustomProvider } from "../provider.ts";
+import type { CloudflareExecutionContext } from "./cloudflare.ts";
 import type {
   AssetsBinding,
   D1DatabaseBinding,
@@ -97,6 +98,63 @@ describe("cloudflare worker", () => {
       { allowPrivateNetwork: false, trustedHosts: [] },
       { allowPrivateNetwork: false, trustedHosts: ["api.example.com"] },
     ]);
+  });
+
+  it("waits on the boot promise so an interrupted cold start cannot orphan it", async () => {
+    const env = createEnv();
+    const bootPromises: Promise<unknown>[] = [];
+    const ctx: Parameters<typeof worker.fetch>[2] = {
+      waitUntil: (promise) => {
+        bootPromises.push(promise);
+      },
+      passThroughOnException() {},
+    };
+    const response = await worker.fetch(new Request("https://boot-wait.example.com/health"), env, ctx);
+    expect(response.status).toBe(200);
+    expect(bootPromises).toHaveLength(1);
+    // The waited promise is the memoized boot promise itself, so the creating invocation stays alive
+    // until the application exists and the isolate-level cache slot can never hold a dead promise.
+    await expect(Promise.resolve(bootPromises[0])).resolves.toMatchObject({ app: expect.anything() });
+  });
+
+  it("keeps both OAuth handler initialization and runtime boot alive with OAUTH_KV", async () => {
+    // Node cannot import the provider's cloudflare:workers dependency. Forward normal routes as the provider does.
+    vi.doMock("@cloudflare/workers-oauth-provider", () => ({
+      default: class {
+        fetch: typeof worker.fetch;
+        constructor({ defaultHandler }: { defaultHandler: Pick<typeof worker, "fetch"> }) {
+          this.fetch = defaultHandler.fetch;
+        }
+      },
+    }));
+    try {
+      const origin = "https://oauth-boot.example.com";
+      const env = {
+        ...createEnv(),
+        OAUTH_KV: new MemoryKVNamespace(),
+        OOMOL_CONNECT_ORIGIN: origin,
+        OOMOL_CONNECT_ENCRYPTION_KEY: "test-encryption-key",
+        OOMOL_CONNECT_ADMIN_TOKEN: "test-admin",
+      };
+      const pending: Promise<unknown>[] = [];
+      const response = await createCloudflareWorker().fetch(new Request(origin + "/health"), env, {
+        ...createExecutionContext(),
+        waitUntil: (promise) => pending.push(promise),
+      });
+      expect(response.status).toBe(200);
+      expect(await Promise.all(pending)).toMatchObject([{ fetch: expect.any(Function) }, { app: expect.anything() }]);
+    } finally {
+      vi.doUnmock("@cloudflare/workers-oauth-provider");
+    }
+  });
+
+  it("boots and serves repeat requests when called without an execution context", async () => {
+    const env = createEnv();
+    const noContext = undefined as unknown as CloudflareExecutionContext;
+    const first = await worker.fetch(new Request("https://no-ctx-boot.example.com/health"), env, noContext);
+    expect(first.status).toBe(200);
+    const second = await worker.fetch(new Request("https://no-ctx-boot.example.com/health"), env, noContext);
+    expect(second.status).toBe(200);
   });
 
   it.each(["", " ", "\t\n"])(

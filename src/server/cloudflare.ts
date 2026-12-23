@@ -66,9 +66,20 @@ export function createCloudflareWorker(options: CloudflareWorkerOptions = {}): C
   const appCache = new PromiseCache<ConnectApp>();
   const mcpOAuthCache = new PromiseCache<McpOAuthHandler>();
 
-  async function fetchRuntime(request: Request, env: CloudflareEnv): Promise<Response> {
+  async function fetchRuntime(
+    request: Request,
+    env: CloudflareEnv,
+    ctx?: CloudflareExecutionContext,
+  ): Promise<Response> {
     const publicOrigin = resolvePublicOrigin(request, env);
-    const { app } = await appCache.get(createCacheKey(env, publicOrigin), () => createCloudflareApp(env, publicOrigin));
+    const booting = appCache.get(createCacheKey(env, publicOrigin), () => createCloudflareApp(env, publicOrigin));
+    // The boot promise is memoized in the isolate for later requests. Under the cross-request promise
+    // resolution flag a promise only settles in the request that created it, so a cold start interrupted
+    // by a request that ended (a client disconnect mid-boot) would leave the slot pending forever and
+    // every later request on the isolate would fail on the await. Waiting on the boot promise keeps the
+    // creating invocation alive until it settles, which closes that window.
+    ctx?.waitUntil(booting);
+    const { app } = await booting;
     const response = await app.fetch(request, env);
     if (response.status === 404 && env.ASSETS && shouldServeAsset(request)) {
       return env.ASSETS.fetch(request);
@@ -204,13 +215,15 @@ export function createCloudflareWorker(options: CloudflareWorkerOptions = {}): C
           });
         }
         const origin = env.OOMOL_CONNECT_ORIGIN.trim().replace(/\/+$/, "");
-        const oauth = await mcpOAuthCache.get(origin, async () => {
+        const initializing = mcpOAuthCache.get(origin, async () => {
           const { createMcpOAuthHandler } = await import("./cloudflare/mcp-oauth.ts");
           return createMcpOAuthHandler(origin, fetchRuntime);
         });
+        ctx.waitUntil(initializing);
+        const oauth = await initializing;
         return oauth.fetch(request, env, ctx);
       }
-      return fetchRuntime(request, env);
+      return fetchRuntime(request, env, ctx);
     },
   };
 }
