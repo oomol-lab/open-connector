@@ -567,7 +567,7 @@
   border-bottom: 1px solid var(--border);
 }
 
-.provider-panel-title-row > div {
+.provider-panel-title-row > div:first-child {
   display: grid;
   min-width: 0;
   gap: 4px;
@@ -579,7 +579,6 @@
   line-height: 1.45;
 }
 
-.provider-connection-card > .auth-method-control,
 .provider-connection-card > .connection-manager,
 .provider-connection-card > .connection-form,
 .provider-detail-card > .tag-list,
@@ -588,7 +587,18 @@
   margin: 16px;
 }
 
-.provider-connection-card > .auth-method-control {
+.provider-connection-card {
+  container-type: inline-size;
+}
+
+.provider-connection-card .provider-panel-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.provider-connection-card .auth-method-control {
   margin-bottom: 0;
 }
 
@@ -668,6 +678,38 @@
   max-width: 760px;
 }
 
+.connection-editor,
+.connection-account {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 16px;
+}
+
+.connection-form[data-scopes] {
+  max-width: none;
+  gap: 16px;
+}
+
+.connection-form[data-scopes] > .button-row {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  border-top: 1px solid var(--border);
+  padding-top: 16px;
+}
+
+@container (min-width: 680px) {
+  .connection-form[data-scopes] .connection-editor {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 24px;
+  }
+
+  .connection-form[data-scopes] .connection-account {
+    border-right: 1px solid var(--border);
+    padding-right: 24px;
+  }
+}
+
 .provider-not-found-panel {
   display: grid;
   justify-items: center;
@@ -691,7 +733,7 @@
   }
 }
 
-@container (min-width: 720px) {
+@container (min-width: 680px) {
   .provider-card-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

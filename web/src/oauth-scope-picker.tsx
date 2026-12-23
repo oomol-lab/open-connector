@@ -45,19 +45,22 @@ export function OAuthScopePicker({ scopes, selected, onChange }: OAuthScopePicke
   const t = useTranslate();
   const groups = accessLevels.filter((access) => scopes[access].length > 0);
   return (
-    <fieldset className="grid min-w-0 gap-3">
-      <legend className="mb-3 text-sm font-medium">{t("providers.permissions.title")}</legend>
+    <fieldset className="grid min-w-0 gap-2">
+      <legend className="mb-2 text-[13px] font-semibold">{t("providers.permissions.title")}</legend>
       {groups.map((access) => (
-        <label key={access} className="flex items-center gap-3 text-sm">
+        <label
+          key={access}
+          className="flex min-h-10 cursor-pointer items-center gap-2.5 rounded-md border px-3 text-sm hover:bg-muted/50"
+        >
           <ScopeCheckbox scopes={scopes[access]} selected={selected} onChange={onChange} />
           {t(`providers.permissions.${access}`)}
-          <span className="text-muted-foreground tabular-nums">
+          <span className="ml-auto text-xs text-muted-foreground tabular-nums">
             {scopes[access].filter((scope) => selected.has(scope)).length}/{scopes[access].length}
           </span>
         </label>
       ))}
       <details className="group min-w-0">
-        <summary className="flex h-11 cursor-pointer list-none items-center gap-2 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring/40 [&::-webkit-details-marker]:hidden">
+        <summary className="flex min-h-8 cursor-pointer list-none items-center gap-2 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring/40 [&::-webkit-details-marker]:hidden">
           <ChevronRight className="size-4 shrink-0 transition-transform group-open:rotate-90" aria-hidden="true" />
           {t("providers.permissions.individual")}
         </summary>

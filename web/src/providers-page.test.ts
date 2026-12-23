@@ -826,6 +826,26 @@ const providerData: AppData = {
   runs: [],
 };
 
+it("shows the selected Google client beside new connection permissions with one settings action", () => {
+  const config = {
+    ...providerData.oauthConfigs[0]!,
+    clientRef: "work",
+    clientOptions: [
+      {
+        id: "work",
+        name: "Workspace app",
+        clientId: "gmail-client-id",
+        services: ["gmail"],
+        expectedRedirectUri: "http://localhost:3000/oauth/callback",
+      },
+    ],
+  };
+  const markup = renderProvidersPage({ ...providerData, oauthConfigs: [config] }, "/providers/gmail");
+  expect(markup).toContain("Workspace app");
+  expect(markup).toContain('data-scopes="true"');
+  expect(markup.match(/Authorization settings/gi)).toHaveLength(1);
+});
+
 it.each(["local", "saas"])("submits the displayed scopes only for local OAuth: %s", async (source) => {
   const scopes = [
     "https://www.googleapis.com/auth/gmail.readonly",

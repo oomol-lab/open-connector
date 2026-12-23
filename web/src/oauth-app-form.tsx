@@ -102,7 +102,7 @@ export function OAuthAppForm(props: OAuthAppFormProps): ReactNode {
   return <EditableOAuthAppForm {...props} />;
 }
 
-function googleServiceName(service: string): string {
+export function googleServiceName(service: string): string {
   switch (service) {
     case "gmail":
       return "Gmail";

@@ -72,7 +72,7 @@ export function OAuthScopeEditor(props: OAuthScopeEditorProps): ReactNode {
   }
 
   return (
-    <div className="grid min-w-0 gap-4">
+    <div className="grid min-w-0 content-start gap-2">
       {optional.read.length + optional.write.length > 0 ? (
         <OAuthScopePicker scopes={optional} selected={new Set(selection.selectedScopes)} onChange={changeScopes} />
       ) : null}
@@ -117,7 +117,7 @@ export function OAuthScopeEditor(props: OAuthScopeEditorProps): ReactNode {
         </fieldset>
       ) : null}
       <details className="group min-w-0">
-        <summary className="flex h-11 cursor-pointer list-none items-center gap-2 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring/40 [&::-webkit-details-marker]:hidden">
+        <summary className="flex min-h-8 cursor-pointer list-none items-center gap-2 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring/40 [&::-webkit-details-marker]:hidden">
           <ChevronRight className="size-4 shrink-0 transition-transform group-open:rotate-90" aria-hidden="true" />
           {t("providers.oauthClientSettings.advancedScopes")}
         </summary>
