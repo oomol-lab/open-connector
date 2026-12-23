@@ -120,6 +120,76 @@ export const battleTrainingActions: ActionDefinition[] = [
     ),
   }),
   defineProviderAction(service, {
+    name: "get_bot_history",
+    operationType: "read",
+    description: "Read the rating history of each battle.training bot version for comparison across releases.",
+    inputSchema: s.object(
+      "Bot history lookup.",
+      { name: botNameSchema },
+      { required: ["name"], additionalProperties: false },
+    ),
+    outputSchema: s.object(
+      "Rating series grouped by controller version.",
+      {
+        bot: s.string("Bot name."),
+        versions: s.array(
+          "Controller versions.",
+          s.object(
+            "One controller's time series.",
+            {
+              version: s.string("Version label for get_bot_opponents."),
+              version_id: s.string("Controller version identifier."),
+              points: s.array(
+                "Rating observations.",
+                s.array("Timestamp in milliseconds, rating and rating deviation.", s.number("Observation value.")),
+              ),
+            },
+            { required: ["version", "points"], additionalProperties: true },
+          ),
+        ),
+      },
+      { required: ["bot", "versions"], additionalProperties: true },
+    ),
+  }),
+  defineProviderAction(service, {
+    name: "get_bot_opponents",
+    operationType: "read",
+    description: "Read head-to-head results against each opponent for the active or a named controller version.",
+    inputSchema: s.object(
+      "Bot and optional controller version.",
+      {
+        name: botNameSchema,
+        version: s.string({
+          minLength: 1,
+          description: "Version label from get_bot_history. Omit for the active version.",
+        }),
+      },
+      { required: ["name"], optional: ["version"], additionalProperties: false },
+    ),
+    outputSchema: s.object(
+      "Opponent records for one version.",
+      {
+        bot: s.string("Bot name."),
+        version: s.string("Selected version label."),
+        opponents: s.array(
+          "Head-to-head records.",
+          s.object(
+            "Record against one opponent.",
+            {
+              bot: s.string("Opponent name."),
+              games: s.integer("Games played."),
+              wins: s.integer("Wins."),
+              losses: s.integer("Losses."),
+              draws: s.integer("Draws."),
+            },
+            { required: ["bot"], additionalProperties: true },
+          ),
+        ),
+      },
+      { required: ["bot", "version", "opponents"], additionalProperties: true },
+    ),
+  }),
+  defineProviderAction(service, {
     name: "get_match",
     operationType: "read",
     description: "Read match details, winner, seed, tick count, and per-side combat statistics.",

@@ -21,6 +21,7 @@ const apiBaseUrl = "https://api.battle.training/api";
 
 interface BattleTrainingRequest {
   path: string;
+  query?: Record<string, string | undefined>;
   method?: "GET" | "POST";
   body?: Record<string, unknown>;
   phase?: ProviderRequestPhase;
@@ -39,6 +40,7 @@ async function requestBattleTraining(
       headers: { authorization: `Bearer ${context.apiKey}` },
       signal,
       path: input.path,
+      query: input.query,
       method: input.method,
       body: input.body,
       phase: input.phase,
@@ -93,6 +95,35 @@ const handlers: ProviderActionHandlers<typeof service, ProviderRuntimeHandler<Ap
     const result = await requestBattleTraining(context, { path: `/bots/${name}` });
     if (!optionalString(result.name)) {
       throw providerResponseError("battle.training bot profile is missing a bot name");
+    }
+    return result;
+  },
+  async get_bot_history(input, context) {
+    const name = encodeNonDotPathSegment(requiredInputString(input.name, "name"));
+    const result = await requestBattleTraining(context, { path: `/bots/${name}/history` });
+    if (!optionalString(result.bot) || !Array.isArray(result.versions)) {
+      throw providerResponseError("battle.training history is missing a bot name or versions array");
+    }
+    for (const item of result.versions) {
+      const series = optionalRecord(item);
+      if (!optionalString(series?.version) || !Array.isArray(series?.points)) {
+        throw providerResponseError("battle.training history contains an incomplete version series");
+      }
+    }
+    return result;
+  },
+  async get_bot_opponents(input, context) {
+    const name = encodeNonDotPathSegment(requiredInputString(input.name, "name"));
+    const version = input.version === undefined ? undefined : requiredInputString(input.version, "version");
+    const result = await requestBattleTraining(context, {
+      path: `/bots/${name}/opponents`,
+      query: { version },
+    });
+    if (!optionalString(result.bot) || !optionalString(result.version) || !Array.isArray(result.opponents)) {
+      throw providerResponseError("battle.training opponent records are missing a bot, version or opponents array");
+    }
+    if (version !== undefined && result.version !== version) {
+      throw providerResponseError("battle.training returned results for a different controller version");
     }
     return result;
   },
