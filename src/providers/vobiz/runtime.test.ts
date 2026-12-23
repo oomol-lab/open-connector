@@ -194,6 +194,22 @@ describe("Vobiz actions", () => {
     });
   });
 
+  it("reads the nested error envelope and reports malformed success bodies as upstream errors", async () => {
+    const nested: ProviderFetch = async () =>
+      new Response(JSON.stringify({ error: { code: 401, message: "Invalid authentication credentials" } }), {
+        status: 401,
+      });
+    await expect(vobizActionHandlers.get_account({}, { ...context, fetcher: nested })).rejects.toMatchObject({
+      status: 401,
+      message: "Invalid authentication credentials",
+    });
+
+    const malformed: ProviderFetch = async () => new Response("<html>gateway</html>", { status: 200 });
+    await expect(vobizActionHandlers.get_account({}, { ...context, fetcher: malformed })).rejects.toMatchObject({
+      status: 502,
+    });
+  });
+
   it("validates credentials into a readable profile", async () => {
     const { fetcher } = capture({ auth_id: "MA_TESTACCT", name: "Acme" });
     await expect(validateVobizCredential(context, fetcher)).resolves.toMatchObject({

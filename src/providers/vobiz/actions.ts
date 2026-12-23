@@ -78,6 +78,22 @@ const recordingSchema = s.object("One normalized Vobiz call recording.", {
   addTime: s.nullableString("When the recording was created."),
 });
 const pageSchema = s.positiveInteger("The page number to return, starting at 1.");
+const listCallsInputSchema = s.actionInput(
+  {
+    fromNumber: s.string("Only include calls from this phone number."),
+    toNumber: s.string("Only include calls to this phone number."),
+    startDate: s.date("Only include calls on or after this date (YYYY-MM-DD). Send together with endDate."),
+    endDate: s.date("Only include calls on or before this date (YYYY-MM-DD). Send together with startDate."),
+    direction: s.stringEnum("Only include calls in this direction.", ["inbound", "outbound"]),
+    minDuration: s.nonNegativeInteger("Only include calls lasting at least this many seconds."),
+    hangupCause: s.string("Only include calls with this hangup cause, such as NORMAL_CLEARING."),
+    page: pageSchema,
+    perPage: s.integer("The maximum number of calls to return in one page.", { minimum: 1, maximum: 100 }),
+  },
+  [],
+  "The input payload for listing Vobiz calls.",
+);
+listCallsInputSchema.dependentRequired = { startDate: ["endDate"], endDate: ["startDate"] };
 const httpMethodSchema = s.stringEnum("The HTTP method Vobiz should use for the URL.", ["GET", "POST"]);
 
 export const vobizActions: ActionDefinition[] = [
@@ -131,21 +147,7 @@ export const vobizActions: ActionDefinition[] = [
     description:
       "List completed Vobiz calls (call detail records) with optional number, date, direction, and pagination filters.",
     requiredScopes: [],
-    inputSchema: s.actionInput(
-      {
-        fromNumber: s.string("Only include calls from this phone number."),
-        toNumber: s.string("Only include calls to this phone number."),
-        startDate: s.date("Only include calls on or after this date (YYYY-MM-DD). Send together with endDate."),
-        endDate: s.date("Only include calls on or before this date (YYYY-MM-DD). Send together with startDate."),
-        direction: s.stringEnum("Only include calls in this direction.", ["inbound", "outbound"]),
-        minDuration: s.nonNegativeInteger("Only include calls lasting at least this many seconds."),
-        hangupCause: s.string("Only include calls with this hangup cause, such as NORMAL_CLEARING."),
-        page: pageSchema,
-        perPage: s.integer("The maximum number of calls to return in one page.", { minimum: 1, maximum: 100 }),
-      },
-      [],
-      "The input payload for listing Vobiz calls.",
-    ),
+    inputSchema: listCallsInputSchema,
     outputSchema: s.actionOutput(
       {
         calls: s.array("The normalized call detail records.", callRecordSchema),

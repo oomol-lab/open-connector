@@ -14,7 +14,9 @@ import {
   ProviderRequestError,
   providerUserAgent,
   readProviderErrorTextBody,
+  readProviderJsonBody,
   requiredInputString,
+  runProviderRequest,
 } from "../provider-runtime.ts";
 
 export const vobizApiBaseUrl: string = "https://api.vobiz.ai/api/v1";
@@ -37,33 +39,6 @@ interface VobizRequestInput extends VobizActionContext {
 type VobizPayload = Record<string, unknown>;
 
 type VobizActionHandler = (input: Record<string, unknown>, context: VobizActionContext) => Promise<unknown>;
-
-export const vobizActionHandlers: ProviderActionHandlers<"vobiz", VobizActionHandler> = {
-  get_account(_input, context) {
-    return vobizGetAccount(context);
-  },
-  get_balance(input, context) {
-    return vobizGetBalance(input, context);
-  },
-  list_phone_numbers(input, context) {
-    return vobizListPhoneNumbers(input, context);
-  },
-  list_calls(input, context) {
-    return vobizListCalls(input, context);
-  },
-  get_call(input, context) {
-    return vobizGetCall(input, context);
-  },
-  create_call(input, context) {
-    return vobizCreateCall(input, context);
-  },
-  hangup_call(input, context) {
-    return vobizHangupCall(input, context);
-  },
-  list_recordings(input, context) {
-    return vobizListRecordings(input, context);
-  },
-};
 
 export async function validateVobizCredential(
   values: Record<string, string>,
@@ -94,7 +69,7 @@ function accountPath(context: VobizActionContext, suffix: string): string {
   return `/Account/${encodeURIComponent(context.authId)}${suffix}`;
 }
 
-async function vobizGetAccount(context: VobizActionContext): Promise<unknown> {
+async function vobizGetAccount(_input: Record<string, unknown>, context: VobizActionContext): Promise<unknown> {
   const account = await vobizRequest<VobizPayload>({ ...context, path: "/auth/me", phase: "execute" });
   return {
     authId: optionalString(account.auth_id) ?? context.authId,
@@ -136,8 +111,8 @@ async function vobizListPhoneNumbers(input: Record<string, unknown>, context: Vo
     path: accountPath(context, "/numbers"),
     query: [
       ["search", optionalString(input.search)],
-      ["page", optionalPositiveInteger(input.page, "page")],
-      ["per_page", optionalPositiveInteger(input.perPage, "perPage")],
+      ["page", optionalInteger(input.page)],
+      ["per_page", optionalInteger(input.perPage)],
     ],
     phase: "execute",
   });
@@ -166,8 +141,8 @@ async function vobizListCalls(input: Record<string, unknown>, context: VobizActi
       ["call_direction", optionalString(input.direction)],
       ["min_duration", optionalInteger(input.minDuration)],
       ["hangup_cause", optionalString(input.hangupCause)],
-      ["page", optionalPositiveInteger(input.page, "page")],
-      ["per_page", optionalPositiveInteger(input.perPage, "perPage")],
+      ["page", optionalInteger(input.page)],
+      ["per_page", optionalInteger(input.perPage)],
     ],
     phase: "execute",
   });
@@ -205,8 +180,8 @@ async function vobizCreateCall(input: Record<string, unknown>, context: VobizAct
     ["ring_url", optionalString(input.ringUrl)],
     ["fallback_url", optionalString(input.fallbackUrl)],
     ["caller_name", optionalString(input.callerName)],
-    ["ring_timeout", optionalPositiveInteger(input.ringTimeout, "ringTimeout")],
-    ["time_limit", optionalPositiveInteger(input.timeLimit, "timeLimit")],
+    ["ring_timeout", optionalInteger(input.ringTimeout)],
+    ["time_limit", optionalInteger(input.timeLimit)],
     ["machine_detection", optionalString(input.machineDetection)],
   ];
   for (const [key, value] of optionalFields) {
@@ -242,7 +217,7 @@ async function vobizListRecordings(input: Record<string, unknown>, context: Vobi
     ...context,
     path: accountPath(context, "/Recording/"),
     query: [
-      ["limit", optionalPositiveInteger(input.limit, "limit")],
+      ["limit", optionalInteger(input.limit)],
       ["offset", optionalInteger(input.offset)],
     ],
     phase: "execute",
@@ -262,39 +237,37 @@ async function vobizRequest<T>(input: VobizRequestInput): Promise<T> {
   for (const [key, value] of input.query ?? []) {
     if (value !== undefined) url.searchParams.set(key, String(value));
   }
+  const headers = new Headers({
+    "x-auth-id": input.authId,
+    "x-auth-token": input.authToken,
+    "accept": "application/json",
+    "user-agent": providerUserAgent,
+  });
+  if (input.body) headers.set("content-type", "application/json");
 
-  let response: Response;
-  try {
-    response = await input.fetcher(url.toString(), {
+  return runProviderRequest({ signal: input.signal, label: "Vobiz" }, async (signal) => {
+    const response = await input.fetcher(url.toString(), {
       method: input.method ?? (input.body ? "POST" : "GET"),
-      headers: {
-        "x-auth-id": input.authId,
-        "x-auth-token": input.authToken,
-        "accept": "application/json",
-        "user-agent": providerUserAgent,
-        ...(input.body ? { "content-type": "application/json" } : {}),
-      },
+      headers,
       body: input.body ? JSON.stringify(input.body) : undefined,
-      signal: input.signal,
+      signal,
     });
-  } catch (error) {
-    throw new ProviderRequestError(
-      502,
-      error instanceof Error ? `Vobiz request failed: ${error.message}` : "Vobiz request failed",
-    );
-  }
 
-  if (response.ok) {
-    const text = await response.text();
-    return (text.trim() ? JSON.parse(text) : {}) as T;
-  }
+    if (response.ok) {
+      return (await readProviderJsonBody(response, {
+        emptyBody: {},
+        invalidJsonMessage: "Vobiz returned an invalid JSON response",
+        invalidJsonStatus: 502,
+      })) as T;
+    }
 
-  const message = await readVobizError(response);
-  if (response.status === 429) throw new ProviderRequestError(429, message);
-  if (input.phase === "validate" && (response.status === 401 || response.status === 403)) {
-    throw new ProviderRequestError(400, message);
-  }
-  throw new ProviderRequestError(response.status || 502, message);
+    const message = await readVobizError(response);
+    if (response.status === 429) throw new ProviderRequestError(429, message);
+    if (input.phase === "validate" && (response.status === 401 || response.status === 403)) {
+      throw new ProviderRequestError(400, message);
+    }
+    throw new ProviderRequestError(response.status || 502, message);
+  });
 }
 
 function normalizeVobizPhoneNumber(payload: VobizPayload): Record<string, unknown> {
@@ -360,20 +333,30 @@ async function readVobizError(response: Response): Promise<string> {
     if (!payload) {
       return fallback;
     }
+    // Vobiz uses both {"message": "..."} and {"error": {"code": 401, "message": "..."}}.
+    const nested = optionalRecord(payload.error);
     return (
-      optionalString(payload.message) ?? optionalString(payload.error) ?? optionalString(payload.detail) ?? fallback
+      optionalString(payload.message) ??
+      optionalString(nested?.message) ??
+      optionalString(payload.error) ??
+      optionalString(payload.detail) ??
+      fallback
     );
   } catch {
     return rawText;
   }
 }
 
-function optionalPositiveInteger(value: unknown, fieldName: string): number | undefined {
-  const parsed = optionalInteger(value);
-  if (parsed === undefined) return undefined;
-  if (parsed <= 0) throw new ProviderRequestError(400, `${fieldName} must be a positive integer`);
-  return parsed;
-}
+export const vobizActionHandlers: ProviderActionHandlers<"vobiz", VobizActionHandler> = {
+  get_account: vobizGetAccount,
+  get_balance: vobizGetBalance,
+  list_phone_numbers: vobizListPhoneNumbers,
+  list_calls: vobizListCalls,
+  get_call: vobizGetCall,
+  create_call: vobizCreateCall,
+  hangup_call: vobizHangupCall,
+  list_recordings: vobizListRecordings,
+};
 
 // Durations arrive as numbers or numeric strings; report whole seconds.
 function wholeSeconds(value: unknown): number | null {
