@@ -7,6 +7,7 @@ it.each([
   ["User.Read", "basic"],
   ["user:email", "basic"],
   ["identity", "basic"],
+  ["account_info.read", "basic"],
   ["https://www.googleapis.com/auth/gmail.readonly", "read"],
   ["https://www.googleapis.com/auth/devstorage.read_only", "read"],
   ["Mail.Read", "read"],

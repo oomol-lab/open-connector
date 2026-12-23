@@ -7,8 +7,29 @@ export interface OptionalOAuthScopes {
   write: string[];
 }
 
-const basicScope =
-  /^(openid|email|profile|offline|offline[_.]access|refresh_token|User\.Read|user:email|identity|user_info|USER_INFO|https:\/\/www\.googleapis\.com\/auth\/userinfo\..+)$/;
+/** Scopes that only identify the account or keep it signed in. Checking a new connection needs them. */
+const basicScopes = new Set([
+  "openid",
+  "email",
+  "profile",
+  "offline",
+  "offline_access",
+  "offline.access",
+  "refresh_token",
+  "User.Read",
+  "user:email",
+  "identity",
+  "user_info",
+  "USER_INFO",
+  "account_info.read",
+  "current_user:read",
+  "me:read",
+  "profile:read",
+  "users_read",
+  "https://api.ebay.com/oauth/api_scope/commerce.identity.readonly",
+  "https://www.googleapis.com/auth/userinfo.email",
+  "https://www.googleapis.com/auth/userinfo.profile",
+]);
 const writeWord =
   /^(write|readwrite|rw|manage|edit|modify|admin|create|add|update|delete|remove|send|post|publish|reply|upload|import|invite|approve|execute|run|control|full)$/;
 const readWord = /^(read|readonly|r|search|history|retrieve)$/;
@@ -18,7 +39,7 @@ const readWord = /^(read|readonly|r|search|history|retrieve)$/;
  * clearly say read-only counts as `write`, so choosing only read permissions never grants more than reading.
  */
 export function oauthScopeAccess(scope: string): OAuthScopeAccess {
-  if (basicScope.test(scope)) return "basic";
+  if (basicScopes.has(scope)) return "basic";
   const words = scope
     .replace(/^https?:\/\/[^/]+\//, "")
     .replace(/([a-z])([A-Z])/g, "$1 $2")
