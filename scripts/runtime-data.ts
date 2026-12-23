@@ -88,6 +88,10 @@ if (command === "migrate") {
     } else if (command === "reset-instance") {
       const snapshot = await database.saasProjectStore.inspectInstance();
       console.log(`Offline instance reset in ${target}: ${JSON.stringify(snapshot)}`);
+      if (snapshot.subscriptions)
+        console.warn(
+          `Reset will remove ${snapshot.subscriptions} active or deleting cloud webhook subscriptions locally. Check provider hooks manually and preserve any used by the original instance.`,
+        );
       const newInstanceId = crypto.randomUUID();
       const result = await database.saasProjectStore.resetInstance({
         expectedInstanceId: snapshot.instanceId,

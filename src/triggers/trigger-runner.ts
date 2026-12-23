@@ -12,13 +12,12 @@ import type { ConnectorProxy } from "./common/proxy.ts";
 import type { TriggerRequest } from "./request.ts";
 import type { TriggerStore, TriggerSubscription } from "./store.ts";
 
-import { isDeepStrictEqual } from "node:util";
 import { ConnectionError } from "../connection-error.ts";
 import { optionalInteger, optionalRecord, optionalString } from "../core/cast.ts";
 import { connectionExecutionError, ExecutionError } from "../core/execution-error.ts";
 import { withProviderHttpDispatch } from "../core/provider-http-dispatch.ts";
 import { withRuntimeExecution } from "../core/runtime-execution.ts";
-import { resolveExecutionTarget } from "../execution-target.ts";
+import { resolveTriggerTarget } from "../execution-target.ts";
 import { readOAuthClientConfigMetadata } from "../oauth/oauth-client-config-service.ts";
 import { withProviderHttpDispatchResult } from "../providers/provider-runtime.ts";
 import { SaasError } from "../saas/saas-client.ts";
@@ -315,44 +314,31 @@ export class TriggerRunner {
   ) {
     try {
       const service = definition.snapshot.provider;
-      const target = await resolveExecutionTarget({
+      const target = await resolveTriggerTarget({
         connections: this.options.connections,
         service,
         connectionName,
         connectionId,
         operation: "trigger",
+        triggerOperation: operation,
+        transport: definition.saas,
         policy,
         signal,
       });
       if (target.kind === "saas") {
+        const { stored } = target;
         const transport = definition.saas;
-        if (!transport?.operations.some((allowed) => allowed === operation))
-          throw new ExecutionError(
-            "trigger_source_not_supported",
-            "This trigger operation requires a local connection. For hosted subscriptions, use POST /v1/saas/trigger-subscriptions. See https://connector.oomol.com/public/saas/docs",
-            "unsupported",
-          );
         const saas = this.options.saas;
         if (!saas) throw new SaasError("oauth_source_unavailable", "SaaS execution is unavailable.", 503);
-        const stored = await this.options.connections.getStoredConnection(target.summary.id);
-        if (
-          stored.source !== "saas" ||
-          stored.service !== service ||
-          !isDeepStrictEqual(stored.reference, target.reference) ||
-          stored.profile.accountId !== target.summary.profile.accountId
-        )
-          throw new ExecutionError(
-            "trigger_connection_error",
-            "The selected connection changed during Trigger execution.",
-            "conflict",
-          );
         if (operation === "reconcile") await saas.requireProxyProject(stored.reference, service, signal);
         const proxy: ConnectorProxy = {
           authType: target.summary.authType,
           providerAccountId: stored.profile.accountId,
           execute: async (request, requestSignal = signal) => {
             signal.throwIfAborted();
-            const input = transport.endpoint ? { ...request, endpoint: transport.endpoint(request.endpoint) } : request;
+            const input = transport?.endpoint
+              ? { ...request, endpoint: transport.endpoint(request.endpoint) }
+              : request;
             const result = await withProviderHttpDispatch(
               { operation: "trigger", service, connectionId: stored.id, connectionName: stored.connectionName },
               () => saas.executeProxy(stored.reference, service, input, requestSignal),

@@ -5,7 +5,7 @@ import type { ISecretCodec } from "../secrets/secret-codec-core.ts";
 import type { RuntimeRow } from "./runtime-sql.ts";
 
 import { initializeRetirement, lockRetirement, retirementMatches } from "./connection-retirement.ts";
-import { queueSaasConnections, queueSaasRequests } from "./saas-project-store.ts";
+import { lockSaasProject, queueSaasConnections, queueSaasRequests, readSaasConnection } from "./saas-project-store.ts";
 
 export interface ConnectionRequest {
   connectionRequestId: string;
@@ -54,6 +54,7 @@ export interface SaasRequestLease {
   leaseId: string;
   phase: "creating" | "pending" | "candidate";
   remoteRequestId: string | null;
+  reservedAccountId?: string;
   candidate?: SaasCandidate;
   pollAttempts: number;
 }
@@ -349,19 +350,47 @@ export class ConnectionRequestStore {
     return !!row;
   }
 
+  /** Reserve before reading the account so a concurrent DELETE cannot invalidate the response. */
+  async reserveSaasAccount(lease: SaasRequestLease, accountId: string): Promise<boolean> {
+    const now = Date.now();
+    const [, [row]] = await this.transaction([
+      lockSaasProject(lease.pending.managedProjectId),
+      {
+        sql: `update connection_requests set remote_account_id = ?
+          where id = ? and kind = 'saas' and phase = 'pending' and saas_phase = 'pending'
+            and lease_id = ? and lease_until > ? and (remote_account_id is null or remote_account_id = ?)
+            and not exists (select 1 from saas_cleanup c where c.lease_id is not null
+              and c.managed_project_id = connection_requests.managed_project_id
+              and c.provider_config_id = connection_requests.provider_config_id
+              and c.external_user_id = connection_requests.external_user_id
+              and (c.service is null or c.service = connection_requests.service) and c.remote_account_id = ?)
+          returning id`,
+        values: [accountId, lease.pending.connectionRequestId, lease.leaseId, now, accountId, accountId],
+      },
+    ]);
+    if (row) lease.reservedAccountId = accountId;
+    return !!row;
+  }
+
   async saveSaasCandidate(lease: SaasRequestLease, candidate: SaasCandidate): Promise<boolean> {
+    if (
+      lease.reservedAccountId !== candidate.connectedAccountId &&
+      !(await this.reserveSaasAccount(lease, candidate.connectedAccountId))
+    )
+      return false;
     const value = await this.secretCodec.encode(
       JSON.stringify({ profile: candidate.profile, status: candidate.status, comment: candidate.comment }),
     );
     const now = Date.now();
     const [[row]] = await this.transaction([
       {
-        sql: `update connection_requests set remote_account_id = ?, candidate_value = ?, saas_phase = 'candidate', updated_at = ?
+        sql: `update connection_requests set candidate_value = ?, saas_phase = 'candidate', updated_at = ?
         where id = ? and kind = 'saas' and phase = 'pending' and saas_phase = 'pending'
-        and lease_id = ? and lease_until > ? returning id`,
-        values: [candidate.connectedAccountId, value, now, lease.pending.connectionRequestId, lease.leaseId, now],
+        and lease_id = ? and lease_until > ? and remote_account_id = ? returning id`,
+        values: [value, now, lease.pending.connectionRequestId, lease.leaseId, now, candidate.connectedAccountId],
       },
     ]);
+    if (row) lease.candidate = candidate;
     return !!row;
   }
 
@@ -440,14 +469,29 @@ export class ConnectionRequestStore {
     const active = `id = ? and kind = 'saas' and phase = 'pending' and saas_phase = 'candidate'
       and lease_id = ? and lease_until > ? and expires_at > ?`;
     const activeValues = [pending.connectionRequestId, lease.leaseId, now, new Date(now - 86_400_000).toISOString()];
+    // The revision predicate below fences this encrypted profile read against concurrent replacement.
+    let sameProviderAccount = false;
+    if (pending.target && lease.candidate) {
+      const [[row]] = await this.transaction([
+        {
+          sql: "select * from connections where id = ? and revision = ? and source = 'saas'",
+          values: [id, pending.target.revision],
+        },
+      ]);
+      if (row)
+        sameProviderAccount =
+          (await readSaasConnection(row, this.secretCodec)).profile.accountId === lease.candidate.profile.accountId;
+    }
     const target = pending.target
       ? `exists (select 1 from connections where id = ? and revision = ? and (
           not exists (select 1 from trigger_subscriptions where connection_id = connections.id and mode <> 'resource-set' and status in ('active', 'deleting'))
-          or (source = 'saas' and managed_project_id = connection_requests.managed_project_id
+          or (? = 1 and source = 'saas' and managed_project_id = connection_requests.managed_project_id
             and provider_config_id = connection_requests.provider_config_id and external_user_id = connection_requests.external_user_id
             and remote_account_id = connection_requests.remote_account_id)))`
       : "not exists (select 1 from connections where service = ? and connection_name = ?)";
-    const targetValues = pending.target ? [id, pending.target.revision] : [pending.service, pending.connectionName];
+    const targetValues = pending.target
+      ? [id, pending.target.revision, Number(sameProviderAccount)]
+      : [pending.service, pending.connectionName];
     const results = await this.transaction([
       { sql: "update connections set revision = revision where id = ?", values: [id] },
       queueSaasConnections(

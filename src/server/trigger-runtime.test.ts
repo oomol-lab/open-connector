@@ -1123,20 +1123,20 @@ describe("Cloud-authorized triggers", () => {
       createdAt: new Date().toISOString(),
       expiresAt: new Date(Date.now() + 600000).toISOString(),
     };
-    async function candidate(connectedAccountId: string) {
+    async function candidate(connectedAccountId: string, accountId = "provider-account") {
       const target = await database.connectionStore.get(service, "cloud");
       const lease = await requests.createSaas({ ...pending, connectionRequestId: crypto.randomUUID(), target });
       await requests.saveSaasRequest(lease, crypto.randomUUID());
       await requests.saveSaasCandidate(lease, {
         connectedAccountId,
-        profile: { accountId: "provider-account", displayName: "Test", grantedScopes: [] },
+        profile: { accountId, displayName: "Test", grantedScopes: [] },
         status: "active",
         comment: null,
       });
       return lease;
     }
-    async function authorize(connectedAccountId: string) {
-      return requests.completeSaas(await candidate(connectedAccountId));
+    async function authorize(connectedAccountId: string, accountId?: string) {
+      return requests.completeSaas(await candidate(connectedAccountId, accountId));
     }
     expect(await authorize("remote")).toBe("connected");
     vi.spyOn(SaasClient.prototype, "discover").mockResolvedValue({
@@ -1417,6 +1417,8 @@ describe("Cloud-authorized triggers", () => {
     const cleanup = await database.saasProjectStore.claimCleanup(Date.now());
     expect(cleanup?.connectedAccountId).toBe("other");
     expect(await database.saasProjectStore.claimCleanup(Date.now())).toBeUndefined();
+    expect((await database.saasProjectStore.inspectInstance()).subscriptions).toBe(1);
+    expect(await authorize("remote", "changed")).toBe("conflict");
     expect(await authorize("remote")).toBe("connected");
     const raw = JSON.stringify({ action: "opened" });
     const receive = {

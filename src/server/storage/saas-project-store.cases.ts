@@ -42,6 +42,26 @@ export function saasProjectStoreTests(getDatabase: () => RuntimeDatabase): void 
       return lease;
     }
 
+    it("protects a pending candidate and blocks adoption while the account is being deleted", async () => {
+      const { connectionRequestStore: requests, saasProjectStore: store } = getDatabase();
+      const stale = await ready();
+      await requests.cancelSaas(stale.pending.connectionRequestId, stale.pending.owner);
+      const adopting = await ready();
+      const first = (await store.claimCleanup(Date.now()))!;
+      expect(await store.checkCleanup(first)).toBe("referenced");
+      await store.finishCleanup(first);
+      await requests.cancelSaas(adopting.pending.connectionRequestId, adopting.pending.owner);
+      const deleting = (await store.claimCleanup(Date.now()))!;
+      expect(await store.checkCleanup(deleting)).toBe("delete");
+      const late = await requests.createSaas(pending());
+      await requests.saveSaasRequest(late, "remote-late");
+      expect(await requests.saveSaasCandidate(late, candidate)).toBe(false);
+      expect(await requests.completeSaas(late)).toBe("lease_lost");
+      expect(await store.finishCleanup(deleting)).toBe(true);
+      expect(await store.checkCleanup(deleting)).toBe("lease_lost");
+      expect(await requests.reserveSaasAccount(late, candidate.connectedAccountId)).toBe(true);
+    });
+
     it("does not queue cleanup when a conditional delete selects a replaced SaaS connection", async () => {
       const database = getDatabase();
       const first = await ready();
@@ -110,6 +130,7 @@ export function saasProjectStoreTests(getDatabase: () => RuntimeDatabase): void 
         requests: 0,
         sources: 0,
         projects: 0,
+        subscriptions: 0,
         cleanup: 0,
       });
       expect(await database.connectionStore.get("local", "work")).toEqual(local);

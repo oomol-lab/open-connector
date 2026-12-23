@@ -1,9 +1,12 @@
 import type { ConnectionService, ConnectionSummary, ManagedConnectionSummary } from "./connection-service.ts";
-import type { SaasConnectionReference } from "./connection-store.ts";
+import type { SaasConnectionReference, StoredSaasConnection } from "./connection-store.ts";
 import type { ActionPolicySnapshot } from "./core/action-policy.ts";
 import type { ExecutionContext } from "./core/types.ts";
 import type { MarketplaceService } from "./marketplace/marketplace-service.ts";
+import type { SaasTriggerTransport } from "./triggers/common/proxy.ts";
+import type { TriggerRequest } from "./triggers/request.ts";
 
+import { isDeepStrictEqual } from "node:util";
 import { ConnectionError } from "./connection-error.ts";
 import { waitForSignal } from "./core/cancellation.ts";
 import { connectionExecutionError, ExecutionError, ExecutionPolicyError } from "./core/execution-error.ts";
@@ -20,6 +23,8 @@ interface ResolveExecutionTargetInput {
   connectionName?: string;
   connectionId?: string;
   operation: "action" | "proxy" | "trigger";
+  triggerOperation?: TriggerRequest["operation"];
+  transport?: SaasTriggerTransport;
   actionId?: string;
   marketplace?: MarketplaceService;
   policy?: ActionPolicySnapshot;
@@ -58,7 +63,7 @@ export async function resolveExecutionTarget(input: ResolveExecutionTargetInput)
       if (input.operation === "trigger" && connection.source === "marketplace") {
         throw new ExecutionError(
           "trigger_source_not_supported",
-          "Triggers require a local connection; this connection source is not supported.",
+          "Marketplace connections do not support Triggers.",
           "unsupported",
         );
       }
@@ -70,6 +75,16 @@ export async function resolveExecutionTarget(input: ResolveExecutionTargetInput)
             getCredential: async (service) => (service === input.service ? connection.credential : undefined),
           };
         case "saas":
+          if (
+            input.operation === "trigger" &&
+            (connection.summary.authType !== "oauth2" ||
+              !input.transport?.operations.some((allowed) => allowed === input.triggerOperation))
+          )
+            throw new ExecutionError(
+              "trigger_source_not_supported",
+              "This trigger operation requires a local connection. For hosted subscriptions, use POST /v1/saas/trigger-subscriptions. See https://connector.oomol.com/public/saas/docs",
+              "unsupported",
+            );
           return { kind: "saas", summary: connection.summary, reference: connection.reference };
         case "marketplace":
           if (input.operation === "proxy")
@@ -95,4 +110,32 @@ export async function resolveExecutionTarget(input: ResolveExecutionTargetInput)
       throw error;
     }
   });
+}
+
+interface ResolveTriggerTargetInput extends ResolveExecutionTargetInput {
+  operation: "trigger";
+  triggerOperation: TriggerRequest["operation"];
+  connections: Pick<ConnectionService, "getConnectionSummary" | "resolveConnection" | "getStoredConnection">;
+}
+
+type TriggerTarget =
+  | Extract<ExecutionTarget, { kind: "local" }>
+  | (Extract<ExecutionTarget, { kind: "saas" }> & { stored: StoredSaasConnection });
+
+export async function resolveTriggerTarget(input: ResolveTriggerTargetInput): Promise<TriggerTarget> {
+  const target = await resolveExecutionTarget(input);
+  if (target.kind === "local") return target;
+  const stored = await input.connections.getStoredConnection(target.summary.id, input.policy?.within);
+  if (
+    stored.source !== "saas" ||
+    stored.service !== input.service ||
+    !isDeepStrictEqual(stored.reference, target.reference) ||
+    stored.profile.accountId !== target.summary.profile.accountId
+  )
+    throw new ExecutionError(
+      "trigger_connection_error",
+      "The selected connection changed during Trigger execution.",
+      "conflict",
+    );
+  return { ...target, stored };
 }

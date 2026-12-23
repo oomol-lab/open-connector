@@ -209,6 +209,10 @@ export class SaasOAuthService {
         );
         return;
       }
+      if (!(await this.options.requests.reserveSaasAccount(lease, remote.connectedAccountId!))) {
+        await this.options.requests.releaseSaas(lease, Date.now() + 2000);
+        return;
+      }
       const account = await this.options.client.getAccount(
         project,
         {

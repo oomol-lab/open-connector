@@ -86,7 +86,7 @@ it.each(["proxy", "trigger"] as const)("rejects the final Marketplace source for
         resolveConnection: async () => ({ source: "marketplace", summary: account }),
       },
     }),
-  ).rejects.toMatchObject({ kind: "unsupported" });
+  ).rejects.toMatchObject({ kind: "unsupported", message: expect.stringContaining("Marketplace") });
 });
 
 it("resolves the SaaS account reference for trigger execution", async () => {
@@ -94,12 +94,14 @@ it("resolves the SaaS account reference for trigger execution", async () => {
     resolveExecutionTarget({
       service: "example",
       operation: "trigger",
+      triggerOperation: "read",
+      transport: { operations: ["read"] },
       policy,
       connections: {
         getConnectionSummary: async () => account,
         resolveConnection: async () => ({
           source: "saas",
-          summary: { ...account, status: "active", comment: null },
+          summary: { ...account, authType: "oauth2", status: "active", comment: null },
           reference: {
             managedProjectId: "project",
             providerConfigId: "config",

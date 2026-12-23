@@ -33,6 +33,7 @@ export interface SaasCleanup {
 export interface InstanceSnapshot {
   instanceId: string;
   connections: number;
+  subscriptions: number;
   requests: number;
   sources: number;
   projects: number;
@@ -42,6 +43,11 @@ export interface InstanceSnapshot {
 export interface ResetInstanceInput {
   expectedInstanceId: string;
   newInstanceId: string;
+}
+
+// Serialize the short reservation and deletion checks on PostgreSQL. SQLite and D1 serialize writes.
+export function lockSaasProject(projectId: string): RequestStatement {
+  return { sql: "update managed_project set id = id where managed_project_id = ?", values: [projectId] };
 }
 
 /** Queue references before removing their owning rows in the same transaction. */
@@ -64,7 +70,7 @@ export function queueSaasRequests(where: string, values: RequestStatement["value
     sql: `insert into saas_cleanup
       (id, managed_project_id, provider_config_id, external_user_id, remote_request_id, remote_account_id, status, created_at, service, request_expires_at)
       select 'request:' || id, managed_project_id, provider_config_id, external_user_id,
-        remote_request_id, remote_account_id,
+        remote_request_id, case when saas_phase = 'candidate' then remote_account_id end,
         case when remote_request_id is null and remote_account_id is null then 'manual' else 'pending' end, ?, service, expires_at
       from connection_requests where kind = 'saas' and phase <> 'completed' and (${where})
       on conflict (id) do nothing`,
@@ -222,15 +228,22 @@ export class SaasProjectStore {
       : undefined;
   }
 
-  /** An expired or superseded OAuth request may resolve to an account still in use. */
-  async hasConnectedAccount(projectId: string, accountId: string): Promise<boolean> {
-    const [[row]] = await this.transaction([
+  /** The cleanup lease blocks new reservations until finish or retry. Existing candidates own the account. */
+  async checkCleanup(task: SaasCleanup): Promise<"delete" | "referenced" | "lease_lost"> {
+    const identity = `r.managed_project_id = c.managed_project_id and r.provider_config_id = c.provider_config_id
+      and r.external_user_id = c.external_user_id and r.remote_account_id = c.remote_account_id
+      and (c.service is null or r.service = c.service)`;
+    const [, [row]] = await this.transaction([
+      lockSaasProject(task.managedProjectId),
       {
-        sql: "select 1 from connections where managed_project_id = ? and remote_account_id = ? limit 1",
-        values: [projectId, accountId],
+        sql: `select case when exists (select 1 from connections r where r.source = 'saas' and ${identity})
+          or exists (select 1 from connection_requests r where r.kind = 'saas' and r.phase = 'pending' and ${identity})
+          then 1 else 0 end as referenced
+          from saas_cleanup c where c.id = ? and c.lease_id = ? and c.lease_until > ? and c.remote_account_id = ?`,
+        values: [task.id, task.leaseId, Date.now(), task.connectedAccountId],
       },
     ]);
-    return !!row;
+    return !row ? "lease_lost" : Number(row.referenced) ? "referenced" : "delete";
   }
 
   async saveCleanupAccount(task: SaasCleanup, accountId: string): Promise<boolean> {
@@ -266,6 +279,8 @@ export class SaasProjectStore {
       {
         sql: `select instance_id,
         (select count(*) from connections where source = 'saas') as connections,
+        (select count(*) from trigger_subscriptions t join connections c on c.id = t.connection_id
+          where c.source = 'saas' and t.mode <> 'resource-set' and t.status in ('active','deleting')) as subscriptions,
         (select count(*) from connection_requests where kind = 'saas') as requests,
         (select count(*) from oauth_sources) as sources,
         (select count(*) from managed_project) as projects,
@@ -277,6 +292,7 @@ export class SaasProjectStore {
     return {
       instanceId: row.instance_id as string,
       connections: Number(row.connections),
+      subscriptions: Number(row.subscriptions),
       requests: Number(row.requests),
       sources: Number(row.sources),
       projects: Number(row.projects),

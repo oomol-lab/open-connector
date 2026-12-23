@@ -109,7 +109,9 @@ export class SaasCleanupService {
           if (!(await this.options.store.saveCleanupAccount(task, accountId))) continue;
           task.connectedAccountId = accountId;
         }
-        if (await this.options.store.hasConnectedAccount(project.id, accountId)) {
+        const decision = await this.options.store.checkCleanup(task);
+        if (decision === "lease_lost") continue;
+        if (decision === "referenced") {
           await this.options.store.finishCleanup(task);
           continue;
         }
