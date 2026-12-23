@@ -11,6 +11,7 @@ import { assertPublicHttpUrl } from "../core/request.ts";
  * OAuth client configuration supplied by an open-source runtime user.
  */
 export type OAuthClientConfig = {
+  clientRef?: string;
   service: string;
   clientId: string;
   clientSecret: string;
@@ -52,6 +53,8 @@ export type OAuthClientConfigSource = "environment" | "stored";
  * OAuth client config summary safe to return to the local console.
  */
 export interface OAuthClientConfigSummary {
+  clientRef?: string;
+  clientOptions?: { id: string; name: string; clientId: string; services: string[]; expectedRedirectUri: string }[];
   service: string;
   configured: boolean;
   customClientAvailable: boolean;
@@ -70,7 +73,32 @@ export interface OAuthClientConfigSummary {
   configSource: OAuthClientConfigSource | null;
 }
 
+export interface ProviderClient {
+  id: string;
+  name: string;
+  family: "google";
+  clientId: string;
+  clientSecret: string;
+  redirectUri?: string;
+  revision: string;
+}
+export interface ProviderClientStore {
+  list(id?: string): Promise<ProviderClient[]>;
+  bind(config: OAuthClientConfig, client: ProviderClient, source?: OAuthClientConfig): Promise<void>;
+  delete(id: string): Promise<void>;
+}
+
+export function credentialClientRef(credential: {
+  authType: string;
+  metadata?: Record<string, unknown>;
+}): string | null {
+  if (credential.authType !== "oauth2") return null;
+  const ref = optionalString(optionalRecord(credential.metadata?.oauthClientConfig)?.clientRef);
+  return ref && !ref.startsWith("env:") ? ref : null;
+}
+
 interface OAuthClientConfigServiceOptions {
+  clients?: ProviderClientStore;
   catalog: CatalogStore;
   origin: string;
   store: IOAuthClientConfigStore;
@@ -101,6 +129,7 @@ export interface IOAuthClientConfigStore {
 export class OAuthClientConfigService {
   private static readonly callbackPath = "/oauth/callback";
 
+  private readonly clients?: ProviderClientStore;
   private readonly catalog: CatalogStore;
   private readonly origin: string;
   private readonly store: IOAuthClientConfigStore;
@@ -115,6 +144,7 @@ export class OAuthClientConfigService {
    * values would fail.
    */
   constructor(input: OAuthClientConfigServiceOptions) {
+    this.clients = input.clients;
     this.catalog = input.catalog;
     this.origin = input.origin.replace(/\/$/, "");
     this.store = input.store;
@@ -124,19 +154,93 @@ export class OAuthClientConfigService {
     }
   }
 
+  private supportsReuse(service: string): boolean {
+    return (
+      ["gmail", "googledrive", "googlesheets"].includes(service) &&
+      this.getOAuthDefinition(service).clientFamily === "google"
+    );
+  }
+
+  private deploymentRef(service: string): string | undefined {
+    return this.environmentClients.has(service) && this.supportsReuse(service) ? "env:" + service : undefined;
+  }
+
+  async resolveReference(
+    config: OAuthClientConfig,
+    clients?: ProviderClient[],
+  ): Promise<OAuthClientConfig | undefined> {
+    const ref = config.clientRef;
+    if (!ref) return config;
+    if (!this.supportsReuse(config.service)) return undefined;
+    let client: ProviderClient | OAuthClientConfig | undefined;
+    if (ref.startsWith("env:")) {
+      const source = ref.slice(4);
+      if (this.supportsReuse(source)) client = this.environmentClients.get(source)?.config;
+    } else {
+      client = (clients ?? (await this.clients?.list(ref)))?.find((c) => c.id === ref && c.family === "google");
+    }
+    if (!client || client.clientId !== config.clientId) return undefined;
+    return { ...config, clientSecret: client.clientSecret, redirectUri: client.redirectUri };
+  }
+
   async listConfigs(): Promise<OAuthClientConfigSummary[]> {
     const configured = new Map(
       (await this.store.list(new Set(this.environmentClients.keys()))).map((config) => [config.service, config]),
     );
-    return this.listOAuthProviders()
-      .map((provider) =>
-        this.toSummary(
-          provider.service,
-          provider.auth,
-          this.resolveConfig(provider.service, configured.get(provider.service)),
-        ),
-      )
+    const clients = (await this.clients?.list()) ?? [];
+    const options = clients.map(({ id, name, clientId, redirectUri }) => ({
+      id,
+      name,
+      clientId,
+      redirectUri,
+      services: [] as string[],
+    }));
+    const refs = new Map<string, string>();
+    const providers = this.listOAuthProviders();
+    for (const { service, auth } of providers) {
+      if (!this.clients || auth.clientFamily !== "google" || !this.supportsReuse(service)) continue;
+      const stored = configured.get(service);
+      const config = this.environmentClients.get(service)?.config ?? stored;
+      if (!config) continue;
+      const ref = this.deploymentRef(service) ?? config.clientRef ?? "legacy:" + service;
+      refs.set(service, ref);
+      if (!config.clientRef)
+        options.push({
+          id: ref,
+          name: service,
+          clientId: config.clientId,
+          redirectUri: config.redirectUri,
+          services: [],
+        });
+      const option = options.find((item) => item.id === ref && item.clientId === config.clientId);
+      option?.services.push(service);
+      if (stored?.clientRef) {
+        const resolved = await this.resolveReference(stored, clients);
+        if (resolved) configured.set(service, resolved);
+        else configured.delete(service);
+      }
+    }
+    return providers
+      .map(({ service, auth }) => {
+        const summary = this.toSummary(service, auth, this.resolveConfig(service, configured.get(service)));
+        if (!this.clients || auth.clientFamily !== "google" || !this.supportsReuse(service)) return summary;
+        return {
+          ...summary,
+          clientRef: summary.configured ? refs.get(service) : undefined,
+          clientOptions: options.map(({ redirectUri, ...option }) => ({
+            ...option,
+            expectedRedirectUri: this.expectedRedirectUri(service, { redirectUri }),
+          })),
+        };
+      })
       .sort((left, right) => Number(right.configured) - Number(left.configured));
+  }
+
+  async deleteClient(id: string): Promise<{ id: string }> {
+    if (!this.clients || id.includes(":"))
+      throw new OAuthClientConfigError("invalid_input", "Select a saved OAuth client.");
+    await this.clients.delete(id);
+    return { id };
   }
 
   async getSummary(service: string): Promise<OAuthClientConfigSummary> {
@@ -149,15 +253,26 @@ export class OAuthClientConfigService {
     return (await this.readConfig(service)).config;
   }
 
-  snapshotEnvironmentClient(config: OAuthClientConfig): OAuthClientSnapshot | undefined {
+  snapshotReferencedClient(config: OAuthClientConfig): OAuthClientSnapshot | undefined {
+    if (config.clientRef)
+      return {
+        ...config,
+        clientSecret: "",
+        useDeploymentSecret: config.clientRef.startsWith("env:") ? true : undefined,
+      };
     if (!this.environmentClients.has(config.service)) return undefined;
     return { ...config, clientSecret: "", useDeploymentSecret: true };
   }
 
-  async upsertConfig(input: OAuthClientConfigInput & { service: string }): Promise<OAuthClientConfigSummary> {
+  async upsertConfig(
+    input: OAuthClientConfigInput & { service: string; clientName?: string; clientRef?: string },
+  ): Promise<OAuthClientConfigSummary> {
     this.assertNotFromEnvironment(input.service);
     const previous = await this.getConfig(input.service);
     const sameClient = previous?.clientId === input.clientId.trim();
+    if (input.clientRef !== undefined || input.clientName !== undefined || (sameClient && previous?.clientRef)) {
+      return this.saveReusableClient(input, previous);
+    }
     const secretExtra: Record<string, unknown> = sameClient ? { ...previous?.secretExtra } : {};
     for (const field of filterClientConfigFields(
       this.getOAuthDefinition(input.service).clientConfigFields,
@@ -173,6 +288,101 @@ export class OAuthClientConfigService {
     });
     await this.store.set(config);
     return this.toSummary(input.service, this.getOAuthDefinition(input.service), { config, source: "stored" });
+  }
+
+  private async saveReusableClient(
+    input: OAuthClientConfigInput & { service: string; clientName?: string; clientRef?: string },
+    previous?: OAuthClientConfig,
+  ): Promise<OAuthClientConfigSummary> {
+    const sameClient = previous?.clientId === input.clientId.trim();
+    if (!this.clients || !this.supportsReuse(input.service))
+      throw new OAuthClientConfigError("invalid_input", "This provider cannot reuse a client.");
+    const ref = input.clientRef ?? (input.clientName === undefined ? previous?.clientRef : undefined);
+    const invalid = () =>
+      new OAuthClientConfigError("invalid_input", "Select a compatible Google client or create a new one.");
+    if (
+      (input.clientRef !== undefined && input.clientName !== undefined) ||
+      ref === "" ||
+      Object.keys(input.extra ?? {}).length ||
+      Object.keys(input.secretExtra ?? {}).length
+    )
+      throw invalid();
+    const name = input.clientName?.trim();
+    if (!ref && (!name || name.length > 80)) throw invalid();
+    const service = input.service;
+    const clientId = input.clientId.trim();
+    let source: OAuthClientConfig | undefined;
+    let client: ProviderClient | undefined;
+    const requestedScopes = normalizeRequestedScopes(input.requestedScopes);
+    if (ref?.startsWith("env:")) {
+      if (input.clientSecret !== undefined || input.redirectUri !== undefined) throw invalid();
+      const config: OAuthClientConfig = {
+        service,
+        clientId,
+        clientSecret: "",
+        clientRef: ref,
+        extra: {},
+        secretExtra: {},
+        requestedScopes,
+      };
+      if (!(await this.resolveReference(config))) throw invalid();
+      await this.store.set(config);
+      return this.getSummary(service);
+    }
+    if (ref && !ref.startsWith("legacy:")) {
+      [client] = await this.clients.list(ref);
+      if (
+        !client ||
+        client.family !== "google" ||
+        client.clientId !== clientId ||
+        (input.clientSecret !== undefined && previous?.clientRef !== ref) ||
+        (input.redirectUri !== undefined && normalizeRedirectUri(input.redirectUri) !== client.redirectUri)
+      )
+        throw invalid();
+    } else {
+      if (ref) {
+        const from = ref.slice(7);
+        if (
+          !this.supportsReuse(from) ||
+          this.environmentClients.has(from) ||
+          input.clientSecret !== undefined ||
+          input.redirectUri !== undefined
+        )
+          throw invalid();
+        source = await this.store.get(from);
+        if (!source || source.clientRef || source.clientId !== clientId || !source.clientSecret) throw invalid();
+      }
+      const base =
+        source ??
+        this.normalizeConfig(service, {
+          ...input,
+          clientSecret: input.clientSecret ?? (sameClient && !previous?.clientRef ? previous?.clientSecret : undefined),
+          redirectUri: input.redirectUri ?? (sameClient ? previous?.redirectUri : undefined),
+        });
+      client = {
+        id: crypto.randomUUID(),
+        revision: "",
+        family: "google",
+        name: name ?? base.service,
+        clientId,
+        clientSecret: base.clientSecret,
+        redirectUri: base.redirectUri,
+      };
+    }
+    if (input.clientSecret !== undefined && !input.clientSecret.trim()) throw invalid();
+    await this.clients.bind(
+      {
+        service,
+        clientId,
+        clientSecret: input.clientSecret?.trim() ?? "",
+        extra: {},
+        secretExtra: {},
+        requestedScopes,
+      },
+      client,
+      source,
+    );
+    return this.getSummary(service);
   }
 
   normalizeConfig(
@@ -265,15 +475,16 @@ export class OAuthClientConfigService {
 
   /** The environment client of a service, which shadows its stored config, else the stored config. */
   private async readConfig(service: string): Promise<ResolvedOAuthClientConfig> {
-    return this.resolveConfig(
-      service,
-      this.environmentClients.has(service) ? undefined : await this.store.get(service),
-    );
+    const stored = this.environmentClients.has(service) ? undefined : await this.store.get(service);
+    return this.resolveConfig(service, stored?.clientRef ? await this.resolveReference(stored) : stored);
   }
 
   private resolveConfig(service: string, stored: OAuthClientConfig | undefined): ResolvedOAuthClientConfig {
     const environment = this.environmentClients.get(service)?.config;
-    if (environment) return { config: environment, source: "environment" };
+    if (environment) {
+      const clientRef = this.deploymentRef(service);
+      return { config: clientRef ? { ...environment, clientRef } : environment, source: "environment" };
+    }
     const config = normalizeStoredOAuthClientConfig(stored);
     return { config, source: config ? "stored" : null };
   }
@@ -372,6 +583,7 @@ export async function resolveOAuthClientSnapshot(
   service: string,
   snapshot?: OAuthClientSnapshot,
 ): Promise<OAuthClientConfig | undefined> {
+  if (snapshot?.clientRef) return configs.resolveReference(snapshot);
   if (snapshot && !snapshot.useDeploymentSecret) return snapshot;
   const current = await configs.getConfig(service);
   if (!snapshot) return current;
@@ -394,6 +606,7 @@ export function readOAuthClientConfigMetadata(
     service,
     clientId,
     clientSecret: optionalString(value?.clientSecret) ?? "",
+    clientRef: optionalString(value?.clientRef),
     useDeploymentSecret: value?.useDeploymentSecret === true ? true : undefined,
     requestedScopes: optionalStringArray(value?.requestedScopes),
     redirectUri: optionalString(value?.redirectUri),

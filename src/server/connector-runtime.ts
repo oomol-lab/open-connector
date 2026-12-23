@@ -258,6 +258,12 @@ export async function createConnectorRuntime(options: ConnectorRuntimeOptions): 
       oauthResultOrigins,
       customMcpOAuthClient: options.customMcpOAuthClient,
     });
+    const grantCleanup = setInterval(() => {
+      void database.connectionStore.grants
+        ?.cleanup()
+        .catch(() => options.logger?.warn({ errorCode: "grant_cleanup_failed" }, "OAuth grant cleanup failed"));
+    }, 60_000);
+    grantCleanup.unref();
     saasCleanup.start();
     triggerMaintenance.start();
     // Independent controllers prevent SDK abort listeners from pinning completed requests to a runtime-wide signal.
@@ -319,6 +325,7 @@ export async function createConnectorRuntime(options: ConnectorRuntimeOptions): 
       close() {
         if (!closing) {
           closing = Promise.resolve().then(async () => {
+            clearInterval(grantCleanup);
             const reason = new Error("Open Connector runtime is closing.");
             for (const [controller, { release }] of active) {
               controller.abort(reason);

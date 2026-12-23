@@ -1,5 +1,6 @@
 import type { ScopeFilter } from "./core/scope.ts";
 import type { CredentialProfile, ResolvedCredential } from "./core/types.ts";
+import type { ProviderGrantStore, GrantReference } from "./oauth/provider-grant.ts";
 
 export interface SaasConnectionReference {
   managedProjectId: string;
@@ -31,7 +32,7 @@ export interface StoredLocalConnection {
   revision: string;
   service: string;
   connectionName: string;
-  credential: ResolvedCredential;
+  credential: ResolvedCredential | GrantReference;
   /** Opaque isolation scope; absent for an unscoped connection. */
   scope?: string;
 }
@@ -40,6 +41,7 @@ export interface StoredLocalConnection {
  * Storage contract for local and SaaS provider connections.
  */
 export interface IConnectionStore {
+  readonly grants?: ProviderGrantStore;
   get(service: string, connectionName: string, within?: ScopeFilter): Promise<StoredConnection | undefined>;
   getById(id: string, within?: ScopeFilter): Promise<StoredConnection | undefined>;
   getRetirementGeneration(service: string, connectionName: string): Promise<string>;
@@ -58,6 +60,13 @@ export interface IConnectionStore {
   ): Promise<StoredLocalConnection>;
   updateCredential(input: StoredLocalConnection, refresh?: boolean): Promise<boolean>;
   /** When a target is supplied, reject changes to its identity or revision without retiring the replacement. */
-  delete(service: string, connectionName: string, target?: Pick<StoredConnection, "id" | "revision">): Promise<void>;
+  delete(
+    service: string,
+    connectionName: string,
+    target?: Pick<StoredConnection, "id" | "revision">,
+    revokeOwner?: string,
+  ): Promise<void>;
+  /** Undefined when another scope may be affected. Never expose its credentials. */
+  revocationCandidates?(services: string[], within?: ScopeFilter): Promise<StoredConnection[] | undefined>;
   list(within?: ScopeFilter): Promise<StoredConnection[]>;
 }

@@ -1,7 +1,7 @@
 import type { ConnectionService } from "../../connection-service.ts";
 import type { RuntimeLogger } from "../../core/types.ts";
 import type { OAuthClientConfigInput, OAuthClientConfigService } from "../../oauth/oauth-client-config-service.ts";
-import type { OAuthFlowService } from "../../oauth/oauth-flow-service.ts";
+import type { OAuthFlowService, OAuthServiceSelection } from "../../oauth/oauth-flow-service.ts";
 import type { SaasProjectService } from "../../saas/saas-project-service.ts";
 import type { Context } from "hono";
 
@@ -16,8 +16,9 @@ import {
   requiredStringArray,
 } from "../../core/cast.ts";
 import { OAuthClientConfigError } from "../../oauth/oauth-client-config-service.ts";
-import { OAuthCallbackError, OAuthFlowError } from "../../oauth/oauth-flow-service.ts";
+import { OAuthBatchError, OAuthCallbackError, OAuthFlowError } from "../../oauth/oauth-flow-service.ts";
 import { scopeOwner } from "../storage/connection-request-store.ts";
+import { adminPlanOwner } from "./auth.ts";
 import {
   HttpRequestError,
   jsonError,
@@ -67,6 +68,19 @@ function readOptionalStringArray(body: Record<string, unknown>, fieldName: strin
     fieldName,
     (message) => new HttpRequestError("invalid_input", `${message}.`),
   );
+}
+
+function readServiceSelections(body: Record<string, unknown>): OAuthServiceSelection[] {
+  const invalid = (message: string) => new HttpRequestError("invalid_input", `${message}.`);
+  if (!Array.isArray(body.services)) throw invalid("services must be an array");
+  return body.services.map((item) => {
+    const selection = optionalRecord(item);
+    if (!selection) throw invalid("services must contain objects");
+    return {
+      service: requiredString(selection.service, "services[].service", invalid),
+      authorizationOptionIds: readOptionalStringArray(selection, "authorizationOptionIds"),
+    };
+  });
 }
 
 interface ConsoleOAuthRoutesOptions {
@@ -124,20 +138,38 @@ export function createConsoleOAuthRoutes({
                 : "connection failed",
           );
         }
-        return jsonError(context, error.code === "unknown_service" ? 404 : 400, error.code, error.message);
+        return jsonError(
+          context,
+          error.code === "unknown_service" ? 404 : error.code === "connection_changed" ? 409 : 400,
+          error.code,
+          error.message,
+        );
       }
 
       throw error;
     }
   };
 
-  const writeOAuthResult = async (context: Context, operation: Promise<unknown>): Promise<Response> => {
+  const writeOAuthResult = async (
+    context: Context,
+    operation: Promise<unknown>,
+    logContext?: Record<string, unknown>,
+  ): Promise<Response> => {
     try {
       return context.json(await operation);
     } catch (error) {
-      if (error instanceof OAuthClientConfigError || error instanceof OAuthFlowError) {
+      if (
+        error instanceof OAuthClientConfigError ||
+        error instanceof OAuthFlowError ||
+        error instanceof ConnectionError
+      ) {
+        if (logContext) logger?.warn({ ...logContext, errorCode: error.code }, "oauth authorization failed");
         const status =
-          error.code === "unknown_service" ? 404 : error.code === "oauth_client_config_from_environment" ? 409 : 400;
+          error.code === "unknown_service"
+            ? 404
+            : error.code === "oauth_client_config_from_environment" || error.code === "connection_changed"
+              ? 409
+              : 400;
         return jsonError(context, status, error.code, error.message);
       }
       if (error instanceof HttpRequestError) {
@@ -148,7 +180,7 @@ export function createConsoleOAuthRoutes({
     }
   };
 
-  app.get("/api/connections", async (context) => context.json(await connections.listConnections()));
+  app.get("/api/connections", async (context) => context.json(await connections.listConsoleConnections()));
 
   app.put("/api/connections/:service", async (context) => {
     const service = context.req.param("service");
@@ -256,6 +288,8 @@ export function createConsoleOAuthRoutes({
       oauthClientConfigs.upsertConfig({
         service,
         clientId: optionalString(body.clientId) ?? "",
+        clientName: readOptionalRawString(body, "clientName"),
+        clientRef: readOptionalRawString(body, "clientRef"),
         clientSecret: readOptionalRawString(body, "clientSecret"),
         requestedScopes: readOptionalStringArray(body, "requestedScopes"),
         redirectUri: readOptionalRawString(body, "redirectUri"),
@@ -264,6 +298,10 @@ export function createConsoleOAuthRoutes({
       }),
     );
   });
+
+  app.delete("/api/oauth/clients/:id", async (context) =>
+    writeOAuthResult(context, oauthClientConfigs.deleteClient(context.req.param("id"))),
+  );
 
   app.delete("/api/oauth/configs/:service", async (context) => {
     const service = context.req.param("service");
@@ -368,6 +406,39 @@ export function createConsoleOAuthRoutes({
     }
   });
 
+  app.post("/api/oauth/authorizations/batch/preview", async (context) => {
+    const body = await readJsonBody(context);
+    const input = { services: readServiceSelections(body), connectionName: readConnectionName(context, body) };
+    const groups = body.sharedGroups === undefined ? [] : body.sharedGroups;
+    if (!Array.isArray(groups)) throw new HttpRequestError("invalid_input", "sharedGroups must be an array.");
+    return writeOAuthResult(
+      context,
+      oauthFlow.previewBatch(
+        input,
+        groups.map((group) =>
+          requiredStringArray(group, "sharedGroups[]", (message) => new HttpRequestError("invalid_input", message)),
+        ),
+        adminPlanOwner(context),
+      ),
+    );
+  });
+
+  app.post("/api/oauth/authorizations/batch", async (context) => {
+    const body = await readJsonBody(context);
+    if ("planId" in body) {
+      if (Object.keys(body).length !== 1)
+        throw new HttpRequestError("invalid_input", "Submit only planId to confirm a preview.");
+      const planId = requiredString(body.planId, "planId", (message) => new HttpRequestError("invalid_input", message));
+      return writeOAuthResult(context, oauthFlow.confirmBatch(planId, adminPlanOwner(context)));
+    }
+    if ("sharedGroups" in body) throw new HttpRequestError("invalid_input", "Preview shared groups before confirming.");
+    const connectionName = readConnectionName(context, body);
+    const services = readServiceSelections(body);
+    const logContext = { path: context.req.path, services: services.map(({ service }) => service), connectionName };
+    logger?.info(logContext, "oauth authorization started");
+    return writeOAuthResult(context, oauthFlow.startBatch({ services, connectionName }), logContext);
+  });
+
   app.get("/oauth/callback", async (context) => {
     const state = context.req.query("state");
     const code = context.req.query("code") || context.req.query("spapi_oauth_code");
@@ -455,6 +526,7 @@ export function createConsoleOAuthRoutes({
         },
         "oauth callback completed",
       );
+      if (completed.nextAuthorizationUrl) return context.redirect(completed.nextAuthorizationUrl);
     } catch (error) {
       if (error instanceof OAuthFlowError || error instanceof ConnectionError) {
         const cancelled = error instanceof ConnectionError && error.code === "connection_cancelled";
@@ -467,6 +539,11 @@ export function createConsoleOAuthRoutes({
           },
           cancelled ? "oauth callback cancelled" : "oauth callback failed",
         );
+        if (error instanceof OAuthBatchError)
+          return context.json(
+            { error: { code: error.code, message: error.message, details: error.details } },
+            error.code === "unknown_service" ? 404 : 400,
+          );
         if (error instanceof OAuthCallbackError && error.returnUri) return context.redirect(error.returnUri);
         return jsonError(context, error.code === "unknown_service" ? 404 : 400, error.code, error.message);
       }

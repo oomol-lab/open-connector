@@ -276,6 +276,11 @@ async function hasRequestToken(context: Context, token: string): Promise<boolean
   return await hasValidAuthCookie(context, token);
 }
 
+/** Only pass this material to the server-side plan key digest. */
+export function adminPlanOwner(context: Context): string {
+  return context.req.header("authorization") ?? getCookie(context, authCookieName) ?? "local";
+}
+
 async function hasValidAuthCookie(context: Context, token: string): Promise<boolean> {
   const cookie = getCookie(context, authCookieName);
   if (!cookie) {

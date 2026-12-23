@@ -201,7 +201,11 @@ export function createCloudflareWorker(options: CloudflareWorkerOptions = {}): C
         );
         await triggerMaintenance.run();
       };
-      ctx.waitUntil(Promise.all([cleanup.run(), triggerCleanup()]).then(() => undefined));
+      ctx.waitUntil(
+        Promise.all([cleanup.run(), triggerCleanup(), database.connectionStore.grants?.cleanup()]).then(
+          () => undefined,
+        ),
+      );
     },
     async fetch(request: Request, env: CloudflareEnv, ctx: CloudflareExecutionContext): Promise<Response> {
       if (env.OAUTH_KV) {

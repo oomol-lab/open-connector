@@ -444,6 +444,7 @@ describe("ProvidersPage route shell", () => {
             authType: "oauth2",
             configured: true,
             default: true,
+            sharedWith: ["googlesheets"],
             profile: { displayName: "personal@example.com" },
             metadata: { accessToken: "must-not-render" },
           },
@@ -463,6 +464,11 @@ describe("ProvidersPage route shell", () => {
 
     expect(markup).toContain("default · personal@example.com");
     expect(markup).toContain("work · work@example.com");
+    expect(markup).toContain("Shares authorization with Google Sheets");
+    expect(markup).toContain(">Reconnect<");
+    expect(markup).toContain("Authorization settings");
+    expect(markup).toContain("Disconnect");
+    expect(markup).not.toContain('class="form-grid connection-form"');
     expect(markup).toContain("2 connections");
     expect(markup).toContain("Add Connection");
     expect(markup).not.toContain("Reconnect Gmail");
@@ -825,6 +831,26 @@ const providerData: AppData = {
   runtimeTokens: [],
   runs: [],
 };
+
+it("shows the selected Google client beside new connection permissions with one settings action", () => {
+  const config = {
+    ...providerData.oauthConfigs[0]!,
+    clientRef: "work",
+    clientOptions: [
+      {
+        id: "work",
+        name: "Workspace app",
+        clientId: "gmail-client-id",
+        services: ["gmail"],
+        expectedRedirectUri: "http://localhost:3000/oauth/callback",
+      },
+    ],
+  };
+  const markup = renderProvidersPage({ ...providerData, oauthConfigs: [config] }, "/providers/gmail");
+  expect(markup).toContain("Workspace app");
+  expect(markup).toContain('data-scopes="true"');
+  expect(markup.match(/Authorization settings/gi)).toHaveLength(1);
+});
 
 it.each(["local", "saas"])("submits the displayed scopes only for local OAuth: %s", async (source) => {
   const scopes = [

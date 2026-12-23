@@ -321,6 +321,7 @@ export const credentialValidators: CredentialValidators = {
         accountId: profile.email,
         displayName: profile.email,
       },
+      metadata: { currentAccount: profile },
     };
   },
   customCredential: googleServiceAccountValidator(service, gmailOAuthScopes),

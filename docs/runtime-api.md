@@ -690,7 +690,8 @@ These endpoints power the Web Console, examples, and setup scripts:
   token revocation once the local delete has completed. The attempt is best effort; the answer's
   `revoked` says `done`, `failed` (the provider refused or could not be reached; the
   credential is deleted all the same), `unsupported` (no supported revocation protocol, no OAuth token held, or a
-  SaaS connection) or `skipped` (the body did not ask).
+  SaaS connection) or `skipped` (the body did not ask, or another connection of the same
+  [sign-in](credentials.md#connecting-several-services) remains. Only the last disconnect can request revocation).
   Revocation may also invalidate related connections. For Google, it removes the user's granted scopes
   for the project and invalidates tokens for all OAuth clients registered under that project; it is not
   limited to the selected connection or client. See [Google's token revocation documentation](https://developers.google.com/identity/protocols/oauth2/web-server#tokenrevoke).
@@ -703,6 +704,8 @@ These endpoints power the Web Console, examples, and setup scripts:
 - `PUT /api/oauth/configs/:service`
 - `DELETE /api/oauth/configs/:service`
 - `POST /api/oauth/authorizations`
+- `POST /api/oauth/authorizations/batch/preview`
+- `POST /api/oauth/authorizations/batch`
 - `GET /oauth/callback`
 - `GET /api/runtime-tokens`
 - `POST /api/runtime-tokens`

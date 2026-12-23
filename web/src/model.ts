@@ -106,6 +106,10 @@ export interface ConnectionRecord {
   configured?: boolean;
   virtual?: boolean;
   default?: boolean;
+  status?: "active" | "reauth_required";
+  sharedWith?: string[];
+  /** Sign-in that issued the credential. Connections of one sign-in have the same value. */
+  oauthAuthorizationId?: string;
   profile?: Record<string, unknown> | null;
   metadata: Record<string, unknown>;
 }
@@ -156,6 +160,8 @@ export interface SaasProviderConfig {
 }
 
 export interface OAuthConfig {
+  clientRef?: string;
+  clientOptions?: { id: string; name: string; clientId: string; services: string[]; expectedRedirectUri: string }[];
   configSource?: "environment" | "stored" | null;
   missingFields?: string[];
   oauthSource?: OAuthSource;
@@ -167,6 +173,8 @@ export interface OAuthConfig {
   requestedScopes?: string[] | null;
   effectiveScopes?: string[];
   extra?: Record<string, string>;
+  /** Authorization server of the provider, which decides what can share a sign-in. */
+  auth?: { sharedAuthorization?: string };
 }
 
 export interface RuntimeTokenSummary {

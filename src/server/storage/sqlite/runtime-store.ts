@@ -40,6 +40,7 @@ import { SqlConnectionStore } from "../connection-store.ts";
 import { CustomMcpStore } from "../custom-mcp-store.ts";
 import { defaultMigrationSource } from "../migration-source.ts";
 import { SqlOAuthStateStore } from "../oauth-state-store.ts";
+import { SqlProviderClientStore } from "../provider-client-store.ts";
 import {
   listRunLogs,
   parseJson,
@@ -104,6 +105,7 @@ export class SqliteRuntimeDatabase implements RuntimeDatabase {
   readonly connectionRequestStore: ConnectionRequestStore;
   readonly connectionStore: SqlConnectionStore;
   readonly triggerStore: SqlTriggerStore;
+  readonly providerClients: SqlProviderClientStore;
   readonly oauthClientConfigStore: SqliteOAuthClientConfigStore;
   readonly oauthStateStore: SqlOAuthStateStore;
   readonly runtimeTokenStore: SqliteRuntimeTokenStore;
@@ -136,6 +138,7 @@ export class SqliteRuntimeDatabase implements RuntimeDatabase {
     this.connectionStore = new SqlConnectionStore(transaction, this.secretCodec);
     this.triggerStore = new SqlTriggerStore(transaction, this.secretCodec);
     this.saasProjectStore = new SaasProjectStore(transaction, this.secretCodec);
+    this.providerClients = new SqlProviderClientStore(transaction, this.secretCodec);
     this.oauthClientConfigStore = new SqliteOAuthClientConfigStore(this.database, this.secretCodec);
     this.oauthStateStore = new SqlOAuthStateStore(transaction, this.secretCodec);
     this.runtimeTokenStore = new SqliteRuntimeTokenStore(this.database);
@@ -180,6 +183,18 @@ export class SqliteRuntimeDatabase implements RuntimeDatabase {
             value: await nextSecretCodec.encode(await this.secretCodec.decode(readString(row, "return_uri"))),
           })),
       );
+      for (const row of this.database.prepare("select id,value from provider_oauth_clients").all()) {
+        const value = await nextSecretCodec.encode(await this.secretCodec.decode(readString(row, "value")));
+        this.database.prepare("update provider_oauth_clients set value=? where id=?").run(value, readString(row, "id"));
+      }
+      for (const row of this.database
+        .prepare("select id,value from provider_oauth_grants where value is not null")
+        .all()) {
+        const value = await nextSecretCodec.encode(await this.secretCodec.decode(readString(row, "value")));
+        this.database
+          .prepare("update provider_oauth_grants set value = ? where id = ?")
+          .run(value, readString(row, "id"));
+      }
       const triggerSecrets = await Promise.all(
         this.database
           .prepare("select id, value from trigger_subscriptions")
@@ -272,7 +287,9 @@ export class SqliteRuntimeDatabase implements RuntimeDatabase {
       delete from trigger_source_applications;
       delete from trigger_subscriptions;
       delete from connections;
+      delete from provider_oauth_grants;
       delete from oauth_client_configs;
+      delete from provider_oauth_clients;
       delete from oauth_states;
       delete from connection_requests;
       delete from runtime_tokens;
@@ -1248,7 +1265,7 @@ async function setServiceJson(input: SetServiceJsonInput): Promise<void> {
       `
       insert into ${input.table} (service, value, updated_at)
       values (?, ?, ?)
-      on conflict(service) do update set value = excluded.value, updated_at = excluded.updated_at
+      on conflict(service) do update set client_ref=null, value = excluded.value, updated_at = excluded.updated_at
     `,
     )
     .run(input.service, await input.secretCodec.encode(JSON.stringify(input.value)), new Date().toISOString());

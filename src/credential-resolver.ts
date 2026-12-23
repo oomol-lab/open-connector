@@ -2,6 +2,7 @@ import type { IConnectionStore, StoredLocalConnection } from "./connection-store
 import type { ProviderHttpDispatchOptions } from "./core/provider-http-dispatch.ts";
 import type { ResolvedCredential } from "./core/types.ts";
 import type { IOAuthCredentialRefresher } from "./oauth/oauth-credential-refresh-service.ts";
+import type { GrantBinding, GrantReference, ProviderGrantStore } from "./oauth/provider-grant.ts";
 
 import { ConnectionError } from "./connection-error.ts";
 import { measureExecutionPhase } from "./core/execution-timing.ts";
@@ -59,9 +60,97 @@ export class CredentialResolver {
   }
 
   async resolve(connection: StoredLocalConnection): Promise<ResolvedCredential> {
+    if (connection.credential.authType === "oauth_grant") {
+      const grants = this.store.grants;
+      if (!grants) throw new ConnectionError("oauth_refresh_unavailable", "Shared OAuth storage unavailable.");
+      return this.resolveGrant(grants, connection, connection.credential);
+    }
     return connection.credential.authType === "oauth2"
       ? this.resolveOAuthCredential(connection, connection.credential)
       : connection.credential;
+  }
+
+  private async resolveGrant(
+    store: ProviderGrantStore,
+    connection: StoredLocalConnection,
+    ref: GrantReference,
+  ): Promise<OAuthCredential> {
+    const binding: GrantBinding = { id: connection.id, revision: connection.revision, grantId: ref.grantId };
+    const deadline = Date.now() + 35000;
+    let initialRevision: string | undefined;
+    for (;;) {
+      if (this.disconnectingConnections.has(binding.id))
+        throw new ConnectionError("connection_changed", "The connection is being disconnected.");
+      const { credential, revision } = await store.read(binding);
+      initialRevision ??= revision;
+      // A short-lived token may still be inside the early refresh window immediately after rotation.
+      const rotated = revision !== initialRevision;
+      if (!isOAuthCredentialExpired(credential, rotated || !credential.refreshToken ? 0 : undefined)) {
+        return {
+          ...credential,
+          profile: { ...ref.profile, grantedScopes: credential.profile.grantedScopes },
+          metadata: { ...credential.metadata, ...ref.metadata },
+        };
+      }
+      if (!credential.refreshToken) {
+        const owner = crypto.randomUUID();
+        if (await store.acquire(binding, revision, owner))
+          await store.finish(binding.grantId, revision, owner, undefined, true);
+        throw new ConnectionError("oauth_reauth_required", "Reconnect this Google account.");
+      }
+      if (rotated) throw new ConnectionError("oauth_token_expired", "Reconnect this Google account.");
+      const refresher = this.oauthCredentials;
+      if (!refresher || Date.now() >= deadline)
+        throw new ConnectionError("oauth_refresh_unavailable", "Unable to refresh the shared OAuth grant.");
+      const key = JSON.stringify([binding.grantId, revision]);
+      const pending = this.oauthCredentialRefreshes.get(key);
+      if (pending) {
+        await pending;
+        continue;
+      }
+      const refresh = this.refreshGrant(store, binding, revision, credential, connection.service, refresher);
+      this.oauthCredentialRefreshes.set(key, refresh);
+      try {
+        await refresh;
+      } finally {
+        this.oauthCredentialRefreshes.delete(key);
+      }
+      // Re-read the binding after waiting: this member may have been detached or reconnected.
+    }
+  }
+
+  private async refreshGrant(
+    store: ProviderGrantStore,
+    binding: GrantBinding,
+    revision: string,
+    credential: OAuthCredential,
+    service: string,
+    refresher: IOAuthCredentialRefresher,
+  ): Promise<OAuthCredential> {
+    const owner = crypto.randomUUID();
+    if (!(await store.acquire(binding, revision, owner))) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      return credential;
+    }
+    let refreshed: OAuthCredential;
+    try {
+      refreshed = await withProviderHttpDispatchResult(
+        { operation: "oauth", service, connectionId: binding.id },
+        () => refresher.refresh(service, credential),
+        this.providerHttpDispatch,
+      );
+    } catch (error) {
+      await store.finish(
+        binding.grantId,
+        revision,
+        owner,
+        undefined,
+        error instanceof ConnectionError && error.code === "oauth_reauth_required",
+      );
+      throw error;
+    }
+    await store.finish(binding.grantId, revision, owner, refreshed);
+    return refreshed;
   }
 
   /** Read an active refresh before deleting its connection, so revocation can use the rotated token. */

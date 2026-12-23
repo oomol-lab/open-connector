@@ -314,6 +314,88 @@ curl -s -X POST http://localhost:3000/api/oauth/authorizations \
   -d '{"service":"github","connectionName":"work"}'
 ```
 
+### Reusing a Google OAuth client
+
+In the local OAuth settings for Gmail, Google Drive or Google Sheets, select a saved client or
+create a named client. Saving a selection reuses its client ID, secret and callback. Each service
+keeps its own requested scopes. Selecting the same client still starts independent sign-ins by
+default. Sharing a grant requires separate confirmation.
+
+The admin endpoint `GET /api/oauth/configs` lists compatible `clientOptions`. To use one, send
+its `id` as `clientRef` and its matching `clientId` to `PUT /api/oauth/configs/:service`. To
+create a reusable client, supply `clientName`, `clientId` and `clientSecret` instead. Include
+`requestedScopes` to override the target service defaults. A legacy configuration becomes a saved
+client only when selected for reuse or explicitly saved as a named client. Reload the list after
+saving because the selected client now has a persistent ID. Existing token snapshots are unchanged.
+
+To rotate the secret, update a bound service with the same client reference and ID and the new
+secret. New connections using that reference resolve its current secret even if the service later
+switches to another app. Environment clients are read-only and their secrets stay in the deployment.
+Resetting a service unlinks its configuration. Delete an unused stored client through the client
+picker or `DELETE /api/oauth/clients/:id`. A configuration, connection or grant still using the
+client blocks deletion. Upgrade all instances before creating references.
+
+### Connecting Several Services
+
+With at least two configured local OAuth apps, choose **Connect several services** on the Providers page.
+Each service signs in separately by default. The browser continues to the next sign-in after a successful
+callback. If you cancel or a sign-in fails, the earlier sign-ins stay connected. Retry the remaining services.
+
+Admin clients can POST a connection name and a list of up to 32 distinct services to
+`/api/oauth/authorizations/batch`. Use a new name to avoid replacing existing connections.
+Each service accepts `authorizationOptionIds` just like a single authorization.
+
+```json
+{
+  "connectionName": "work",
+  "services": [{ "service": "gmail" }, { "service": "googledrive" }, { "service": "github" }]
+}
+```
+
+To share Google consent, submit that request to `/api/oauth/authorizations/batch/preview` instead,
+adding `"sharedGroups": [["gmail", "googledrive"]]`. Gmail, Google Drive and Google Sheets can share
+one grant for new unscoped connections with matching OAuth client and endpoint settings.
+
+To restore a shared grant, preview the same connection name and **all current members** together.
+The preview marks an existing group with `renewal: true`. Each member keeps its own requested scopes.
+Omitting `authorizationOptionIds` reuses that member's last selection, even when another member
+changes its selection. Renewal combines only current members' scopes, including required scopes.
+Leaving the group does not itself narrow an existing token. Review the preview before confirming.
+
+Older grants may only have a combined scope list. For those members the preview keeps configured
+scopes present in the previous request and adds required scopes. Supply explicit option IDs to
+restore custom selections that cannot be inferred. Successful renewal records the per-service choices.
+The original OAuth client must still be configured
+for all members. Confirm with the same Google account. Successful consent updates the grant in place,
+preserving connection IDs and trigger subscriptions. A changed group, a different account or a
+concurrent refresh can block the update. Preview again after resolving the conflict.
+
+Review each group's `services` and `requestedScopes`. Confirm by sending only
+`{"planId":"<returned planId>"}` to `/api/oauth/authorizations/batch` in the same admin session.
+Open the returned `authorizationUrl`. Each entry of `signIns` lists the services whose connections
+will report its `state` as `oauthAuthorizationId`. Complete the flow within 15 minutes of preview.
+
+**All members receive the combined permissions.** Full Drive access can allow writes to Sheets even if
+Sheets requested only read access. The runtime still enforces connection, action, proxy and trigger policies.
+One shared group commits together after all members verify the same Google identity. A failed group
+creates no local connections and leaves any existing grant unchanged. The third party may still retain your consent.
+For batch callback validation errors, `error.details` lists `connectedServices` (earlier successful
+sign-ins), `failedGroup`, `failedService` when identifiable, and `remainingServices` (not attempted).
+The chain stops on failure. Retry just the failed group and remaining services.
+
+The admin connection list reports sibling services in `sharedWith` while a grant has multiple members.
+Disconnecting one member does not narrow the remaining grant. Reconnecting one member separately
+detaches it. Only the last disconnect can request revocation with `revoke: true`; earlier requests report
+`skipped` and do not schedule future revocation. Google revocation can affect other sign-ins under
+the same Google Cloud project. Even after a member detaches, the runtime skips remote revocation
+when another local Google OAuth connection has the same subject or either subject is unknown.
+This conservative check spans client IDs because they do not establish project isolation.
+It cannot detect connections outside this runtime. Default disconnect only removes local access.
+
+Apply the provider grant migration and upgrade every instance before creating shared connections.
+Existing credentials need no conversion. Before downgrading to a version without grant support,
+reconnect shared services separately or remove them and verify no grant references remain.
+
 Protect the selected runtime database like any other store containing API keys or OAuth tokens.
 
 ## Selecting A Connection For Execution
