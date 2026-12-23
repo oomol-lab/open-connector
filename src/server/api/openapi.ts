@@ -512,6 +512,7 @@ export function createOpenApiDocument(options: OpenApiDocumentOptions = {}): Ope
       delete: {
         tags: ["OAuth"],
         summary: "Delete an unused reusable OAuth client.",
+        parameters: [{ name: "id", in: "path", required: true, schema: jsonSchema.string() }],
         responses: {
           200: jsonResponse(jsonSchema.requiredObject("Deleted client", { id: jsonSchema.string() })),
           400: jsonResponse({ $ref: "#/components/schemas/ErrorResponse" }),

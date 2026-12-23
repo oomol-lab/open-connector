@@ -132,6 +132,18 @@ export function connectionStoreTests(getDatabase: () => RuntimeDatabase): void {
     }
   });
 
+  it("marks the entire expired grant for reauthorization when no refresh token remains", async () => {
+    const { store, grants, first, last, token } = await shared();
+    const { revision } = await grants.read(first);
+    expect(await grants.acquire(first, revision, "rotate")).toBe(true);
+    expect(await grants.finish(first.grantId, revision, "rotate", { ...token, refreshToken: undefined })).toBe(true);
+    await expect(new CredentialResolver({ store }).resolve(first)).rejects.toMatchObject({
+      code: "oauth_reauth_required",
+    });
+    for (const row of [first, last])
+      expect((await store.getById(row.id))?.credential).toMatchObject({ metadata: { oauthReauthRequired: true } });
+  });
+
   it("shares one refresh across resolvers and returns each member's own profile", async () => {
     const { store, first, last, token } = await shared();
     const refresh = vi.fn(async () => ({

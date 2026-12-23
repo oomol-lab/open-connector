@@ -300,7 +300,7 @@ export function OAuthSourceForm(props: OAuthSourceFormProps): ReactNode {
     }
   }
   const config = configs.find((item) => item.id === selected);
-  const localOnly = !saved && !selected && configs.length === 0 && !loadError;
+  const localOnly = !saved && !selected && configs.length === 0 && !loadError && !(loading && reload > 0);
   const sourceSettings = (
     <form className="grid min-w-0 gap-2" onSubmit={(event) => void save(event)}>
       {!localOnly ? (
@@ -402,7 +402,7 @@ export function OAuthSourceForm(props: OAuthSourceFormProps): ReactNode {
   return (
     <>
       {localOnly ? (
-        <details className="group min-w-0 rounded-md border bg-muted/30">
+        <details open={reload > 0} className="group min-w-0 rounded-md border bg-muted/30">
           <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2.5 text-sm [&::-webkit-details-marker]:hidden">
             <Monitor className="size-4 shrink-0 text-muted-foreground" />
             <span className="font-medium">{t("saas.defaultSource")}</span>

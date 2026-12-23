@@ -85,15 +85,20 @@ export class CredentialResolver {
       initialRevision ??= revision;
       // A short-lived token may still be inside the early refresh window immediately after rotation.
       const rotated = revision !== initialRevision;
-      if (!isOAuthCredentialExpired(credential, rotated ? 0 : undefined)) {
+      if (!isOAuthCredentialExpired(credential, rotated || !credential.refreshToken ? 0 : undefined)) {
         return {
           ...credential,
           profile: { ...ref.profile, grantedScopes: credential.profile.grantedScopes },
           metadata: { ...credential.metadata, ...ref.metadata },
         };
       }
-      if (rotated || !credential.refreshToken)
-        throw new ConnectionError("oauth_token_expired", "Reconnect this Google account.");
+      if (!credential.refreshToken) {
+        const owner = crypto.randomUUID();
+        if (await store.acquire(binding, revision, owner))
+          await store.finish(binding.grantId, revision, owner, undefined, true);
+        throw new ConnectionError("oauth_reauth_required", "Reconnect this Google account.");
+      }
+      if (rotated) throw new ConnectionError("oauth_token_expired", "Reconnect this Google account.");
       const refresher = this.oauthCredentials;
       if (!refresher || Date.now() >= deadline)
         throw new ConnectionError("oauth_refresh_unavailable", "Unable to refresh the shared OAuth grant.");
