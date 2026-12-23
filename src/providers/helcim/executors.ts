@@ -3,30 +3,47 @@ import type { ApiKeyProviderContext, ProviderActionHandlers, ProviderRuntimeHand
 
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
-import { ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
+import {
+  ProviderRequestError,
+  providerResponseError,
+  providerUserAgent,
+  readProviderErrorBody,
+  runProviderRequest,
+} from "../provider-runtime.ts";
 
 const baseUrl = "https://api.helcim.com/v2";
 async function request(
   input: Record<string, unknown>,
   context: Parameters<Parameters<typeof defineApiKeyProviderExecutors>[1][string]>[1],
   method: string,
-  path: string,
+  path: string | URL,
 ): Promise<unknown> {
-  const response = await context.fetcher(new URL(path, `${baseUrl}/`), {
-    method,
-    headers: {
-      "accept": "application/json",
-      "api-token": context.apiKey,
-      "content-type": "application/json",
-      "user-agent": providerUserAgent,
-    },
-    body: method === "GET" ? undefined : JSON.stringify(input),
-    signal: context.signal,
+  return runProviderRequest({ label: "Helcim", signal: context.signal }, async (signal) => {
+    const response = await context.fetcher(new URL(path, `${baseUrl}/`), {
+      method,
+      headers: {
+        "accept": "application/json",
+        "api-token": context.apiKey,
+        "content-type": "application/json",
+        "user-agent": providerUserAgent,
+      },
+      body: method === "GET" ? undefined : JSON.stringify(input),
+      signal,
+    });
+    if (!response.ok)
+      throw new ProviderRequestError(
+        response.status,
+        `Helcim request failed with status ${response.status}`,
+        await readProviderErrorBody(response, "Helcim", signal),
+      );
+    try {
+      return await response.json();
+    } catch (error) {
+      // Aborts and broken bodies are left to runProviderRequest.
+      if (!(error instanceof SyntaxError)) throw error;
+      throw providerResponseError("Helcim returned invalid JSON");
+    }
   });
-  const payload = await response.json().catch(() => null);
-  if (!response.ok)
-    throw new ProviderRequestError(response.status, `Helcim request failed with status ${response.status}`, payload);
-  return payload;
 }
 const handlers: ProviderActionHandlers<"helcim", ProviderRuntimeHandler<ApiKeyProviderContext>> = {
   async list_customers(input, context) {
@@ -34,10 +51,7 @@ const handlers: ProviderActionHandlers<"helcim", ProviderRuntimeHandler<ApiKeyPr
     for (const [key, value] of Object.entries(input))
       if (value !== undefined)
         url.searchParams.set(key, key === "includeCards" ? (value ? "yes" : "no") : String(value));
-    const response = await context.fetcher(url, { headers: { "api-token": context.apiKey }, signal: context.signal });
-    const payload = await response.json();
-    if (!response.ok) throw new ProviderRequestError(response.status, "Helcim list customers failed", payload);
-    return { customers: payload };
+    return { customers: await request({}, context, "GET", url) };
   },
   async get_customer(input, context) {
     return { customer: await request({}, context, "GET", `customers/${input.customerId}`) };
