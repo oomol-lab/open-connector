@@ -8,7 +8,7 @@ export interface OptionalOAuthScopes {
 }
 
 const basicScope =
-  /^(openid|email|profile|offline|offline[_.]access|refresh_token|User\.Read|https:\/\/www\.googleapis\.com\/auth\/userinfo\..+)$/;
+  /^(openid|email|profile|offline|offline[_.]access|refresh_token|User\.Read|user:email|identity|user_info|USER_INFO|https:\/\/www\.googleapis\.com\/auth\/userinfo\..+)$/;
 const writeWord =
   /^(write|readwrite|rw|manage|edit|modify|admin|create|add|update|delete|remove|send|post|publish|reply|upload|import|invite|approve|execute|run|control|full)$/;
 const readWord = /^(read|readonly|r|search|history|retrieve)$/;

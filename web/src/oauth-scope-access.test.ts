@@ -5,6 +5,8 @@ it.each([
   ["openid", "basic"],
   ["offline_access", "basic"],
   ["User.Read", "basic"],
+  ["user:email", "basic"],
+  ["identity", "basic"],
   ["https://www.googleapis.com/auth/gmail.readonly", "read"],
   ["https://www.googleapis.com/auth/devstorage.read_only", "read"],
   ["Mail.Read", "read"],
