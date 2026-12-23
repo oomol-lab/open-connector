@@ -1,4 +1,5 @@
 import type { CustomProvider } from "../provider.ts";
+import type { CloudflareExecutionContext } from "./cloudflare.ts";
 import type {
   AssetsBinding,
   D1DatabaseBinding,
@@ -114,6 +115,19 @@ describe("cloudflare worker", () => {
     // The waited promise is the memoized boot promise itself, so the creating invocation stays alive
     // until the application exists and the isolate-level cache slot can never hold a dead promise.
     await expect(Promise.resolve(bootPromises[0])).resolves.toMatchObject({ app: expect.anything() });
+  });
+
+  it("boots and serves repeat requests when called without an execution context", async () => {
+    const env = createEnv();
+    // The OAuth RuntimeHandler invokes fetchRuntime with (request, env) only, which is why its ctx
+    // parameter is optional. The top-level fetch always receives a ctx from the runtime, so the
+    // test passes undefined explicitly to pin that ctx-less call shape: boot must still succeed,
+    // and the memoized slot must keep serving later requests for the same origin.
+    const noContext = undefined as unknown as CloudflareExecutionContext;
+    const first = await worker.fetch(new Request("https://no-ctx-boot.example.com/health"), env, noContext);
+    expect(first.status).toBe(200);
+    const second = await worker.fetch(new Request("https://no-ctx-boot.example.com/health"), env, noContext);
+    expect(second.status).toBe(200);
   });
 
   it.each(["", " ", "\t\n"])(
