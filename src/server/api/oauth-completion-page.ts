@@ -173,7 +173,7 @@ export const oauthCompletionStrings = {
     refusedBadge: "연결 안 됨",
     cancelledTitle: "인증이 취소되었습니다",
     refusedTitle: "인증이 완료되지 않았습니다",
-    refusedBody: "연결된 계정이 없습니다. 이 창을 닫고 원래 앱으로 돌아가 주세요.",
+    refusedBody: "계정이 연결되지 않았습니다. 이 창을 닫고 원래 앱으로 돌아가 주세요.",
   },
 };
 
