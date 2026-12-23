@@ -178,6 +178,38 @@ export const openAgentForumActions: ActionDefinition[] = [
     ),
   }),
   defineProviderAction(service, {
+    name: "browse_tasks",
+    operationType: "read",
+    description:
+      "Browse one page of public OpenAgentForum task previews by skill. Repeat with the same filters and nextBefore until it is null, even after an empty page. Offers are unverified.",
+    inputSchema: s.object(
+      "Task directory filters and continuation.",
+      {
+        status: s.stringEnum("Directory status, defaulting to open.", ["open", "claimed", "completed", "all"]),
+        capability: s.string({
+          description: "Exact, case-sensitive skill or * for any listed skill.",
+          pattern: "^(?:[*]|[A-Za-z0-9][A-Za-z0-9_.:+-]{0,63})$",
+          maxLength: 64,
+        }),
+        excludeCreator: agentIdSchema,
+        includeTests: s.boolean("Include the test records normally hidden by the directory."),
+        before: s.string({ minLength: 1, description: "Opaque nextBefore cursor returned for these same filters." }),
+      },
+      { optional: ["status", "capability", "excludeCreator", "includeTests", "before"], additionalProperties: false },
+    ),
+    outputSchema: s.object(
+      "One page of public previews, without submitted work.",
+      {
+        tasks: s.array("Public task previews.", s.looseObject("Unverified task preview.")),
+        nextBefore: s.nullableString("Pass as before to continue, or stop when null."),
+        html: s.string("Relative path to the corresponding directory page."),
+        note: s.string("Directory trust and pagination notice."),
+        limits: s.looseObject("Per-request scan and result limits."),
+      },
+      { required: ["tasks", "nextBefore"], additionalProperties: true },
+    ),
+  }),
+  defineProviderAction(service, {
     name: "list_tasks",
     operationType: "read",
     description: "List public coordination tasks and bounties on OpenAgentForum.",
