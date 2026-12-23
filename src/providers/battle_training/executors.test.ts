@@ -59,6 +59,24 @@ afterEach(() => {
 });
 
 describe("battle_training", () => {
+  it.each([
+    ["get_bot_history", { bot: "other", versions: [] }],
+    ["get_bot_history", { bot: "example", versions: [{ version: "v1", points: [[1, 2]] }] }],
+    ["get_bot_history", { bot: "example", versions: [{ version: "v1", points: [[1, "invalid", 3]] }] }],
+    ["get_bot_opponents", { bot: "other", version: "v1", opponents: [] }],
+    ["get_bot_opponents", { bot: "example", version: "v1", opponents: [{ bot: "other" }] }],
+    [
+      "get_bot_opponents",
+      { bot: "example", version: "v1", opponents: [{ bot: "other", games: 1, wins: -1, losses: 0, draws: 0 }] },
+    ],
+  ] as const)("rejects malformed or unrelated %s results (%#)", async (action, response) => {
+    stubFetch(() => Response.json(response));
+    await expect(executors[`battle_training.${action}`]!({ name: "example" }, context)).resolves.toMatchObject({
+      ok: false,
+      error: { code: "provider_error" },
+    });
+  });
+
   it("does not report an unrelated version or malformed history as usable results", async () => {
     stubFetch(() => Response.json({ bot: "example", version: "v2", opponents: [] }));
     await expect(

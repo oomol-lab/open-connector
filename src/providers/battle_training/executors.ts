@@ -2,7 +2,7 @@ import type { CredentialValidators, ProviderExecutors } from "../../core/types.t
 import type { ProviderRequestPhase } from "../http-json-runtime.ts";
 import type { ApiKeyProviderContext, ProviderActionHandlers, ProviderRuntimeHandler } from "../provider-executors.ts";
 
-import { optionalRecord, optionalString } from "../../core/cast.ts";
+import { optionalRecord, optionalString, requiredArray } from "../../core/cast.ts";
 import { createJsonRequestError, definedBody, objectPayload, requestJson } from "../http-json-runtime.ts";
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import {
@@ -11,6 +11,8 @@ import {
   providerResponseError,
   readProviderErrorBody,
   requiredInputString,
+  requiredResponseRecord,
+  requiredResponseString,
   runProviderRequest,
   withRetryAfterSeconds,
 } from "../provider-runtime.ts";
@@ -99,31 +101,45 @@ const handlers: ProviderActionHandlers<typeof service, ProviderRuntimeHandler<Ap
     return result;
   },
   async get_bot_history(input, context) {
-    const name = encodeNonDotPathSegment(requiredInputString(input.name, "name"));
-    const result = await requestBattleTraining(context, { path: `/bots/${name}/history` });
-    if (!optionalString(result.bot) || !Array.isArray(result.versions)) {
-      throw providerResponseError("battle.training history is missing a bot name or versions array");
+    const name = requiredInputString(input.name, "name");
+    const result = await requestBattleTraining(context, { path: `/bots/${encodeNonDotPathSegment(name)}/history` });
+    if (result.bot !== name) {
+      throw providerResponseError("battle.training history does not match the requested bot");
     }
-    for (const item of result.versions) {
-      const series = optionalRecord(item);
-      if (!optionalString(series?.version) || !Array.isArray(series?.points)) {
-        throw providerResponseError("battle.training history contains an incomplete version series");
+    for (const item of requiredArray(result.versions, "versions", providerResponseError)) {
+      const series = requiredResponseRecord(item, "version series");
+      requiredResponseString(series.version, "version");
+      for (const point of requiredArray(series.points, "points", providerResponseError)) {
+        if (!Array.isArray(point) || point.length !== 3 || !point.every(Number.isFinite)) {
+          throw providerResponseError("battle.training rating observations must contain three numbers");
+        }
       }
     }
     return result;
   },
   async get_bot_opponents(input, context) {
-    const name = encodeNonDotPathSegment(requiredInputString(input.name, "name"));
+    const name = requiredInputString(input.name, "name");
     const version = input.version === undefined ? undefined : requiredInputString(input.version, "version");
     const result = await requestBattleTraining(context, {
-      path: `/bots/${name}/opponents`,
+      path: `/bots/${encodeNonDotPathSegment(name)}/opponents`,
       query: { version },
     });
-    if (!optionalString(result.bot) || !optionalString(result.version) || !Array.isArray(result.opponents)) {
-      throw providerResponseError("battle.training opponent records are missing a bot, version or opponents array");
+    if (result.bot !== name) {
+      throw providerResponseError("battle.training opponent records do not match the requested bot");
     }
-    if (version !== undefined && result.version !== version) {
+    const selected = requiredResponseString(result.version, "version");
+    if (version !== undefined && selected !== version) {
       throw providerResponseError("battle.training returned results for a different controller version");
+    }
+    for (const item of requiredArray(result.opponents, "opponents", providerResponseError)) {
+      const opponent = requiredResponseRecord(item, "opponent");
+      requiredResponseString(opponent.bot, "opponent name");
+      for (const field of ["games", "wins", "losses", "draws"]) {
+        const count = opponent[field];
+        if (typeof count !== "number" || !Number.isSafeInteger(count) || count < 0) {
+          throw providerResponseError(`battle.training opponent ${field} must be a non-negative integer`);
+        }
+      }
     }
     return result;
   },

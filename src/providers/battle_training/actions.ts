@@ -182,7 +182,7 @@ export const battleTrainingActions: ActionDefinition[] = [
               losses: s.integer("Losses."),
               draws: s.integer("Draws."),
             },
-            { required: ["bot"], additionalProperties: true },
+            { required: ["bot", "games", "wins", "losses", "draws"], additionalProperties: true },
           ),
         ),
       },
