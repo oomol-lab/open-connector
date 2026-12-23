@@ -16,6 +16,8 @@ it.each([
   ["Files.ReadWrite", "write"],
   ["rw_organization_admin", "write"],
   ["repo", "write"],
+  ["content:read_publish", "write"],
+  ["read_and_upload_files", "write"],
 ])("classifies %s as %s", (scope, access) => {
   expect(oauthScopeAccess(scope)).toBe(access);
 });
