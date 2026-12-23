@@ -40,6 +40,7 @@ import { Link, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { defaultMarketplaceDiscoveryUrl, isDefaultMarketplace } from "../../src/marketplace/default-marketplace";
 import { apiDelete, apiPost, apiPut } from "./api";
+import { ConnectServices } from "./connect-services";
 import { CredentialInput } from "./credential-input";
 import { AddCustomMcp, CustomMcpSettings } from "./custom-mcp";
 import { DefaultMarketplaceCatalog } from "./default-marketplace-catalog";
@@ -465,7 +466,10 @@ function ProviderBrowser(props: ProviderBrowserProps): ReactNode {
             {t("providers.views.manage")} <span className="provider-view-count">{managedProviders.length}</span>
           </TabsTrigger>
         </TabsList>
-        <AddCustomMcp onRefresh={props.onRefresh} />
+        <div className="provider-browser-toolbar-actions">
+          <ConnectServices data={props.data} onRefresh={props.onRefresh} />
+          <AddCustomMcp onRefresh={props.onRefresh} />
+        </div>
       </div>
       {showHostedCard ? (
         <div className="provider-hosted-section">

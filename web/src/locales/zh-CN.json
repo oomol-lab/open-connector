@@ -442,6 +442,18 @@
       "individual": "逐项选择权限",
       "none": "未选择任何权限，提供商可能会拒绝此请求。"
     },
+    "connectServices": {
+      "title": "连接多个服务",
+      "description": "选择每个服务可以执行的操作，然后在同一窗口中为每个分组或服务登录一次。",
+      "service": "服务",
+      "oneSignIn": "{{vendor}}（只需登录一次）",
+      "separateSignIns": "每个服务单独登录",
+      "sharedPermissions": "通过一次登录连接的服务共享权限，每个服务都可以使用你在该分组中选择的全部权限。",
+      "replaces": "已连接，选择后将替换现有连接。",
+      "submit": "连接所选服务（{{count}}）",
+      "progress": "已连接 {{connected}} / {{total}}，请在另一个窗口中完成登录，或重新连接剩余的服务。",
+      "done": "所选服务已全部连接。"
+    },
     "execution": {
       "executable": "可执行",
       "catalogOnly": "仅目录"

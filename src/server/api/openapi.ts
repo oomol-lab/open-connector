@@ -503,6 +503,7 @@ export function createOpenApiDocument(options: OpenApiDocumentOptions = {}): Ope
     }),
     "/api/oauth/configs/{service}": createOAuthConfigPath(),
     "/api/oauth/authorizations": createOAuthAuthorizationPath(),
+    "/api/oauth/authorizations/batch": createOAuthAuthorizationBatchPath(),
     "/api/runtime-tokens": createRuntimeTokensPath(),
     "/api/runtime-tokens/{id}": createRuntimeTokenPath(),
     "/api/oauth-clients": createOAuthClientsPath(),
@@ -2030,7 +2031,7 @@ function createConnectionPath(): Record<string, unknown> {
                 service: jsonSchema.string(),
                 configured: { const: false, type: "boolean" },
                 revoked: jsonSchema.stringEnum(
-                  "What the disconnect did about token revocation at the provider: done (the provider accepted the revocation request), failed (it refused or could not be reached; the credential is deleted here regardless), unsupported (no supported revocation protocol, no OAuth token held, or a SaaS connection) or skipped (the request body did not set revoke: true, the default).",
+                  "What the disconnect did about token revocation at the provider: done (the provider accepted the revocation request), failed (it refused or could not be reached; the credential is deleted here regardless), unsupported (no supported revocation protocol, no OAuth token held, or a SaaS connection) or skipped (the request body did not set revoke: true, the default, or another connection of the same sign-in remains).",
                   ["done", "failed", "unsupported", "skipped"],
                 ),
               },
@@ -2041,6 +2042,71 @@ function createConnectionPath(): Record<string, unknown> {
             ),
           ],
         }),
+        404: jsonResponse({ $ref: "#/components/schemas/ErrorResponse" }),
+      },
+    },
+  };
+}
+
+function createOAuthAuthorizationBatchPath(): Record<string, unknown> {
+  return {
+    post: {
+      tags: ["OAuth"],
+      summary: "Connect several services from one browser window.",
+      description:
+        "Services that use the same OAuth client of Google or Microsoft connect with one sign-in: the request asks for all their scopes, and every connection holds the same token. Every other service gets its own sign-in, which the callback of the previous one redirects to.",
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: jsonSchema.object(
+              {
+                services: jsonSchema.array(
+                  jsonSchema.object(
+                    {
+                      service: jsonSchema.string({ description: "Provider service identifier." }),
+                      authorizationOptionIds: jsonSchema.array(jsonSchema.string(), {
+                        description: "Scopes to request. Omit to request the scopes configured for the service.",
+                      }),
+                    },
+                    { required: ["service"] },
+                  ),
+                  { description: "Services to connect, each at most once." },
+                ),
+                connectionName: jsonSchema.string({
+                  description: "Name of every connection. Defaults to default.",
+                }),
+              },
+              { required: ["services"], description: "OAuth batch authorization request." },
+            ),
+          },
+        },
+      },
+      responses: {
+        200: jsonResponse(
+          jsonSchema.object(
+            {
+              authorizationUrl: jsonSchema.string({ description: "URL of the first sign-in." }),
+              signIns: jsonSchema.array(
+                jsonSchema.object(
+                  {
+                    state: jsonSchema.string({
+                      description: "Reported as oauthAuthorizationId by the connections this sign-in creates.",
+                    }),
+                    services: jsonSchema.array(jsonSchema.string()),
+                  },
+                  { required: ["state", "services"] },
+                ),
+                { description: "Sign-ins in the order the browser goes through them." },
+              ),
+            },
+            {
+              required: ["authorizationUrl", "signIns"],
+              description: "OAuth batch authorization start response.",
+            },
+          ),
+        ),
+        400: jsonResponse({ $ref: "#/components/schemas/ErrorResponse" }),
         404: jsonResponse({ $ref: "#/components/schemas/ErrorResponse" }),
       },
     },
