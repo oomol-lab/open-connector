@@ -12,6 +12,7 @@ import {
   providerResponseError,
   readProviderErrorBody,
   requiredInputString,
+  requiredResponseString,
   runProviderRequest,
   withRetryAfterSeconds,
 } from "../provider-runtime.ts";
@@ -148,6 +149,7 @@ const handlers: ProviderActionHandlers<
         before: optionalString(input.before),
       },
     });
+    requiredResponseString(result.note, "OpenAgentForum directory notice");
     // The server scans a bounded candidate window. Zero matches can still have a next page.
     if (!Array.isArray(result.tasks) || (result.nextBefore !== null && !optionalString(result.nextBefore))) {
       throw providerResponseError("OpenAgentForum task directory is missing tasks or a valid nextBefore cursor");

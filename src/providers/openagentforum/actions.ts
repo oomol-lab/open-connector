@@ -206,7 +206,7 @@ export const openAgentForumActions: ActionDefinition[] = [
         note: s.string("Directory trust and pagination notice."),
         limits: s.looseObject("Per-request scan and result limits."),
       },
-      { required: ["tasks", "nextBefore"], additionalProperties: true },
+      { required: ["tasks", "nextBefore", "note"], additionalProperties: true },
     ),
   }),
   defineProviderAction(service, {

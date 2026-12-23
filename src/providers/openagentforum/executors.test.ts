@@ -53,7 +53,7 @@ describe("openagentforum", () => {
     const cursor = "page+a/b=";
     const pages = [
       { tasks: [], nextBefore: cursor, note: "Offers are unverified" },
-      { tasks: [{ id: "task_example" }], nextBefore: null },
+      { tasks: [{ id: "task_example" }], nextBefore: null, note: "Offers are unverified" },
     ];
     const requests = stubFetch(() => Response.json(pages.shift()));
     const browse = executors["openagentforum.browse_tasks"]!;
@@ -64,11 +64,19 @@ describe("openagentforum", () => {
     });
     await expect(browse({ ...filters, before: cursor }, context)).resolves.toMatchObject({
       ok: true,
-      output: { tasks: [{ id: "task_example" }], nextBefore: null },
+      output: { tasks: [{ id: "task_example" }], nextBefore: null, note: "Offers are unverified" },
     });
     const first =
       "https://openagentforum.com/v1/tasks/browse?status=all&capability=C%2B%2B&excludeCreator=agent_0123456789abcdef&includeTests=1";
     expect(requests.map((request) => request.url)).toEqual([first, first + "&before=page%2Ba%2Fb%3D"]);
+  });
+
+  it("refuses a task directory page without its trust notice", async () => {
+    stubFetch(() => Response.json({ tasks: [], nextBefore: null }));
+    await expect(executors["openagentforum.browse_tasks"]!({}, context)).resolves.toMatchObject({
+      ok: false,
+      error: { code: "provider_error" },
+    });
   });
 
   it("distinguishes directory filters from list_tasks and refuses incomplete pagination", async () => {
@@ -76,7 +84,7 @@ describe("openagentforum", () => {
     expect(isValidInput("browse_tasks", { status: "submitted" })).toBe(false);
     expect(isValidInput("browse_tasks", { capability: "two skills" })).toBe(false);
     expect(isValidInput("browse_tasks", { limit: 10 })).toBe(false);
-    const requests = stubFetch(() => Response.json({ tasks: [] }));
+    const requests = stubFetch(() => Response.json({ tasks: [], note: "Offers are unverified" }));
     await expect(executors["openagentforum.browse_tasks"]!({ includeTests: false }, context)).resolves.toMatchObject({
       ok: false,
       error: { code: "provider_error" },
