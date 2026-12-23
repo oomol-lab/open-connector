@@ -23,6 +23,7 @@ import type {
 } from "./core/types.ts";
 import type { MarketplacePricing, MarketplaceService } from "./marketplace/marketplace-service.ts";
 import type { IOAuthCredentialRefresher, OAuthRevocationOutcome } from "./oauth/oauth-credential-refresh-service.ts";
+import type { GrantMember } from "./oauth/provider-grant.ts";
 import type { IProviderLoader } from "./providers/provider-loader.ts";
 
 import { ConnectionError } from "./connection-error.ts";
@@ -31,6 +32,7 @@ import { normalizeCredentialValues } from "./core/credential-fields.ts";
 import { apiKeyCredentialFields } from "./core/provider-setup.ts";
 import { CredentialResolver, isOAuthCredentialExpired } from "./credential-resolver.ts";
 import { readOAuthScopes } from "./oauth/oauth-scopes.ts";
+import { GrantRefreshInProgress } from "./oauth/provider-grant.ts";
 import {
   providerFetch,
   ProviderDispatchRequestError,
@@ -102,7 +104,6 @@ interface DisconnectOptions {
    * `false` (the default) deletes the credential alone and answers `skipped` —
    * the right call when another connection of the same account shares the
    * grant at the provider, where revoking would end the one that stays.
-   * Connections of the same sign-in are detected: revoking waits for the last one.
    */
   revoke?: boolean;
   /** Only disconnect a connection of this scope: a row of another scope is never read, revoked or deleted. */
@@ -189,7 +190,33 @@ export class ConnectionService {
 
   /** `within` limits every lookup to one scope; omit it only for operator views. */
   async listConnections(services?: ReadonlySet<string>, within?: ScopeFilter): Promise<ConnectionSummary[]> {
-    const configured = await this.store.list(within);
+    return this.summarizeConnections(await this.store.list(within), services, within);
+  }
+
+  async listConsoleConnections(): Promise<ConnectionSummary[]> {
+    const rows = await this.store.list();
+    const groups = new Map<string, string[]>();
+    const byId = new Map<string, string[]>();
+    for (const row of rows) {
+      if (row.source === "saas" || row.credential.authType !== "oauth_grant") continue;
+      const { grantId } = row.credential;
+      const services = groups.get(grantId) ?? [];
+      services.push(row.service);
+      groups.set(grantId, services);
+      byId.set(row.id, services);
+    }
+    const summaries = await this.summarizeConnections(rows);
+    return summaries.map((summary) => {
+      const siblings = byId.get(summary.id)?.filter((service) => service !== summary.service);
+      return siblings?.length ? { ...summary, sharedWith: siblings } : summary;
+    });
+  }
+
+  private async summarizeConnections(
+    configured: StoredConnection[],
+    services?: ReadonlySet<string>,
+    within?: ScopeFilter,
+  ): Promise<ConnectionSummary[]> {
     const configuredByService = new Map<string, StoredConnection[]>();
     for (const connection of configured) {
       if (services && !services.has(connection.service)) continue;
@@ -467,6 +494,43 @@ export class ConnectionService {
     );
   }
 
+  async assertNewGrantMember(service: string, name?: string): Promise<void> {
+    if (!this.store.grants) throw new ConnectionError("oauth_refresh_unavailable", "Shared OAuth storage unavailable.");
+    if (await this.store.get(service, normalizeConnectionName(name)))
+      throw new ConnectionError("connection_changed", "Shared sign-in requires a new connection name.");
+  }
+
+  async saveGrant(credential: OAuthCredential, members: GrantMember[]): Promise<void> {
+    if (!this.store.grants) throw new ConnectionError("oauth_refresh_unavailable", "Shared OAuth storage unavailable.");
+    const ids = await this.store.grants.create(credential, members);
+    if (!this.onConnected) return;
+    await Promise.all(
+      ids.map(async (id, index) => {
+        const member = members[index]!;
+        try {
+          const resolved = {
+            ...credential,
+            profile: member.profile,
+            metadata: {
+              ...credential.metadata,
+              providerAccountVerified: true,
+              currentAccount: { sub: member.subject },
+            },
+          };
+          await this.onConnected!(
+            this.createStoredConnectionSummary(this.getProvider(member.service), id, member.name, resolved),
+            resolved,
+          );
+        } catch {
+          this.logger?.warn(
+            { service: member.service, connectionId: id },
+            "OAuth connection committed but notification failed",
+          );
+        }
+      }),
+    );
+  }
+
   /** The facts a runtime grant is checked against, for callers that only hold a connection id. */
   async getConnectionGrantTarget(id: string): Promise<ConnectionGrantTarget> {
     const stored = await this.store.getById(id);
@@ -608,7 +672,10 @@ export class ConnectionService {
       stored.credential,
       stored.scope,
     );
-    await this.onConnected(summary, stored.credential);
+    await this.onConnected(
+      summary,
+      stored.credential.authType === "oauth_grant" ? await this.credentials.resolve(stored) : stored.credential,
+    );
   }
 
   private async replaceCredential(
@@ -662,9 +729,28 @@ export class ConnectionService {
           stored = current;
         }
       }
-      await this.store.delete(service, connectionName, stored);
-      const revoked =
-        options.revoke !== true ? "skipped" : await this.revokeDeletedCredential(service, connectionName, stored);
+      const reference = stored?.credential?.authType === "oauth_grant" ? stored.credential : undefined;
+      const owner = reference && options.revoke ? crypto.randomUUID() : undefined;
+      // Retry only contention with the last member's refresh. Keep the original binding fence.
+      for (let attempt = 0; ; attempt++) {
+        try {
+          await this.store.delete(service, connectionName, stored, owner);
+          break;
+        } catch (error) {
+          if (!(error instanceof GrantRefreshInProgress) || attempt >= 5) throw error;
+          await new Promise((resolve) => setTimeout(resolve, 100 * 2 ** attempt));
+        }
+      }
+      let revoked: OAuthRevocationOutcome = "skipped";
+      if (owner && reference && this.store.grants) {
+        const grant = await this.store.grants.revoking(reference.grantId, owner);
+        if (grant) {
+          revoked = await this.revokeDeletedCredential(service, connectionName, grant);
+          await this.store.grants.revoked(reference.grantId, owner, revoked === "failed");
+        }
+      } else if (options.revoke === true) {
+        revoked = await this.revokeDeletedCredential(service, connectionName, stored?.credential);
+      }
       const provider = this.catalog.providers.find((provider) => provider.service === service);
       if (provider && this.supportsAuth(provider, "no_auth")) {
         return { ...(await this.connectWithoutAuth(service, { connectionName })), revoked };
@@ -677,22 +763,10 @@ export class ConnectionService {
   /** End a grant that was issued but never stored, such as one whose scope was deleted during authorization. */
   async revokeUnstoredCredential(service: string, credential: OAuthCredential): Promise<void> {
     try {
-      if (await this.isSignInInUse(credential)) return;
       await this.oauthCredentials?.revoke?.(service, credential);
     } catch (error) {
       this.logger?.warn({ service, error: describeError(error) }, "oauth token revocation failed");
     }
-  }
-
-  /** Whether another stored connection holds the token of the same sign-in, which revoking would end. */
-  private async isSignInInUse({ metadata: { oauthAuthorizationId } }: OAuthCredential): Promise<boolean> {
-    if (!oauthAuthorizationId) return false;
-    return (await this.store.list()).some(
-      (connection) =>
-        connection.source !== "saas" &&
-        connection.credential.authType === "oauth2" &&
-        connection.credential.metadata.oauthAuthorizationId === oauthAuthorizationId,
-    );
   }
 
   /**
@@ -704,22 +778,18 @@ export class ConnectionService {
   private async revokeDeletedCredential(
     service: string,
     connectionName: string,
-    stored: StoredConnection | undefined,
+    credential: StoredLocalConnection["credential"] | undefined,
   ): Promise<OAuthRevocationOutcome> {
     const refresher = this.oauthCredentials;
     if (!refresher?.revoke) {
       return "unsupported";
     }
     const logContext = { service, connectionName };
-    if (!stored || stored.source === "saas" || stored.credential.authType !== "oauth2") {
+    if (credential?.authType !== "oauth2") {
       return "unsupported";
     }
     try {
-      if (await this.isSignInInUse(stored.credential)) {
-        this.logger?.info({ ...logContext, revoked: "skipped" }, "oauth grant kept for another connection");
-        return "skipped";
-      }
-      const outcome = await refresher.revoke(service, stored.credential);
+      const outcome = await refresher.revoke(service, credential);
       this.logger?.info({ ...logContext, revoked: outcome }, "oauth token revocation completed");
       return outcome;
     } catch (error) {
@@ -739,7 +809,7 @@ export class ConnectionService {
     provider: Omit<ProviderDefinition, "actions">,
     id: string,
     connectionName: string,
-    credential: ResolvedCredential,
+    credential: StoredLocalConnection["credential"],
     scope?: string,
   ): ConnectionSummary {
     if (credential.authType === "no_auth") {
@@ -758,19 +828,20 @@ export class ConnectionService {
     provider: Omit<ProviderDefinition, "actions">,
     id: string,
     connectionName: string,
-    credential: Exclude<ResolvedCredential, { authType: "no_auth" }>,
+    credential: Exclude<StoredLocalConnection["credential"], { authType: "no_auth" }>,
     scope?: string,
   ): ConnectionSummary {
     const summary: ConnectionSummary = {
       id,
       service: provider.service,
       connectionName,
-      authType: credential.authType,
+      authType: credential.authType === "oauth_grant" ? "oauth2" : credential.authType,
       configured: true,
       status:
-        credential.authType === "oauth2" &&
-        (credential.metadata.oauthReauthRequired === true ||
-          (!credential.refreshToken && isOAuthCredentialExpired(credential)))
+        (credential.authType === "oauth_grant" && credential.metadata.oauthReauthRequired === true) ||
+        (credential.authType === "oauth2" &&
+          (credential.metadata.oauthReauthRequired === true ||
+            (!credential.refreshToken && isOAuthCredentialExpired(credential))))
           ? "reauth_required"
           : "active",
       virtual: false,
@@ -779,7 +850,10 @@ export class ConnectionService {
       ...(scope === undefined ? {} : { scope }),
     };
     // Credential metadata also contains client secrets. Expose only explicitly allowed fields.
-    if (credential.authType === "oauth2" && typeof credential.metadata.oauthAuthorizationId === "string") {
+    if (
+      (credential.authType === "oauth2" || credential.authType === "oauth_grant") &&
+      typeof credential.metadata.oauthAuthorizationId === "string"
+    ) {
       summary.oauthAuthorizationId = credential.metadata.oauthAuthorizationId;
     }
     if (provider.service === "notion" && credential.authType === "oauth2") {

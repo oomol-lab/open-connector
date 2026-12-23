@@ -1628,6 +1628,11 @@ function ConnectionManager(props: ConnectionManagerProps): ReactNode {
                     {authTypeLabel(connection.authType, t)}
                     {connection.authType === "oauth2" ? " · " + t(connection.saas ? "saas.remote" : "saas.local") : ""}
                   </small>
+                  {connection.sharedWith?.length ? (
+                    <small>
+                      {t("providers.connectServices.sharedWith", { services: connection.sharedWith.join(", ") })}
+                    </small>
+                  ) : null}
                 </div>
                 <Button
                   variant={selected ? "default" : "outline"}

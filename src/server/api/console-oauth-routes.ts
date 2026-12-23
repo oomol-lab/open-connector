@@ -18,6 +18,7 @@ import {
 import { OAuthClientConfigError } from "../../oauth/oauth-client-config-service.ts";
 import { OAuthCallbackError, OAuthFlowError } from "../../oauth/oauth-flow-service.ts";
 import { scopeOwner } from "../storage/connection-request-store.ts";
+import { adminPlanOwner } from "./auth.ts";
 import {
   HttpRequestError,
   jsonError,
@@ -137,7 +138,12 @@ export function createConsoleOAuthRoutes({
                 : "connection failed",
           );
         }
-        return jsonError(context, error.code === "unknown_service" ? 404 : 400, error.code, error.message);
+        return jsonError(
+          context,
+          error.code === "unknown_service" ? 404 : error.code === "connection_changed" ? 409 : 400,
+          error.code,
+          error.message,
+        );
       }
 
       throw error;
@@ -159,7 +165,11 @@ export function createConsoleOAuthRoutes({
       ) {
         if (logContext) logger?.warn({ ...logContext, errorCode: error.code }, "oauth authorization failed");
         const status =
-          error.code === "unknown_service" ? 404 : error.code === "oauth_client_config_from_environment" ? 409 : 400;
+          error.code === "unknown_service"
+            ? 404
+            : error.code === "oauth_client_config_from_environment" || error.code === "connection_changed"
+              ? 409
+              : 400;
         return jsonError(context, status, error.code, error.message);
       }
       if (error instanceof HttpRequestError) {
@@ -170,7 +180,7 @@ export function createConsoleOAuthRoutes({
     }
   };
 
-  app.get("/api/connections", async (context) => context.json(await connections.listConnections()));
+  app.get("/api/connections", async (context) => context.json(await connections.listConsoleConnections()));
 
   app.put("/api/connections/:service", async (context) => {
     const service = context.req.param("service");
@@ -390,8 +400,32 @@ export function createConsoleOAuthRoutes({
     }
   });
 
+  app.post("/api/oauth/authorizations/batch/preview", async (context) => {
+    const body = await readJsonBody(context);
+    const input = { services: readServiceSelections(body), connectionName: readConnectionName(context, body) };
+    const groups = body.sharedGroups === undefined ? [] : body.sharedGroups;
+    if (!Array.isArray(groups)) throw new HttpRequestError("invalid_input", "sharedGroups must be an array.");
+    return writeOAuthResult(
+      context,
+      oauthFlow.previewBatch(
+        input,
+        groups.map((group) =>
+          requiredStringArray(group, "sharedGroups[]", (message) => new HttpRequestError("invalid_input", message)),
+        ),
+        adminPlanOwner(context),
+      ),
+    );
+  });
+
   app.post("/api/oauth/authorizations/batch", async (context) => {
     const body = await readJsonBody(context);
+    if ("planId" in body) {
+      if (Object.keys(body).length !== 1)
+        throw new HttpRequestError("invalid_input", "Submit only planId to confirm a preview.");
+      const planId = requiredString(body.planId, "planId", (message) => new HttpRequestError("invalid_input", message));
+      return writeOAuthResult(context, oauthFlow.confirmBatch(planId, adminPlanOwner(context)));
+    }
+    if ("sharedGroups" in body) throw new HttpRequestError("invalid_input", "Preview shared groups before confirming.");
     const connectionName = readConnectionName(context, body);
     const services = readServiceSelections(body);
     const logContext = { path: context.req.path, services: services.map(({ service }) => service), connectionName };

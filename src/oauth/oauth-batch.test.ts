@@ -7,9 +7,10 @@ import type { ProviderOAuthRuntime } from "./oauth-token.ts";
 
 import { afterEach, expect, it, vi } from "vitest";
 import { createCatalogStore } from "../catalog-store.ts";
+import { provider as gmail } from "../providers/gmail/definition.ts";
+import { provider as drive } from "../providers/googledrive/definition.ts";
+import { provider as sheets } from "../providers/googlesheets/definition.ts";
 import { ProviderLoader } from "../providers/provider-loader.ts";
-import { ProviderDispatchRequestError } from "../providers/provider-runtime.ts";
-import { HttpRequestError } from "../server/api/http-utils.ts";
 import { createConnectApp } from "../server/connect-app.ts";
 import { TransitFileService } from "../server/files/transit-files.ts";
 import { PlainTextSecretCodec } from "../server/secrets/secret-codec-core.ts";
@@ -41,6 +42,7 @@ function oauthProvider(
     auth: [
       {
         type: "oauth2",
+        sharedAuthorization: tokenUrl === googleTokenUrl ? "google-workspace-v1" : undefined,
         authorizationUrl: tokenUrl.replace(/token$/, "authorize"),
         tokenUrl,
         scopes: [`${service}.read`, `${service}.write`],
@@ -53,12 +55,15 @@ function oauthProvider(
   };
 }
 
-async function setup() {
+async function setup(realDefinitions = false) {
   const tenant = clientField("tenant", "extra");
   const providers = [
-    oauthProvider("gmail", googleTokenUrl),
-    oauthProvider("googledrive", googleTokenUrl),
-    oauthProvider("googleads", googleTokenUrl, [clientField("developerToken", "secretExtra")]),
+    ...[gmail, drive, sheets].map(({ service, auth }) => {
+      const provider = oauthProvider(service, googleTokenUrl);
+      return realDefinitions
+        ? { ...provider, auth: auth?.filter((definition) => definition.type === "oauth2") }
+        : provider;
+    }),
     oauthProvider("outlook", microsoftTokenUrl, [tenant]),
     oauthProvider("excel", microsoftTokenUrl, [tenant]),
     oauthProvider("jira", "https://auth.example.com/token"),
@@ -73,9 +78,13 @@ async function setup() {
     metadata: {},
   }));
   const revokeAccessToken = vi.fn<NonNullable<ProviderOAuthRuntime["revokeAccessToken"]>>(async () => {});
-  const validateCredential = vi.fn<(service: string) => Promise<CredentialValidationResult>>(async () => ({}));
+  const validateCredential = vi.fn<(service: string) => Promise<CredentialValidationResult>>(async (service) => ({
+    profile: { accountId: "user", displayName: service },
+    metadata: { currentAccount: { sub: "same-user" } },
+  }));
   const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
   const { app } = await createConnectApp({
+    adminToken: "batch-test-admin",
     logger,
     catalog: createCatalogStore(providers),
     runtimeDatabase: database,
@@ -103,15 +112,24 @@ async function setup() {
   const request = async (method: string, path: string, body?: unknown) =>
     app.request(path, {
       method,
-      headers: { "content-type": "application/json" },
+      headers: { "authorization": "Bearer batch-test-admin", "content-type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   const configure = async (service: string, clientId: string, fields: Record<string, unknown> = {}) => {
     const body = { clientId, clientSecret: "secret", ...fields };
     expect((await request("PUT", `/api/oauth/configs/${service}`, body)).status).toBe(200);
   };
-  const start = async (services: unknown, connectionName?: string) => {
-    const response = await request("POST", batchPath, { services, connectionName });
+  const start = async (
+    services: { service: string; authorizationOptionIds?: string[] }[],
+    connectionName?: string,
+    share = false,
+  ) => {
+    const body = { services, connectionName };
+    const preview = share
+      ? await request("POST", batchPath + "/preview", { ...body, sharedGroups: [services.map((s) => s.service)] })
+      : undefined;
+    if (preview) expect(preview.status).toBe(200);
+    const response = await request("POST", batchPath, preview ? { planId: (await preview.json()).planId } : body);
     expect(response.status).toBe(200);
     return response.json();
   };
@@ -119,6 +137,7 @@ async function setup() {
     app.request(`/oauth/callback?state=${new URL(authorizationUrl).searchParams.get("state")}&code=code`);
   const connections = async () => (await request("GET", "/api/connections")).json();
   return {
+    app,
     database,
     logger,
     request,
@@ -132,34 +151,57 @@ async function setup() {
   };
 }
 
-it.each([{ services: ["gmail", "googledrive", "googleads"] }, { services: ["googleads", "googledrive", "gmail"] }])(
-  "connects services of one app with one sign-in, whatever their order: $services",
-  async ({ services }) => {
-    const { configure, start, callback, connections, exchangeCode } = await setup();
-    await configure("gmail", "app");
-    await configure("googledrive", "app");
-    await configure("googleads", "app", { requestedScopes: ["ads"], secretExtra: { developerToken: "dev" } });
-    const selected: Record<string, string[]> = { gmail: ["gmail.read"], googledrive: ["drive.read", "drive.write"] };
+it.each([
+  { services: ["gmail", "googledrive", "googlesheets"] },
+  { services: ["googlesheets", "googledrive", "gmail"] },
+])("connects services of one app with one sign-in, whatever their order: $services", async ({ services }) => {
+  const { configure, start, callback, connections, exchangeCode } = await setup();
+  await configure("gmail", "app");
+  await configure("googledrive", "app");
+  await configure("googlesheets", "app", { requestedScopes: ["sheets"] });
+  const selected: Record<string, string[]> = { gmail: ["gmail.read"], googledrive: ["drive.read", "drive.write"] };
 
-    const { authorizationUrl, signIns } = await start(
-      services.map((service) => ({ service, authorizationOptionIds: selected[service] })),
-      "work",
+  const { authorizationUrl, signIns } = await start(
+    services.map((service) => ({ service, authorizationOptionIds: selected[service] })),
+    "work",
+    true,
+  );
+  const scopes = new URL(authorizationUrl).searchParams.get("scope")!.split(" ");
+  expect(scopes.toSorted()).toEqual(["drive.read", "drive.write", "gmail.read", "openid", "sheets"]);
+  expect(signIns).toEqual([{ state: expect.any(String), services }]);
+  expect((await callback(authorizationUrl)).status).toBe(200);
+
+  expect(exchangeCode).toHaveBeenCalledTimes(1);
+  const stored = await connections();
+  expect(stored).toHaveLength(3);
+  for (const service of services) {
+    expect(stored).toContainEqual(
+      expect.objectContaining({ service, connectionName: "work", oauthAuthorizationId: signIns[0].state }),
     );
-    const scopes = new URL(authorizationUrl).searchParams.get("scope")!.split(" ");
-    expect(scopes.toSorted()).toEqual(["ads", "drive.read", "drive.write", "gmail.read", "openid"]);
-    expect(signIns).toEqual([{ state: expect.any(String), services }]);
-    expect((await callback(authorizationUrl)).status).toBe(200);
+  }
+});
 
-    expect(exchangeCode).toHaveBeenCalledTimes(1);
-    const stored = await connections();
-    expect(stored).toHaveLength(3);
-    for (const service of services) {
-      expect(stored).toContainEqual(
-        expect.objectContaining({ service, connectionName: "work", oauthAuthorizationId: signIns[0].state }),
-      );
-    }
-  },
-);
+it("combines built-in Google scopes and keeps the following service independent", async () => {
+  const { configure, request, callback, connections, exchangeCode } = await setup(true);
+  const google = ["gmail", "googledrive", "googlesheets"];
+  const services = [...google, "jira"].map((service) => ({ service }));
+  for (const { service } of services) await configure(service, "app");
+  const preview = await request("POST", batchPath + "/preview", { services, sharedGroups: [google] });
+  expect(preview.status).toBe(200);
+  const { planId } = await preview.json();
+  const { authorizationUrl } = await (await request("POST", batchPath, { planId })).json();
+  const first = await callback(authorizationUrl);
+  expect(first.status).toBe(302);
+  expect((await callback(first.headers.get("location")!)).status).toBe(200);
+  expect(exchangeCode).toHaveBeenCalledTimes(2);
+  const records = await connections();
+  expect(records).toHaveLength(4);
+  for (const record of records) {
+    expect(record).not.toHaveProperty("grantId");
+    if (record.service === "jira") expect(record).not.toHaveProperty("sharedWith");
+    else expect(record.sharedWith.toSorted()).toEqual(google.filter((s) => s !== record.service).toSorted());
+  }
+});
 
 it("continues with the next sign-in when services cannot share one", async () => {
   const { configure, start, callback, connections, exchangeCode } = await setup();
@@ -203,44 +245,46 @@ it("rejects the whole request before any sign-in when one service is not ready",
   expect((await request("POST", batchPath, { services: [{ service: "unknown" }] })).status).toBe(404);
 });
 
-it("keeps the services that connected when another one fails", async () => {
+it.each(["rejected", "different account"])("rolls back the whole group for a %s member", async (mode) => {
   const { configure, start, callback, connections, validateCredential, revokeAccessToken } = await setup();
   await configure("gmail", "app");
   await configure("googledrive", "app");
   validateCredential.mockImplementation(async (service) => {
-    if (service === "googledrive") throw new Error("Drive is unavailable");
-    return {};
+    if (mode === "rejected" && service === "gmail") throw new Error("Validation unavailable");
+    return { profile: { accountId: "user" }, metadata: { currentAccount: { sub: service } } };
   });
-  const response = await callback((await start([{ service: "googledrive" }, { service: "gmail" }])).authorizationUrl);
-  expect(response.status).toBe(400);
-  expect((await response.json()).error).toEqual({
-    code: "oauth_connection_incomplete",
-    message: "Connected gmail. Could not connect googledrive: Drive is unavailable",
-  });
-  expect(await connections()).toMatchObject([{ service: "gmail" }]);
+  const result = await callback(
+    (await start([{ service: "gmail" }, { service: "googledrive" }], undefined, true)).authorizationUrl,
+  );
+  expect(result.status).toBe(400);
+  expect(await connections()).toEqual([]);
   expect(revokeAccessToken).not.toHaveBeenCalled();
 });
 
-it.each([
-  { error: new HttpRequestError("connection_has_subscriptions", "Cancel them first.", 409) },
-  { error: new ProviderDispatchRequestError() },
-])("names the connected services when another one is refused: $error.message", async ({ error }) => {
-  const { database, configure, start, callback, connections } = await setup();
+it("requires explicit consent, compatible clients and a fresh, single-use preview", async () => {
+  const { configure, start, request, callback, exchangeCode } = await setup();
   await configure("gmail", "app");
   await configure("googledrive", "app");
-  const store = database.connectionStore;
-  const save = store.setIfCurrentGeneration.bind(store);
-  vi.spyOn(store, "setIfCurrentGeneration").mockImplementation(async (service, ...rest) => {
-    if (service === "googledrive") throw error;
-    return save(service, ...rest);
-  });
-  const { authorizationUrl } = await start([{ service: "gmail" }, { service: "googledrive" }]);
-  const response = await callback(authorizationUrl);
-  expect((await response.json()).error).toEqual({
-    code: "oauth_connection_incomplete",
-    message: `Connected gmail. Could not connect googledrive: ${error.message}`,
-  });
-  expect(await connections()).toMatchObject([{ service: "gmail" }]);
+  const services = [{ service: "gmail" }, { service: "googledrive" }];
+  const separate = await start(services);
+  expect(separate.signIns).toHaveLength(2);
+  const body = { services, sharedGroups: [["gmail", "googledrive"]] };
+  expect((await request("POST", batchPath, body)).status).toBe(400);
+  const preview = async () => request("POST", batchPath + "/preview", body);
+  const plan = await (await preview()).json();
+  expect(plan.groups).toHaveLength(1);
+  const confirm = () => request("POST", batchPath, { planId: plan.planId });
+  const first = await confirm();
+  expect(first.status).toBe(200);
+  expect((await confirm()).status).toBe(400);
+  const stale = await (await preview()).json();
+  await configure("gmail", "new");
+  expect((await request("POST", batchPath, { planId: stale.planId })).status).toBe(409);
+  expect((await preview()).status).toBe(400);
+  await configure("googledrive", "new");
+  expect((await callback((await first.json()).authorizationUrl)).status).toBe(400);
+  expect((await callback(separate.authorizationUrl)).status).toBe(400);
+  expect(exchangeCode).not.toHaveBeenCalled();
 });
 
 it.each([
@@ -252,7 +296,7 @@ it.each([
   const { request, configure, start, callback, connections, exchangeCode } = await setup();
   await configure("gmail", "app");
   await configure("googledrive", "app");
-  const { authorizationUrl } = await start([{ service: "gmail" }, { service: "googledrive" }]);
+  const { authorizationUrl } = await start([{ service: "gmail" }, { service: "googledrive" }], undefined, true);
   if (change === "configure") await configure(service, "another-app");
   else await request("DELETE", `/api/connections/${service}`, {});
   const response = await callback(authorizationUrl);
@@ -277,11 +321,58 @@ it("never shares a sign-in between isolation scopes", async () => {
   ]);
 });
 
+it("keeps the runtime connection allowlist independent of shared consent and reconnection", async () => {
+  const { app, request, configure, start, callback, connections, revokeAccessToken } = await setup();
+  const services = [{ service: "gmail" }, { service: "googledrive" }];
+  for (const { service } of services) await configure(service, "app");
+  await callback((await start(services, undefined, true)).authorizationUrl);
+  const before = await connections();
+  const gmailId = before.find((row: { service: string }) => row.service === "gmail").id;
+  const result = await request("POST", "/api/runtime-tokens", {
+    name: "gmail only",
+    allowedActions: [],
+    blockedActions: [],
+    allowedProxies: [],
+    allowedConnections: [gmailId],
+  });
+  expect(result.status).toBe(200);
+  const { token } = await result.json();
+  const apps = async () =>
+    (await (await app.request("/v1/apps", { headers: { authorization: "Bearer " + token } })).json()).data;
+  const visible = await apps();
+  expect(visible).toEqual([expect.objectContaining({ id: gmailId, service: "gmail", authType: "oauth2" })]);
+  for (const field of ["sharedWith", "oauthAuthorizationId", "grantId"]) expect(visible[0]).not.toHaveProperty(field);
+  const reconnect = await start([{ service: "gmail" }]);
+  expect((await callback(reconnect.authorizationUrl)).status).toBe(200);
+  expect(await apps()).toEqual(visible);
+  const after = await connections();
+  expect(after).toHaveLength(2);
+  for (const row of after) expect(row).not.toHaveProperty("sharedWith");
+  expect(revokeAccessToken).not.toHaveBeenCalled();
+});
+
+it("does not overwrite an existing member and claims concurrent revocation once", async () => {
+  const { request, configure, start, callback, revokeAccessToken } = await setup();
+  const group = ["gmail", "googledrive"];
+  const services = group.map((service) => ({ service }));
+  for (const service of group) await configure(service, "app");
+  await callback((await start(services, undefined, true)).authorizationUrl);
+  expect((await request("POST", batchPath + "/preview", { services, sharedGroups: [group] })).status).toBe(409);
+  const results = await Promise.all(
+    group.map(
+      async (service) =>
+        (await (await request("DELETE", "/api/connections/" + service, { revoke: true })).json()).revoked,
+    ),
+  );
+  expect(results.toSorted()).toEqual(["done", "skipped"]);
+  expect(revokeAccessToken).toHaveBeenCalledTimes(1);
+});
+
 it("revokes a shared grant only with its last connection", async () => {
   const { request, configure, start, callback, revokeAccessToken } = await setup();
   await configure("gmail", "app");
   await configure("googledrive", "app");
-  await callback((await start([{ service: "gmail" }, { service: "googledrive" }])).authorizationUrl);
+  await callback((await start([{ service: "gmail" }, { service: "googledrive" }], undefined, true)).authorizationUrl);
   const disconnect = async (service: string) =>
     (await (await request("DELETE", `/api/connections/${service}`, { revoke: true })).json()).revoked;
 

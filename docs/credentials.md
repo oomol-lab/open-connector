@@ -316,38 +316,43 @@ curl -s -X POST http://localhost:3000/api/oauth/authorizations \
 
 ### Connecting Several Services
 
-Once two or more services have an OAuth app, **Connect several services** on the console's Providers
-page connects them from one browser window. The same request is available to admin clients:
+With at least two configured local OAuth apps, choose **Connect several services** on the Providers page.
+Each service signs in separately by default. The browser continues to the next sign-in after a successful
+callback. If you cancel or a sign-in fails, the earlier sign-ins stay connected. Retry the remaining services.
 
-```bash
-curl -s -X POST http://localhost:3000/api/oauth/authorizations/batch \
-  -H 'content-type: application/json' \
-  -d '{"connectionName":"work","services":[
-    {"service":"googlesheets","authorizationOptionIds":["https://www.googleapis.com/auth/spreadsheets.readonly"]},
-    {"service":"googledrive"},
-    {"service":"github"}
-  ]}'
+Admin clients can POST a connection name and a list of up to 32 distinct services to
+`/api/oauth/authorizations/batch`. Use a new name to avoid replacing existing connections.
+Each service accepts `authorizationOptionIds` just like a single authorization.
+
+```json
+{
+  "connectionName": "work",
+  "services": [{ "service": "gmail" }, { "service": "googledrive" }, { "service": "github" }]
+}
 ```
 
-- **One sign-in for services that can share a token.** Google and Microsoft services do so when they are
-  configured with the same OAuth client, redirect URI, and tenant, and their connections belong to the same
-  [scope](scopes.md). Every other service gets its own sign-in, and each callback redirects to the next one.
-  `signIns` in the answer lists them. The order of `services` only decides the order of the sign-ins. All
-  sign-ins must finish within 15 minutes.
-- **A shared sign-in shares its permissions.** Its request asks for the scopes of all its services, and
-  each connection holds the same token. In the example above, the Sheets connection can also change Drive
-  files. Connect a service on its own to keep its permissions apart.
-- **Connected services stay when another one fails.** The request is refused before any sign-in when a
-  service has no OAuth client. Later, a service that fails validation is not stored, and the callback names
-  the services of that sign-in that connected and those that did not. A failed or cancelled sign-in ends the sequence; send
-  the remaining services again. If a connection is removed or an OAuth client is replaced while its sign-in
-  is open, that sign-in stores nothing.
-- **Revoking waits for the last connection.** A disconnect with `revoke: true` answers `skipped` while
-  another connection of the same sign-in remains. Disconnecting the last one revokes a Google grant;
-  Microsoft services have no supported revocation and answer `unsupported`.
+To share Google consent, submit that request to `/api/oauth/authorizations/batch/preview` instead,
+adding `"sharedGroups": [["gmail", "googledrive"]]`. Gmail, Google Drive and Google Sheets can share
+one grant for new unscoped connections with matching OAuth client and endpoint settings.
+Review each group's `services` and `requestedScopes`. Confirm by sending only
+`{"planId":"<returned planId>"}` to `/api/oauth/authorizations/batch` in the same admin session.
+Open the returned `authorizationUrl`. Each entry of `signIns` lists the services whose connections
+will report its `state` as `oauthAuthorizationId`. Complete the flow within 15 minutes of preview.
 
-Token sharing is limited to vendors whose documentation says that a refresh keeps earlier refresh tokens
-valid, because each connection refreshes its token by itself.
+**All members receive the combined permissions.** Full Drive access can allow writes to Sheets even if
+Sheets requested only read access. The runtime still enforces connection, action, proxy and trigger policies.
+One shared group commits together after all members verify the same Google identity. A failed group
+creates no local connections. The third party may still retain your consent.
+
+The admin connection list reports sibling services in `sharedWith` while a grant has multiple members.
+Disconnecting one member does not narrow the remaining grant. Reconnecting one member separately
+detaches it. Only the last disconnect can request revocation with `revoke: true`; earlier requests report
+`skipped` and do not schedule future revocation. Google revocation can affect other sign-ins under
+the same Google Cloud project. Default disconnect only removes local access.
+
+Apply the provider grant migration and upgrade every instance before creating shared connections.
+Existing credentials need no conversion. Before downgrading to a version without grant support,
+reconnect shared services separately or remove them and verify no grant references remain.
 
 Protect the selected runtime database like any other store containing API keys or OAuth tokens.
 

@@ -180,6 +180,14 @@ export class SqliteRuntimeDatabase implements RuntimeDatabase {
             value: await nextSecretCodec.encode(await this.secretCodec.decode(readString(row, "return_uri"))),
           })),
       );
+      for (const row of this.database
+        .prepare("select id,value from provider_oauth_grants where value is not null")
+        .all()) {
+        const value = await nextSecretCodec.encode(await this.secretCodec.decode(readString(row, "value")));
+        this.database
+          .prepare("update provider_oauth_grants set value = ? where id = ?")
+          .run(value, readString(row, "id"));
+      }
       const triggerSecrets = await Promise.all(
         this.database
           .prepare("select id, value from trigger_subscriptions")
@@ -272,6 +280,7 @@ export class SqliteRuntimeDatabase implements RuntimeDatabase {
       delete from trigger_source_applications;
       delete from trigger_subscriptions;
       delete from connections;
+      delete from provider_oauth_grants;
       delete from oauth_client_configs;
       delete from oauth_states;
       delete from connection_requests;

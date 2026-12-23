@@ -503,7 +503,8 @@ export function createOpenApiDocument(options: OpenApiDocumentOptions = {}): Ope
     }),
     "/api/oauth/configs/{service}": createOAuthConfigPath(),
     "/api/oauth/authorizations": createOAuthAuthorizationPath(),
-    "/api/oauth/authorizations/batch": createOAuthAuthorizationBatchPath(),
+    "/api/oauth/authorizations/batch": createOAuthAuthorizationBatchPath(false),
+    "/api/oauth/authorizations/batch/preview": createOAuthAuthorizationBatchPath(true),
     "/api/runtime-tokens": createRuntimeTokensPath(),
     "/api/runtime-tokens/{id}": createRuntimeTokenPath(),
     "/api/oauth-clients": createOAuthClientsPath(),
@@ -1041,6 +1042,9 @@ export function createOpenApiDocument(options: OpenApiDocumentOptions = {}): Ope
             authType: jsonSchema.string({ description: "Connection authentication type." }),
             configured: jsonSchema.boolean({ description: "Whether the provider is connected." }),
             notion: notionConnectionSchema,
+            sharedWith: jsonSchema.array(jsonSchema.string(), {
+              description: "Other services using the same grant. Console only.",
+            }),
             oauthAuthorizationId: jsonSchema.string({
               description: "Completed OAuth consent state. Omitted for legacy and non-OAuth connections.",
             }),
@@ -2048,66 +2052,63 @@ function createConnectionPath(): Record<string, unknown> {
   };
 }
 
-function createOAuthAuthorizationBatchPath(): Record<string, unknown> {
+function createOAuthAuthorizationBatchPath(preview: boolean): Record<string, unknown> {
+  const strings = jsonSchema.array(jsonSchema.string());
+  const fields: Record<string, JsonSchema> = {
+    services: jsonSchema.array(
+      jsonSchema.object({ service: jsonSchema.string(), authorizationOptionIds: strings }, { required: ["service"] }),
+      { description: "Choose 1 to 32 different services. Omitted scopes use client defaults." },
+    ),
+    connectionName: jsonSchema.string({ description: "Defaults to default. Shared services require unused names." }),
+  };
+  if (preview)
+    fields.sharedGroups = jsonSchema.array(strings, {
+      description: "Explicit groups of compatible new Gmail, Drive and Sheets connections. Omit for separate sign-ins.",
+    });
+  const selection = jsonSchema.object(fields, { required: ["services"] });
+  const planId = jsonSchema.string({ description: "A single-use preview bound to this administrator session." });
   return {
     post: {
       tags: ["OAuth"],
-      summary: "Connect several services from one browser window.",
+      summary: preview
+        ? "Preview combined permissions before sharing an OAuth grant."
+        : "Start independent sign-ins or confirm an OAuth preview.",
       description:
-        "Services that use the same OAuth client of Google or Microsoft connect with one sign-in: the request asks for all their scopes, and every connection holds the same token. Every other service gets its own sign-in, which the callback of the previous one redirects to.",
+        "Sign-ins run in sequence. A shared group stores one grant and all members receive the combined permissions. Revoking Google access can affect other sign-ins.",
       requestBody: {
         required: true,
         content: {
           "application/json": {
-            schema: jsonSchema.object(
-              {
-                services: jsonSchema.array(
-                  jsonSchema.object(
-                    {
-                      service: jsonSchema.string({ description: "Provider service identifier." }),
-                      authorizationOptionIds: jsonSchema.array(jsonSchema.string(), {
-                        description: "Scopes to request. Omit to request the scopes configured for the service.",
-                      }),
-                    },
-                    { required: ["service"] },
-                  ),
-                  { description: "Services to connect, each at most once." },
-                ),
-                connectionName: jsonSchema.string({
-                  description: "Name of every connection. Defaults to default.",
-                }),
-              },
-              { required: ["services"], description: "OAuth batch authorization request." },
-            ),
+            schema: preview
+              ? selection
+              : { oneOf: [selection, jsonSchema.requiredObject("Confirm the reviewed plan.", { planId })] },
           },
         },
       },
       responses: {
         200: jsonResponse(
-          jsonSchema.object(
-            {
-              authorizationUrl: jsonSchema.string({ description: "URL of the first sign-in." }),
-              signIns: jsonSchema.array(
-                jsonSchema.object(
-                  {
+          preview
+            ? jsonSchema.requiredObject("Review the scopes requested by each sign-in.", {
+                planId,
+                groups: jsonSchema.array(
+                  jsonSchema.requiredObject("One sign-in.", { services: strings, requestedScopes: strings }),
+                ),
+              })
+            : jsonSchema.requiredObject("OAuth batch authorization start response.", {
+                authorizationUrl: jsonSchema.string(),
+                signIns: jsonSchema.array(
+                  jsonSchema.requiredObject("One sign-in.", {
                     state: jsonSchema.string({
                       description: "Reported as oauthAuthorizationId by the connections this sign-in creates.",
                     }),
-                    services: jsonSchema.array(jsonSchema.string()),
-                  },
-                  { required: ["state", "services"] },
+                    services: strings,
+                  }),
                 ),
-                { description: "Sign-ins in the order the browser goes through them." },
-              ),
-            },
-            {
-              required: ["authorizationUrl", "signIns"],
-              description: "OAuth batch authorization start response.",
-            },
-          ),
+              }),
         ),
         400: jsonResponse({ $ref: "#/components/schemas/ErrorResponse" }),
         404: jsonResponse({ $ref: "#/components/schemas/ErrorResponse" }),
+        409: jsonResponse({ $ref: "#/components/schemas/ErrorResponse" }),
       },
     },
   };

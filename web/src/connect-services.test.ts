@@ -18,7 +18,13 @@ function service(name: string, auth: Partial<Extract<AuthDefinition, { type: "oa
 }
 
 function app(name: string, clientId: string, tokenUrl: string, config: Partial<OAuthConfig> = {}): OAuthConfig {
-  return { service: name, configured: true, clientId, auth: { tokenUrl }, ...config };
+  return {
+    service: name,
+    configured: true,
+    clientId,
+    auth: { sharedAuthorization: tokenUrl === google ? "google-workspace-v1" : undefined },
+    ...config,
+  };
 }
 
 function groupNames(providers: string[], oauthConfigs: OAuthConfig[]): [string | undefined, string[]][] {
@@ -28,7 +34,7 @@ function groupNames(providers: string[], oauthConfigs: OAuthConfig[]): [string |
   ]);
 }
 
-it("groups services that use the same app of a vendor that allows one sign-in", () => {
+it("shows declared candidates without inferring client compatibility", () => {
   expect(
     groupNames(
       ["gmail", "drive", "photos", "outlook", "excel", "teams", "jira", "confluence"],
@@ -44,9 +50,8 @@ it("groups services that use the same app of a vendor that allows one sign-in", 
       ],
     ),
   ).toEqual([
-    ["Google", ["drive", "gmail"]],
-    ["Microsoft", ["excel", "outlook"]],
-    [undefined, ["confluence", "jira", "photos", "teams"]],
+    ["Google", ["drive", "gmail", "photos"]],
+    [undefined, ["confluence", "excel", "jira", "outlook", "teams"]],
   ]);
 });
 

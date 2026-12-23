@@ -1,6 +1,8 @@
 import type { RuntimeDatabase } from "./runtime-database.ts";
 
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import { ConnectionError } from "../../connection-error.ts";
+import { CredentialResolver } from "../../credential-resolver.ts";
 
 const credential = {
   authType: "api_key" as const,
@@ -11,6 +13,119 @@ const credential = {
 };
 
 export function connectionStoreTests(getDatabase: () => RuntimeDatabase): void {
+  async function shared() {
+    const store = getDatabase().connectionStore;
+    const grants = store.grants!;
+    const members = await Promise.all(
+      ["gmail", "googledrive"].map(async (service) => ({
+        service,
+        name: "shared",
+        generation: await store.getRetirementGeneration(service, "shared"),
+        subject: "sub",
+        profile: { ...credential.profile, displayName: service },
+      })),
+    );
+    const token = {
+      authType: "oauth2" as const,
+      accessToken: "expired",
+      tokenType: "Bearer",
+      refreshToken: "secret",
+      expiresAt: new Date(0).toISOString(),
+      profile: credential.profile,
+      metadata: {},
+    };
+    const ids = await grants.create(token, members);
+    const rows = await Promise.all(
+      ids.map(async (id) => {
+        const row = await store.getById(id);
+        if (!row || row.source === "saas" || row.credential.authType !== "oauth_grant")
+          throw new Error("Grant reference missing");
+        expect(row.credential).not.toHaveProperty("accessToken");
+        expect(row.credential).not.toHaveProperty("refreshToken");
+        return { ...row, grantId: row.credential.grantId };
+      }),
+    );
+    expect(rows[0]!.grantId).toBe(rows[1]!.grantId);
+    return { store, grants, token, members, first: rows[0]!, last: rows[1]! };
+  }
+
+  it("shares one refresh across resolvers and returns each member's own profile", async () => {
+    const { store, first, last, token } = await shared();
+    const refresh = vi.fn(async () => ({
+      ...token,
+      accessToken: "fresh",
+      refreshToken: "rotated",
+      expiresAt: new Date(Date.now() + 3600000).toISOString(),
+    }));
+    const options = { store, oauthCredentials: { refresh } };
+    const resolvers = [new CredentialResolver(options), new CredentialResolver(options)];
+    await Promise.all(
+      Array.from({ length: 20 }, async (_, index) => {
+        const row = index % 2 ? first : last;
+        expect(await resolvers[index % 2]!.resolve(row)).toMatchObject({
+          accessToken: "fresh",
+          profile: { displayName: row.service },
+        });
+      }),
+    );
+    expect(refresh).toHaveBeenCalledTimes(1);
+    await store.set(first.service, "shared", credential);
+    await expect(resolvers[0]!.resolve(first)).rejects.toMatchObject({ code: "connection_changed" });
+    await expect(resolvers[0]!.resolve(last)).resolves.toMatchObject({ refreshToken: "rotated" });
+  });
+
+  it("uses a short-lived refreshed token without refreshing in a loop", async () => {
+    const { store, first, token } = await shared();
+    const refresh = vi.fn(async () => ({
+      ...token,
+      accessToken: "short",
+      expiresAt: new Date(Date.now() + 30000).toISOString(),
+    }));
+    const resolver = new CredentialResolver({ store, oauthCredentials: { refresh } });
+    await expect(resolver.resolve(first)).resolves.toMatchObject({ accessToken: "short" });
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("fences late refreshes and allows only the last member to revoke", async () => {
+    const { store, first, last, grants, token } = await shared();
+    const { revision } = await grants.read(first);
+    expect(await grants.acquire(first, revision, "worker")).toBe(true);
+    await store.delete(first.service, "shared", first, "first");
+    expect(await grants.revoking(first.grantId, "first")).toBeUndefined();
+    await expect(store.delete(last.service, "shared", last, "last")).rejects.toMatchObject({
+      code: "connection_changed",
+    });
+    expect(await grants.finish(first.grantId, revision, "other", token)).toBe(false);
+    expect(await grants.finish(first.grantId, revision, "worker", token)).toBe(true);
+    await store.delete(last.service, "shared", last, "last");
+    expect(await grants.revoking(first.grantId, "last")).toEqual(token);
+    await grants.revoked(first.grantId, "last", true);
+    expect(await grants.revoking(first.grantId, "last")).toBeUndefined();
+    await grants.cleanup();
+  });
+
+  it("rejects all members when a name changed before publication", async () => {
+    const { store, grants, members, token } = await shared();
+    await store.delete("gmail", "shared");
+    await store.delete("googledrive", "shared");
+    await expect(grants.create(token, members)).rejects.toMatchObject({ code: "connection_changed" });
+    expect(await store.get("gmail", "shared")).toBeUndefined();
+    expect(await store.get("googledrive", "shared")).toBeUndefined();
+  });
+
+  it("marks the entire grant only for a confirmed authorization failure", async () => {
+    const { store, first, last } = await shared();
+    const refresh = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("timeout"))
+      .mockRejectedValue(new ConnectionError("oauth_reauth_required", "invalid"));
+    const resolver = new CredentialResolver({ store, oauthCredentials: { refresh } });
+    await expect(resolver.resolve(first)).rejects.toThrow("timeout");
+    await expect(resolver.resolve(last)).rejects.toThrow("invalid");
+    await expect(resolver.resolve(first)).rejects.toMatchObject({ code: "oauth_reauth_required" });
+    expect(refresh).toHaveBeenCalledTimes(2);
+  });
+
   it.each(["updated", "recreated", "missing"])(
     "rejects conditional deletion of a %s connection without retiring pending authorization",
     async (mode) => {

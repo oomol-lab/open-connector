@@ -18,6 +18,7 @@ export const provider: ProviderDefinition = {
   auth: [
     {
       type: "oauth2",
+      sharedAuthorization: "google-workspace-v1",
       authorizationUrl: "https://accounts.google.com/o/oauth2/v2/auth",
       tokenUrl: "https://oauth2.googleapis.com/token",
       revocationUrl: "https://oauth2.googleapis.com/revoke",

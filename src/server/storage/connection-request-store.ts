@@ -186,7 +186,7 @@ export class ConnectionRequestStore {
     const active = `exists (select 1 from connection_requests where kind = 'local' and id = ? and phase = 'processing') and ${fence.sql}`;
     const write: RequestStatement = pending.target
       ? {
-          sql: `update connections set value = ?, revision = ?, updated_at = ?, source = 'local',
+          sql: `update connections set value = ?, revision = ?, updated_at = ?, source = 'local', oauth_grant_id = null,
             managed_project_id = null, provider_config_id = null, external_user_id = null, remote_account_id = null, local_request_id = null, provider_account_id = ? where id = ? and revision = ? and ${active}
             and (not exists (select 1 from trigger_subscriptions where connection_id = connections.id and mode <> 'resource-set' and status in ('active', 'deleting'))
               or (provider_account_id is not null and provider_account_id = ?)) returning id`,
@@ -456,7 +456,7 @@ export class ConnectionRequestStore {
           select ?, ?, service, ?, candidate_value, ?, 'saas', managed_project_id, provider_config_id, external_user_id, remote_account_id, id
           from connection_requests where ${active} and ${target}
           on conflict (id) do update set revision = excluded.revision, value = excluded.value, updated_at = excluded.updated_at,
-            source = excluded.source, managed_project_id = excluded.managed_project_id, provider_config_id = excluded.provider_config_id,
+            source = excluded.source, oauth_grant_id = null, managed_project_id = excluded.managed_project_id, provider_config_id = excluded.provider_config_id,
             external_user_id = excluded.external_user_id, remote_account_id = excluded.remote_account_id, local_request_id = excluded.local_request_id returning id`,
         values: [id, revision, pending.connectionName, new Date(now).toISOString(), ...activeValues, ...targetValues],
       },

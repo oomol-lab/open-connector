@@ -6,7 +6,6 @@ import { useTranslate } from "@embra/i18n/react";
 import { ChevronDown, ExternalLink, ListChecks } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { toast } from "sonner";
-import { sharedSignInVendor } from "../../src/oauth/oauth-shared-sign-in";
 import { apiPost } from "./api";
 import { optionalOAuthScopes } from "./oauth-scope-access";
 import { ScopeCheckbox, ScopeList } from "./oauth-scope-picker";
@@ -54,6 +53,11 @@ interface SignIn {
   services: string[];
 }
 
+interface BatchPreview {
+  planId: string;
+  groups: { services: string[]; requestedScopes: string[] }[];
+}
+
 interface StartedBatch {
   authorizationUrl: string;
   signIns: SignIn[];
@@ -75,7 +79,7 @@ export interface ConnectableService {
 
 export interface ConnectableGroup {
   key: string;
-  /** Set when the services connect with one sign-in. */
+  /** Candidate services only. The server checks client compatibility before consent. */
   vendor?: string;
   services: ConnectableService[];
 }
@@ -105,16 +109,12 @@ export function listConnectableGroups(data: Pick<AppData, "providers" | "oauthCo
     const ready = config.configured && !config.missingFields?.length && config.oauthSource?.mode !== "saas";
     if (!provider || !auth || !ready || !isProviderLocallyAvailable(provider)) continue;
     const service = toConnectableService(provider, auth, config);
-    const vendor = config.auth && sharedSignInVendor(config.auth);
-    if (!vendor) {
+    if (config.auth?.sharedAuthorization !== "google-workspace-v1") {
       separate.push(service);
       continue;
     }
-    const endpoint = config.auth?.tokenUrl.replace(
-      /\{\+?(\w+)\}/g,
-      (_match, field: string) => config.extra?.[field] ?? "",
-    );
-    const key = JSON.stringify([endpoint, config.clientId, config.expectedRedirectUri]);
+    const vendor = "Google";
+    const key = config.auth.sharedAuthorization;
     const group = shared.get(key) ?? { key, vendor, services: [] };
     group.services.push(service);
     shared.set(key, group);
@@ -199,6 +199,8 @@ function ConnectServicesForm({ groups, connections, onRefresh, onConnected }: Co
   const nameId = useId();
   const [connectionName, setConnectionName] = useState("default");
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const [share, setShare] = useState(false);
+  const [preview, setPreview] = useState<BatchPreview>();
   const [started, setStarted] = useState<ConnectProgress>();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
@@ -213,7 +215,12 @@ function ConnectServicesForm({ groups, connections, onRefresh, onConnected }: Co
     .map(({ state, services }) => ({
       state,
       services: services.filter((service) =>
-        connections.some((item) => item.service === service && item.oauthAuthorizationId === state),
+        connections.some(
+          (item) =>
+            item.service === service &&
+            item.connectionName === connectionName.trim() &&
+            item.oauthAuthorizationId === state,
+        ),
       ),
     }))
     .filter((signIn) => signIn.services.length > 0);
@@ -221,6 +228,16 @@ function ConnectServicesForm({ groups, connections, onRefresh, onConnected }: Co
   const firstSignInDone = connections.some((item) => item.oauthAuthorizationId === started?.batch.signIns[0]?.state);
   // After a sign-in that failed or was cancelled, connecting again continues with the remaining services.
   const services = selectedServices(groups, selected).filter(({ service }) => !connected.includes(service));
+  const sharedServices = groups
+    .filter((group) => group.vendor)
+    .flatMap((group) => group.services.map((row) => row.provider.service))
+    .filter((service) => services.some((s) => s.service === service) && !isConnected(service));
+  const canShare = sharedServices.length > 1;
+  const eligibleServices = sharedServices.join(",");
+  useEffect(() => {
+    setShare(false);
+    setPreview(undefined);
+  }, [eligibleServices]);
   const finished = connected.length > 0 && services.length === 0;
 
   // The completion page reports only the last sign-in, so also look when the user comes back earlier.
@@ -252,6 +269,8 @@ function ConnectServicesForm({ groups, connections, onRefresh, onConnected }: Co
       else next.delete(permission);
     }
     setSelected(next);
+    setPreview(undefined);
+    setShare(false);
     // A service with new permissions has to connect again, even when it is already connected.
     const changedServices = new Set(changed.map((permission) => permission.split(" ")[0]));
     const forgetChanged = (items: SignIn[]): SignIn[] =>
@@ -269,13 +288,19 @@ function ConnectServicesForm({ groups, connections, onRefresh, onConnected }: Co
     setPending(true);
     setError(undefined);
     try {
-      const batch = await apiPost<StartedBatch>("/api/oauth/authorizations/batch", {
-        services,
-        connectionName: connectionName.trim(),
-      });
+      const path = "/api/oauth/authorizations/batch";
+      const input = { services, connectionName: connectionName.trim() };
+      if (share && canShare && !preview) {
+        setPreview(await apiPost<BatchPreview>(path + "/preview", { ...input, sharedGroups: [sharedServices] }));
+        return;
+      }
+      const batch = await apiPost<StartedBatch>(path, preview ? { planId: preview.planId } : input);
+      setPreview(undefined);
+      setShare(false);
       setStarted({ batch, earlier: completed });
       window.open(batch.authorizationUrl, "oomol_connect_oauth", createOAuthPopupFeatures(window));
     } catch (error) {
+      setPreview(undefined);
       setError(error instanceof Error ? error.message : t("providers.connectionMessages.failed"));
     } finally {
       setPending(false);
@@ -295,6 +320,8 @@ function ConnectServicesForm({ groups, connections, onRefresh, onConnected }: Co
             aria-describedby={nameError ? `${nameId}-error` : undefined}
             onChange={(event) => {
               setConnectionName(event.target.value);
+              setPreview(undefined);
+              setShare(false);
               setStarted(undefined);
             }}
           />
@@ -317,9 +344,7 @@ function ConnectServicesForm({ groups, connections, onRefresh, onConnected }: Co
             ))}
           </div>
           {groups.map(({ key, vendor, services }) => {
-            const title = vendor
-              ? t("providers.connectServices.oneSignIn", { vendor })
-              : t("providers.connectServices.separateSignIns");
+            const title = vendor ? vendor : t("providers.connectServices.separateSignIns");
             return (
               <section key={key} aria-label={title} className="not-last:border-b">
                 <div className={cn(rowClassName, "bg-muted/50 font-medium")}>
@@ -347,12 +372,42 @@ function ConnectServicesForm({ groups, connections, onRefresh, onConnected }: Co
             );
           })}
         </div>
-        {groups.some((group) => group.vendor) ? (
-          <p className="text-sm text-muted-foreground">{t("providers.connectServices.sharedPermissions")}</p>
+        {canShare ? (
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="mt-1 size-4 shrink-0 accent-primary"
+              checked={share}
+              onChange={(event) => {
+                setShare(event.target.checked);
+                setPreview(undefined);
+              }}
+            />
+            {t("providers.connectServices.share", { services: sharedServices.join(", ") })}
+          </label>
+        ) : null}
+        {preview ? (
+          <section ref={showOnMount} className="grid gap-2 rounded-md border p-3 text-sm">
+            <p>{t("providers.connectServices.sharedPermissions")}</p>
+            {preview.groups.map((group) => (
+              <div key={group.services[0]}>
+                <strong>{group.services.join(", ")}</strong>
+                {group.requestedScopes.map((scope) => (
+                  <code className="block text-xs wrap-anywhere" key={scope}>
+                    {scope}
+                  </code>
+                ))}
+              </div>
+            ))}
+          </section>
         ) : null}
         <Button className="justify-self-start" type="submit" disabled={services.length === 0 || !!nameError}>
           <ExternalLink size={16} />
-          {t("providers.connectServices.submit", { count: services.length })}
+          {preview
+            ? t("providers.connectServices.confirm")
+            : share && canShare
+              ? t("providers.connectServices.preview")
+              : t("providers.connectServices.submit", { count: services.length })}
         </Button>
         {started && !finished ? (
           <>

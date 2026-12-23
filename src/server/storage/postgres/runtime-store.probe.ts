@@ -174,6 +174,7 @@ describe("PostgreSQL migrations with PGlite", () => {
           { name: "0023_scope.sql" },
           { name: "0024_tenant_connect.sql" },
           { name: "0025_custom_mcp_protocol_version.sql" },
+          { name: "0026_provider_oauth_grants.sql" },
         ],
       });
 
@@ -244,6 +245,7 @@ describe("PostgreSQL migrations with a custom migration source", () => {
           { name: "0023_scope.sql" },
           { name: "0024_tenant_connect.sql" },
           { name: "0025_custom_mcp_protocol_version.sql" },
+          { name: "0026_provider_oauth_grants.sql" },
           { name: "9998_custom.sql" },
         ],
       });

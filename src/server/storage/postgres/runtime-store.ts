@@ -112,7 +112,7 @@ export class PostgresRuntimeDatabase implements RuntimeDatabase {
       read: async (sql) => (await pool.query(sql)).rows,
     });
     this.connectionRequestStore = new ConnectionRequestStore(transaction, this.secretCodec);
-    this.connectionStore = new SqlConnectionStore(transaction, this.secretCodec);
+    this.connectionStore = new SqlConnectionStore(transaction, this.secretCodec, true);
     this.triggerStore = new SqlTriggerStore(transaction, this.secretCodec);
     this.saasProjectStore = new SaasProjectStore(transaction, this.secretCodec);
     this.oauthClientConfigStore = new PostgresOAuthClientConfigStore(pool, this.secretCodec);
@@ -166,6 +166,7 @@ export class PostgresRuntimeDatabase implements RuntimeDatabase {
         delete from trigger_source_applications;
         delete from trigger_subscriptions;
       delete from connections;
+      delete from provider_oauth_grants;
         delete from oauth_client_configs;
         delete from oauth_states;
         delete from connection_requests;
@@ -184,7 +185,7 @@ export class PostgresRuntimeDatabase implements RuntimeDatabase {
     await runInTransaction(this.pool, async (client) => {
       await client.query("select pg_advisory_xact_lock(1326382671, 2)");
       await client.query(
-        "lock table connections, oauth_client_configs, oauth_states, connection_requests, idempotency_records, managed_project, oauth_sources, saas_cleanup, instance_identity, trigger_subscriptions, trigger_source_applications in access exclusive mode",
+        "lock table connections, provider_oauth_grants, oauth_client_configs, oauth_states, connection_requests, idempotency_records, managed_project, oauth_sources, saas_cleanup, instance_identity, trigger_subscriptions, trigger_source_applications in access exclusive mode",
       );
 
       const project = await client.query<RuntimeRow>("select value from managed_project where id = 1");
@@ -214,6 +215,14 @@ export class PostgresRuntimeDatabase implements RuntimeDatabase {
           readString(row, "id"),
         ]);
       }
+      const grants = await client.query<RuntimeRow>(
+        "select id,value from provider_oauth_grants where value is not null",
+      );
+      for (const row of grants.rows)
+        await client.query("update provider_oauth_grants set value = $1 where id = $2", [
+          await nextSecretCodec.encode(await this.secretCodec.decode(readString(row, "value"))),
+          readString(row, "id"),
+        ]);
       const triggerRows = await client.query<RuntimeRow>("select id, value from trigger_subscriptions");
       for (const row of triggerRows.rows)
         await client.query("update trigger_subscriptions set value = $1 where id = $2", [
