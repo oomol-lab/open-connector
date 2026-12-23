@@ -215,10 +215,12 @@ export function createCloudflareWorker(options: CloudflareWorkerOptions = {}): C
           });
         }
         const origin = env.OOMOL_CONNECT_ORIGIN.trim().replace(/\/+$/, "");
-        const oauth = await mcpOAuthCache.get(origin, async () => {
+        const initializing = mcpOAuthCache.get(origin, async () => {
           const { createMcpOAuthHandler } = await import("./cloudflare/mcp-oauth.ts");
           return createMcpOAuthHandler(origin, fetchRuntime);
         });
+        ctx.waitUntil(initializing);
+        const oauth = await initializing;
         return oauth.fetch(request, env, ctx);
       }
       return fetchRuntime(request, env, ctx);

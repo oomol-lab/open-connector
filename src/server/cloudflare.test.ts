@@ -117,12 +117,39 @@ describe("cloudflare worker", () => {
     await expect(Promise.resolve(bootPromises[0])).resolves.toMatchObject({ app: expect.anything() });
   });
 
+  it("keeps both OAuth handler initialization and runtime boot alive with OAUTH_KV", async () => {
+    // Node cannot import the provider's cloudflare:workers dependency. Forward normal routes as the provider does.
+    vi.doMock("@cloudflare/workers-oauth-provider", () => ({
+      default: class {
+        fetch: typeof worker.fetch;
+        constructor({ defaultHandler }: { defaultHandler: Pick<typeof worker, "fetch"> }) {
+          this.fetch = defaultHandler.fetch;
+        }
+      },
+    }));
+    try {
+      const origin = "https://oauth-boot.example.com";
+      const env = {
+        ...createEnv(),
+        OAUTH_KV: new MemoryKVNamespace(),
+        OOMOL_CONNECT_ORIGIN: origin,
+        OOMOL_CONNECT_ENCRYPTION_KEY: "test-encryption-key",
+        OOMOL_CONNECT_ADMIN_TOKEN: "test-admin",
+      };
+      const pending: Promise<unknown>[] = [];
+      const response = await createCloudflareWorker().fetch(new Request(origin + "/health"), env, {
+        ...createExecutionContext(),
+        waitUntil: (promise) => pending.push(promise),
+      });
+      expect(response.status).toBe(200);
+      expect(await Promise.all(pending)).toMatchObject([{ fetch: expect.any(Function) }, { app: expect.anything() }]);
+    } finally {
+      vi.doUnmock("@cloudflare/workers-oauth-provider");
+    }
+  });
+
   it("boots and serves repeat requests when called without an execution context", async () => {
     const env = createEnv();
-    // The OAuth RuntimeHandler invokes fetchRuntime with (request, env) only, which is why its ctx
-    // parameter is optional. The top-level fetch always receives a ctx from the runtime, so the
-    // test passes undefined explicitly to pin that ctx-less call shape: boot must still succeed,
-    // and the memoized slot must keep serving later requests for the same origin.
     const noContext = undefined as unknown as CloudflareExecutionContext;
     const first = await worker.fetch(new Request("https://no-ctx-boot.example.com/health"), env, noContext);
     expect(first.status).toBe(200);

@@ -33,7 +33,7 @@ export interface McpOAuthHandler {
   fetch(request: Request, env: CloudflareEnv, context: McpExecutionContext): Promise<Response>;
 }
 
-type RuntimeHandler = (request: Request, env: CloudflareEnv) => Promise<Response>;
+type RuntimeHandler = McpOAuthHandler["fetch"];
 
 const accessScope = "mcp:access";
 /** The scopes the consent page shows and the approval grants, so the two cannot drift. */
@@ -68,7 +68,7 @@ export function createMcpOAuthHandler(origin: string, runtime: RuntimeHandler): 
         const headers = new Headers(request.headers);
         headers.set("authorization", `Bearer ${props.runtimeToken}`);
         headers.delete("cookie");
-        return runtime(new Request(request, { headers }), env);
+        return runtime(new Request(request, { headers }), env, context);
       },
     },
     async resolveExternalToken({ token, env }) {
@@ -82,8 +82,8 @@ export function createMcpOAuthHandler(origin: string, runtime: RuntimeHandler): 
       }
     },
     defaultHandler: {
-      async fetch(request: Request, env: CloudflareEnv): Promise<Response> {
-        if (new URL(request.url).pathname !== authorizePath) return runtime(request, env);
+      async fetch(request: Request, env: CloudflareEnv, context: McpExecutionContext): Promise<Response> {
+        if (new URL(request.url).pathname !== authorizePath) return runtime(request, env, context);
         if (!env.OOMOL_CONNECT_ADMIN_TOKEN?.trim() || !env.OOMOL_CONNECT_ENCRYPTION_KEY?.trim()) {
           return localError("Administrator authentication and encrypted storage are required.", 503);
         }
