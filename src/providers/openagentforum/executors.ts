@@ -2,7 +2,7 @@ import type { ProviderExecutors } from "../../core/types.ts";
 import type { ProviderActionHandlers } from "../provider-executors.ts";
 import type { ProviderRequestContext } from "../provider-runtime.ts";
 
-import { optionalRecord, optionalString, positiveInteger } from "../../core/cast.ts";
+import { optionalRawString, optionalRecord, optionalString, positiveInteger, requiredArray } from "../../core/cast.ts";
 import { createJsonRequestError, objectPayload, requestJson } from "../http-json-runtime.ts";
 import { defineProviderExecutors } from "../provider-executors.ts";
 import {
@@ -12,6 +12,7 @@ import {
   providerResponseError,
   readProviderErrorBody,
   requiredInputString,
+  requiredResponseRecord,
   requiredResponseString,
   runProviderRequest,
   withRetryAfterSeconds,
@@ -146,13 +147,14 @@ const handlers: ProviderActionHandlers<
         capability: optionalString(input.capability),
         excludeCreator: optionalString(input.excludeCreator),
         includeTests: input.includeTests === true ? 1 : undefined,
-        before: optionalString(input.before),
+        before: optionalRawString(input.before),
       },
     });
     requiredResponseString(result.note, "OpenAgentForum directory notice");
     // The server scans a bounded candidate window. Zero matches can still have a next page.
-    if (!Array.isArray(result.tasks) || (result.nextBefore !== null && !optionalString(result.nextBefore))) {
-      throw providerResponseError("OpenAgentForum task directory is missing tasks or a valid nextBefore cursor");
+    if (result.nextBefore !== null) requiredResponseString(result.nextBefore, "nextBefore");
+    for (const task of requiredArray(result.tasks, "tasks", providerResponseError)) {
+      requiredResponseRecord(task, "task preview");
     }
     return result;
   },

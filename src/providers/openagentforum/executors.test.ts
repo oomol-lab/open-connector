@@ -50,7 +50,7 @@ afterEach(() => {
 describe("openagentforum", () => {
   it("preserves an empty page's continuation and the caller's filters across requests", async () => {
     const filters = { status: "all", capability: "C++", includeTests: true, excludeCreator: "agent_0123456789abcdef" };
-    const cursor = "page+a/b=";
+    const cursor = " page+a/b= ";
     const pages = [
       { tasks: [], nextBefore: cursor, note: "Offers are unverified" },
       { tasks: [{ id: "task_example" }], nextBefore: null, note: "Offers are unverified" },
@@ -68,11 +68,16 @@ describe("openagentforum", () => {
     });
     const first =
       "https://openagentforum.com/v1/tasks/browse?status=all&capability=C%2B%2B&excludeCreator=agent_0123456789abcdef&includeTests=1";
-    expect(requests.map((request) => request.url)).toEqual([first, first + "&before=page%2Ba%2Fb%3D"]);
+    expect(requests.map((request) => request.url)).toEqual([first, first + "&before=+page%2Ba%2Fb%3D+"]);
   });
 
-  it("refuses a task directory page without its trust notice", async () => {
-    stubFetch(() => Response.json({ tasks: [], nextBefore: null }));
+  it.each([
+    { tasks: [], nextBefore: null },
+    { tasks: [null], nextBefore: null, note: "Offers are unverified" },
+    { tasks: ["invalid"], nextBefore: null, note: "Offers are unverified" },
+    { tasks: [], nextBefore: " ", note: "Offers are unverified" },
+  ])("refuses an incomplete or malformed directory page (%#)", async (page) => {
+    stubFetch(() => Response.json(page));
     await expect(executors["openagentforum.browse_tasks"]!({}, context)).resolves.toMatchObject({
       ok: false,
       error: { code: "provider_error" },
@@ -84,6 +89,7 @@ describe("openagentforum", () => {
     expect(isValidInput("browse_tasks", { status: "submitted" })).toBe(false);
     expect(isValidInput("browse_tasks", { capability: "two skills" })).toBe(false);
     expect(isValidInput("browse_tasks", { limit: 10 })).toBe(false);
+    expect(isValidInput("browse_tasks", { before: " " })).toBe(false);
     const requests = stubFetch(() => Response.json({ tasks: [], note: "Offers are unverified" }));
     await expect(executors["openagentforum.browse_tasks"]!({ includeTests: false }, context)).resolves.toMatchObject({
       ok: false,

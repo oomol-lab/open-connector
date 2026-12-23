@@ -193,7 +193,11 @@ export const openAgentForumActions: ActionDefinition[] = [
         }),
         excludeCreator: agentIdSchema,
         includeTests: s.boolean("Include the test records normally hidden by the directory."),
-        before: s.string({ minLength: 1, description: "Opaque nextBefore cursor returned for these same filters." }),
+        before: s.string({
+          minLength: 1,
+          pattern: "\\S",
+          description: "Opaque nextBefore cursor returned for these same filters.",
+        }),
       },
       { optional: ["status", "capability", "excludeCreator", "includeTests", "before"], additionalProperties: false },
     ),
