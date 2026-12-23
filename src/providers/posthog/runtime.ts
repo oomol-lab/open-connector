@@ -7,6 +7,7 @@ import {
   ProviderRequestError,
   providerUserAgent,
   providerInputError,
+  providerResponseError,
   runProviderRequest,
 } from "../provider-runtime.ts";
 
@@ -1524,7 +1525,11 @@ async function requestPosthogJson<T>(input: PosthogRequestOptions): Promise<T> {
       return {} as T;
     }
 
-    const payload = (await response.json().catch(() => ({}))) as T;
+    const payload = (await response.json().catch((error: unknown) => {
+      signal.throwIfAborted();
+      if (error instanceof SyntaxError) throw providerResponseError("PostHog returned malformed JSON");
+      throw error;
+    })) as T;
     signal.throwIfAborted();
     return payload;
   });

@@ -113,6 +113,33 @@ describe("posthog provider executors", () => {
     expect(await pending).toMatchObject({ ok: true, output: { results: [[1]] } });
   });
 
+  it("reports an interrupted success body as a provider failure", async () => {
+    vi.stubGlobal(
+      "fetch",
+      async () =>
+        new Response(
+          new ReadableStream({
+            pull(controller) {
+              controller.error(new TypeError("terminated"));
+            },
+          }),
+        ),
+    );
+
+    const result = await executors["posthog.get_current_user"]!({}, createContext());
+
+    expect(result).toMatchObject({ ok: false, error: { code: "provider_error", details: { status: 502 } } });
+  });
+
+  it("rejects malformed JSON without exposing the response body", async () => {
+    vi.stubGlobal("fetch", async () => new Response("invalid JSON"));
+    const result = await executors["posthog.get_current_user"]!({}, createContext());
+    expect(result).toMatchObject({
+      ok: false,
+      error: { message: "PostHog returned malformed JSON", details: { status: 502 } },
+    });
+  });
+
   it("keeps the upstream status of an HTTP error", async () => {
     vi.stubGlobal(
       "fetch",
@@ -121,6 +148,9 @@ describe("posthog provider executors", () => {
 
     const result = await executors["posthog.get_current_user"]!({}, createContext());
 
-    expect(result).toMatchObject({ ok: false, error: { message: "slow down" } });
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: "rate_limited", message: "slow down", details: { status: 429 } },
+    });
   });
 });
