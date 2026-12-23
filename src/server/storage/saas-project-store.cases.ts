@@ -42,6 +42,22 @@ export function saasProjectStoreTests(getDatabase: () => RuntimeDatabase): void 
       return lease;
     }
 
+    it("keeps a new cleanup when the last reference disappears before acknowledgment", async () => {
+      const { connectionRequestStore: requests, saasProjectStore: store, connectionStore: connections } = getDatabase();
+      const first = await ready();
+      await requests.completeSaas(first);
+      const last = await ready();
+      await requests.completeSaas(last);
+      await connections.delete("example", first.pending.connectionName);
+      const stale = (await store.claimCleanup(Date.now()))!;
+      expect(await store.checkCleanup(stale)).toBe("referenced");
+      await connections.delete("example", last.pending.connectionName);
+      await store.finishCleanup(stale);
+      const next = await store.claimCleanup(Date.now());
+      expect(next?.connectedAccountId).toBe(candidate.connectedAccountId);
+      expect(await store.checkCleanup(next!)).toBe("delete");
+    });
+
     it("protects a pending candidate and blocks adoption while the account is being deleted", async () => {
       const { connectionRequestStore: requests, saasProjectStore: store } = getDatabase();
       const stale = await ready();

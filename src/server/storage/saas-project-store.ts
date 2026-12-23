@@ -50,12 +50,12 @@ export function lockSaasProject(projectId: string): RequestStatement {
   return { sql: "update managed_project set id = id where managed_project_id = ?", values: [projectId] };
 }
 
-/** Queue references before removing their owning rows in the same transaction. */
+/** Each retired binding owns its task so acknowledging an older claim cannot erase newer work. */
 export function queueSaasConnections(where: string, values: RequestStatement["values"]): RequestStatement {
   return {
     sql: `insert into saas_cleanup
       (id, managed_project_id, provider_config_id, external_user_id, remote_account_id, created_at, service)
-      select 'account:' || managed_project_id || ':' || remote_account_id,
+      select 'account:' || id || ':' || revision,
         managed_project_id, provider_config_id, external_user_id, remote_account_id, ?, service
       from connections where source = 'saas' and (${where})
         and not exists (select 1 from trigger_subscriptions where connection_id = connections.id

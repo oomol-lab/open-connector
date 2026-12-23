@@ -3,6 +3,7 @@ import type { ConnectorProxyRequest, ConnectorProxyResult } from "./common/proxy
 import type { JsonValue } from "./common/types.ts";
 
 import { PermanentIntegrationError, TransientIntegrationError } from "./common/integration.ts";
+import { ProxyPreparationError } from "./common/proxy.ts";
 
 export interface ManagedWebhook {
   readonly id: string;
@@ -60,7 +61,8 @@ export async function reconcileManagedWebhook(
       hook = await operations.create();
     } catch (error) {
       // A definite rejection did not create a resource; transport and malformed-response errors remain uncertain.
-      if (error instanceof PermanentIntegrationError) await state.saveSubscription({}, context.now);
+      if (error instanceof PermanentIntegrationError || error instanceof ProxyPreparationError)
+        await state.saveSubscription({}, context.now);
       throw error;
     }
   }

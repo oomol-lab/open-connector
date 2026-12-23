@@ -29,3 +29,10 @@ export interface ConnectorProxy {
   readonly authType?: string;
   execute(request: ConnectorProxyRequest, signal?: AbortSignal): Promise<ConnectorProxyResult>;
 }
+
+/** Request preparation failed before any provider request could be sent. */
+export class ProxyPreparationError extends Error {
+  constructor(cause: unknown) {
+    super("Trigger proxy preparation failed.", { cause });
+  }
+}

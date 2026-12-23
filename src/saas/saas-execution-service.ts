@@ -50,9 +50,20 @@ export class SaasExecutionService {
     input: unknown,
     signal?: AbortSignal,
   ): Promise<SaasProxyResult> {
+    const dispatch = await this.prepareProxy(reference, service, input, signal);
+    return dispatch();
+  }
+
+  async prepareProxy(
+    reference: SaasConnectionReference,
+    service: string,
+    input: unknown,
+    signal?: AbortSignal,
+  ): Promise<() => Promise<SaasProxyResult>> {
     const request = await parseSaasProxyRequest(input);
     const project = await this.requireProxyProject(reference, service, signal);
-    return this.execute(project, () => this.options.client.executeProxy(project, reference, service, request, signal));
+    return () =>
+      this.execute(project, () => this.options.client.executeProxy(project, reference, service, request, signal));
   }
 
   /** Check support before persisting a webhook binding that will require remote cleanup. */

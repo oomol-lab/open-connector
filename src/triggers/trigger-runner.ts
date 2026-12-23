@@ -23,6 +23,7 @@ import { withProviderHttpDispatchResult } from "../providers/provider-runtime.ts
 import { SaasError } from "../saas/saas-client.ts";
 import { resolveTriggerConfig } from "./common/config.ts";
 import { PermanentIntegrationError, validateListenerPage } from "./common/integration.ts";
+import { ProxyPreparationError } from "./common/proxy.ts";
 import {
   abandonResourceSubscription,
   executeResourceSubscription,
@@ -341,7 +342,15 @@ export class TriggerRunner {
               : request;
             const result = await withProviderHttpDispatch(
               { operation: "trigger", service, connectionId: stored.id, connectionName: stored.connectionName },
-              () => saas.executeProxy(stored.reference, service, input, requestSignal),
+              async () => {
+                const dispatch = await saas
+                  .prepareProxy(stored.reference, service, input, requestSignal)
+                  .catch((error: unknown) => {
+                    if (operation === "reconcile") throw new ProxyPreparationError(error);
+                    throw error;
+                  });
+                return dispatch();
+              },
               this.options.providerHttpDispatch,
             );
             signal.throwIfAborted();
@@ -454,6 +463,7 @@ export class TriggerRunner {
     try {
       return await run();
     } catch (error) {
+      if (error instanceof ProxyPreparationError) throw error.cause;
       if (error instanceof Error) {
         // Poll and webhook adapters wrap transport errors. Preserve SaaS status and Retry-After.
         if (error.cause instanceof SaasError) throw error.cause;

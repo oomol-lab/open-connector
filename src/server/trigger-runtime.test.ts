@@ -22,6 +22,7 @@ import { ProviderLoader } from "../providers/provider-loader.ts";
 import { createProviderFetch } from "../providers/provider-runtime.ts";
 import { provider as zoom } from "../providers/zoom/definition.ts";
 import { SaasClient, SaasError } from "../saas/saas-client.ts";
+import { SaasExecutionService } from "../saas/saas-execution-service.ts";
 import { TriggerRunner } from "../triggers/trigger-runner.ts";
 import { createConnectApp } from "./connect-app.ts";
 import { TransitFileService } from "./files/transit-files.ts";
@@ -1322,6 +1323,34 @@ describe("Cloud-authorized triggers", () => {
     expect(SaasClient.prototype.discover).not.toHaveBeenCalled();
     expect(proxy).not.toHaveBeenCalled();
   });
+
+  it.each(["discovery", "dispatch"])(
+    "only retries a webhook creation known not to have been sent after %s failure",
+    async (stage) => {
+      const { run, proxy } = await cloud("bitbucket");
+      const create = () =>
+        run(
+          "bitbucket.on_repo_event",
+          reconcile({ config: { workspace: "org", repoSlug: "repo", events: ["repo:push"] } }),
+        );
+      const failure = new SaasError("oauth_source_unavailable", "Unavailable", 503);
+      proxy.mockImplementationOnce(async () => {
+        if (stage === "discovery")
+          vi.spyOn(SaasExecutionService.prototype, "requireProxyProject").mockRejectedValueOnce(failure);
+        return reply({ values: [] });
+      });
+      if (stage === "dispatch") proxy.mockRejectedValueOnce(failure);
+      expect((await create()).status).toBe(503);
+      proxy
+        .mockReset()
+        .mockResolvedValueOnce(reply({ values: [] }))
+        .mockResolvedValueOnce(reply({ uuid: "hook" }));
+      const retried = await create();
+      if (stage === "discovery") expect(retried.status).toBe(200);
+      else expect(retried.status).not.toBe(200);
+      expect(proxy.mock.calls.filter((call) => call[3].method === "POST")).toHaveLength(stage === "discovery" ? 1 : 0);
+    },
+  );
 
   it("keeps the original remote account when cleanup resolves a cancelled authorization", async () => {
     const { run, proxy, candidate } = await cloud("github");
