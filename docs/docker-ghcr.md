@@ -137,7 +137,7 @@ release version. Each tag is a multi-arch manifest built natively for `linux/amd
 
 ## Runtime security updates
 
-The Dockerfile pins Node.js 24.22.1 to include the CVE-2026-111497 Brotli decoder fix.
-Pull a release built with this fix and recreate the container; pulling alone does not update a
+The Dockerfile pins Node.js 24.24.0 for the December 2026 security fixes.
+Pull a release built with these fixes and recreate the container; pulling alone does not update a
 running container. Verify it with `docker exec open-connector node --version`. See the
 [runtime security baseline](../SECURITY.md#runtime-security-baseline) for other deployment modes.

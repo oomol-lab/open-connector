@@ -46,7 +46,7 @@
     "fast-xml-parser": "^5.11.2",
     "fast-xml-validator": "^1.4.2",
     "fflate": "^0.8.3",
-    "hono": "^4.13.13",
+    "hono": "^4.13.28",
     "iconv-lite": "^0.7.3",
     "imapflow": "^2.4.0",
     "jose": "^6.2.12",
@@ -71,7 +71,7 @@
     "@electric-sql/pglite-socket": "^0.2.12",
     "@hyrious/configs": "^0.1.6",
     "@types/ali-oss": "^6.23.3",
-    "@types/bun": "1.4.4",
+    "@types/bun": "1.4.5",
     "@types/busboy": "^1.5.5",
     "@types/mailparser": "^3.9.0",
     "@types/mdast": "^4.0.4",
@@ -86,9 +86,14 @@
     "vitest": "^5.1.2",
     "wrangler": "^4.149.0"
   },
+  "overrides": {
+    "htmlparser2@10": {
+      "domutils": "^4.1.2"
+    }
+  },
   "engines": {
-    "bun": ">=1.4.4",
-    "node": "^22.23.4 || ^24.22.1 || >=26.12.1"
+    "bun": ">=1.4.5",
+    "node": "^22.24.0 || ^24.24.0 || >=26.15.1"
   },
   "allowScripts": {
     "esbuild@0.28.2": true,

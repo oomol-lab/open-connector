@@ -160,13 +160,13 @@ See [docs/credentials.md](docs/credentials.md), [docs/configuration.md](docs/con
 
 ## Runtime Security Baseline
 
-CVE-2026-111497 affects the native Brotli decoder bundled with Node.js and Bun. Use Node.js
-**22.23.4+**, **24.22.1+**, or **26.12.1+** within those release lines, or **Bun 1.4.4+**.
+Use Node.js
+**22.24.0+**, **24.24.0+**, or **26.15.1+** within those release lines, or **Bun 1.4.5+**.
 Use a supported release line and keep installing subsequent security updates.
-See the [Node.js advisory](https://nodejs.org/en/blog/vulnerability/october-2026-security-releases)
-and [Bun advisory](https://github.com/oven-sh/bun/security/advisories/GHSA-663w-cv8g-jj2p).
+See the [Node.js advisory](https://nodejs.org/en/blog/vulnerability/december-2026-security-releases)
+and [Bun advisory](https://github.com/oven-sh/bun/security/advisories/GHSA-p268-p2w7-qr8x).
 
-- **Docker:** both build and runtime stages pin Node 24.22.1. Rebuild and redeploy images;
+- **Docker:** both build and runtime stages pin Node 24.24.0. Rebuild and redeploy images;
   existing containers and previously published images do not update automatically. Check the
   running container with `docker exec open-connector node --version`.
 - **Source and npm deployments:** upgrade the runtime and restart the application. The npm

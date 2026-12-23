@@ -4,8 +4,12 @@
 [![Node.js](https://img.shields.io/node/v/@oomol-lab/open-connector.svg)](https://nodejs.org)
 [![License: Modified Apache-2.0](https://img.shields.io/badge/License-Modified%20Apache--2.0-blue.svg)](https://github.com/oomol-lab/open-connector/blob/main/LICENSE.txt)
 
-Embeddable Open Connector runtime for Node.js 22.23.4+, 24.22.1+, or 26.12.1+ within those release
-lines, and Bun 1.4.4+. These minimums include the CVE-2026-111497 Brotli decoder fix.
+Embeddable Open Connector runtime for Node.js 22.24.0+, 24.24.0+, or 26.15.1+ within those release
+lines, and Bun 1.4.5+. These minimums include the December 2026 security fixes.
+
+When installing the npm package, add `"overrides": { "htmlparser2@10": { "domutils": "^4.1.2" } }`
+to your project's root `package.json` and refresh the lockfile. npm only applies overrides from the
+root project. This replaces the vulnerable domutils 3.x dependency used by the mail parser.
 
 This package is the headless runtime library. It owns providers, authorization,
 credentials, and storage. Your application owns the HTTP server, configuration,
