@@ -58,16 +58,13 @@ async function readBattleTrainingError(
   const record = optionalRecord(payload);
   const fallback = createJsonRequestError(providerName, response.status, payload, phase);
   const message = optionalString(record?.message) ?? optionalString(record?.error) ?? fallback.message;
-  if (response.status === 401) {
+  if (response.status === 401 || response.status === 403) {
     return new ProviderRequestError(
-      phase === "validate" ? 400 : 401,
+      phase === "validate" ? 400 : response.status,
       message,
       payload,
       phase === "validate" ? "invalid_input" : "authorization_failed",
     );
-  }
-  if (response.status === 403) {
-    return new ProviderRequestError(403, message, payload, "provider_error");
   }
   const status = response.status === 404 ? 404 : fallback.status;
   return new ProviderRequestError(status, message, withRetryAfterSeconds(response, payload), fallback.code);
@@ -138,10 +135,12 @@ export const credentialValidators: CredentialValidators = {
       { apiKey: input.apiKey, fetcher, signal },
       { path: "/me", phase: "validate" },
     );
+    const handle = optionalString(account.handle);
     return {
+      profile: handle ? { displayName: handle } : undefined,
       metadata: {
         validationEndpoint: "/me",
-        handle: optionalString(account.handle),
+        handle,
       },
     };
   },

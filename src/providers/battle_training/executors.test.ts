@@ -69,6 +69,7 @@ describe("battle_training", () => {
     });
 
     await expect(credentialValidators.apiKey!({ apiKey: "bt_test_key", values: {} }, { fetcher })).resolves.toEqual({
+      profile: { displayName: "nord-vanguard" },
       metadata: { validationEndpoint: "/me", handle: "nord-vanguard" },
     });
     expect(fetcher).toHaveBeenCalledOnce();
@@ -143,10 +144,16 @@ describe("battle_training", () => {
   });
 
   it("maps 403, 404, 409, and 429 Retry-After errors cleanly", async () => {
+    await expect(
+      credentialValidators.apiKey!(
+        { apiKey: "denied", values: {} },
+        { fetcher: async () => errorResponse(403, "forbidden", "Forbidden") },
+      ),
+    ).rejects.toMatchObject({ status: 400, code: "invalid_input" });
     vi.stubGlobal("fetch", async () => errorResponse(403, "forbidden", "Forbidden"));
     await expect(executors["battle_training.get_account"]!({}, context)).resolves.toMatchObject({
       ok: false,
-      error: { code: "provider_error", message: "Forbidden" },
+      error: { code: "authorization_failed", message: "Forbidden" },
     });
 
     vi.stubGlobal("fetch", async () => errorResponse(404, "not_found", "Bot not found"));
