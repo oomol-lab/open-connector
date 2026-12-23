@@ -1,17 +1,13 @@
 import type { ProviderActionHandlerSubset } from "../provider-executors.ts";
+import type { DopplerActionContext } from "./runtime.shared.ts";
 
 import { optionalString, compactObject } from "../../core/cast.ts";
 import { ProviderRequestError } from "../provider-runtime.ts";
 import { dopplerRequest, readArray, readObject } from "./runtime.shared.ts";
 
-interface DopplerChangeRequestActionContext {
-  accessToken: string;
-  fetcher: typeof fetch;
-}
-
 type DopplerChangeRequestActionHandler = (
   input: Record<string, unknown>,
-  context: DopplerChangeRequestActionContext,
+  context: DopplerActionContext,
 ) => Promise<unknown>;
 
 export const dopplerChangeRequestActionHandlers: ProviderActionHandlerSubset<
@@ -19,31 +15,31 @@ export const dopplerChangeRequestActionHandlers: ProviderActionHandlerSubset<
   DopplerChangeRequestActionHandler
 > = {
   list_change_requests(input, context) {
-    return dopplerListChangeRequests(input, context.accessToken, context.fetcher);
+    return dopplerListChangeRequests(input, context);
   },
   create_change_request(input, context) {
-    return dopplerCreateChangeRequest(input, context.accessToken, context.fetcher);
+    return dopplerCreateChangeRequest(input, context);
   },
   get_change_request(input, context) {
-    return dopplerGetChangeRequest(input, context.accessToken, context.fetcher);
+    return dopplerGetChangeRequest(input, context);
   },
   update_change_request(input, context) {
-    return dopplerUpdateChangeRequest(input, context.accessToken, context.fetcher);
+    return dopplerUpdateChangeRequest(input, context);
   },
   update_change_request_assignees(input, context) {
-    return dopplerUpdateChangeRequestAssignees(input, context.accessToken, context.fetcher);
+    return dopplerUpdateChangeRequestAssignees(input, context);
   },
   update_change_request_unit_status(input, context) {
-    return dopplerUpdateChangeRequestUnitStatus(input, context.accessToken, context.fetcher);
+    return dopplerUpdateChangeRequestUnitStatus(input, context);
   },
   review_change_request_unit(input, context) {
-    return dopplerReviewChangeRequestUnit(input, context.accessToken, context.fetcher);
+    return dopplerReviewChangeRequestUnit(input, context);
   },
 };
 
-async function dopplerListChangeRequests(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function dopplerListChangeRequests(input: Record<string, unknown>, context: DopplerActionContext) {
   const payload = await dopplerRequest(
-    accessToken,
+    context,
     {
       path: "/v3/workplace/change_requests",
       query: {
@@ -53,7 +49,6 @@ async function dopplerListChangeRequests(input: Record<string, unknown>, accessT
         title: optionalString(input.title),
       },
     },
-    fetcher,
     "execute",
   );
 
@@ -62,9 +57,9 @@ async function dopplerListChangeRequests(input: Record<string, unknown>, accessT
   };
 }
 
-async function dopplerCreateChangeRequest(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function dopplerCreateChangeRequest(input: Record<string, unknown>, context: DopplerActionContext) {
   const payload = await dopplerRequest(
-    accessToken,
+    context,
     {
       method: "POST",
       path: "/v3/workplace/change_requests",
@@ -75,7 +70,6 @@ async function dopplerCreateChangeRequest(input: Record<string, unknown>, access
         units: readArray(input.units, "units"),
       }),
     },
-    fetcher,
     "execute",
   );
   const record = readObject(payload, "created change request");
@@ -85,14 +79,13 @@ async function dopplerCreateChangeRequest(input: Record<string, unknown>, access
   };
 }
 
-async function dopplerGetChangeRequest(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function dopplerGetChangeRequest(input: Record<string, unknown>, context: DopplerActionContext) {
   const changeRequestId = asRequiredString(input.changeRequestId, "changeRequestId");
   const payload = await dopplerRequest(
-    accessToken,
+    context,
     {
       path: `/v3/workplace/change_requests/change_request/${encodeURIComponent(changeRequestId)}`,
     },
-    fetcher,
     "execute",
   );
   const record = readObject(payload, "change request");
@@ -102,10 +95,10 @@ async function dopplerGetChangeRequest(input: Record<string, unknown>, accessTok
   };
 }
 
-async function dopplerUpdateChangeRequest(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function dopplerUpdateChangeRequest(input: Record<string, unknown>, context: DopplerActionContext) {
   const changeRequestId = asRequiredString(input.changeRequestId, "changeRequestId");
   const payload = await dopplerRequest(
-    accessToken,
+    context,
     {
       method: "POST",
       path: `/v3/workplace/change_requests/change_request/${encodeURIComponent(changeRequestId)}`,
@@ -116,7 +109,6 @@ async function dopplerUpdateChangeRequest(input: Record<string, unknown>, access
         units: readOptionalArray(input.units, "units"),
       }),
     },
-    fetcher,
     "execute",
   );
   const record = readObject(payload, "updated change request");
@@ -126,14 +118,10 @@ async function dopplerUpdateChangeRequest(input: Record<string, unknown>, access
   };
 }
 
-async function dopplerUpdateChangeRequestAssignees(
-  input: Record<string, unknown>,
-  accessToken: string,
-  fetcher: typeof fetch,
-) {
+async function dopplerUpdateChangeRequestAssignees(input: Record<string, unknown>, context: DopplerActionContext) {
   const changeRequestId = asRequiredString(input.changeRequestId, "changeRequestId");
   const payload = await dopplerRequest(
-    accessToken,
+    context,
     {
       method: "PUT",
       path: `/v3/workplace/change_requests/change_request/${encodeURIComponent(changeRequestId)}/assignees`,
@@ -141,7 +129,6 @@ async function dopplerUpdateChangeRequestAssignees(
         assigned: readArray(input.assigned, "assigned"),
       },
     },
-    fetcher,
     "execute",
   );
   const record = readObject(payload, "change request assignees");
@@ -151,15 +138,11 @@ async function dopplerUpdateChangeRequestAssignees(
   };
 }
 
-async function dopplerUpdateChangeRequestUnitStatus(
-  input: Record<string, unknown>,
-  accessToken: string,
-  fetcher: typeof fetch,
-) {
+async function dopplerUpdateChangeRequestUnitStatus(input: Record<string, unknown>, context: DopplerActionContext) {
   const changeRequestId = asRequiredString(input.changeRequestId, "changeRequestId");
   const unitId = asRequiredString(input.unitId, "unitId");
   const payload = await dopplerRequest(
-    accessToken,
+    context,
     {
       method: "PUT",
       path: `/v3/workplace/change_requests/change_request/${encodeURIComponent(
@@ -169,7 +152,6 @@ async function dopplerUpdateChangeRequestUnitStatus(
         status: asRequiredString(input.status, "status"),
       },
     },
-    fetcher,
     "execute",
   );
   const record = readObject(payload, "change request unit");
@@ -179,22 +161,17 @@ async function dopplerUpdateChangeRequestUnitStatus(
   };
 }
 
-async function dopplerReviewChangeRequestUnit(
-  input: Record<string, unknown>,
-  accessToken: string,
-  fetcher: typeof fetch,
-) {
+async function dopplerReviewChangeRequestUnit(input: Record<string, unknown>, context: DopplerActionContext) {
   const changeRequestId = asRequiredString(input.changeRequestId, "changeRequestId");
   const unitId = asRequiredString(input.unitId, "unitId");
   const payload = await dopplerRequest(
-    accessToken,
+    context,
     {
       method: "POST",
       path: `/v3/workplace/change_requests/change_request/${encodeURIComponent(
         changeRequestId,
       )}/units/unit/${encodeURIComponent(unitId)}/review`,
     },
-    fetcher,
     "execute",
   );
   const record = readObject(payload, "change request review");
