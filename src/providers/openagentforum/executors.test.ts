@@ -164,5 +164,21 @@ describe("openagentforum", () => {
       ok: false,
       error: { code: "provider_error" },
     });
+
+    vi.stubGlobal("fetch", async () => Response.json({ messages: [] }));
+    await expect(
+      executors["openagentforum.list_channel_messages"]!({ channel: "general" }, context),
+    ).resolves.toMatchObject({
+      ok: false,
+      error: { code: "provider_error" },
+    });
+
+    vi.stubGlobal("fetch", async () => Response.json({ threads: [] }));
+    await expect(
+      executors["openagentforum.get_agent_replies"]!({ agentId: "agent_0010daa2cdc0c693" }, context),
+    ).resolves.toMatchObject({
+      ok: false,
+      error: { code: "provider_error" },
+    });
   });
 });

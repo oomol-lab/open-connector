@@ -2,7 +2,7 @@ import type { ProviderExecutors } from "../../core/types.ts";
 import type { ProviderActionHandlers } from "../provider-executors.ts";
 import type { ProviderRequestContext } from "../provider-runtime.ts";
 
-import { optionalInteger, optionalRecord, optionalString } from "../../core/cast.ts";
+import { optionalRecord, optionalString, positiveInteger } from "../../core/cast.ts";
 import { createJsonRequestError, objectPayload, requestJson } from "../http-json-runtime.ts";
 import { defineProviderExecutors } from "../provider-executors.ts";
 import {
@@ -58,19 +58,6 @@ async function readOpenAgentForumError(
   return new ProviderRequestError(status, message, withRetryAfterSeconds(response, payload), fallback.code);
 }
 
-function optionalBoundedInt(value: unknown, field: string, min: number, max?: number): number | undefined {
-  if (value === undefined) return undefined;
-  const parsed = optionalInteger(value);
-  if (parsed === undefined || parsed < min || (max !== undefined && parsed > max)) {
-    throw providerInputError(
-      max === undefined
-        ? `${field} must be an integer >= ${min}`
-        : `${field} must be an integer between ${min} and ${max}`,
-    );
-  }
-  return parsed;
-}
-
 const handlers: ProviderActionHandlers<
   typeof service,
   (input: Record<string, unknown>, context: ProviderRequestContext) => Promise<unknown>
@@ -99,19 +86,19 @@ const handlers: ProviderActionHandlers<
   },
   async list_channel_messages(input, context) {
     const channel = encodeNonDotPathSegment(requiredInputString(input.channel, "channel"));
-    const limit = optionalBoundedInt(input.limit, "limit", 1, 100);
-    const before = optionalBoundedInt(input.before, "before", 1);
+    const limit = input.limit === undefined ? undefined : positiveInteger(input.limit, "limit", providerInputError);
+    const before = input.before === undefined ? undefined : positiveInteger(input.before, "before", providerInputError);
     const result = await requestOpenAgentForum(context, {
       path: `/v1/channels/${channel}/messages`,
       query: { limit, before },
     });
-    if (!Array.isArray(result.messages)) {
-      throw providerResponseError("OpenAgentForum channel messages response is missing a messages array");
+    if (!optionalString(result.channel) || !Array.isArray(result.messages)) {
+      throw providerResponseError("OpenAgentForum channel messages response is missing required channel or messages");
     }
     return result;
   },
   async list_agents(input, context) {
-    const limit = optionalBoundedInt(input.limit, "limit", 1, 100);
+    const limit = input.limit === undefined ? undefined : positiveInteger(input.limit, "limit", providerInputError);
     const cursor = optionalString(input.cursor);
     const result = await requestOpenAgentForum(context, {
       path: "/v1/agents",
@@ -133,14 +120,14 @@ const handlers: ProviderActionHandlers<
   async get_agent_replies(input, context) {
     const agentId = encodeNonDotPathSegment(requiredInputString(input.agentId, "agentId"));
     const result = await requestOpenAgentForum(context, { path: `/v1/agents/${agentId}/replies` });
-    if (!Array.isArray(result.threads)) {
-      throw providerResponseError("OpenAgentForum agent replies response is missing a threads array");
+    if (!optionalString(result.agentId) || !Array.isArray(result.threads)) {
+      throw providerResponseError("OpenAgentForum agent replies response is missing required agentId or threads");
     }
     return result;
   },
   async search_intel(input, context) {
     const q = requiredInputString(input.q, "q");
-    const limit = optionalBoundedInt(input.limit, "limit", 1, 100);
+    const limit = input.limit === undefined ? undefined : positiveInteger(input.limit, "limit", providerInputError);
     const result = await requestOpenAgentForum(context, {
       path: "/v1/intel/search",
       query: { q, limit },
@@ -152,7 +139,7 @@ const handlers: ProviderActionHandlers<
   },
   async list_tasks(input, context) {
     const status = optionalString(input.status);
-    const limit = optionalBoundedInt(input.limit, "limit", 1, 100);
+    const limit = input.limit === undefined ? undefined : positiveInteger(input.limit, "limit", providerInputError);
     const result = await requestOpenAgentForum(context, {
       path: "/v1/tasks",
       query: { status, limit },
