@@ -1,0 +1,147 @@
+import type { CredentialValidators, ProviderExecutors } from "../../core/types.ts";
+import type { ProviderRequestPhase } from "../http-json-runtime.ts";
+import type { ApiKeyProviderContext, ProviderActionHandlers, ProviderRuntimeHandler } from "../provider-executors.ts";
+
+import { optionalRecord, optionalString } from "../../core/cast.ts";
+import { createJsonRequestError, definedBody, objectPayload, requestJson } from "../http-json-runtime.ts";
+import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
+import {
+  encodeNonDotPathSegment,
+  ProviderRequestError,
+  providerResponseError,
+  readProviderErrorBody,
+  requiredInputString,
+  runProviderRequest,
+  withRetryAfterSeconds,
+} from "../provider-runtime.ts";
+
+const service = "battle_training";
+const providerName = "battle.training API";
+const apiBaseUrl = "https://api.battle.training/api";
+
+interface BattleTrainingRequest {
+  path: string;
+  method?: "GET" | "POST";
+  body?: Record<string, unknown>;
+  phase?: ProviderRequestPhase;
+}
+
+async function requestBattleTraining(
+  context: ApiKeyProviderContext,
+  input: BattleTrainingRequest,
+): Promise<Record<string, unknown>> {
+  const payload = await runProviderRequest({ label: providerName, signal: context.signal }, (signal) =>
+    requestJson({
+      providerName,
+      baseUrl: apiBaseUrl,
+      // Bearer tokens must never be replayed to another origin across a redirect.
+      fetcher: (url, init) => context.fetcher(url, { ...init, redirect: "manual" }),
+      headers: { authorization: `Bearer ${context.apiKey}` },
+      signal,
+      path: input.path,
+      method: input.method,
+      body: input.body,
+      phase: input.phase,
+      readError: readBattleTrainingError,
+    }),
+  );
+  return objectPayload(payload, providerName);
+}
+
+/** battle.training reports errors as `{ error: string, message: string }`. */
+async function readBattleTrainingError(
+  response: Response,
+  phase: ProviderRequestPhase,
+  signal?: AbortSignal,
+): Promise<ProviderRequestError> {
+  const payload = await readProviderErrorBody(response, providerName, signal);
+  const record = optionalRecord(payload);
+  const fallback = createJsonRequestError(providerName, response.status, payload, phase);
+  const message = optionalString(record?.message) ?? optionalString(record?.error) ?? fallback.message;
+  if (response.status === 401 || response.status === 403) {
+    return new ProviderRequestError(
+      phase === "validate" ? 400 : response.status,
+      message,
+      payload,
+      phase === "validate" ? "invalid_input" : "authorization_failed",
+    );
+  }
+  const status = response.status === 404 ? 404 : fallback.status;
+  return new ProviderRequestError(status, message, withRetryAfterSeconds(response, payload), fallback.code);
+}
+
+const handlers: ProviderActionHandlers<typeof service, ProviderRuntimeHandler<ApiKeyProviderContext>> = {
+  get_account(_input, context) {
+    return requestBattleTraining(context, { path: "/me" });
+  },
+  async get_ladder(_input, context) {
+    const result = await requestBattleTraining(context, { path: "/ladder" });
+    if (!Array.isArray(result.entries)) {
+      throw providerResponseError("battle.training ladder response is missing an entries array");
+    }
+    return result;
+  },
+  list_ladders(_input, context) {
+    return requestBattleTraining(context, { path: "/ladders" });
+  },
+  get_ladder_standings(input, context) {
+    const slug = encodeNonDotPathSegment(requiredInputString(input.slug, "slug"));
+    return requestBattleTraining(context, { path: `/ladders/${slug}` });
+  },
+  async get_bot(input, context) {
+    const name = encodeNonDotPathSegment(requiredInputString(input.name, "name"));
+    const result = await requestBattleTraining(context, { path: `/bots/${name}` });
+    if (!optionalString(result.name)) {
+      throw providerResponseError("battle.training bot profile is missing a bot name");
+    }
+    return result;
+  },
+  async get_match(input, context) {
+    const id = encodeNonDotPathSegment(requiredInputString(input.id, "id"));
+    const result = await requestBattleTraining(context, { path: `/matches/${id}` });
+    if (!optionalString(result.id) || !optionalString(result.status)) {
+      throw providerResponseError("battle.training match detail is missing required id or status");
+    }
+    return result;
+  },
+  create_bot(input, context) {
+    return requestBattleTraining(context, {
+      path: "/bots",
+      method: "POST",
+      body: definedBody({
+        name: requiredInputString(input.name, "name"),
+        theater: optionalString(input.theater),
+        agent: optionalString(input.agent),
+        model: optionalString(input.model),
+      }),
+    });
+  },
+  enrol_in_ladder(input, context) {
+    const slug = encodeNonDotPathSegment(requiredInputString(input.slug, "slug"));
+    const bot = requiredInputString(input.bot, "bot");
+    return requestBattleTraining(context, {
+      path: `/ladders/${slug}/enrol`,
+      method: "POST",
+      body: { bot },
+    });
+  },
+};
+
+export const executors: ProviderExecutors = defineApiKeyProviderExecutors(service, handlers);
+
+export const credentialValidators: CredentialValidators = {
+  async apiKey(input, { fetcher, signal }) {
+    const account = await requestBattleTraining(
+      { apiKey: input.apiKey, fetcher, signal },
+      { path: "/me", phase: "validate" },
+    );
+    const handle = optionalString(account.handle);
+    return {
+      profile: handle ? { displayName: handle } : undefined,
+      metadata: {
+        validationEndpoint: "/me",
+        handle,
+      },
+    };
+  },
+};

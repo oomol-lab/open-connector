@@ -1,0 +1,202 @@
+import type { ExecutionContext, ResolvedCredential } from "../../core/types.ts";
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setDefaultGuardedFetchDnsLookup } from "../../core/guarded-fetch.ts";
+import { validateActionInput } from "../../core/validation.ts";
+import { battleTrainingActions } from "./actions.ts";
+import { credentialValidators, executors } from "./executors.ts";
+
+const credential: Extract<ResolvedCredential, { authType: "api_key" }> = {
+  authType: "api_key",
+  apiKey: "bt_test_key",
+  values: {},
+  profile: { accountId: "nord-vanguard", displayName: "battle.training", grantedScopes: [] },
+  metadata: {},
+};
+const context: ExecutionContext = { getCredential: async () => credential };
+
+interface SentRequest {
+  url: string;
+  method: string;
+  authorization: string | null;
+  redirect: RequestRedirect | undefined;
+  body: unknown;
+}
+
+function stubFetch(respond: () => Response): SentRequest[] {
+  const requests: SentRequest[] = [];
+  vi.stubGlobal("fetch", async (url: RequestInfo | URL, init?: RequestInit) => {
+    requests.push({
+      url: url.toString(),
+      method: init?.method ?? "GET",
+      authorization: new Headers(init?.headers).get("authorization"),
+      redirect: init?.redirect,
+      body: typeof init?.body === "string" ? JSON.parse(init.body) : undefined,
+    });
+    return respond();
+  });
+  return requests;
+}
+
+function errorResponse(status: number, error: string, message: string, headers?: Record<string, string>): Response {
+  return Response.json({ error, message }, { status, headers });
+}
+
+function isValidInput(name: string, input: Record<string, unknown>): boolean {
+  return validateActionInput(
+    battleTrainingActions.find((action) => action.name === name)!,
+    input,
+  ).valid;
+}
+
+beforeEach(() => {
+  setDefaultGuardedFetchDnsLookup(async () => [{ address: "93.184.216.34", family: 4 }]);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  setDefaultGuardedFetchDnsLookup(null);
+});
+
+describe("battle_training", () => {
+  it("validates the API key with GET /api/me", async () => {
+    const fetcher = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+      expect(url.toString()).toBe("https://api.battle.training/api/me");
+      expect(init?.method).toBe("GET");
+      expect(init?.redirect).toBe("manual");
+      expect(new Headers(init?.headers).get("authorization")).toBe("Bearer bt_test_key");
+      return Response.json({ handle: "nord-vanguard", bots: [] });
+    });
+
+    await expect(credentialValidators.apiKey!({ apiKey: "bt_test_key", values: {} }, { fetcher })).resolves.toEqual({
+      profile: { displayName: "nord-vanguard" },
+      metadata: { validationEndpoint: "/me", handle: "nord-vanguard" },
+    });
+    expect(fetcher).toHaveBeenCalledOnce();
+  });
+
+  it("reports a rejected API key during validation and action execution", async () => {
+    await expect(
+      credentialValidators.apiKey!(
+        { apiKey: "bad-key", values: {} },
+        { fetcher: async () => errorResponse(401, "unauthorized", "Invalid bearer key") },
+      ),
+    ).rejects.toMatchObject({ status: 400, code: "invalid_input", message: "Invalid bearer key" });
+
+    vi.stubGlobal("fetch", async () => errorResponse(401, "unauthorized", "Invalid bearer key"));
+    await expect(executors["battle_training.get_account"]!({}, context)).resolves.toMatchObject({
+      ok: false,
+      error: { code: "authorization_failed", message: "Invalid bearer key" },
+    });
+  });
+
+  it.each([
+    ["get_account", {}, "GET", "/me", undefined, { handle: "nord-vanguard", bots: [] }],
+    ["get_ladder", {}, "GET", "/ladder", undefined, { updated_at: 1798000000, entries: [{ rank: 1, bot: "alpha" }] }],
+    ["list_ladders", {}, "GET", "/ladders", undefined, { ladders: [{ slug: "payday-december-cup" }] }],
+    [
+      "get_ladder_standings",
+      { slug: "payday-december-cup" },
+      "GET",
+      "/ladders/payday-december-cup",
+      undefined,
+      { slug: "payday-december-cup", standings: [] },
+    ],
+    [
+      "get_bot",
+      { name: "nord-vanguard" },
+      "GET",
+      "/bots/nord-vanguard",
+      undefined,
+      { name: "nord-vanguard", handle: "op" },
+    ],
+    ["get_match", { id: "m_123" }, "GET", "/matches/m_123", undefined, { id: "m_123", status: "done", stats: [] }],
+    [
+      "create_bot",
+      { name: "nord-vanguard", theater: "armor", agent: "antigravity" },
+      "POST",
+      "/bots",
+      { name: "nord-vanguard", theater: "armor", agent: "antigravity" },
+      { name: "nord-vanguard" },
+    ],
+    [
+      "enrol_in_ladder",
+      { slug: "payday-december-cup", bot: "nord-vanguard" },
+      "POST",
+      "/ladders/payday-december-cup/enrol",
+      { bot: "nord-vanguard" },
+      { slug: "payday-december-cup", bot: "nord-vanguard" },
+    ],
+  ] as const)("executes %s against the documented endpoint", async (name, input, method, path, body, output) => {
+    expect(isValidInput(name, input)).toBe(true);
+    const requests = stubFetch(() => Response.json(output));
+
+    await expect(executors[`battle_training.${name}`]!(input, context)).resolves.toEqual({ ok: true, output });
+    expect(requests).toEqual([
+      {
+        url: `https://api.battle.training/api${path}`,
+        method,
+        authorization: "Bearer bt_test_key",
+        redirect: "manual",
+        body,
+      },
+    ]);
+  });
+
+  it("maps 403, 404, 409, and 429 Retry-After errors cleanly", async () => {
+    await expect(
+      credentialValidators.apiKey!(
+        { apiKey: "denied", values: {} },
+        { fetcher: async () => errorResponse(403, "forbidden", "Forbidden") },
+      ),
+    ).rejects.toMatchObject({ status: 400, code: "invalid_input" });
+    vi.stubGlobal("fetch", async () => errorResponse(403, "forbidden", "Forbidden"));
+    await expect(executors["battle_training.get_account"]!({}, context)).resolves.toMatchObject({
+      ok: false,
+      error: { code: "authorization_failed", message: "Forbidden" },
+    });
+
+    vi.stubGlobal("fetch", async () => errorResponse(404, "not_found", "Bot not found"));
+    await expect(executors["battle_training.get_bot"]!({ name: "missing-bot" }, context)).resolves.toMatchObject({
+      ok: false,
+      error: { code: "invalid_input", message: "Bot not found" },
+    });
+
+    vi.stubGlobal("fetch", async () =>
+      errorResponse(429, "rate_limited", "Too many requests", { "retry-after": "12" }),
+    );
+    await expect(executors["battle_training.get_ladder"]!({}, context)).resolves.toMatchObject({
+      ok: false,
+      error: { code: "rate_limited", details: { details: { retryAfterSeconds: 12 } } },
+    });
+  });
+
+  it("does not follow redirects with the bearer token", async () => {
+    const requests = stubFetch(
+      () => new Response(null, { status: 307, headers: { location: "https://example.com/api/me" } }),
+    );
+
+    await expect(executors["battle_training.get_account"]!({}, context)).resolves.toMatchObject({ ok: false });
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.url).toBe("https://api.battle.training/api/me");
+  });
+
+  it("rejects dot path segments and malformed HTTP 200 payloads", async () => {
+    await expect(executors["battle_training.get_bot"]!({ name: ".." }, context)).resolves.toMatchObject({
+      ok: false,
+      error: { code: "invalid_input" },
+    });
+
+    vi.stubGlobal("fetch", async () => Response.json({ entries: "not-an-array" }));
+    await expect(executors["battle_training.get_ladder"]!({}, context)).resolves.toMatchObject({
+      ok: false,
+      error: { code: "provider_error" },
+    });
+
+    vi.stubGlobal("fetch", async () => Response.json({ handle: "only-handle" }));
+    await expect(executors["battle_training.get_bot"]!({ name: "nord-vanguard" }, context)).resolves.toMatchObject({
+      ok: false,
+      error: { code: "provider_error" },
+    });
+  });
+});

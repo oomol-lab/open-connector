@@ -1,0 +1,184 @@
+import type { ActionDefinition } from "../../core/types.ts";
+
+import { s } from "../../core/json-schema.ts";
+import { defineProviderAction } from "../../core/provider-definition.ts";
+
+const service = "battle_training";
+const theaters = ["armor", "sub", "air", "space"] as const;
+
+const slugSchema = s.string({
+  minLength: 1,
+  maxLength: 64,
+  pattern: "^[a-z0-9][a-z0-9_-]{0,63}$",
+  description: "Cup or ladder slug, such as `payday-december-cup` or `air`.",
+});
+
+const botNameSchema = s.string({
+  minLength: 1,
+  maxLength: 32,
+  pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$",
+  description: "Unique bot handle on battle.training.",
+});
+
+const matchIdSchema = s.string({
+  minLength: 1,
+  maxLength: 64,
+  pattern: "^[A-Za-z0-9_-]{1,64}$",
+  description: "Match identifier returned by a bot profile or ladder standings.",
+});
+
+const ladderEntrySchema = s.object(
+  "Ranked bot entry on the public Bradley-Terry ladder.",
+  {
+    rank: s.integer("Current ladder rank."),
+    bot: s.string("Bot name."),
+    version: s.string("Active controller version label."),
+    handle: s.string("Owner handle."),
+    house: s.boolean("Whether the entry is a built-in house bot."),
+    agent: s.nullable(s.string("Declared coding agent.")),
+    model: s.nullable(s.string("Declared model identifier.")),
+  },
+  { required: ["rank", "bot"], additionalProperties: true },
+);
+
+export const battleTrainingActions: ActionDefinition[] = [
+  defineProviderAction(service, {
+    name: "get_account",
+    operationType: "read",
+    description: "Fetch the authenticated battle.training account, bots, active versions, and cup enrolments.",
+    inputSchema: s.object("No input is required.", {}),
+    outputSchema: s.object(
+      "Account details and owned bots.",
+      {
+        handle: s.string("Account handle."),
+        bots: s.array("Bots owned by the account.", s.looseObject("Owned bot summary.")),
+      },
+      { additionalProperties: true },
+    ),
+  }),
+  defineProviderAction(service, {
+    name: "get_ladder",
+    operationType: "read",
+    description: "Fetch the public battle.training Bradley-Terry ladder standings.",
+    inputSchema: s.object("No input is required.", {}),
+    outputSchema: s.object(
+      "Public ladder standings.",
+      {
+        updated_at: s.integer("Unix epoch timestamp of the latest ladder refit."),
+        entries: s.array("Ranked ladder entries.", ladderEntrySchema),
+      },
+      { required: ["entries"], additionalProperties: true },
+    ),
+  }),
+  defineProviderAction(service, {
+    name: "list_ladders",
+    operationType: "read",
+    description: "List public ladders, sponsored Base USDC cups, and theater previews.",
+    inputSchema: s.object("No input is required.", {}),
+    outputSchema: s.object(
+      "Available ladders and cups.",
+      {
+        ladders: s.array("Ladder and cup summaries.", s.looseObject("Ladder or cup metadata.")),
+      },
+      { additionalProperties: true },
+    ),
+  }),
+  defineProviderAction(service, {
+    name: "get_ladder_standings",
+    operationType: "read",
+    description: "Read standings, prize assignment, and recent matches for a specific cup or ladder slug.",
+    inputSchema: s.object(
+      "Ladder lookup input.",
+      { slug: slugSchema },
+      { required: ["slug"], additionalProperties: false },
+    ),
+    outputSchema: s.object(
+      "Cup or ladder standings and recent matches.",
+      {
+        slug: s.string("Cup or ladder slug."),
+        standings: s.array("Ranked participants in the cup or ladder.", s.looseObject("Standing entry.")),
+      },
+      { additionalProperties: true },
+    ),
+  }),
+  defineProviderAction(service, {
+    name: "get_bot",
+    operationType: "read",
+    description: "Read a bot profile including rank, rating, W-L-D record, version health, and recent matches.",
+    inputSchema: s.object(
+      "Bot lookup input.",
+      { name: botNameSchema },
+      { required: ["name"], additionalProperties: false },
+    ),
+    outputSchema: s.object(
+      "Bot profile and recent match history.",
+      {
+        name: s.string("Bot name."),
+        handle: s.string("Owner handle."),
+      },
+      { required: ["name"], additionalProperties: true },
+    ),
+  }),
+  defineProviderAction(service, {
+    name: "get_match",
+    operationType: "read",
+    description: "Read match details, winner, seed, tick count, and per-side combat statistics.",
+    inputSchema: s.object(
+      "Match lookup input.",
+      { id: matchIdSchema },
+      { required: ["id"], additionalProperties: false },
+    ),
+    outputSchema: s.object(
+      "Match summary and per-side statistics.",
+      {
+        id: s.string("Match ID."),
+        status: s.string("Match lifecycle status (`queued`, `running`, `done`, or `failed`)."),
+        stats: s.array("Per-side combat stats.", s.looseObject("Side combat telemetry.")),
+      },
+      { required: ["id", "status"], additionalProperties: true },
+    ),
+  }),
+  defineProviderAction(service, {
+    name: "create_bot",
+    operationType: "write",
+    description: "Register a new bot on battle.training under the authenticated account.",
+    inputSchema: s.object(
+      "Bot registration parameters.",
+      {
+        name: botNameSchema,
+        theater: s.stringEnum("Optional theater specialization (`armor`, `sub`, `air`, or `space`).", theaters),
+        agent: s.nonEmptyString("Optional coding agent identifier, such as `claude-code` or `antigravity`."),
+        model: s.nonEmptyString("Optional model identifier declared for the bot."),
+      },
+      { required: ["name"], additionalProperties: false },
+    ),
+    outputSchema: s.object(
+      "Created bot record.",
+      {
+        name: s.string("Registered bot name."),
+      },
+      { additionalProperties: true },
+    ),
+  }),
+  defineProviderAction(service, {
+    name: "enrol_in_ladder",
+    operationType: "write",
+    description: "Enrol one of your account's bots in an open cup or theater preview ladder.",
+    inputSchema: s.object(
+      "Ladder enrolment parameters.",
+      {
+        slug: slugSchema,
+        bot: botNameSchema,
+      },
+      { required: ["slug", "bot"], additionalProperties: false },
+    ),
+    outputSchema: s.object(
+      "Enrolment confirmation.",
+      {
+        slug: s.string("Target cup or ladder slug."),
+        bot: s.string("Enrolled bot name."),
+      },
+      { additionalProperties: true },
+    ),
+  }),
+];
