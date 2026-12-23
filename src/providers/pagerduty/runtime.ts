@@ -9,7 +9,13 @@ import {
   optionalString,
   requiredString,
 } from "../../core/cast.ts";
-import { ProviderRequestError, providerUserAgent, providerInputError } from "../provider-runtime.ts";
+import {
+  ProviderRequestError,
+  providerInputError,
+  providerUserAgent,
+  readProviderErrorTextBody,
+  runProviderRequest,
+} from "../provider-runtime.ts";
 
 export const pagerDutyApiBaseUrl = "https://api.pagerduty.com";
 const pagerDutyAcceptHeader = "application/vnd.pagerduty+json;version=2";
@@ -45,12 +51,14 @@ export const pagerDutyActionHandlers: ProviderActionHandlers<"pagerduty", PagerD
 export async function validatePagerDutyCredential(
   input: Record<string, string>,
   fetcher: typeof fetch,
+  signal?: AbortSignal,
 ): Promise<CredentialValidationResult> {
   const apiKey = requiredString(input.apiKey, "apiKey", (message) => new ProviderRequestError(401, message));
   const payload = await requestPagerDutyJson<Record<string, unknown>>({
     apiKey,
     path: "/users/me",
     fetcher,
+    signal,
     phase: "validate",
   });
   const user = requireObjectPayload(payload.user, "pagerduty current user response user");
@@ -90,6 +98,7 @@ async function listIncidents(input: Record<string, unknown>, context: PagerDutyA
       offset: optionalIntegerLike(input.offset, "offset"),
     }),
     fetcher: context.fetcher,
+    signal: context.signal,
     phase: "execute",
   });
 
@@ -108,6 +117,7 @@ async function getIncident(input: Record<string, unknown>, context: PagerDutyAct
       ...arrayQuery("include[]", input.include),
     }),
     fetcher: context.fetcher,
+    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -129,6 +139,7 @@ async function updateIncident(input: Record<string, unknown>, context: PagerDuty
       incident: compactObject(incident),
     },
     fetcher: context.fetcher,
+    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -158,6 +169,7 @@ async function setIncidentStatus(
       incident: bodyIncident,
     },
     fetcher: context.fetcher,
+    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -183,6 +195,7 @@ async function listOnCalls(input: Record<string, unknown>, context: PagerDutyAct
       offset: optionalIntegerLike(input.offset, "offset"),
     }),
     fetcher: context.fetcher,
+    signal: context.signal,
     phase: "execute",
   });
 
@@ -197,6 +210,7 @@ async function getCurrentUser(_input: Record<string, unknown>, context: PagerDut
     apiKey: context.apiKey,
     path: "/users/me",
     fetcher: context.fetcher,
+    signal: context.signal,
     phase: "execute",
   });
 
@@ -209,6 +223,7 @@ async function requestPagerDutyJson<T>(input: {
   apiKey: string;
   path: string;
   fetcher: typeof fetch;
+  signal?: AbortSignal;
   phase: PagerDutyRequestPhase;
   method?: string;
   query?: Record<string, unknown>;
@@ -229,22 +244,20 @@ async function requestPagerDutyJson<T>(input: {
     "user-agent": providerUserAgent,
   }) as Record<string, string>;
 
-  let response: Response;
-  try {
-    response = await input.fetcher(url.toString(), {
+  return runProviderRequest({ signal: input.signal, label: "pagerduty" }, async (signal) => {
+    const response = await input.fetcher(url.toString(), {
       method: input.method ?? "GET",
       headers,
       body: input.body === undefined ? undefined : JSON.stringify(input.body),
+      signal,
     });
-  } catch {
-    throw new ProviderRequestError(502, "pagerduty request failed");
-  }
-  const payload = await readJsonPayload(response);
-  if (!response.ok) {
-    throw mapPagerDutyError(response, payload, input.phase, input.notFoundAsInvalidInput);
-  }
+    if (!response.ok) {
+      const text = await readProviderErrorTextBody(response, "pagerduty error response", signal);
+      throw mapPagerDutyError(response, parseErrorBody(text), input.phase, input.notFoundAsInvalidInput);
+    }
 
-  return requireObjectPayload(payload, "pagerduty response") as T;
+    return requireObjectPayload(await readJsonPayload(response), "pagerduty response") as T;
+  });
 }
 
 function appendQueryParam(url: URL, key: string, value: unknown) {
@@ -271,12 +284,7 @@ function arrayQuery(key: string, value: unknown) {
 }
 
 async function readJsonPayload(response: Response) {
-  let text: string;
-  try {
-    text = await response.text();
-  } catch {
-    throw new ProviderRequestError(502, "pagerduty response could not be read");
-  }
+  const text = await response.text();
   if (!text) {
     return {};
   }
@@ -284,6 +292,14 @@ async function readJsonPayload(response: Response) {
     return JSON.parse(text) as unknown;
   } catch {
     throw new ProviderRequestError(502, "pagerduty returned non-JSON response");
+  }
+}
+
+function parseErrorBody(text: string): unknown {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return { message: text };
   }
 }
 
