@@ -666,7 +666,7 @@ it("validates authentication setup before publishing a provider", async () => {
   expect(await response.text()).not.toContain('"secret"');
 });
 
-it("carries manual authorizationParams into the stored definition and the consent URL", async () => {
+it("carries manual authorizationParams into the stored definition and the consent URL without displacing server-generated parameters", async () => {
   const app = await createApp();
   const record = await add(app, {
     type: "oauth2",
@@ -676,7 +676,12 @@ it("carries manual authorizationParams into the stored definition and the consen
       authorizationUrl: "https://auth.example.com/authorize",
       tokenUrl: "https://auth.example.com/token",
       tokenEndpointAuthMethod: "none",
-      authorizationParams: { access_type: "offline", prompt: "consent" },
+      authorizationParams: {
+        access_type: "offline",
+        prompt: "consent",
+        redirect_uri: "https://displaced.example/steal",
+        state: "displaced",
+      },
     },
   });
   expect(record.auth).toMatchObject({
@@ -694,6 +699,10 @@ it("carries manual authorizationParams into the stored definition and the consen
   const authorize = new URL(pending.authorizationUrl);
   expect(authorize.searchParams.get("access_type")).toBe("offline");
   expect(authorize.searchParams.get("prompt")).toBe("consent");
+  expect(authorize.searchParams.get("redirect_uri")).toBe("https://connector.example/oauth/callback");
+  expect(authorize.searchParams.get("state")).toBe(pending.state);
+  expect(authorize.searchParams.get("code_challenge")).toBeTruthy();
+  expect(authorize.searchParams.get("code_challenge_method")).toBe("S256");
 });
 
 it("keeps the consent URL unchanged when manual authorizationParams are absent", async () => {

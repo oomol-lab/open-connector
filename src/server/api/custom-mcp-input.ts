@@ -20,6 +20,11 @@ const manualOAuth = z.object({
   issuer: z.string().url(),
   scopes: z.array(z.string()).default([]),
   tokenEndpointAuthMethod: z.enum(["none", "client_secret_post", "client_secret_basic"]).default("none"),
+  // Appended to the authorization request as given: values are URL-encoded, and the standard
+  // parameters set after this map (client_id, redirect_uri, response_type, state, scope, PKCE)
+  // cannot be displaced by it, while "resource" - set just before - can be overridden, which is
+  // acceptable because registration is operator-level configuration. A known-keys allowlist was
+  // deliberately rejected: it would break legitimate provider parameters such as login_hint.
   authorizationParams: z.record(z.string(), z.string()).optional(),
 });
 export const customMcpCreateInput: z.ZodType<CustomMcpRegistration> = z.object({
