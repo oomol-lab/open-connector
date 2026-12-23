@@ -3,7 +3,13 @@ import type { ApiKeyProviderContext, ProviderActionHandlers, ProviderRuntimeHand
 
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
-import { basicAuthorizationHeader, ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
+import {
+  basicAuthorizationHeader,
+  ProviderRequestError,
+  providerUserAgent,
+  readProviderErrorBody,
+  runProviderRequest,
+} from "../provider-runtime.ts";
 
 const service = "dealroom";
 const baseUrl = "https://api.dealroom.co/api/v1/";
@@ -71,30 +77,26 @@ async function search(
 }
 
 async function request(path: string, body: Record<string, unknown>, context: ApiKeyProviderContext): Promise<unknown> {
-  const response = await context.fetcher(new URL(path, baseUrl), {
-    method: "POST",
-    headers: {
-      "authorization": basicAuthorizationHeader(`${context.apiKey}:`),
-      "accept": "application/json",
-      "content-type": "application/json",
-      "user-agent": providerUserAgent,
-    },
-    body: JSON.stringify(body),
-    signal: context.signal,
+  return runProviderRequest({ label: "Dealroom", signal: context.signal }, async (signal) => {
+    const response = await context.fetcher(new URL(path, baseUrl), {
+      method: "POST",
+      headers: {
+        "authorization": basicAuthorizationHeader(`${context.apiKey}:`),
+        "accept": "application/json",
+        "content-type": "application/json",
+        "user-agent": providerUserAgent,
+      },
+      body: JSON.stringify(body),
+      signal,
+    });
+    if (!response.ok)
+      throw new ProviderRequestError(
+        response.status === 401 || response.status === 403 ? 401 : response.status === 429 ? 429 : 502,
+        "Dealroom request failed",
+        await readProviderErrorBody(response, "Dealroom", signal),
+      );
+    return response.json();
   });
-  let payload: unknown;
-  try {
-    payload = await response.json();
-  } catch {
-    throw new ProviderRequestError(502, "Dealroom returned invalid JSON");
-  }
-  if (!response.ok)
-    throw new ProviderRequestError(
-      response.status === 401 || response.status === 403 ? 401 : response.status === 429 ? 429 : 502,
-      "Dealroom request failed",
-      payload,
-    );
-  return payload;
 }
 
 function compact(value: Record<string, unknown>): Record<string, unknown> {
