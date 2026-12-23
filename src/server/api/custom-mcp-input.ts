@@ -20,6 +20,7 @@ const manualOAuth = z.object({
   issuer: z.string().url(),
   scopes: z.array(z.string()).default([]),
   tokenEndpointAuthMethod: z.enum(["none", "client_secret_post", "client_secret_basic"]).default("none"),
+  authorizationParams: z.record(z.string(), z.string()).optional(),
 });
 export const customMcpCreateInput: z.ZodType<CustomMcpRegistration> = z.object({
   service: z.string().trim().min(1).max(100).optional(),
