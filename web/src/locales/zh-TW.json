@@ -442,6 +442,18 @@
       "individual": "逐項選擇權限",
       "none": "未選擇任何權限，服務提供者可能會拒絕此請求。"
     },
+    "connectServices": {
+      "title": "連線多個服務",
+      "description": "選擇每個服務可以執行的操作，然後在同一視窗中為每個群組或服務登入一次。",
+      "service": "服務",
+      "oneSignIn": "{{vendor}}（只需登入一次）",
+      "separateSignIns": "每個服務分別登入",
+      "sharedPermissions": "透過一次登入連線的服務會共用權限，每個服務都可以使用您在該群組中選擇的所有權限。",
+      "replaces": "已連線，選擇後將取代現有連線。",
+      "submit": "連線所選服務（{{count}}）",
+      "progress": "已連線 {{connected}} / {{total}}，請在另一個視窗中完成登入，或重新連線剩餘的服務。",
+      "done": "所選服務已全部連線。"
+    },
     "execution": {
       "executable": "可執行",
       "catalogOnly": "僅供目錄查閱"

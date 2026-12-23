@@ -11,7 +11,10 @@
   gap: 12px;
 }
 
-.provider-browser-toolbar > button {
+.provider-browser-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   margin-left: auto;
 }
 

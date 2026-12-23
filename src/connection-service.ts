@@ -102,6 +102,7 @@ interface DisconnectOptions {
    * `false` (the default) deletes the credential alone and answers `skipped` —
    * the right call when another connection of the same account shares the
    * grant at the provider, where revoking would end the one that stays.
+   * Connections of the same sign-in are detected: revoking waits for the last one.
    */
   revoke?: boolean;
   /** Only disconnect a connection of this scope: a row of another scope is never read, revoked or deleted. */
@@ -676,10 +677,22 @@ export class ConnectionService {
   /** End a grant that was issued but never stored, such as one whose scope was deleted during authorization. */
   async revokeUnstoredCredential(service: string, credential: OAuthCredential): Promise<void> {
     try {
+      if (await this.isSignInInUse(credential)) return;
       await this.oauthCredentials?.revoke?.(service, credential);
     } catch (error) {
       this.logger?.warn({ service, error: describeError(error) }, "oauth token revocation failed");
     }
+  }
+
+  /** Whether another stored connection holds the token of the same sign-in, which revoking would end. */
+  private async isSignInInUse({ metadata: { oauthAuthorizationId } }: OAuthCredential): Promise<boolean> {
+    if (!oauthAuthorizationId) return false;
+    return (await this.store.list()).some(
+      (connection) =>
+        connection.source !== "saas" &&
+        connection.credential.authType === "oauth2" &&
+        connection.credential.metadata.oauthAuthorizationId === oauthAuthorizationId,
+    );
   }
 
   /**
@@ -702,6 +715,10 @@ export class ConnectionService {
       return "unsupported";
     }
     try {
+      if (await this.isSignInInUse(stored.credential)) {
+        this.logger?.info({ ...logContext, revoked: "skipped" }, "oauth grant kept for another connection");
+        return "skipped";
+      }
       const outcome = await refresher.revoke(service, stored.credential);
       this.logger?.info({ ...logContext, revoked: outcome }, "oauth token revocation completed");
       return outcome;

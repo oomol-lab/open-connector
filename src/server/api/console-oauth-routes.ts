@@ -1,7 +1,7 @@
 import type { ConnectionService } from "../../connection-service.ts";
 import type { RuntimeLogger } from "../../core/types.ts";
 import type { OAuthClientConfigInput, OAuthClientConfigService } from "../../oauth/oauth-client-config-service.ts";
-import type { OAuthFlowService } from "../../oauth/oauth-flow-service.ts";
+import type { OAuthFlowService, OAuthServiceSelection } from "../../oauth/oauth-flow-service.ts";
 import type { SaasProjectService } from "../../saas/saas-project-service.ts";
 import type { Context } from "hono";
 
@@ -69,6 +69,19 @@ function readOptionalStringArray(body: Record<string, unknown>, fieldName: strin
   );
 }
 
+function readServiceSelections(body: Record<string, unknown>): OAuthServiceSelection[] {
+  const invalid = (message: string) => new HttpRequestError("invalid_input", `${message}.`);
+  if (!Array.isArray(body.services)) throw invalid("services must be an array");
+  return body.services.map((item) => {
+    const selection = optionalRecord(item);
+    if (!selection) throw invalid("services must contain objects");
+    return {
+      service: requiredString(selection.service, "services[].service", invalid),
+      authorizationOptionIds: readOptionalStringArray(selection, "authorizationOptionIds"),
+    };
+  });
+}
+
 interface ConsoleOAuthRoutesOptions {
   connections: ConnectionService;
   oauthFlow: OAuthFlowService;
@@ -131,11 +144,20 @@ export function createConsoleOAuthRoutes({
     }
   };
 
-  const writeOAuthResult = async (context: Context, operation: Promise<unknown>): Promise<Response> => {
+  const writeOAuthResult = async (
+    context: Context,
+    operation: Promise<unknown>,
+    logContext?: Record<string, unknown>,
+  ): Promise<Response> => {
     try {
       return context.json(await operation);
     } catch (error) {
-      if (error instanceof OAuthClientConfigError || error instanceof OAuthFlowError) {
+      if (
+        error instanceof OAuthClientConfigError ||
+        error instanceof OAuthFlowError ||
+        error instanceof ConnectionError
+      ) {
+        if (logContext) logger?.warn({ ...logContext, errorCode: error.code }, "oauth authorization failed");
         const status =
           error.code === "unknown_service" ? 404 : error.code === "oauth_client_config_from_environment" ? 409 : 400;
         return jsonError(context, status, error.code, error.message);
@@ -368,6 +390,15 @@ export function createConsoleOAuthRoutes({
     }
   });
 
+  app.post("/api/oauth/authorizations/batch", async (context) => {
+    const body = await readJsonBody(context);
+    const connectionName = readConnectionName(context, body);
+    const services = readServiceSelections(body);
+    const logContext = { path: context.req.path, services: services.map(({ service }) => service), connectionName };
+    logger?.info(logContext, "oauth authorization started");
+    return writeOAuthResult(context, oauthFlow.startBatch({ services, connectionName }), logContext);
+  });
+
   app.get("/oauth/callback", async (context) => {
     const state = context.req.query("state");
     const code = context.req.query("code") || context.req.query("spapi_oauth_code");
@@ -455,6 +486,7 @@ export function createConsoleOAuthRoutes({
         },
         "oauth callback completed",
       );
+      if (completed.nextAuthorizationUrl) return context.redirect(completed.nextAuthorizationUrl);
     } catch (error) {
       if (error instanceof OAuthFlowError || error instanceof ConnectionError) {
         const cancelled = error instanceof ConnectionError && error.code === "connection_cancelled";

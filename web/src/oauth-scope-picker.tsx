@@ -10,6 +10,8 @@ interface ScopeCheckboxProps {
   /** Scopes the checkbox stands for. It is mixed while only some of them are selected. */
   scopes: string[];
   selected: ReadonlySet<string>;
+  /** Accessible name. Omit when a label element already names the checkbox. */
+  label?: string;
   onChange: ChangeScopes;
 }
 
@@ -21,13 +23,14 @@ interface OAuthScopePickerProps {
 
 const accessLevels = ["read", "write"] as const;
 
-export function ScopeCheckbox({ scopes, selected, onChange }: ScopeCheckboxProps): ReactNode {
+export function ScopeCheckbox({ scopes, selected, label, onChange }: ScopeCheckboxProps): ReactNode {
   const count = scopes.filter((scope) => selected.has(scope)).length;
   const checked = count === scopes.length;
   return (
     <input
       type="checkbox"
       className="size-4 shrink-0 accent-primary"
+      aria-label={label}
       checked={checked}
       ref={(input) => {
         if (input) input.indeterminate = count > 0 && !checked;

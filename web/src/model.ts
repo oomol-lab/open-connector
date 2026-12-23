@@ -106,6 +106,8 @@ export interface ConnectionRecord {
   configured?: boolean;
   virtual?: boolean;
   default?: boolean;
+  /** Sign-in that issued the credential. Connections of one sign-in have the same value. */
+  oauthAuthorizationId?: string;
   profile?: Record<string, unknown> | null;
   metadata: Record<string, unknown>;
 }
@@ -167,6 +169,8 @@ export interface OAuthConfig {
   requestedScopes?: string[] | null;
   effectiveScopes?: string[];
   extra?: Record<string, string>;
+  /** Authorization server of the provider, which decides what can share a sign-in. */
+  auth?: { issuer?: string; tokenUrl: string };
 }
 
 export interface RuntimeTokenSummary {
