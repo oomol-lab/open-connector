@@ -1,0 +1,468 @@
+import type { ActionDefinition, JsonSchema } from "../../core/types.ts";
+
+import { s } from "../../core/json-schema.ts";
+import { defineProviderAction } from "../../core/provider-definition.ts";
+import { sharePointProviderScopes } from "./scopes.ts";
+
+const service = "sharepoint";
+
+type SharePointActionSource = Omit<ActionDefinition, "id" | "service">;
+
+const siteId = s.nonEmptyString(
+  "Site ID returned by search_sites or get_site, such as contoso.sharepoint.com,<guid>,<guid>. Use root for the organization's root site.",
+);
+const driveId = s.nonEmptyString("Document library ID returned as a drive ID by list_document_libraries.");
+const itemId = s.nonEmptyString("File or folder ID in the document library.");
+const itemPath = (subject: string): JsonSchema =>
+  s.nonEmptyString(`Path of ${subject} from the library root, such as /Plans/2026.`);
+const listId = s.nonEmptyString("List ID or list title returned by list_lists.");
+const listItemId = s.nonEmptyString("List item ID returned by list_list_items.");
+const fieldNames = s.array(
+  s.string({
+    pattern: "^[^\\s(),;$&='\"/\\\\]+$",
+    description: "Internal column name, which can differ from the title shown in SharePoint.",
+  }),
+  { minItems: 1, description: "Internal names of the columns to return. Omit it to return every column." },
+);
+const fieldValues = (description: string): JsonSchema => s.record(true, { minProperties: 1, description });
+const top = s.integer({ minimum: 1, maximum: 200, description: "Maximum number of entries to return per page." });
+const nextLink = s.url("nextLink returned by the previous call. Repeat the other inputs unchanged.");
+const nextLinkOutput = s.nullableString("Link for the next page, or null on the last page.");
+const newItemConflict = (subject: string): JsonSchema =>
+  s.stringEnum(["fail", "rename"], {
+    default: "fail",
+    description: `What to do when ${subject} with the same name exists: stop with an error, or save under a new name.`,
+  });
+
+const text = (description: string): JsonSchema => s.string({ description });
+const facet = (description: string): JsonSchema => s.record(true, { description });
+
+const site = s.looseObject(
+  {
+    id: s.nonEmptyString("Site ID."),
+    name: text("Site name used in its URL."),
+    displayName: text("Site title."),
+    description: text("Site description."),
+    webUrl: text("URL that opens the site."),
+    lastModifiedDateTime: text("Last modification time."),
+  },
+  { description: "SharePoint site." },
+);
+const drive = s.looseObject(
+  {
+    id: s.nonEmptyString("Document library ID, used as driveId."),
+    name: text("Library name."),
+    driveType: text("Drive type; documentLibrary for a SharePoint library."),
+    webUrl: text("URL that opens the library."),
+  },
+  { description: "SharePoint document library." },
+);
+const driveItem = s.looseObject(
+  {
+    id: s.nonEmptyString("File or folder ID."),
+    name: text("File or folder name."),
+    size: s.integer({ description: "Size in bytes." }),
+    webUrl: text("URL that opens the item."),
+    lastModifiedDateTime: text("Last modification time."),
+    lastModifiedBy: facet("Who changed the item last."),
+    parentReference: facet("Location of the item, including its driveId and path."),
+    file: facet("Present when the item is a file."),
+    folder: facet("Present when the item is a folder."),
+  },
+  { description: "File or folder in a document library." },
+);
+const list = s.looseObject(
+  {
+    id: s.nonEmptyString("List ID."),
+    name: text("List name."),
+    displayName: text("List title."),
+    description: text("List description."),
+    webUrl: text("URL that opens the list."),
+    list: facet("List settings such as its template."),
+  },
+  { description: "SharePoint list." },
+);
+const column = s.looseObject(
+  {
+    id: text("Column ID."),
+    name: s.nonEmptyString("Internal column name, used in fields and filters."),
+    displayName: text("Column title shown in SharePoint."),
+    readOnly: s.boolean({ description: "Whether the column cannot be written." }),
+    required: s.boolean({ description: "Whether a value is required." }),
+    indexed: s.boolean({ description: "Whether the column can be filtered reliably." }),
+  },
+  { description: "SharePoint list column. The type is given by the facet present, such as text, choice or dateTime." },
+);
+const listItem = s.looseObject(
+  {
+    id: s.nonEmptyString("List item ID."),
+    webUrl: text("URL that opens the item."),
+    eTag: text("Version tag that can be passed as ifMatch when updating."),
+    lastModifiedDateTime: text("Last modification time."),
+    fields: facet("Column values by internal column name."),
+  },
+  { description: "SharePoint list item." },
+);
+const permission = s.looseObject(
+  {
+    id: s.nonEmptyString("Permission ID."),
+    roles: s.stringArray("Roles the link grants, such as read or write."),
+    link: s.looseObject(
+      {
+        type: text("Link type."),
+        scope: text("Who can use the link."),
+        webUrl: text("The sharing link."),
+      },
+      { description: "Sharing link." },
+    ),
+    expirationDateTime: text("When the link stops working, when it expires."),
+  },
+  { description: "Permission that carries the sharing link." },
+);
+const download = s.requiredObject("A file stored in local transit storage.", {
+  fileId: s.nonEmptyString("SharePoint file ID."),
+  name: s.nonEmptyString("File name."),
+  mimeType: s.nonEmptyString("File MIME type."),
+  sizeBytes: s.nonNegativeInteger("File size in bytes."),
+  file: s.requiredObject("The stored transit file.", {
+    fileId: s.nonEmptyString("Transit file ID."),
+    downloadUrl: s.url("URL for downloading the transit file."),
+    sizeBytes: s.nonNegativeInteger("Stored size in bytes."),
+    name: s.nonEmptyString("Stored file name."),
+    mimeType: s.nonEmptyString("Stored MIME type."),
+  }),
+});
+
+const page = (key: string, entry: JsonSchema, description: string): JsonSchema =>
+  s.actionOutput({ [key]: s.array(entry, { description }), nextLink: nextLinkOutput });
+
+const read = sharePointProviderScopes.sitesReadAll;
+const write = sharePointProviderScopes.sitesReadWriteAll;
+const workbook = sharePointProviderScopes.filesReadWriteAll;
+
+const actions: SharePointActionSource[] = [
+  action("search_sites", "read", read, "Find SharePoint sites by keyword.", {
+    input: s.actionInput({ query: s.nonEmptyString("Keywords in the site's title, URL or content."), nextLink }, [
+      "query",
+    ]),
+    output: page("sites", site, "Matching sites the user can open."),
+  }),
+  action("get_site", "read", read, "Get one SharePoint site by its ID or by a URL copied from the browser.", {
+    input: s.requireExactlyOneProperty(
+      s.actionInput({
+        siteId,
+        siteUrl: s.nonEmptyString(
+          "URL of the site on sharepoint.com, such as https://contoso.sharepoint.com/sites/marketing. Page and default library paths after the site are ignored.",
+        ),
+      }),
+      ["siteId", "siteUrl"],
+    ),
+    output: site,
+  }),
+  action("list_followed_sites", "read", read, "List the SharePoint sites the user follows.", {
+    input: s.actionInput({ nextLink }),
+    output: page("sites", site, "Followed sites."),
+  }),
+  action("list_document_libraries", "read", read, "List the document libraries of a SharePoint site.", {
+    input: s.actionInput({ siteId, top, nextLink }, ["siteId"]),
+    output: page("libraries", drive, "Document libraries."),
+  }),
+  action("list_folder_children", "read", read, "List the files and folders in a document library folder.", {
+    input: s.actionInput(
+      {
+        driveId,
+        folderItemId: s.nonEmptyString("Folder ID. Omit it and folderPath to list the library root."),
+        folderPath: itemPath("the folder"),
+        top,
+        nextLink,
+      },
+      ["driveId"],
+    ),
+    output: page("items", driveItem, "Files and folders."),
+  }),
+  action(
+    "get_item",
+    "read",
+    read,
+    "Get a file or folder by library and ID, by library and path, or by a sharepoint.com link to it.",
+    {
+      input: s.actionInput({
+        driveId,
+        itemId,
+        itemPath: itemPath("the file or folder"),
+        sharingUrl: s.nonEmptyString(
+          "sharepoint.com link to the file or folder, used instead of the other inputs. Microsoft Graph requires the write permission to resolve links.",
+        ),
+      }),
+      output: driveItem,
+    },
+  ),
+  action(
+    "search_files",
+    "read",
+    read,
+    "Search files and folders by name and content, in one document library or across all SharePoint and OneDrive content the user can open.",
+    {
+      input: s.actionInput(
+        {
+          query: s.nonEmptyString(
+            "Search text. Without driveId it may use Keyword Query Language, such as filetype:docx budget.",
+          ),
+          driveId: s.nonEmptyString("Document library to search. Omit it to search everything."),
+          top,
+          offset: s.nonNegativeInteger("nextOffset of the previous call. Only used without driveId."),
+          nextLink: s.url("nextLink of the previous call. Only used with driveId."),
+        },
+        ["query"],
+      ),
+      output: s.actionOutput({
+        items: s.array(driveItem, {
+          description: "Matching items. A search without driveId adds a summary with the matching text.",
+        }),
+        nextLink: s.nullableString("Next page of a search in one library, or null."),
+        nextOffset: s.nullableInteger("Next page of a search across everything, or null."),
+      }),
+    },
+  ),
+  action(
+    "download_file",
+    "read",
+    read,
+    "Download a document library file into local transit storage, optionally converted to PDF.",
+    {
+      input: s.actionInput(
+        {
+          driveId,
+          itemId,
+          itemPath: itemPath("the file"),
+          format: s.stringEnum(["pdf"], { description: "Convert an Office or similar document to PDF." }),
+        },
+        ["driveId"],
+      ),
+      output: download,
+    },
+  ),
+  action("upload_file", "write", write, "Upload a new file to a document library. It never replaces a file.", {
+    input: s.requireExactlyOneProperty(
+      s.actionInput(
+        {
+          driveId,
+          folderItemId: s.nonEmptyString("Destination folder ID. Omit it and folderPath to use the library root."),
+          folderPath: itemPath("the destination folder"),
+          name: s.nonEmptyString("File name. Defaults to the name of the transit file; required with text."),
+          file: s.transitFile("File uploaded through POST /api/files."),
+          text: s.string({ description: "Plain-text content for a small text file." }),
+          conflictBehavior: newItemConflict("a file"),
+        },
+        ["driveId"],
+      ),
+      ["file", "text"],
+    ),
+    output: driveItem,
+  }),
+  action("create_folder", "write", write, "Create a folder in a document library.", {
+    input: s.actionInput(
+      {
+        driveId,
+        name: s.nonEmptyString("Folder name."),
+        parentItemId: s.nonEmptyString("Parent folder ID. Omit it and parentPath to use the library root."),
+        parentPath: itemPath("the parent folder"),
+        conflictBehavior: newItemConflict("a folder"),
+      },
+      ["driveId", "name"],
+    ),
+    output: driveItem,
+  }),
+  action(
+    "create_sharing_link",
+    "write",
+    write,
+    "Share a file or folder by creating a link that gives other people access to it. Returns the existing link when one of the same kind exists.",
+    {
+      input: s.actionInput(
+        {
+          driveId,
+          itemId,
+          type: s.stringEnum(["view", "edit"], {
+            description: "Whether people with the link can only read or also edit.",
+          }),
+          scope: s.stringEnum(["organization", "users", "anonymous"], {
+            description:
+              "Who can use the link: everyone signed in to the organization, only people the item is shared with, or anyone who has the link without signing in. Use anonymous only when the user asked for a public link.",
+          }),
+          expirationDateTime: s.dateTime("When the link stops working."),
+        },
+        ["driveId", "itemId", "type", "scope"],
+      ),
+      output: permission,
+    },
+  ),
+  action("list_lists", "read", read, "List the lists of a SharePoint site.", {
+    input: s.actionInput({ siteId, top, nextLink }, ["siteId"]),
+    output: page("lists", list, "Lists."),
+  }),
+  action(
+    "list_list_columns",
+    "read",
+    read,
+    "List the columns of a SharePoint list with their internal names and types.",
+    {
+      input: s.actionInput({ siteId, listId, nextLink }, ["siteId", "listId"]),
+      output: page("columns", column, "Columns."),
+    },
+  ),
+  action("list_list_items", "read", read, "List or filter the items of a SharePoint list with their column values.", {
+    input: s.actionInput(
+      {
+        siteId,
+        listId,
+        fields: fieldNames,
+        filter: s.nonEmptyString(
+          "OData filter on column values, such as fields/Status eq 'Open'. Supports eq, ne, lt, gt, le, ge and startswith.",
+        ),
+        allowUnindexedFilter: s.boolean({
+          description: "Allow filtering by a column that is not indexed. SharePoint may refuse this on large lists.",
+        }),
+        top,
+        nextLink,
+      },
+      ["siteId", "listId"],
+    ),
+    output: page("items", listItem, "List items."),
+  }),
+  action("get_list_item", "read", read, "Get one SharePoint list item with its column values.", {
+    input: s.actionInput({ siteId, listId, itemId: listItemId, fields: fieldNames }, ["siteId", "listId", "itemId"]),
+    output: listItem,
+  }),
+  action("create_list_item", "write", write, "Add an item to a SharePoint list.", {
+    input: s.actionInput(
+      { siteId, listId, fields: fieldValues("Column values by internal column name, such as Title.") },
+      ["siteId", "listId", "fields"],
+    ),
+    output: listItem,
+  }),
+  action(
+    "update_list_item",
+    "write",
+    write,
+    "Change column values of a SharePoint list item. Other columns are kept.",
+    {
+      input: s.actionInput(
+        {
+          siteId,
+          listId,
+          itemId: listItemId,
+          fields: fieldValues("Column values to change, by internal column name."),
+          ifMatch: s.nonEmptyString("eTag of the item as last read. The update fails if the item changed since."),
+        },
+        ["siteId", "listId", "itemId", "fields"],
+      ),
+      output: s.actionOutput({ itemId: listItemId, fields: facet("Column values after the update.") }),
+    },
+  ),
+  action(
+    "list_workbook_worksheets",
+    "read",
+    workbook,
+    "List the worksheets of an Excel workbook in a document library.",
+    {
+      input: s.actionInput({ driveId, itemId }, ["driveId", "itemId"]),
+      output: s.actionOutput({
+        worksheets: s.array(
+          s.looseObject(
+            {
+              id: s.nonEmptyString("Worksheet ID."),
+              name: text("Worksheet name."),
+              visibility: text("Visible, Hidden or VeryHidden."),
+            },
+            { description: "Worksheet." },
+          ),
+          { description: "Worksheets in workbook order." },
+        ),
+      }),
+    },
+  ),
+  action("list_workbook_tables", "read", workbook, "List the tables of an Excel workbook in a document library.", {
+    input: s.actionInput({ driveId, itemId }, ["driveId", "itemId"]),
+    output: s.actionOutput({
+      tables: s.array(
+        s.looseObject(
+          { id: s.nonEmptyString("Table ID."), name: text("Table name.") },
+          { description: "Workbook table." },
+        ),
+        { description: "Tables." },
+      ),
+    }),
+  }),
+  action("list_table_rows", "read", workbook, "Read the rows of an Excel table in a document library workbook.", {
+    input: s.actionInput(
+      {
+        driveId,
+        itemId,
+        table: s.nonEmptyString("Table ID or name returned by list_workbook_tables."),
+        top: s.integer({ minimum: 1, maximum: 1000, default: 100, description: "Number of rows to read." }),
+        skip: s.nonNegativeInteger("Number of rows to skip."),
+      },
+      ["driveId", "itemId", "table"],
+    ),
+    output: s.actionOutput({
+      rows: s.array(
+        s.looseObject(
+          {
+            index: s.integer({ description: "Row index in the table." }),
+            values: s.array(s.array(s.unknown("Cell value.")), { description: "Cell values of the row." }),
+          },
+          { description: "Table row." },
+        ),
+        { description: "Rows, without the header." },
+      ),
+      nextSkip: s.nullableInteger("skip value for the next call, or null when there are no more rows."),
+    }),
+  }),
+  action(
+    "get_worksheet_used_range",
+    "read",
+    workbook,
+    "Read the used cell range of an Excel worksheet in a document library workbook.",
+    {
+      input: s.actionInput(
+        {
+          driveId,
+          itemId,
+          worksheet: s.nonEmptyString("Worksheet ID or name returned by list_workbook_worksheets."),
+          valuesOnly: s.boolean({ description: "Ignore cells that only have formatting. Defaults to true." }),
+        },
+        ["driveId", "itemId", "worksheet"],
+      ),
+      output: s.looseObject(
+        {
+          address: text("Address of the range."),
+          rowCount: s.integer({ description: "Number of rows." }),
+          columnCount: s.integer({ description: "Number of columns." }),
+          values: s.array(s.array(s.unknown("Cell value.")), { description: "Cell values by row." }),
+        },
+        { description: "Used range of the worksheet." },
+      ),
+    },
+  ),
+];
+
+export const sharePointActions: ActionDefinition[] = actions.map((source) => defineProviderAction(service, source));
+
+function action(
+  name: string,
+  operationType: ActionDefinition["operationType"],
+  scope: string,
+  description: string,
+  schemas: { input: JsonSchema; output: JsonSchema },
+): SharePointActionSource {
+  return {
+    name,
+    operationType,
+    description,
+    requiredScopes: [scope],
+    providerPermissions: [scope],
+    inputSchema: schemas.input,
+    outputSchema: schemas.output,
+  };
+}
