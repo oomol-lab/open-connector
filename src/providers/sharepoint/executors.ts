@@ -3,6 +3,7 @@ import type { OAuthProviderContext, ProviderActionHandlers } from "../provider-e
 import type { SharePointCollection } from "./graph-paths.ts";
 
 import {
+  base64Bytes,
   compactObject,
   looseArray,
   optionalBoolean,
@@ -402,6 +403,9 @@ async function readUploadContent(
   const text = optionalRawString(input.text);
   if (text !== undefined) {
     return { content: new Blob([text]) };
+  }
+  if (input.contentBase64 !== undefined) {
+    return { content: new Blob([base64Bytes(input.contentBase64, "contentBase64", providerInputError)]) };
   }
   const source = await readTransitFileInput(input.file, context);
   return { content: source.file, sourceName: source.name };

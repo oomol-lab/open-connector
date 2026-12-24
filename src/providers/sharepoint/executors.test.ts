@@ -11,6 +11,7 @@ interface CapturedRequest {
   method: string;
   headers: Headers;
   body: unknown;
+  bytes?: Uint8Array;
 }
 
 const credential: Extract<ResolvedCredential, { authType: "oauth2" }> = {
@@ -320,6 +321,26 @@ describe("SharePoint uploads", () => {
       ok: false,
       error: { code: "provider_error", message: "SharePoint upload made no progress" },
     });
+  });
+
+  it("uploads inline Base64 content byte for byte", async () => {
+    const requests = stubResponses([
+      Response.json({ uploadUrl }),
+      Response.json({ id: "item-1", name: "a.bin" }, { status: 201 }),
+    ]);
+
+    await run("upload_file", { driveId: "d", name: "a.bin", contentBase64: "AP+AQQ==" });
+
+    expect(requests[1]?.headers.get("content-range")).toBe("bytes 0-3/4");
+    expect(requests[1]?.bytes).toEqual(Uint8Array.from([0, 255, 128, 65]));
+  });
+
+  it("refuses inline content that is not Base64", async () => {
+    await expectRefusedWithoutRequest(
+      "upload_file",
+      { driveId: "d", name: "a.bin", contentBase64: "not base64!" },
+      /^contentBase64 must be valid base64/,
+    );
   });
 
   it("creates an empty file without an upload session", async () => {
@@ -634,6 +655,7 @@ function stubResponses(responses: Response[]): CapturedRequest[] {
       method: init?.method ?? "GET",
       headers: new Headers(init?.headers),
       body: typeof init?.body === "string" ? JSON.parse(init.body) : undefined,
+      bytes: init?.body instanceof ArrayBuffer ? new Uint8Array(init.body) : undefined,
     });
     const response = responses.shift();
     if (!response) throw new Error("Unexpected request");
