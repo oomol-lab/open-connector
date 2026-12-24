@@ -59,6 +59,37 @@ afterEach(() => {
 });
 
 describe("battle_training", () => {
+  it.each([
+    ["get_bot_history", { bot: "other", versions: [] }],
+    ["get_bot_history", { bot: "example", versions: [{ version: "v1", points: [[1, 2]] }] }],
+    ["get_bot_history", { bot: "example", versions: [{ version: "v1", points: [[1, "invalid", 3]] }] }],
+    ["get_bot_opponents", { bot: "other", version: "v1", opponents: [] }],
+    ["get_bot_opponents", { bot: "example", version: "v1", opponents: [{ bot: "other" }] }],
+    [
+      "get_bot_opponents",
+      { bot: "example", version: "v1", opponents: [{ bot: "other", games: 1, wins: -1, losses: 0, draws: 0 }] },
+    ],
+  ] as const)("rejects malformed or unrelated %s results (%#)", async (action, response) => {
+    stubFetch(() => Response.json(response));
+    await expect(executors[`battle_training.${action}`]!({ name: "example" }, context)).resolves.toMatchObject({
+      ok: false,
+      error: { code: "provider_error" },
+    });
+  });
+
+  it("does not report an unrelated version or malformed history as usable results", async () => {
+    stubFetch(() => Response.json({ bot: "example", version: "v2", opponents: [] }));
+    await expect(
+      executors["battle_training.get_bot_opponents"]!({ name: "example", version: "v1" }, context),
+    ).resolves.toMatchObject({ ok: false, error: { code: "provider_error" } });
+
+    stubFetch(() => Response.json({ bot: "example", versions: [{ version: "v1", points: null }] }));
+    await expect(executors["battle_training.get_bot_history"]!({ name: "example" }, context)).resolves.toMatchObject({
+      ok: false,
+      error: { code: "provider_error" },
+    });
+  });
+
   it("validates the API key with GET /api/me", async () => {
     const fetcher = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
       expect(url.toString()).toBe("https://api.battle.training/api/me");
@@ -109,6 +140,36 @@ describe("battle_training", () => {
       "/bots/nord-vanguard",
       undefined,
       { name: "nord-vanguard", handle: "op" },
+    ],
+    [
+      "get_bot_history",
+      { name: "example" },
+      "GET",
+      "/bots/example/history",
+      undefined,
+      {
+        bot: "example",
+        versions: [
+          { version: "v1", points: [[1700000000000, 1150, 92]] },
+          { version: "v2", points: [] },
+        ],
+      },
+    ],
+    [
+      "get_bot_opponents",
+      { name: "example" },
+      "GET",
+      "/bots/example/opponents",
+      undefined,
+      { bot: "example", version: "v2", opponents: [] },
+    ],
+    [
+      "get_bot_opponents",
+      { name: "example", version: "test+1" },
+      "GET",
+      "/bots/example/opponents?version=test%2B1",
+      undefined,
+      { bot: "example", version: "test+1", opponents: [{ bot: "other", games: 1, wins: 0, draws: 1, losses: 0 }] },
     ],
     ["get_match", { id: "m_123" }, "GET", "/matches/m_123", undefined, { id: "m_123", status: "done", stats: [] }],
     [
