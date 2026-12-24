@@ -62,7 +62,8 @@ export async function validateStudiorouterCredential(
   readBalance(await studiorouterRequest({ path: balancePath, mode: "validate", context: { apiKey, fetcher, signal } }));
 
   return {
-    profile: { accountId: "studiorouter-api-key", displayName: "Studio Router API Key" },
+    // The API reports no account identity, so none is claimed here.
+    profile: { displayName: "Studio Router API Key" },
     metadata: { validationEndpoint: balancePath },
   };
 }
@@ -230,9 +231,12 @@ function mapStudiorouterError(
   if (response.status === 402 || code === "key_spend_limit") {
     return new ProviderRequestError(402, fullMessage, details, "insufficient_credit");
   }
-  // An invalid key is always a 401. A 403 is about the account, so connecting again would not help.
-  if (response.status === 403 || (response.status === 401 && mode === "validate")) {
+  if (mode === "validate" && (response.status === 401 || response.status === 403)) {
     return new ProviderRequestError(400, fullMessage, details);
+  }
+  // An invalid key is always a 401. A 403 is about the account, so connecting again would not help.
+  if (response.status === 403) {
+    return new ProviderRequestError(403, fullMessage, details, "provider_error");
   }
   return new ProviderRequestError(response.status, fullMessage, details);
 }

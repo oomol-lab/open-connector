@@ -130,12 +130,12 @@ describe("studiorouter.create_job", () => {
     expect(result).toMatchObject({ ok: false, error: { code: "insufficient_credit" } });
   });
 
-  it("reports a frozen account as an input error rather than a credential failure", async () => {
+  it("reports a frozen account as a provider error rather than a credential failure", async () => {
     stubFetch(() => apiError(403, "account_frozen", "This account is frozen."));
 
     const result = await executors["studiorouter.create_job"]!(imageRequest, context);
 
-    expect(result).toMatchObject({ ok: false, error: { code: "invalid_input" } });
+    expect(result).toMatchObject({ ok: false, error: { code: "provider_error", details: { status: 403 } } });
   });
 
   it("keeps the retry delay of a rate-limited request", async () => {
@@ -242,7 +242,10 @@ describe("studiorouter credential validation", () => {
   it("checks the key against the balance endpoint", async () => {
     const calls = stubFetch(() => Response.json({ balance_usd: 5, held_usd: 0, spent_usd: 0 }));
 
-    await expect(validate()).resolves.toMatchObject({ metadata: { validationEndpoint: "/v1/balance" } });
+    await expect(validate()).resolves.toEqual({
+      profile: { displayName: "Studio Router API Key" },
+      metadata: { validationEndpoint: "/v1/balance" },
+    });
     expect(calls[0]!.url).toBe("https://api.studiorouter.com/v1/balance");
   });
 
