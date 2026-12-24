@@ -1,10 +1,11 @@
 import type { ExecutionContext, ProviderExecutors, ProviderProxyExecutor } from "../../core/types.ts";
 import type { ProviderActionHandlers } from "../provider-executors.ts";
 
+import { waitForSignal } from "../../core/cancellation.ts";
 import { optionalNumber } from "../../core/cast.ts";
 import { defineProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
-import { providerFetch, ProviderRequestError } from "../provider-runtime.ts";
+import { providerFetch, ProviderRequestError, runProviderRequest } from "../provider-runtime.ts";
 
 const service = "arxiv";
 const arxivApiBaseUrl = "https://export.arxiv.org/api";
@@ -54,6 +55,7 @@ interface ArxivQueryResult {
 
 interface ArxivActionContext {
   fetcher: typeof fetch;
+  signal?: AbortSignal;
 }
 
 type ArxivActionHandler = (input: Record<string, unknown>, context: ArxivActionContext) => Promise<unknown>;
@@ -88,8 +90,8 @@ const arxivActionHandlers: ProviderActionHandlers<"arxiv", ArxivActionHandler> =
 export const executors: ProviderExecutors = defineProviderExecutors<ArxivActionContext>({
   service,
   handlers: arxivActionHandlers,
-  createContext(_context: ExecutionContext, fetcher: typeof fetch): ArxivActionContext {
-    return { fetcher };
+  createContext(context: ExecutionContext, fetcher: typeof fetch): ArxivActionContext {
+    return { fetcher, signal: context.signal };
   },
 });
 
@@ -98,11 +100,11 @@ export const proxy: ProviderProxyExecutor = defineProviderProxy({
   baseUrl: arxivApiBaseUrl,
   auth: { type: "none" },
   skipDnsValidation: true,
-  async customizeRequest({ headers }) {
+  async customizeRequest({ context, headers }) {
     if (!headers.has("accept")) {
       headers.set("accept", "application/atom+xml, application/xml, text/xml");
     }
-    await throttleArxivRequest();
+    await throttleArxivRequest(context.signal);
   },
 });
 
@@ -115,20 +117,20 @@ function searchPapers(input: Record<string, unknown>, context: ArxivActionContex
       sortBy: readOptionalSortBy(input.sortBy),
       sortOrder: readOptionalSortOrder(input.sortOrder),
     },
-    context.fetcher,
+    context,
   );
 }
 
 function searchByAuthor(input: Record<string, unknown>, context: ArxivActionContext): Promise<unknown> {
-  return searchByField("au", readString(input.author, "author"), input, context.fetcher);
+  return searchByField("au", readString(input.author, "author"), input, context);
 }
 
 function searchByTitle(input: Record<string, unknown>, context: ArxivActionContext): Promise<unknown> {
-  return searchByField("ti", readString(input.title, "title"), input, context.fetcher);
+  return searchByField("ti", readString(input.title, "title"), input, context);
 }
 
 function searchByAbstract(input: Record<string, unknown>, context: ArxivActionContext): Promise<unknown> {
-  return searchByField("abs", readString(input.abstractQuery, "abstractQuery"), input, context.fetcher);
+  return searchByField("abs", readString(input.abstractQuery, "abstractQuery"), input, context);
 }
 
 function searchByAllFields(input: Record<string, unknown>, context: ArxivActionContext): Promise<unknown> {
@@ -152,7 +154,7 @@ function searchByAllFields(input: Record<string, unknown>, context: ArxivActionC
       sortBy: readOptionalSortBy(input.sortBy),
       sortOrder: readOptionalSortOrder(input.sortOrder),
     },
-    context.fetcher,
+    context,
   );
 }
 
@@ -162,7 +164,7 @@ async function getPaper(input: Record<string, unknown>, context: ArxivActionCont
       idList: [readString(input.id, "id")],
       maxResults: 1,
     },
-    context.fetcher,
+    context,
   );
 
   return {
@@ -178,7 +180,7 @@ function getPapers(input: Record<string, unknown>, context: ArxivActionContext):
       idList: ids,
       maxResults: optionalNumber(input.maxResults) ?? ids.length,
     },
-    context.fetcher,
+    context,
   );
 }
 
@@ -191,7 +193,7 @@ function listRecentPapers(input: Record<string, unknown>, context: ArxivActionCo
       sortBy: "submittedDate",
       sortOrder: readOptionalSortOrder(input.sortOrder) ?? "descending",
     },
-    context.fetcher,
+    context,
   );
 }
 
@@ -199,7 +201,7 @@ function searchByField(
   prefix: "abs" | "au" | "ti",
   value: string,
   input: Record<string, unknown>,
-  fetcher: typeof fetch,
+  context: ArxivActionContext,
 ): Promise<ArxivQueryResult> {
   return requestArxiv(
     {
@@ -209,7 +211,7 @@ function searchByField(
       sortBy: readOptionalSortBy(input.sortBy),
       sortOrder: readOptionalSortOrder(input.sortOrder),
     },
-    fetcher,
+    context,
   );
 }
 
@@ -236,7 +238,7 @@ function containsWhitespace(value: string): boolean {
   return false;
 }
 
-async function requestArxiv(options: QueryOptions, fetcher: typeof fetch): Promise<ArxivQueryResult> {
+async function requestArxiv(options: QueryOptions, context: ArxivActionContext): Promise<ArxivQueryResult> {
   const url = new URL(arxivApiUrl);
   url.searchParams.set("start", String(options.start ?? 0));
   url.searchParams.set("max_results", String(options.maxResults ?? defaultMaxResults));
@@ -254,52 +256,63 @@ async function requestArxiv(options: QueryOptions, fetcher: typeof fetch): Promi
     url.searchParams.set("sortOrder", options.sortOrder);
   }
 
-  let response: Response;
-  try {
-    if (fetcher === providerFetch) {
-      await throttleArxivRequest();
-    }
-    response = await fetcher(url, {
+  if (context.fetcher === providerFetch) {
+    await throttleArxivRequest(context.signal);
+  }
+  const body = await runProviderRequest({ label: "arXiv", signal: context.signal }, async (signal) => {
+    const response = await context.fetcher(url, {
       method: "GET",
       headers: {
         accept: "application/atom+xml, application/xml, text/xml",
       },
+      signal,
     });
-  } catch (error) {
-    throw new ProviderRequestError(
-      502,
-      `failed to reach arxiv: ${error instanceof Error ? error.message : "network error"}`,
-    );
-  }
-
-  let body: string;
-  try {
-    body = await response.text();
-  } catch (error) {
-    throw new ProviderRequestError(
-      502,
-      `failed to read arxiv response: ${error instanceof Error ? error.message : "stream error"}`,
-    );
-  }
-
-  if (!response.ok) {
-    throw mapArxivError(response, body);
-  }
+    const text = await response.text();
+    if (!response.ok) {
+      throw mapArxivError(response, text);
+    }
+    return text;
+  });
 
   return parseArxivFeed(body);
 }
 
-function throttleArxivRequest(): Promise<void> {
+async function throttleArxivRequest(signal: AbortSignal | undefined): Promise<void> {
   const queued = defaultFetchQueue.then(async () => {
     const now = Date.now();
     const waitMs = Math.max(0, nextDefaultFetchAt - now);
     if (waitMs > 0) {
-      await new Promise((resolve) => setTimeout(resolve, waitMs));
+      await sleep(waitMs, signal);
     }
+    // A cancelled caller must not reserve a slot, or it would delay the callers behind it.
+    signal?.throwIfAborted();
     nextDefaultFetchAt = Date.now() + minimumRequestIntervalMs;
   });
   defaultFetchQueue = queued.catch(() => undefined);
-  return queued;
+  try {
+    await waitForSignal(queued, signal);
+  } catch (error) {
+    if (signal?.aborted) {
+      throw new ProviderRequestError(504, "arXiv request timed out");
+    }
+    throw error;
+  }
+}
+
+/** Rejects on abort: on Workers a cancelled request's timer never fires, which would fail the callers queued behind it. */
+function sleep(ms: number, signal: AbortSignal | undefined): Promise<void> {
+  return new Promise((resolve, reject) => {
+    signal?.throwIfAborted();
+    const abort = (): void => {
+      clearTimeout(timeoutId);
+      reject(signal?.reason);
+    };
+    const timeoutId = setTimeout(() => {
+      signal?.removeEventListener("abort", abort);
+      resolve();
+    }, ms);
+    signal?.addEventListener("abort", abort, { once: true });
+  });
 }
 
 function parseArxivFeed(xml: string): ArxivQueryResult {
