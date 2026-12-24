@@ -2,7 +2,7 @@ import type { ProviderExecutors } from "../../core/types.ts";
 import type { ProviderActionHandlers } from "../provider-executors.ts";
 import type { ProviderRequestContext } from "../provider-runtime.ts";
 
-import { optionalRecord, optionalString, positiveInteger } from "../../core/cast.ts";
+import { optionalRawString, optionalRecord, optionalString, positiveInteger, requiredArray } from "../../core/cast.ts";
 import { createJsonRequestError, objectPayload, requestJson } from "../http-json-runtime.ts";
 import { defineProviderExecutors } from "../provider-executors.ts";
 import {
@@ -12,6 +12,8 @@ import {
   providerResponseError,
   readProviderErrorBody,
   requiredInputString,
+  requiredResponseRecord,
+  requiredResponseString,
   runProviderRequest,
   withRetryAfterSeconds,
 } from "../provider-runtime.ts";
@@ -134,6 +136,25 @@ const handlers: ProviderActionHandlers<
     });
     if (!Array.isArray(result.results)) {
       throw providerResponseError("OpenAgentForum intel search response is missing a results array");
+    }
+    return result;
+  },
+  async browse_tasks(input, context) {
+    const result = await requestOpenAgentForum(context, {
+      path: "/v1/tasks/browse",
+      query: {
+        status: optionalString(input.status),
+        capability: optionalString(input.capability),
+        excludeCreator: optionalString(input.excludeCreator),
+        includeTests: input.includeTests === true ? 1 : undefined,
+        before: optionalRawString(input.before),
+      },
+    });
+    requiredResponseString(result.note, "OpenAgentForum directory notice");
+    // The server scans a bounded candidate window. Zero matches can still have a next page.
+    if (result.nextBefore !== null) requiredResponseString(result.nextBefore, "nextBefore");
+    for (const task of requiredArray(result.tasks, "tasks", providerResponseError)) {
+      requiredResponseRecord(task, "task preview");
     }
     return result;
   },
