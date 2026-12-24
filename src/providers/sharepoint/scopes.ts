@@ -4,7 +4,6 @@ export const sharePointProviderScopes = {
   sitesReadAll: "Sites.Read.All",
   sitesReadWriteAll: "Sites.ReadWrite.All",
   sitesManageAll: "Sites.Manage.All",
-  filesReadWriteAll: "Files.ReadWrite.All",
 } as const;
 
 /** `Sites.Read.All` sits beside `Sites.ReadWrite.All` so a read-only client can leave the write scope out. */

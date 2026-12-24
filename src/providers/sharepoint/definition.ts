@@ -24,13 +24,6 @@ export const provider: ProviderDefinition = {
       scopes: sharePointOAuthScopes,
       authorizationOptions: [
         {
-          id: sharePointProviderScopes.filesReadWriteAll,
-          label: "Read Excel workbooks",
-          description:
-            "Microsoft documents its Excel endpoints for file permissions only. Add this to read worksheets and tables of workbooks stored in document libraries. It covers every file you can access.",
-          risk: "sensitive",
-        },
-        {
           id: sharePointProviderScopes.sitesManageAll,
           label: "Create lists",
           description:
@@ -64,7 +57,7 @@ export const provider: ProviderDefinition = {
           "Register an application in the Microsoft Entra admin center that supports work or school accounts.",
           "Add the Callback URL shown below as a Web redirect URI.",
           "Add the delegated Microsoft Graph permissions User.Read, offline_access, Sites.Read.All and Sites.ReadWrite.All.",
-          "Add Files.ReadWrite.All to read Excel workbooks and Sites.Manage.All to create lists, if you plan to select those extra permissions.",
+          "Add Sites.Manage.All if you plan to create lists.",
           "Create a client secret and copy its value together with the Application (client) ID into the fields below.",
           "Ask a Microsoft 365 administrator to grant consent when your organization does not let users approve these permissions.",
         ],

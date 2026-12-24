@@ -158,7 +158,6 @@ const page = (key: string, entry: JsonSchema, description: string): JsonSchema =
 const read = sharePointProviderScopes.sitesReadAll;
 const write = sharePointProviderScopes.sitesReadWriteAll;
 const manage = sharePointProviderScopes.sitesManageAll;
-const workbook = sharePointProviderScopes.filesReadWriteAll;
 
 const actions: SharePointActionSource[] = [
   action("get_current_user", "read", sharePointProviderScopes.userRead, "Get the signed-in Microsoft account.", {
@@ -188,10 +187,16 @@ const actions: SharePointActionSource[] = [
     ),
     output: site,
   }),
-  action("list_followed_sites", "read", read, "List the SharePoint sites the user follows.", {
-    input: s.actionInput({ nextLink }),
-    output: page("sites", site, "Followed sites."),
-  }),
+  action(
+    "list_followed_sites",
+    "read",
+    read,
+    "List the SharePoint sites the user follows. Microsoft refuses this for an account whose OneDrive has never been opened.",
+    {
+      input: s.actionInput({ nextLink }),
+      output: page("sites", site, "Followed sites."),
+    },
+  ),
   action("list_document_libraries", "read", read, "List the document libraries of a SharePoint site.", {
     input: s.actionInput({ siteId, top, nextLink }, ["siteId"]),
     output: page("libraries", drive, "Document libraries."),
@@ -431,29 +436,23 @@ const actions: SharePointActionSource[] = [
       output: s.actionOutput({ itemId: listItemId, fields: facet("Column values after the update.") }),
     },
   ),
-  action(
-    "list_workbook_worksheets",
-    "read",
-    workbook,
-    "List the worksheets of an Excel workbook in a document library.",
-    {
-      input: s.actionInput({ driveId, itemId }, ["driveId", "itemId"]),
-      output: s.actionOutput({
-        worksheets: s.array(
-          s.looseObject(
-            {
-              id: s.nonEmptyString("Worksheet ID."),
-              name: text("Worksheet name."),
-              visibility: text("Visible, Hidden or VeryHidden."),
-            },
-            { description: "Worksheet." },
-          ),
-          { description: "Worksheets in workbook order." },
+  action("list_workbook_worksheets", "read", write, "List the worksheets of an Excel workbook in a document library.", {
+    input: s.actionInput({ driveId, itemId }, ["driveId", "itemId"]),
+    output: s.actionOutput({
+      worksheets: s.array(
+        s.looseObject(
+          {
+            id: s.nonEmptyString("Worksheet ID."),
+            name: text("Worksheet name."),
+            visibility: text("Visible, Hidden or VeryHidden."),
+          },
+          { description: "Worksheet." },
         ),
-      }),
-    },
-  ),
-  action("list_workbook_tables", "read", workbook, "List the tables of an Excel workbook in a document library.", {
+        { description: "Worksheets in workbook order." },
+      ),
+    }),
+  }),
+  action("list_workbook_tables", "read", write, "List the tables of an Excel workbook in a document library.", {
     input: s.actionInput({ driveId, itemId }, ["driveId", "itemId"]),
     output: s.actionOutput({
       tables: s.array(
@@ -465,7 +464,7 @@ const actions: SharePointActionSource[] = [
       ),
     }),
   }),
-  action("list_table_rows", "read", workbook, "Read the rows of an Excel table in a document library workbook.", {
+  action("list_table_rows", "read", write, "Read the rows of an Excel table in a document library workbook.", {
     input: s.actionInput(
       {
         driveId,
@@ -493,7 +492,7 @@ const actions: SharePointActionSource[] = [
   action(
     "get_worksheet_used_range",
     "read",
-    workbook,
+    write,
     "Read the used cell range of an Excel worksheet in a document library workbook.",
     {
       input: s.actionInput(
