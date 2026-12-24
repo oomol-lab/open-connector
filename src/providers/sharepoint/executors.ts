@@ -197,6 +197,23 @@ const handlers: ProviderActionHandlers<"sharepoint", SharePointActionHandler> = 
       context,
     );
   },
+  update_range(input, context) {
+    const worksheet = graphSegment(requiredInputString(input.worksheet, "worksheet"), "worksheet");
+    const address = requiredInputString(input.address, "address");
+    const values = input.values === undefined ? undefined : rangeCells(input.values, "values", address);
+    const formulas = input.formulas === undefined ? undefined : rangeCells(input.formulas, "formulas", address);
+    // Without a workbook session Graph saves the change to the file right away.
+    return graphRecord(`${itemFrom(input)}/workbook/worksheets/${worksheet}/range(address='${address}')`, context, {
+      method: "PATCH",
+      body: compactObject({ values, formulas }),
+    });
+  },
+  add_table_rows(input, context) {
+    const table = graphSegment(requiredInputString(input.table, "table"), "table");
+    return graphRecord(`${itemFrom(input)}/workbook/tables/${table}/rows`, context, {
+      body: { values: cellRows(input.rows, "rows") },
+    });
+  },
 };
 
 // Downloads redirect to and uploads target storage hosts chosen by Microsoft, so DNS validation stays on.
@@ -511,6 +528,41 @@ function columnDefinition(column: Record<string, unknown>): Record<string, unkno
     required: optionalBoolean(column.required),
     [type]: type === "choice" ? { choices } : type === "dateTime" ? { format: "dateTime" } : {},
   });
+}
+
+/** Read a two-dimensional cell array whose rows all have the same, non-zero length. */
+function cellRows(value: unknown, fieldName: string): unknown[][] {
+  const rows = requiredArray(value, fieldName, providerInputError).map((row) =>
+    requiredArray(row, `${fieldName} row`, providerInputError),
+  );
+  const width = rows[0]?.length ?? 0;
+  if (width === 0 || rows.some((row) => row.length !== width)) {
+    throw providerInputError(`${fieldName} must have at least one cell and the same number of cells in every row`);
+  }
+  return rows;
+}
+
+/** Read cells that match the range exactly, because Graph copies a single cell into every cell of a larger range. */
+function rangeCells(value: unknown, fieldName: string, address: string): unknown[][] {
+  const cells = cellRows(value, fieldName);
+  const corners = /^([a-z]{1,3})([1-9]\d*)(?::([a-z]{1,3})([1-9]\d*))?$/i.exec(address);
+  if (!corners) {
+    throw providerInputError("address must be a cell or range such as B4 or A2:C10");
+  }
+  const [, firstColumn = "", firstRow, lastColumn = firstColumn, lastRow = firstRow] = corners;
+  const rowCount = Math.abs(Number(lastRow) - Number(firstRow)) + 1;
+  const columnCount = Math.abs(columnNumber(lastColumn) - columnNumber(firstColumn)) + 1;
+  if (cells.length !== rowCount || cells[0]?.length !== columnCount) {
+    throw providerInputError(
+      `${fieldName} has ${cells.length} rows of ${cells[0]?.length} cells, but ${address} has ${rowCount} rows of ${columnCount}`,
+    );
+  }
+  return cells;
+}
+
+/** Turn column letters into a number. Example: `AA` => 27. */
+function columnNumber(letters: string): number {
+  return [...letters.toUpperCase()].reduce((total, letter) => total * 26 + letter.charCodeAt(0) - 64, 0);
 }
 
 function fieldsExpansion(input: ActionInput): string {

@@ -113,6 +113,8 @@ describe("SharePoint path guard", () => {
     ["upload_file", { driveId: "drive-1", name: "..", text: "hi" }],
     ["get_list_item", { siteId: "root", listId: "..", itemId: "1" }],
     ["list_table_rows", { driveId: "drive-1", itemId: "item-1", table: "../../.." }],
+    ["update_range", { driveId: "drive-1", itemId: "item-1", worksheet: "../..", address: "A1", values: [[1]] }],
+    ["add_table_rows", { driveId: "drive-1", itemId: "item-1", table: "../..", rows: [[1]] }],
   ])("refuses %s with %j before any request", async (name, input) => {
     await expectRefusedWithoutRequest(name, input, /must not contain|not both|is required/);
   });
@@ -593,6 +595,8 @@ describe("SharePoint list items", () => {
 });
 
 describe("SharePoint workbooks", () => {
+  const workbook = { driveId: "b!drive-1", itemId: "01BOOK" };
+
   it("pages table rows by offset until a short page", async () => {
     const requests = stubResponses([
       Response.json({ value: [{ index: 4 }, { index: 5 }] }),
@@ -604,6 +608,124 @@ describe("SharePoint workbooks", () => {
     expect(await run("list_table_rows", { ...input, skip: 6 })).toMatchObject({ output: { nextSkip: null } });
     expect(requests[0]?.url.pathname).toBe("/v1.0/drives/d/items/book/workbook/tables/Sales%202026/rows");
     expect(Object.fromEntries(requests[0]!.url.searchParams)).toEqual({ $top: "2", $skip: "4" });
+  });
+
+  it("changes only the addressed cells of a workbook in a library", async () => {
+    const updated = { address: "'Bob''s Budget #1'!B4:C5", values: [[1200, "x"]] };
+    const requests = stubResponses([Response.json(updated)]);
+
+    const result = await run("update_range", {
+      driveId: "b!drive-1",
+      itemId: "01BOOK",
+      worksheet: "Bob's Budget #1",
+      address: "B4:C5",
+      values: [
+        [1200, null],
+        ["", true],
+      ],
+      formulas: [
+        [null, "=B4*2"],
+        [null, null],
+      ],
+    });
+
+    expect(result).toEqual({ ok: true, output: updated });
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.method).toBe("PATCH");
+    expect(requests[0]?.url.href).toBe(
+      "https://graph.microsoft.com/v1.0/drives/b!drive-1/items/01BOOK/workbook/worksheets/Bob's%20Budget%20%231/range(address='B4:C5')",
+    );
+    expect(requests[0]?.body).toEqual({
+      values: [
+        [1200, null],
+        ["", true],
+      ],
+      formulas: [
+        [null, "=B4*2"],
+        [null, null],
+      ],
+    });
+  });
+
+  it.each([
+    ["b4", 1, 1],
+    ["Z1:AB2", 2, 3],
+    ["C3:A1", 3, 3],
+  ])("accepts cells that fill %s and leaves out what was not given", async (address, rowCount, columnCount) => {
+    const values = Array.from({ length: rowCount }, () => Array.from({ length: columnCount }, () => 1));
+    const requests = stubResponses([Response.json({ address })]);
+
+    expect(await run("update_range", { ...workbook, worksheet: "Budget", address, values })).toMatchObject({
+      ok: true,
+    });
+    expect(requests[0]?.body).toEqual({ values });
+  });
+
+  it.each([
+    // Microsoft Graph would copy the single value into all six cells.
+    [{ address: "A1:B3", values: [[0]] }, "values has 1 rows of 1 cells, but A1:B3 has 3 rows of 2"],
+    [{ address: "B4", formulas: [["=A1", "=A2"]] }, "formulas has 1 rows of 2 cells, but B4 has 1 rows of 1"],
+    [{ address: "A1:B2", values: [[1, 2], [3]] }, "same number of cells in every row"],
+    [{ address: "B4", values: [] }, schemaRefusal],
+    [{ address: "B4" }, schemaRefusal],
+    [{ address: "B:B", values: [[1]] }, schemaRefusal],
+    [{ address: "Budget!B4", values: [[1]] }, schemaRefusal],
+    [{ address: "B4')/clear", values: [[1]] }, schemaRefusal],
+    [{ address: "B4", values: [[{ nested: true }]] }, schemaRefusal],
+  ])("refuses the range update %j before any request", async (input, message) => {
+    await expectRefusedWithoutRequest(
+      "update_range",
+      { ...workbook, worksheet: "Budget", ...input },
+      new RegExp(message),
+    );
+  });
+
+  it("adds all rows to the end of a table in one request", async () => {
+    const rows = [
+      ["2026-04-01", "Pens", 12],
+      ["2026-04-02", "Paper", null],
+    ];
+    const requests = stubResponses([Response.json({ index: 7, values: rows }, { status: 201 })]);
+
+    expect(await run("add_table_rows", { ...workbook, table: "Orders", rows })).toEqual({
+      ok: true,
+      output: { index: 7, values: rows },
+    });
+    expect(requests.map(({ method, url, body }) => [method, url.pathname, body])).toEqual([
+      ["POST", "/v1.0/drives/b!drive-1/items/01BOOK/workbook/tables/Orders/rows", { values: rows }],
+    ]);
+  });
+
+  it.each([
+    [{ rows: [["a", "b"], ["c"]] }, "same number of cells in every row"],
+    [{ rows: [] }, schemaRefusal],
+    [{ rows: [[]] }, schemaRefusal],
+  ])("refuses the table rows %j before any request", async (input, message) => {
+    await expectRefusedWithoutRequest(
+      "add_table_rows",
+      { ...workbook, table: "Orders", ...input },
+      new RegExp(message),
+    );
+  });
+
+  it.each([
+    [409, "conflict", "invalid_input"],
+    [403, "forbidden", "authorization_failed"],
+    [504, "gatewayTimeout", "provider_error"],
+  ])("reports a %i from a workbook write without repeating it", async (status, graphCode, code) => {
+    const failure = { error: { code: graphCode, message: "Upstream message", innerError: { code: "accessConflict" } } };
+    const requests = stubResponses([Response.json(failure, { status }), Response.json(failure, { status })]);
+
+    for (const [name, input] of [
+      ["update_range", { worksheet: "Budget", address: "B4", values: [[1200]] }],
+      ["add_table_rows", { table: "Orders", rows: [["Pens"]] }],
+    ] as const) {
+      expect(await run(name, { ...workbook, ...input })).toMatchObject({
+        ok: false,
+        error: { code, message: "Upstream message", details: { status } },
+      });
+    }
+    expect(requests).toHaveLength(2);
   });
 });
 

@@ -151,6 +151,31 @@ const download = s.requiredObject("A file stored in local transit storage.", {
     mimeType: s.nonEmptyString("Stored MIME type."),
   }),
 });
+const worksheet = s.nonEmptyString("Worksheet ID or name returned by list_workbook_worksheets.");
+const table = s.nonEmptyString("Table ID or name returned by list_workbook_tables.");
+const cellRange = (description: string): JsonSchema =>
+  s.looseObject(
+    {
+      address: text("Address of the range."),
+      rowCount: s.integer({ description: "Number of rows." }),
+      columnCount: s.integer({ description: "Number of columns." }),
+      values: s.array(s.array(s.unknown("Cell value.")), { description: "Cell values by row." }),
+      formulas: s.array(s.array(s.unknown("Formula, or the value of a cell without one.")), {
+        description: "Cell formulas by row.",
+      }),
+    },
+    { description },
+  );
+const newCells = (description: string): JsonSchema =>
+  s.array(
+    s.array(
+      s.union([{ type: "string" }, { type: "number" }, { type: "boolean" }, { type: "null" }], {
+        description: "New cell content.",
+      }),
+      { minItems: 1, description: "Cells of one row." },
+    ),
+    { minItems: 1, description },
+  );
 
 const page = (key: string, entry: JsonSchema, description: string): JsonSchema =>
   s.actionOutput({ [key]: s.array(entry, { description }), nextLink: nextLinkOutput });
@@ -469,7 +494,7 @@ const actions: SharePointActionSource[] = [
       {
         driveId,
         itemId,
-        table: s.nonEmptyString("Table ID or name returned by list_workbook_tables."),
+        table,
         top: s.integer({ minimum: 1, maximum: 1000, default: 100, description: "Number of rows to read." }),
         skip: s.nonNegativeInteger("Number of rows to skip."),
       },
@@ -499,19 +524,67 @@ const actions: SharePointActionSource[] = [
         {
           driveId,
           itemId,
-          worksheet: s.nonEmptyString("Worksheet ID or name returned by list_workbook_worksheets."),
+          worksheet,
           valuesOnly: s.boolean({ description: "Ignore cells that only have formatting. Defaults to true." }),
         },
         ["driveId", "itemId", "worksheet"],
       ),
+      output: cellRange("Used range of the worksheet."),
+    },
+  ),
+  action(
+    "update_range",
+    "destructive",
+    write,
+    "Overwrite cells of an Excel worksheet in a document library workbook with values or formulas. Read the cells with get_worksheet_used_range first: the change is saved at once and there is no check for edits made since. Cells outside the range keep their content, but formulas that depend on the changed cells recalculate. The answer holds the new cells; a separate read can show the old ones for a few seconds. Fails when someone else has locked the workbook; do not repeat the call until they have released it.",
+    {
+      input: s.requireAnyProperty(
+        s.actionInput(
+          {
+            driveId,
+            itemId,
+            worksheet,
+            address: s.string({
+              pattern: "^[A-Za-z]{1,3}[1-9][0-9]*(:[A-Za-z]{1,3}[1-9][0-9]*)?$",
+              description: "Cell or range in A1 style without the worksheet name, such as B4 or A2:C10.",
+            }),
+            values: newCells(
+              'New values by row, with exactly the rows and columns of address, such as [[1200]] for B4. null leaves a cell unchanged and "" clears it. Send numbers as numbers and dates as YYYY-MM-DD. Excel may read text that starts with =, + or - as a formula; put an apostrophe in front to keep it as text.',
+            ),
+            formulas: newCells(
+              'New formulas by row in English A1 notation, such as [["=SUM(B2:B3)"]], with exactly the rows and columns of address. null leaves a cell unchanged. When values is sent too, use null here for every cell that values sets, and the other way round.',
+            ),
+          },
+          ["driveId", "itemId", "worksheet", "address"],
+        ),
+        ["values", "formulas"],
+      ),
+      output: cellRange("The range after the update."),
+    },
+  ),
+  action(
+    "add_table_rows",
+    "write",
+    write,
+    "Add rows to the end of an Excel table in a document library workbook. Existing rows are kept. Read the table's header with get_worksheet_used_range first to learn the column order. Send all rows in one call. After a timeout, read the table before repeating the call, because the rows may have been added. A read can miss new rows for a few seconds. Fails when someone else has locked the workbook; do not repeat the call until they have released it. For cells that are not in a table, use update_range on the first empty row.",
+    {
+      input: s.actionInput(
+        {
+          driveId,
+          itemId,
+          table,
+          rows: newCells(
+            "Rows to add, each with one value for every table column in table order. null sets nothing in that cell. Send numbers as numbers and dates as YYYY-MM-DD. Excel may read text that starts with =, + or - as a formula; put an apostrophe in front to keep it as text.",
+          ),
+        },
+        ["driveId", "itemId", "table", "rows"],
+      ),
       output: s.looseObject(
         {
-          address: text("Address of the range."),
-          rowCount: s.integer({ description: "Number of rows." }),
-          columnCount: s.integer({ description: "Number of columns." }),
-          values: s.array(s.array(s.unknown("Cell value.")), { description: "Cell values by row." }),
+          index: s.nullableInteger("Row index in the table, when Microsoft Graph returns it."),
+          values: s.array(s.array(s.unknown("Cell value.")), { description: "Cell values of the added rows." }),
         },
-        { description: "Used range of the worksheet." },
+        { description: "Added table rows." },
       ),
     },
   ),
