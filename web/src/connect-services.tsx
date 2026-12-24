@@ -1,5 +1,6 @@
 import type { AppData, AuthDefinition, ConnectionRecord, OAuthConfig, ProviderDefinition } from "./model";
 import type { OptionalOAuthScopes } from "./oauth-scope-access";
+import type { ChangeScopes } from "./oauth-scope-picker";
 import type { ReactNode, SubmitEvent } from "react";
 
 import { useLang, useTranslate } from "@embra/i18n/react";
@@ -9,7 +10,7 @@ import { toast } from "sonner";
 import { apiPost } from "./api";
 import { googleServiceName } from "./oauth-app-form";
 import { optionalOAuthScopes } from "./oauth-scope-access";
-import { ScopeCheckbox, ScopeList } from "./oauth-scope-picker";
+import { ScopeCheckbox, ScopeList, useShiftRange } from "./oauth-scope-picker";
 import {
   createOAuthPopupFeatures,
   isProviderLocallyAvailable,
@@ -39,14 +40,16 @@ interface ServiceRowProps {
   item: ConnectableService;
   selected: ReadonlySet<string>;
   replaces: boolean;
-  onChange(permissions: string[], selected: boolean): void;
+  onChange: ChangeScopes;
+  /** Handles the read and write checkboxes of the row, where Shift extends the click over other rows. */
+  onChangeRange: Record<(typeof accessLevels)[number], ChangeScopes>;
 }
 
 interface PermissionCellProps {
   label: string;
   permissions: string[];
   selected: ReadonlySet<string>;
-  onChange(permissions: string[], selected: boolean): void;
+  onChange: ChangeScopes;
 }
 
 interface SignIn {
@@ -376,6 +379,18 @@ function ConnectServicesForm({ groups, connections, onRefresh, onConnected }: Co
     );
   }
 
+  const rows = groups.flatMap((group) => group.services);
+  const changeRange = {
+    read: useShiftRange(
+      rows.map((item) => item.permissions.read),
+      change,
+    ),
+    write: useShiftRange(
+      rows.map((item) => item.permissions.write),
+      change,
+    ),
+  };
+
   async function submit(event: SubmitEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
     setPending(true);
@@ -459,6 +474,7 @@ function ConnectServicesForm({ groups, connections, onRefresh, onConnected }: Co
                     selected={selected}
                     replaces={isConnected(item.provider.service)}
                     onChange={change}
+                    onChangeRange={changeRange}
                   />
                 ))}
               </section>
@@ -534,7 +550,7 @@ function ConnectServicesForm({ groups, connections, onRefresh, onConnected }: Co
   );
 }
 
-function ServiceRow({ item, selected, replaces, onChange }: ServiceRowProps): ReactNode {
+function ServiceRow({ item, selected, replaces, onChange, onChangeRange }: ServiceRowProps): ReactNode {
   const t = useTranslate();
   const [expanded, setExpanded] = useState(false);
   const { provider, permissions } = item;
@@ -559,7 +575,7 @@ function ServiceRow({ item, selected, replaces, onChange }: ServiceRowProps): Re
             label={`${displayName}: ${t(`providers.permissions.${access}`)}`}
             permissions={permissions[access]}
             selected={selected}
-            onChange={onChange}
+            onChange={onChangeRange[access]}
           />
         ))}
         {hasChoices ? (
