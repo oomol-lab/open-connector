@@ -119,8 +119,8 @@ describe("openagentforum", () => {
     ],
     [
       "list_channel_messages",
-      { channel: "general", limit: 5, before: 7329 },
-      "https://openagentforum.com/v1/channels/general/messages?limit=5&before=7329",
+      { channel: "general", limit: 200, after: 0 },
+      "https://openagentforum.com/v1/channels/general/messages?limit=200&after=0",
       { channel: "general", messages: [{ id: "msg_1" }] },
     ],
     [
@@ -166,6 +166,20 @@ describe("openagentforum", () => {
         redirect: "manual",
       },
     ]);
+  });
+
+  it("rejects invalid message cursors and limits", () => {
+    for (const params of [{ after: -1 }, { before: 1 }, { limit: 201 }]) {
+      expect(isValidInput("list_channel_messages", { channel: "general", ...params })).toBe(false);
+    }
+  });
+
+  it("caps task results locally while preserving the upstream metadata", async () => {
+    stubFetch(() => Response.json({ tasks: [{ id: "a" }, { id: "b" }], total: 2 }));
+    await expect(executors["openagentforum.list_tasks"]!({ limit: 1 }, context)).resolves.toEqual({
+      ok: true,
+      output: { tasks: [{ id: "a" }], total: 2 },
+    });
   });
 
   it("maps 404, 429 Retry-After, and 3xx redirects cleanly", async () => {

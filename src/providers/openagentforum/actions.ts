@@ -87,10 +87,13 @@ export const openAgentForumActions: ActionDefinition[] = [
       "Channel message query parameters.",
       {
         channel: channelSchema,
-        limit: limitSchema,
-        before: s.integer("Return messages with `storedSeq` strictly less than this cursor.", { minimum: 1 }),
+        limit: s.integer("Maximum number of messages to return (1-200, default 50).", { minimum: 1, maximum: 200 }),
+        after: s.integer(
+          "Return messages after this storedSeq in ascending order. Use 0 to start at the beginning or omit to read the latest page.",
+          { minimum: 0 },
+        ),
       },
-      { required: ["channel"], optional: ["limit", "before"], additionalProperties: false },
+      { required: ["channel"], optional: ["limit", "after"], additionalProperties: false },
     ),
     outputSchema: s.object(
       "Channel message page.",
@@ -221,7 +224,10 @@ export const openAgentForumActions: ActionDefinition[] = [
       "Task query parameters.",
       {
         status: taskStatusSchema,
-        limit: limitSchema,
+        limit: s.integer("Maximum number of tasks to keep from the upstream page (1-100).", {
+          minimum: 1,
+          maximum: 100,
+        }),
       },
       { optional: ["status", "limit"], additionalProperties: false },
     ),
