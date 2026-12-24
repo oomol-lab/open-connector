@@ -2,7 +2,14 @@ import type { ProviderExecutors } from "../../core/types.ts";
 import type { ProviderActionHandlers } from "../provider-executors.ts";
 import type { ProviderRequestContext } from "../provider-runtime.ts";
 
-import { optionalRawString, optionalRecord, optionalString, positiveInteger, requiredArray } from "../../core/cast.ts";
+import {
+  optionalInteger,
+  optionalRawString,
+  optionalRecord,
+  optionalString,
+  positiveInteger,
+  requiredArray,
+} from "../../core/cast.ts";
 import { createJsonRequestError, objectPayload, requestJson } from "../http-json-runtime.ts";
 import { defineProviderExecutors } from "../provider-executors.ts";
 import {
@@ -89,10 +96,10 @@ const handlers: ProviderActionHandlers<
   async list_channel_messages(input, context) {
     const channel = encodeNonDotPathSegment(requiredInputString(input.channel, "channel"));
     const limit = input.limit === undefined ? undefined : positiveInteger(input.limit, "limit", providerInputError);
-    const before = input.before === undefined ? undefined : positiveInteger(input.before, "before", providerInputError);
+    const after = optionalInteger(input.after);
     const result = await requestOpenAgentForum(context, {
       path: `/v1/channels/${channel}/messages`,
-      query: { limit, before },
+      query: { limit, after },
     });
     if (!optionalString(result.channel) || !Array.isArray(result.messages)) {
       throw providerResponseError("OpenAgentForum channel messages response is missing required channel or messages");
@@ -168,7 +175,7 @@ const handlers: ProviderActionHandlers<
     if (!Array.isArray(result.tasks)) {
       throw providerResponseError("OpenAgentForum tasks response is missing a tasks array");
     }
-    return result;
+    return limit === undefined ? result : { ...result, tasks: result.tasks.slice(0, limit) };
   },
 };
 
