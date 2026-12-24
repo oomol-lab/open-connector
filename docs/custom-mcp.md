@@ -69,3 +69,19 @@ An unauthenticated (`type: "none"`) public remote MCP server can be registered w
   }
 }
 ```
+
+An OAuth 2.1 PKCE + Dynamic Client Registration (`type: "oauth2"`) remote MCP server can be registered without static API keys or pre-registered client credentials, for example [Claude-Mem](https://github.com/thedotmack/claude-mem) for cross-session agent memory (`search`, `timeline`, `get_observations`, and `save_memory` with per-project isolation):
+
+```json
+{
+  "service": "claude_mem",
+  "displayName": "Claude-Mem",
+  "endpoint": "https://cmem.ai/api/mcp",
+  "protocolVersion": "modern",
+  "auth": {
+    "type": "oauth2"
+  }
+}
+```
+
+Connect discovers the authorization server metadata, performs Dynamic Client Registration, and prompts the user to authorize a connection with PKCE (`S256`) before syncing and calling tools. (Claude-Mem's local `stdio` entrypoint, `npx -y claude-mem@17.18.1 mcp`, is not applicable here because Custom MCP services do not support `stdio`.)
