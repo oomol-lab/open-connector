@@ -7,10 +7,12 @@ import {
   looseArray,
   optionalBoolean,
   optionalInteger,
+  optionalObjectArray,
   optionalRawString,
   optionalRecord,
   optionalString,
   optionalStringArray,
+  optionalStringOrNull,
   requiredArray,
 } from "../../core/cast.ts";
 import { encodePathSegment, storeResponseInTransit } from "../../core/request.ts";
@@ -59,6 +61,9 @@ interface GraphRequest {
 }
 
 const handlers: ProviderActionHandlers<"sharepoint", SharePointActionHandler> = {
+  get_current_user(_input, context) {
+    return currentUser(context);
+  },
   async search_sites(input, context) {
     const query = { search: requiredInputString(input.query, "query") };
     const { entries, nextLink } = await listPage("sites", "sites", input, context, { query });
@@ -96,6 +101,7 @@ const handlers: ProviderActionHandlers<"sharepoint", SharePointActionHandler> = 
   },
   download_file: downloadFile,
   upload_file: uploadFile,
+  replace_file: replaceFile,
   create_folder(input, context) {
     const parent = driveItemPath(requiredInputString(input.driveId, "driveId"), {
       id: input.parentItemId,
@@ -124,6 +130,17 @@ const handlers: ProviderActionHandlers<"sharepoint", SharePointActionHandler> = 
   async list_lists(input, context) {
     const { entries, nextLink } = await listPage("lists", `${siteFrom(input)}/lists`, input, context);
     return { lists: entries, nextLink };
+  },
+  create_list(input, context) {
+    const columns = optionalObjectArray(input.columns, "columns", providerInputError).map(columnDefinition);
+    return graphRecord(`${siteFrom(input)}/lists`, context, {
+      body: compactObject({
+        displayName: requiredInputString(input.displayName, "displayName"),
+        description: optionalString(input.description),
+        columns: columns.length > 0 ? columns : undefined,
+        list: { template: optionalString(input.template) ?? "genericList" },
+      }),
+    });
   },
   async list_list_columns(input, context) {
     const { entries, nextLink } = await listPage("columns", `${listFrom(input)}/columns`, input, context);
@@ -193,25 +210,23 @@ export const proxy: ProviderProxyExecutor = defineProviderProxy({
 
 export const credentialValidators: CredentialValidators = {
   async oauth2(input, { fetcher, signal }) {
-    const profile = await graphRecord(
-      "me",
-      { accessToken: input.accessToken, fetcher, signal },
-      { query: { $select: "id,displayName,mail,userPrincipalName" } },
-    );
-    const accountId = requiredResponseString(profile.id, "SharePoint account id");
+    const user = await currentUser({ accessToken: input.accessToken, fetcher, signal });
     return {
-      profile: {
-        accountId,
-        displayName:
-          optionalString(profile.mail) ??
-          optionalString(profile.userPrincipalName) ??
-          optionalString(profile.displayName) ??
-          accountId,
-      },
-      metadata: { currentAccount: profile },
+      profile: { accountId: user.id, displayName: user.mail ?? user.userPrincipalName ?? user.displayName ?? user.id },
+      metadata: { currentAccount: user },
     };
   },
 };
+
+async function currentUser(context: OAuthProviderContext) {
+  const user = await graphRecord("me", context, { query: { $select: "id,displayName,mail,userPrincipalName" } });
+  return {
+    id: requiredResponseString(user.id, `${label} user id`),
+    displayName: optionalStringOrNull(user.displayName),
+    mail: optionalStringOrNull(user.mail),
+    userPrincipalName: optionalStringOrNull(user.userPrincipalName),
+  };
+}
 
 async function graphRecord(
   path: string,
@@ -341,7 +356,8 @@ async function downloadFile(input: ActionInput, context: OAuthProviderContext) {
 }
 
 async function uploadFile(input: ActionInput, context: OAuthProviderContext) {
-  const { content, name } = await readUploadContent(input, context);
+  const { content, sourceName } = await readUploadContent(input, context);
+  const name = requiredInputString(optionalString(input.name) ?? sourceName, "name");
   const parent = folderFrom(input);
   const behavior = conflictBehavior(input);
   if (content.size === 0) {
@@ -356,16 +372,39 @@ async function uploadFile(input: ActionInput, context: OAuthProviderContext) {
   return sendUploadChunks(requiredResponseString(session.uploadUrl, `${label} uploadUrl`), content, context);
 }
 
+async function replaceFile(input: ActionInput, context: OAuthProviderContext) {
+  const { content } = await readUploadContent(input, context);
+  if (content.size === 0) {
+    throw providerInputError("The new content must not be empty");
+  }
+  // A session opened by path would create a missing file, so resolve the existing one and address it by ID.
+  const current = await graphRecord(itemFrom(input), context, { query: { $select: "id,file" } });
+  if (!optionalRecord(current.file)) {
+    throw providerInputError("Only files can be replaced, not folders");
+  }
+  const target = driveItemPath(requiredInputString(input.driveId, "driveId"), {
+    id: requiredResponseString(current.id, `${label} file id`),
+    idField: "itemId",
+    pathField: "itemPath",
+  });
+  const ifMatch = optionalString(input.ifMatch);
+  const session = await graphRecord(`${target}/createUploadSession`, context, {
+    headers: ifMatch ? { "if-match": ifMatch } : undefined,
+    body: { item: { "@microsoft.graph.conflictBehavior": "replace" } },
+  });
+  return sendUploadChunks(requiredResponseString(session.uploadUrl, `${label} uploadUrl`), content, context);
+}
+
 async function readUploadContent(
   input: ActionInput,
   context: OAuthProviderContext,
-): Promise<{ content: Blob; name: string }> {
+): Promise<{ content: Blob; sourceName?: string }> {
   const text = optionalRawString(input.text);
   if (text !== undefined) {
-    return { content: new Blob([text]), name: requiredInputString(input.name, "name") };
+    return { content: new Blob([text]) };
   }
   const source = await readTransitFileInput(input.file, context);
-  return { content: source.file, name: optionalString(input.name) ?? source.name };
+  return { content: source.file, sourceName: source.name };
 }
 
 /** Send the file in order. The upload URL is already authorized, so the access token must not go with it. */
@@ -452,6 +491,22 @@ function itemFrom(input: ActionInput): string {
 
 function conflictBehavior(input: ActionInput): string {
   return optionalString(input.conflictBehavior) ?? "fail";
+}
+
+/** Build Graph's column definition, where the type is the name of the one facet that is present. */
+function columnDefinition(column: Record<string, unknown>): Record<string, unknown> {
+  const name = requiredInputString(column.name, "columns.name");
+  const type = requiredInputString(column.type, "columns.type");
+  const choices = optionalStringArray(column.choices);
+  if ((type === "choice") !== (choices !== undefined)) {
+    throw providerInputError(`Column ${name}: choices is required for a choice column and refused for other types`);
+  }
+  return compactObject({
+    name,
+    displayName: optionalString(column.displayName),
+    required: optionalBoolean(column.required),
+    [type]: type === "choice" ? { choices } : type === "dateTime" ? { format: "dateTime" } : {},
+  });
 }
 
 function fieldsExpansion(input: ActionInput): string {

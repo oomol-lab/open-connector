@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { executeAction } from "../../core/execution.ts";
 import { setDefaultGuardedFetchDnsLookup } from "../../core/guarded-fetch.ts";
 import { provider } from "./definition.ts";
-import { executors } from "./executors.ts";
+import { credentialValidators, executors } from "./executors.ts";
 
 interface CapturedRequest {
   url: URL;
@@ -345,6 +345,81 @@ describe("SharePoint uploads", () => {
   });
 });
 
+describe("SharePoint file replacement", () => {
+  const uploadUrl = "https://contoso.sharepoint.com/upload?guid=x";
+
+  it("overwrites the resolved file by ID, guarded by its eTag", async () => {
+    const requests = stubResponses([
+      Response.json({ id: "item-1", file: {} }),
+      Response.json({ uploadUrl }),
+      Response.json({ id: "item-1", name: "plan.md" }),
+    ]);
+
+    expect(
+      await run("replace_file", { driveId: "d", itemPath: "/Plans/plan.md", text: "new", ifMatch: '"etag,1"' }),
+    ).toEqual({ ok: true, output: { id: "item-1", name: "plan.md" } });
+    expect(requests.map(({ method, url }) => [method, url.pathname])).toEqual([
+      ["GET", "/v1.0/drives/d/root:/Plans/plan.md:"],
+      ["POST", "/v1.0/drives/d/items/item-1/createUploadSession"],
+      ["PUT", "/upload"],
+    ]);
+    expect(requests[1]?.body).toEqual({ item: { "@microsoft.graph.conflictBehavior": "replace" } });
+    expect(requests[1]?.headers.get("if-match")).toBe('"etag,1"');
+    expect(requests[2]?.headers.get("authorization")).toBeNull();
+  });
+
+  it("takes the content of a transit file and leaves the name alone", async () => {
+    const requests = stubResponses([
+      Response.json({ id: "item-1", file: {} }),
+      Response.json({ uploadUrl }),
+      Response.json({ id: "item-1" }),
+    ]);
+    const store = createTransitStore(10, new File(["abc"], "other.bin"));
+
+    await run("replace_file", { driveId: "d", itemId: "item-1", file: { fileId: "transit-1" } }, store);
+
+    expect(requests[1]?.body).toEqual({ item: { "@microsoft.graph.conflictBehavior": "replace" } });
+    expect(requests[1]?.headers.get("if-match")).toBeNull();
+    expect(requests[2]?.headers.get("content-range")).toBe("bytes 0-2/3");
+  });
+
+  it.each([
+    ["a missing file", Response.json({ error: { message: "Item not found" } }, { status: 404 }), "Item not found"],
+    ["a folder", Response.json({ id: "folder-1", folder: {} }), "Only files can be replaced, not folders"],
+  ])("stops at %s without opening a session", async (_case, response, message) => {
+    const requests = stubResponses([response]);
+
+    expect(await run("replace_file", { driveId: "d", itemPath: "/plan.md", text: "new" })).toMatchObject({
+      ok: false,
+      error: { message },
+    });
+    expect(requests).toHaveLength(1);
+  });
+
+  it("reports a changed file and sends no content", async () => {
+    const requests = stubResponses([
+      Response.json({ id: "item-1", file: {} }),
+      Response.json({ error: { message: "ETag does not match" } }, { status: 412 }),
+    ]);
+
+    expect(await run("replace_file", { driveId: "d", itemId: "item-1", text: "new", ifMatch: '"old"' })).toMatchObject({
+      ok: false,
+      error: { message: "ETag does not match", details: { status: 412 } },
+    });
+    expect(requests).toHaveLength(2);
+  });
+
+  it("refuses to empty a file", async () => {
+    const requests = stubResponses([]);
+    const store = createTransitStore(10, new File([], "empty.txt"));
+
+    expect(
+      await run("replace_file", { driveId: "d", itemId: "item-1", file: { fileId: "transit-1" } }, store),
+    ).toMatchObject({ ok: false, error: { message: "The new content must not be empty" } });
+    expect(requests).toHaveLength(0);
+  });
+});
+
 describe("SharePoint sharing links", () => {
   it("requires the scope to be chosen", async () => {
     await expectRefusedWithoutRequest(
@@ -362,6 +437,80 @@ describe("SharePoint sharing links", () => {
     });
     expect(requests[0]?.url.pathname).toBe("/v1.0/drives/d/items/item-1/createLink");
     expect(requests[0]?.body).toEqual({ type: "view", scope });
+  });
+});
+
+describe("SharePoint list creation", () => {
+  it("creates a generic list from a title alone", async () => {
+    const requests = stubResponses([Response.json({ id: "list-1" }, { status: 201 })]);
+
+    expect(await run("create_list", { siteId: "root", displayName: "Books" })).toMatchObject({ ok: true });
+    expect(requests[0]?.url.pathname).toBe("/v1.0/sites/root/lists");
+    expect(requests[0]?.body).toEqual({ displayName: "Books", list: { template: "genericList" } });
+  });
+
+  it("describes each column by its type", async () => {
+    const requests = stubResponses([Response.json({ id: "list-1" }, { status: 201 })]);
+
+    await run("create_list", {
+      siteId: "root",
+      displayName: "Risks",
+      description: "Open risks",
+      template: "announcements",
+      columns: [
+        { name: "Notes", type: "text" },
+        { name: "Score", type: "number", required: true },
+        { name: "Status", displayName: "Current status", type: "choice", choices: ["Open", "Closed"] },
+        { name: "Due", type: "dateTime" },
+        { name: "Blocked", type: "boolean" },
+        { name: "Owner", type: "personOrGroup" },
+      ],
+    });
+
+    expect(requests[0]?.body).toEqual({
+      displayName: "Risks",
+      description: "Open risks",
+      list: { template: "announcements" },
+      columns: [
+        { name: "Notes", text: {} },
+        { name: "Score", required: true, number: {} },
+        { name: "Status", displayName: "Current status", choice: { choices: ["Open", "Closed"] } },
+        { name: "Due", dateTime: { format: "dateTime" } },
+        { name: "Blocked", boolean: {} },
+        { name: "Owner", personOrGroup: {} },
+      ],
+    });
+  });
+
+  it.each([
+    { name: "Status", type: "choice" },
+    { name: "Notes", type: "text", choices: ["a"] },
+  ])("refuses choices that do not fit the column: %j", async (column) => {
+    await expectRefusedWithoutRequest(
+      "create_list",
+      { siteId: "root", displayName: "Risks", columns: [column] },
+      /choices is required/,
+    );
+  });
+});
+
+describe("SharePoint account", () => {
+  const user = { id: "user-1", displayName: "Ada", mail: null, userPrincipalName: "ada@contoso.com" };
+
+  it("returns the signed-in user", async () => {
+    const requests = stubResponses([Response.json({ "@odata.context": "x", ...user })]);
+
+    expect(await run("get_current_user", {})).toEqual({ ok: true, output: user });
+    expect(requests[0]?.url.pathname).toBe("/v1.0/me");
+  });
+
+  it("labels the connection with the sign-in name when there is no mail", async () => {
+    stubResponses([Response.json(user)]);
+
+    expect(await credentialValidators.oauth2!(credential, { fetcher: fetch })).toEqual({
+      profile: { accountId: "user-1", displayName: "ada@contoso.com" },
+      metadata: { currentAccount: user },
+    });
   });
 });
 

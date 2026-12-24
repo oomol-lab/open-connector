@@ -63,6 +63,7 @@ const driveItem = s.looseObject(
     name: text("File or folder name."),
     size: s.integer({ description: "Size in bytes." }),
     webUrl: text("URL that opens the item."),
+    eTag: text("Version tag that can be passed as ifMatch when replacing a file."),
     lastModifiedDateTime: text("Last modification time."),
     lastModifiedBy: facet("Who changed the item last."),
     parentReference: facet("Location of the item, including its driveId and path."),
@@ -103,6 +104,24 @@ const listItem = s.looseObject(
   },
   { description: "SharePoint list item." },
 );
+const newColumn = s.object(
+  {
+    name: s.string({
+      pattern: "^[A-Za-z_][A-Za-z0-9_]*$",
+      description: "Internal column name used in fields and filters. Put spaces and other characters in displayName.",
+    }),
+    displayName: s.nonEmptyString("Column title shown in SharePoint. Defaults to name."),
+    type: s.stringEnum(["text", "number", "choice", "dateTime", "boolean", "personOrGroup"], {
+      description: "Type of the column values.",
+    }),
+    choices: s.array(s.nonEmptyString("Choice."), {
+      minItems: 1,
+      description: "Allowed values. Required for a choice column and refused for other types.",
+    }),
+    required: s.boolean({ description: "Whether every item needs a value." }),
+  },
+  { required: ["name", "type"], description: "Column to create." },
+);
 const permission = s.looseObject(
   {
     id: s.nonEmptyString("Permission ID."),
@@ -138,9 +157,19 @@ const page = (key: string, entry: JsonSchema, description: string): JsonSchema =
 
 const read = sharePointProviderScopes.sitesReadAll;
 const write = sharePointProviderScopes.sitesReadWriteAll;
+const manage = sharePointProviderScopes.sitesManageAll;
 const workbook = sharePointProviderScopes.filesReadWriteAll;
 
 const actions: SharePointActionSource[] = [
+  action("get_current_user", "read", sharePointProviderScopes.userRead, "Get the signed-in Microsoft account.", {
+    input: s.actionInput({}),
+    output: s.actionOutput({
+      id: s.nonEmptyString("User ID."),
+      displayName: s.nullableString("Display name."),
+      mail: s.nullableString("Email address, or null when the account has none."),
+      userPrincipalName: s.nullableString("Sign-in name."),
+    }),
+  }),
   action("search_sites", "read", read, "Find SharePoint sites by keyword.", {
     input: s.actionInput({ query: s.nonEmptyString("Keywords in the site's title, URL or content."), nextLink }, [
       "query",
@@ -260,6 +289,29 @@ const actions: SharePointActionSource[] = [
     ),
     output: driveItem,
   }),
+  action(
+    "replace_file",
+    "destructive",
+    write,
+    "Overwrite an existing document library file with new content. The file keeps its ID and name. The earlier content can only be restored when the library keeps version history. Fails when the file does not exist.",
+    {
+      input: s.requireExactlyOneProperty(
+        s.actionInput(
+          {
+            driveId,
+            itemId,
+            itemPath: itemPath("the file"),
+            file: s.transitFile("New content uploaded through POST /api/files. Its name is ignored."),
+            text: s.nonEmptyString("New plain-text content."),
+            ifMatch: s.nonEmptyString("eTag of the file as last read. The update fails if the file changed since."),
+          },
+          ["driveId"],
+        ),
+        ["file", "text"],
+      ),
+      output: driveItem,
+    },
+  ),
   action("create_folder", "write", write, "Create a folder in a document library.", {
     input: s.actionInput(
       {
@@ -300,6 +352,21 @@ const actions: SharePointActionSource[] = [
   action("list_lists", "read", read, "List the lists of a SharePoint site.", {
     input: s.actionInput({ siteId, top, nextLink }, ["siteId"]),
     output: page("lists", list, "Lists."),
+  }),
+  action("create_list", "write", manage, "Create a list in a SharePoint site.", {
+    input: s.actionInput(
+      {
+        siteId,
+        displayName: s.nonEmptyString("List title."),
+        description: s.nonEmptyString("List description."),
+        template: s.nonEmptyString(
+          "SharePoint list template, such as genericList, documentLibrary, survey, announcements or contacts. Defaults to genericList, which already has a Title column.",
+        ),
+        columns: s.array(newColumn, { minItems: 1, description: "Columns to add to those of the template." }),
+      },
+      ["siteId", "displayName"],
+    ),
+    output: list,
   }),
   action(
     "list_list_columns",
