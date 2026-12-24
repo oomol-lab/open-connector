@@ -53,7 +53,9 @@ export function sitePathFromUrl(siteUrl: string): string {
   if (segments[0]?.startsWith(":")) {
     throw providerInputError("siteUrl is a link to a file or folder. Use get_item with sharingUrl instead");
   }
-  const end = segments.findIndex((segment) => sitePagePattern.test(segment));
+  // In /sites/<name> and /teams/<name> the name comes first and can be anything, even "Documents".
+  const named = /^(?:sites|teams)$/i.test(segments[0] ?? "") ? 2 : 0;
+  const end = segments.findIndex((segment, index) => index >= named && sitePagePattern.test(segment));
   const path = (end === -1 ? segments : segments.slice(0, end)).map((segment) => graphSegment(segment, "siteUrl"));
   return path.length === 0 ? `sites/${url.hostname}` : `sites/${url.hostname}:/${path.join("/")}`;
 }

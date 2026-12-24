@@ -44,6 +44,10 @@ describe("SharePoint site URLs", () => {
       "https://contoso.sharepoint.com/sites/marketing/Shared%20Documents/Forms/AllItems.aspx",
       "contoso.sharepoint.com:/sites/marketing",
     ],
+    ["https://contoso.sharepoint.com/SitePages/Home.aspx", "contoso.sharepoint.com"],
+    ["https://contoso.sharepoint.com/sites/documents", "contoso.sharepoint.com:/sites/documents"],
+    ["https://contoso.sharepoint.com/sites/Forms/SitePages/Home.aspx", "contoso.sharepoint.com:/sites/Forms"],
+    ["https://contoso.sharepoint.com/teams/lists", "contoso.sharepoint.com:/teams/lists"],
   ])("addresses %s through Microsoft Graph only", async (siteUrl, address) => {
     const requests = stubResponses([Response.json({ id: siteId })]);
 
