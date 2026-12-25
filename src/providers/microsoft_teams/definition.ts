@@ -10,7 +10,7 @@ export const provider: ProviderDefinition = {
   service: "microsoft_teams",
   displayName: "Microsoft Teams",
   description:
-    "Microsoft Teams as the signed-in work or school user: reads their teams, channels and chats and posts in their name. For a bot, use Microsoft Teams Bot.",
+    "Microsoft Teams as the signed-in work or school user: reads teams, channels, chats, calendar events, meeting transcripts and Copilot insights, and posts messages in their name. For a bot, use Microsoft Teams Bot.",
   categories: ["Communication", "Productivity"],
   authTypes: ["oauth2"],
   auth: [
@@ -40,8 +40,9 @@ export const provider: ProviderDefinition = {
         steps: [
           "Register a multitenant web application in Microsoft Entra ID and add the callback URL shown by this runtime.",
           "Add the Microsoft Graph delegated permissions listed by this provider; ChannelMessage.Read.All requires tenant administrator consent.",
-          "To read meeting records, also add Calendars.Read, OnlineMeetings.Read, OnlineMeetingTranscript.Read.All, and OnlineMeetingAiInsight.Read.All; the last two require tenant administrator consent, and AI insights require a Microsoft 365 Copilot license for every user.",
+          "For meeting records, add the permissions you need. Calendars.Read covers events and OnlineMeetings.Read covers meeting lookup. OnlineMeetingTranscript.Read.All and OnlineMeetingAiInsight.Read.All require tenant administrator consent. AI insights also require a Microsoft 365 Copilot license for every user.",
           "Create a client secret and save its value with the application client ID in this runtime.",
+          "For meeting records, include the selected permissions in requestedScopes and authorize the connection again. This list replaces the defaults, so include any default permissions you still need.",
         ],
       },
     },

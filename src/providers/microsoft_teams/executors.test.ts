@@ -3,6 +3,7 @@ import type { ExecutionContext, ResolvedCredential } from "../../core/types.ts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { executeAction } from "../../core/execution.ts";
 import { setDefaultGuardedFetchDnsLookup } from "../../core/guarded-fetch.ts";
+import { defaultProviderRequestTimeoutMs } from "../provider-runtime.ts";
 import { provider } from "./definition.ts";
 import { executors } from "./executors.ts";
 
@@ -10,7 +11,7 @@ const credential: Extract<ResolvedCredential, { authType: "oauth2" }> = {
   authType: "oauth2",
   accessToken: "teams-token",
   tokenType: "Bearer",
-  profile: { accountId: "teams-user", displayName: "Teams User", grantedScopes: [] },
+  profile: { accountId: "0f1e2d3c-4b5a-6978-8091-a2b3c4d5e6f7", displayName: "Teams User", grantedScopes: [] },
   metadata: {},
 };
 
@@ -18,6 +19,7 @@ beforeEach(() => setDefaultGuardedFetchDnsLookup(null));
 
 afterEach(() => {
   setDefaultGuardedFetchDnsLookup(undefined);
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -165,6 +167,39 @@ describe("Microsoft Teams meeting records", () => {
     expect(result).toMatchObject({ ok: true, output: { onlineMeeting: null } });
   });
 
+  it.each([
+    ["list_meeting_transcripts", "me/onlineMeetings/other/transcripts"],
+    ["list_meeting_transcripts", "users/other/onlineMeetings/meeting/transcripts"],
+    ["list_meeting_ai_insights", "copilot/users/user/onlineMeetings/other/aiInsights"],
+    ["list_meeting_ai_insights", "copilot/users/other/onlineMeetings/meeting/aiInsights"],
+  ])("rejects unrelated %s pages at %s", async (action, resource) => {
+    vi.stubGlobal("fetch", vi.fn());
+    const input = {
+      onlineMeetingId: "meeting",
+      nextLink: `https://graph.microsoft.com/v1.0/${resource}?$skiptoken=abc`,
+    };
+    const result = await execute(action, action === "list_meeting_ai_insights" ? { ...input, userId: "user" } : input);
+    expect(result).toMatchObject({ ok: false, error: { code: "invalid_input" } });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("follows a transcript page with an encoded meeting ID", async () => {
+    const nextLink = "https://graph.microsoft.com/v1.0/me/onlineMeetings/meeting%2fid=/transcripts?$skiptoken=abc";
+    vi.stubGlobal("fetch", async () => Response.json({ value: [{ id: "transcript" }] }));
+    const result = await execute("list_meeting_transcripts", { onlineMeetingId: "meeting/id=", nextLink });
+    expect(result).toMatchObject({ ok: true, output: { transcripts: [{ id: "transcript" }], nextLink: null } });
+  });
+
+  it("times out when the transcript body stalls after headers", async () => {
+    vi.useFakeTimers();
+    const cancel = vi.fn();
+    vi.stubGlobal("fetch", async () => new Response(new ReadableStream({ cancel })));
+    const result = execute("get_transcript_content", { onlineMeetingId: "meeting", transcriptId: "transcript" });
+    await vi.advanceTimersByTimeAsync(defaultProviderRequestTimeoutMs + 1);
+    expect(await result).toMatchObject({ ok: false, error: { details: { status: 504 } } });
+    expect(cancel).toHaveBeenCalled();
+  });
+
   it("reads transcript content as WebVTT text", async () => {
     let request: Request | undefined;
     vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -193,9 +228,6 @@ describe("Microsoft Teams meeting records", () => {
     vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL((input instanceof Request ? input : new Request(input, init)).url);
       requested.push(url.pathname);
-      if (url.pathname === "/v1.0/me") {
-        return Response.json({ id: "0f1e2d3c-4b5a-6978-8091-a2b3c4d5e6f7" });
-      }
       if (url.pathname.endsWith("/aiInsights")) {
         return Response.json({ value: [{ id: "insight-1", callId: "call-1" }] });
       }
@@ -214,7 +246,6 @@ describe("Microsoft Teams meeting records", () => {
     const result = await execute("list_meeting_ai_insights", { onlineMeetingId: "MSpkYzE3-meeting" });
 
     expect(requested).toEqual([
-      "/v1.0/me",
       "/v1.0/copilot/users/0f1e2d3c-4b5a-6978-8091-a2b3c4d5e6f7/onlineMeetings/MSpkYzE3-meeting/aiInsights",
       "/v1.0/copilot/users/0f1e2d3c-4b5a-6978-8091-a2b3c4d5e6f7/onlineMeetings/MSpkYzE3-meeting/aiInsights/insight-1",
     ]);

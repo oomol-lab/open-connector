@@ -10,10 +10,10 @@ import {
   requiredString,
 } from "../../core/cast.ts";
 import { compactJson, encodePathSegment } from "../../core/request.ts";
-import { microsoftGraphJson, microsoftGraphRequest } from "../outlook/microsoft-graph.ts";
+import { microsoftGraphJson, microsoftGraphText } from "../outlook/microsoft-graph.ts";
 import { defineOAuthProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
-import { readProviderTextBody, requiredInputString } from "../provider-runtime.ts";
+import { requiredInputString } from "../provider-runtime.ts";
 
 const service = "microsoft_teams";
 const graphBaseUrl = "https://graph.microsoft.com/v1.0";
@@ -35,51 +35,21 @@ const handlers: ProviderActionHandlers<"microsoft_teams", Handler> = {
   get_current_user(_input, context) {
     return getCurrentUser(context);
   },
-  list_joined_teams(input, context) {
-    return listJoinedTeams(input, context);
-  },
-  get_team(input, context) {
-    return getTeam(input, context);
-  },
-  list_team_channels(input, context) {
-    return listTeamChannels(input, context);
-  },
-  get_channel(input, context) {
-    return getChannel(input, context);
-  },
-  list_channel_messages(input, context) {
-    return listChannelMessages(input, context);
-  },
-  list_chats(input, context) {
-    return listChats(input, context);
-  },
-  list_chat_messages(input, context) {
-    return listChatMessages(input, context);
-  },
-  send_channel_message(input, context) {
-    return sendChannelMessage(input, context);
-  },
-  reply_to_channel_message(input, context) {
-    return replyToChannelMessage(input, context);
-  },
-  send_chat_message(input, context) {
-    return sendChatMessage(input, context);
-  },
-  list_calendar_view(input, context) {
-    return listCalendarView(input, context);
-  },
-  get_online_meeting_by_join_url(input, context) {
-    return getOnlineMeetingByJoinUrl(input, context);
-  },
-  list_meeting_transcripts(input, context) {
-    return listMeetingTranscripts(input, context);
-  },
-  get_transcript_content(input, context) {
-    return getTranscriptContent(input, context);
-  },
-  list_meeting_ai_insights(input, context) {
-    return listMeetingAiInsights(input, context);
-  },
+  list_joined_teams: listJoinedTeams,
+  get_team: getTeam,
+  list_team_channels: listTeamChannels,
+  get_channel: getChannel,
+  list_channel_messages: listChannelMessages,
+  list_chats: listChats,
+  list_chat_messages: listChatMessages,
+  send_channel_message: sendChannelMessage,
+  reply_to_channel_message: replyToChannelMessage,
+  send_chat_message: sendChatMessage,
+  list_calendar_view: listCalendarView,
+  get_online_meeting_by_join_url: getOnlineMeetingByJoinUrl,
+  list_meeting_transcripts: listMeetingTranscripts,
+  get_transcript_content: getTranscriptContent,
+  list_meeting_ai_insights: listMeetingAiInsights,
 };
 
 export const executors: ProviderExecutors = defineOAuthProviderExecutors(service, handlers, {
@@ -268,7 +238,7 @@ async function listCalendarView(input: Record<string, unknown>, context: OAuthPr
             $select: calendarEventSelect,
             $top: optionalNumber(input.top)?.toString(),
           },
-      allowCalendarViewNextLink,
+      (pathname) => allowCalendarViewNextLink(pathname, context.accountId),
     ),
     // Event times in UTC on every page, so a window caller never parses a mailbox time zone.
     headers: { prefer: 'outlook.timezone="UTC"' },
@@ -293,9 +263,12 @@ async function getOnlineMeetingByJoinUrl(
 
 async function listMeetingTranscripts(input: Record<string, unknown>, context: OAuthProviderContext): Promise<unknown> {
   const meeting = requiredInputString(input.onlineMeetingId, "onlineMeetingId");
+  const resource = `onlineMeetings/${encodePathSegment(meeting)}/transcripts`;
   const payload = await microsoftGraphJson<Record<string, unknown>>(
-    optionalString(input.nextLink) ?? `me/onlineMeetings/${encodePathSegment(meeting)}/transcripts`,
-    requestOptions(context, "list meeting transcripts", undefined, allowTranscriptNextLink),
+    optionalString(input.nextLink) ?? `me/${resource}`,
+    requestOptions(context, "list meeting transcripts", undefined, (pathname) =>
+      matchesUserPath(pathname, resource, context.accountId),
+    ),
   );
   return listOutput(payload, "transcripts");
 }
@@ -303,7 +276,7 @@ async function listMeetingTranscripts(input: Record<string, unknown>, context: O
 async function getTranscriptContent(input: Record<string, unknown>, context: OAuthProviderContext): Promise<unknown> {
   const meeting = requiredInputString(input.onlineMeetingId, "onlineMeetingId");
   const transcriptId = requiredInputString(input.transcriptId, "transcriptId");
-  const response = await microsoftGraphRequest(
+  const content = await microsoftGraphText(
     `me/onlineMeetings/${encodePathSegment(meeting)}/transcripts/${encodePathSegment(transcriptId)}/content`,
     {
       ...requestOptions(context, "get transcript content", { $format: "text/vtt" }),
@@ -312,28 +285,27 @@ async function getTranscriptContent(input: Record<string, unknown>, context: OAu
   );
   return {
     contentType: "text/vtt",
-    content: await readProviderTextBody(response, "Microsoft Teams transcript content", undefined, context.signal),
+    content,
   };
 }
 
 async function listMeetingAiInsights(input: Record<string, unknown>, context: OAuthProviderContext): Promise<unknown> {
   const meeting = requiredInputString(input.onlineMeetingId, "onlineMeetingId");
   const nextLink = optionalString(input.nextLink);
-  const userId = nextLink ? "" : (optionalString(input.userId) ?? (await currentUserId(context)));
+  const userId = optionalString(input.userId) ?? context.accountId ?? (await currentUserId(context));
   const insightsPath = `copilot/users/${encodePathSegment(userId)}/onlineMeetings/${encodePathSegment(meeting)}/aiInsights`;
   const payload = await microsoftGraphJson<Record<string, unknown>>(
     nextLink ?? insightsPath,
-    requestOptions(context, "list meeting AI insights", undefined, allowAiInsightNextLink),
+    requestOptions(context, "list meeting AI insights", undefined, (pathname) =>
+      matchesGraphPath(pathname, insightsPath),
+    ),
   );
   // The list answers only each insight's identity; its notes and action items come from the item read.
   const insights = [];
   for (const summary of looseArray(payload.value)) {
     const id = requiredString(optionalRecord(summary)?.id, "Microsoft Teams AI insight id");
-    const itemPath = nextLink
-      ? `${new URL(nextLink).pathname.replace(/^\/v1\.0\//u, "")}/${encodePathSegment(id)}`
-      : `${insightsPath}/${encodePathSegment(id)}`;
     const insight = await microsoftGraphJson<Record<string, unknown>>(
-      itemPath,
+      `${insightsPath}/${encodePathSegment(id)}`,
       requestOptions(context, "get meeting AI insight"),
     );
     insights.push(normalizeAiInsight(insight));
@@ -467,35 +439,29 @@ function allowChatMessageNextLink(pathname: string): boolean {
   return segments.length === 4 && segments[0] === "v1.0" && segments[1] === "chats" && segments[3] === "messages";
 }
 
-/** A calendarView continuation, which Graph may address through /me or through /users/{id}. */
-function allowCalendarViewNextLink(pathname: string): boolean {
-  const segments = pathname.split("/").filter(Boolean);
-  const last = segments.at(-1)?.toLowerCase();
+// Graph can return an equivalent /users/{id} path for a request made through /me.
+function allowCalendarViewNextLink(pathname: string, accountId?: string): boolean {
+  const normalized = pathname.replace(/\/calendarview$/iu, "/calendarView");
+  return matchesUserPath(normalized, "calendarView", accountId);
+}
+
+function matchesUserPath(pathname: string, resource: string, accountId?: string): boolean {
   return (
-    last === "calendarview" &&
-    segments[0] === "v1.0" &&
-    ((segments.length === 3 && segments[1] === "me") || (segments.length === 4 && segments[1] === "users"))
+    matchesGraphPath(pathname, `me/${resource}`) ||
+    (accountId != null && matchesGraphPath(pathname, `users/${encodePathSegment(accountId)}/${resource}`))
   );
 }
 
-function allowTranscriptNextLink(pathname: string): boolean {
-  const segments = pathname.split("/").filter(Boolean);
-  return (
-    segments[0] === "v1.0" &&
-    ((segments.length === 5 && segments[1] === "me" && segments[2] === "onlineMeetings") ||
-      (segments.length === 6 && segments[1] === "users" && segments[3] === "onlineMeetings")) &&
-    segments.at(-1) === "transcripts"
-  );
-}
-
-function allowAiInsightNextLink(pathname: string): boolean {
-  const segments = pathname.split("/").filter(Boolean);
-  return (
-    segments.length === 7 &&
-    segments[0] === "v1.0" &&
-    segments[1] === "copilot" &&
-    segments[2] === "users" &&
-    segments[4] === "onlineMeetings" &&
-    segments[6] === "aiInsights"
-  );
+// Compare segments independently so encoded separators stay part of the ID.
+function matchesGraphPath(pathname: string, resource: string): boolean {
+  const expected = `/v1.0/${resource}`.split("/");
+  const actual = pathname.split("/");
+  try {
+    return (
+      actual.length === expected.length &&
+      actual.every((segment, index) => decodeURIComponent(segment) === decodeURIComponent(expected[index]!))
+    );
+  } catch {
+    return false;
+  }
 }

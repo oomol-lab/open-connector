@@ -5,6 +5,7 @@ import {
   ProviderRequestError,
   readProviderErrorTextBody,
   readProviderJsonBody,
+  readProviderTextBody,
   runProviderRequest,
   setSearchParams,
   withRetryAfterSeconds,
@@ -33,6 +34,21 @@ export async function microsoftGraphRequest(
   pathOrUrl: string,
   options: MicrosoftGraphRequestOptions,
 ): Promise<Response> {
+  return runMicrosoftGraphRequest(pathOrUrl, options, (response) => response);
+}
+
+/** Read the entire bounded text body within the Graph request timeout. */
+export async function microsoftGraphText(pathOrUrl: string, options: MicrosoftGraphRequestOptions): Promise<string> {
+  return runMicrosoftGraphRequest(pathOrUrl, options, (response, signal) =>
+    readProviderTextBody(response, options.label, undefined, signal),
+  );
+}
+
+async function runMicrosoftGraphRequest<T>(
+  pathOrUrl: string,
+  options: MicrosoftGraphRequestOptions,
+  read: (response: Response, signal: AbortSignal) => T | Promise<T>,
+): Promise<T> {
   const url = buildMicrosoftGraphUrl(pathOrUrl, options.query, options.allowNextLink);
   const method = (options.method ?? (options.body === undefined ? "GET" : "POST")).toUpperCase();
   if ((method === "GET" || method === "HEAD") && options.body !== undefined) {
@@ -54,7 +70,7 @@ export async function microsoftGraphRequest(
     if (!response.ok) {
       throw await microsoftGraphResponseError(response, options);
     }
-    return response;
+    return read(response, signal);
   });
 }
 
