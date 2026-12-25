@@ -181,6 +181,7 @@ const newCells = (description: string): JsonSchema =>
 const page = (key: string, entry: JsonSchema, description: string): JsonSchema =>
   s.actionOutput({ [key]: s.array(entry, { description }), nextLink: nextLinkOutput });
 
+const workbook = sharePointProviderScopes.filesReadWrite;
 const read = sharePointProviderScopes.sitesReadAll;
 const write = sharePointProviderScopes.sitesReadWriteAll;
 const manage = sharePointProviderScopes.sitesManageAll;
@@ -325,7 +326,7 @@ const actions: SharePointActionSource[] = [
   }),
   action(
     "replace_file",
-    "destructive",
+    "write",
     write,
     "Overwrite an existing document library file with new content. The file keeps its ID and name. The earlier content can only be restored when the library keeps version history. Fails when the file does not exist.",
     {
@@ -338,7 +339,9 @@ const actions: SharePointActionSource[] = [
             file: s.transitFile("New content uploaded through POST /api/files. Its name is ignored."),
             contentBase64: s.nonEmptyString("New Base64-encoded content for a small file."),
             text: s.nonEmptyString("New plain-text content."),
-            ifMatch: s.nonEmptyString("eTag of the file as last read. The update fails if the file changed since."),
+            ifMatch: s.nonEmptyString(
+              "File eTag checked when the upload session starts. It does not protect against changes during upload.",
+            ),
           },
           ["driveId"],
         ),
@@ -364,7 +367,7 @@ const actions: SharePointActionSource[] = [
     "create_sharing_link",
     "write",
     write,
-    "Share a file or folder by creating a link that gives other people access to it. Returns the existing link when one of the same kind exists.",
+    "Create or reuse a sharing link for a file or folder. For scope=users, grant access to recipients separately.",
     {
       input: s.actionInput(
         {
@@ -375,7 +378,7 @@ const actions: SharePointActionSource[] = [
           }),
           scope: s.stringEnum(["organization", "users", "anonymous"], {
             description:
-              "Who can use the link: everyone signed in to the organization, only people the item is shared with, or anyone who has the link without signing in. Use anonymous only when the user asked for a public link.",
+              "Use organization for signed-in members, users for specific people, or anonymous only when the user requests a public link. This action does not add recipients when scope=users.",
           }),
           expirationDateTime: s.dateTime("When the link stops working."),
         },
@@ -462,23 +465,29 @@ const actions: SharePointActionSource[] = [
       output: s.actionOutput({ itemId: listItemId, fields: facet("Column values after the update.") }),
     },
   ),
-  action("list_workbook_worksheets", "read", write, "List the worksheets of an Excel workbook in a document library.", {
-    input: s.actionInput({ driveId, itemId }, ["driveId", "itemId"]),
-    output: s.actionOutput({
-      worksheets: s.array(
-        s.looseObject(
-          {
-            id: s.nonEmptyString("Worksheet ID."),
-            name: text("Worksheet name."),
-            visibility: text("Visible, Hidden or VeryHidden."),
-          },
-          { description: "Worksheet." },
+  action(
+    "list_workbook_worksheets",
+    "read",
+    workbook,
+    "List the worksheets of an Excel workbook in a document library.",
+    {
+      input: s.actionInput({ driveId, itemId }, ["driveId", "itemId"]),
+      output: s.actionOutput({
+        worksheets: s.array(
+          s.looseObject(
+            {
+              id: s.nonEmptyString("Worksheet ID."),
+              name: text("Worksheet name."),
+              visibility: text("Visible, Hidden or VeryHidden."),
+            },
+            { description: "Worksheet." },
+          ),
+          { description: "Worksheets in workbook order." },
         ),
-        { description: "Worksheets in workbook order." },
-      ),
-    }),
-  }),
-  action("list_workbook_tables", "read", write, "List the tables of an Excel workbook in a document library.", {
+      }),
+    },
+  ),
+  action("list_workbook_tables", "read", workbook, "List the tables of an Excel workbook in a document library.", {
     input: s.actionInput({ driveId, itemId }, ["driveId", "itemId"]),
     output: s.actionOutput({
       tables: s.array(
@@ -490,7 +499,7 @@ const actions: SharePointActionSource[] = [
       ),
     }),
   }),
-  action("list_table_rows", "read", write, "Read the rows of an Excel table in a document library workbook.", {
+  action("list_table_rows", "read", workbook, "Read the rows of an Excel table in a document library workbook.", {
     input: s.actionInput(
       {
         driveId,
@@ -518,7 +527,7 @@ const actions: SharePointActionSource[] = [
   action(
     "get_worksheet_used_range",
     "read",
-    write,
+    workbook,
     "Read the used cell range of an Excel worksheet in a document library workbook.",
     {
       input: s.actionInput(
@@ -535,8 +544,8 @@ const actions: SharePointActionSource[] = [
   ),
   action(
     "update_range",
-    "destructive",
-    write,
+    "write",
+    workbook,
     "Overwrite cells of an Excel worksheet in a document library workbook with values or formulas. Read the cells with get_worksheet_used_range first: the change is saved at once and there is no check for edits made since. Cells outside the range keep their content, but formulas that depend on the changed cells recalculate. The answer holds the new cells; a separate read can show the old ones for a few seconds. Fails when someone else has locked the workbook; do not repeat the call until they have released it.",
     {
       input: s.requireAnyProperty(
@@ -566,7 +575,7 @@ const actions: SharePointActionSource[] = [
   action(
     "add_table_rows",
     "write",
-    write,
+    workbook,
     "Add rows to the end of an Excel table in a document library workbook. Existing rows are kept. Read the table's header with get_worksheet_used_range first to learn the column order. Send all rows in one call. After a timeout, read the table before repeating the call, because the rows may have been added. A read can miss new rows for a few seconds. Fails when someone else has locked the workbook; do not repeat the call until they have released it. For cells that are not in a table, use update_range on the first empty row.",
     {
       input: s.actionInput(
