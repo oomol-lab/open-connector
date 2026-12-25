@@ -570,6 +570,15 @@ describe("SharePoint list items", () => {
     );
   });
 
+  it("rejects empty field sets before creating or updating an item", async () => {
+    await expectRefusedWithoutRequest("create_list_item", { siteId, listId: "list", fields: {} }, schemaRefusal);
+    await expectRefusedWithoutRequest(
+      "update_list_item",
+      { siteId, listId: "list", itemId: "1", fields: {} },
+      schemaRefusal,
+    );
+  });
+
   it("wraps values on create and sends them bare on update", async () => {
     const requests = stubResponses([
       Response.json({ id: "7", fields: { Title: "A" } }, { status: 201 }),
