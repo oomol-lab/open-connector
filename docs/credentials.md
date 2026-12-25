@@ -341,6 +341,9 @@ With at least two configured local OAuth apps, choose **Connect several services
 Each service signs in separately by default. The browser continues to the next sign-in after a successful
 callback. If you cancel or a sign-in fails, the earlier sign-ins stay connected. Retry the remaining services.
 
+Shift-click a checkbox in the window to check or clear every checkbox between it and the last one you clicked in
+the same column. The single permissions of a service work the same way.
+
 Admin clients can POST a connection name and a list of up to 32 distinct services to
 `/api/oauth/authorizations/batch`. Use a new name to avoid replacing existing connections.
 Each service accepts `authorizationOptionIds` just like a single authorization.
