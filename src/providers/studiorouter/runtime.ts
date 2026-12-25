@@ -3,7 +3,6 @@ import type { ApiKeyProviderContext, ProviderActionHandlers } from "../provider-
 
 import {
   looseArray,
-  optionalBoolean,
   optionalInteger,
   optionalNumber,
   optionalRawString,
@@ -134,7 +133,8 @@ async function estimateCost(input: Record<string, unknown>, context: ApiKeyProvi
 async function createJob(input: Record<string, unknown>, context: ApiKeyProviderContext): Promise<unknown> {
   const idempotencyKey = optionalRawString(input.idempotencyKey) ?? crypto.randomUUID();
   const body = buildGenerationRequest(input);
-  body.project = optionalString(input.project);
+  body.project = input.project;
+  body.metadata = input.metadata;
   body.webhook_url = optionalString(input.webhookUrl);
   try {
     const payload = await studiorouterRequest({
@@ -172,8 +172,8 @@ function buildGenerationRequest(input: Record<string, unknown>): Record<string, 
     // The estimate endpoint recognizes a request of this shape by its inputs or options, so both are always sent.
     inputs: optionalRecord(input.inputs) ?? {},
     options: optionalRecord(input.options) ?? {},
-    provider: optionalString(input.provider),
-    fallback: optionalBoolean(input.fallback),
+    provider: input.provider,
+    fallback: input.fallback,
   };
 }
 

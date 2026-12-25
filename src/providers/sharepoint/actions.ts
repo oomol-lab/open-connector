@@ -24,7 +24,8 @@ const fieldNames = s.array(
   }),
   { minItems: 1, description: "Internal names of the columns to return. Omit it to return every column." },
 );
-const fieldValues = (description: string): JsonSchema => s.record(true, { minProperties: 1, description });
+const fieldValues = (description: string): JsonSchema =>
+  s.object(description, {}, { additionalProperties: true, minProperties: 1 });
 const top = s.integer({ minimum: 1, maximum: 200, description: "Maximum number of entries to return per page." });
 const nextLink = s.url("nextLink returned by the previous call. Repeat the other inputs unchanged.");
 const nextLinkOutput = s.nullableString("Link for the next page, or null on the last page.");

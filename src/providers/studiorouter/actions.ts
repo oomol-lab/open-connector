@@ -14,6 +14,8 @@ const modelIdSchema = s.nonEmptyString(
 );
 const mediaTypeSchema = s.stringEnum("The media the model generates.", ["video", "image", "audio"]);
 
+const providerSchema = s.nonEmptyString("Provider name from get_model.");
+const projectSchema = s.nonEmptyString("Project ID or exact name.", { maxLength: 80 });
 const generationProperties = {
   model: modelIdSchema,
   prompt: s.nonEmptyString(
@@ -28,14 +30,17 @@ const generationProperties = {
   options: s.looseObject(
     'Settings by the option names get_model lists for the mode, such as {"resolution": "720p", "duration": 5}. Omitted options take the model default.',
   ),
-  provider: s.nonEmptyString(
-    "The provider to run on, from the providers get_model lists. The cheapest one that supports the request is used when omitted.",
-  ),
-  fallback: s.boolean({
-    description:
-      "Whether other providers may be tried when the first one fails. They can cost more, so the balance must cover the most expensive one.",
-    default: false,
-  }),
+  provider: s.anyOf("Select a provider or specify the order to try them. Omit to use the cheapest eligible provider.", [
+    providerSchema,
+    s.array("Providers in preferred order. The list implies fallback through all entries.", providerSchema, {
+      minItems: 1,
+      maxItems: 6,
+    }),
+  ]),
+  fallback: s.anyOf("By default only the cheapest provider runs. Fallback can increase the amount held.", [
+    s.boolean("Allow up to three providers when true."),
+    s.integer("Number of additional providers to try.", { minimum: 0, maximum: 5 }),
+  ]),
 };
 const generationOptional = ["prompt", "mode", "inputs", "options", "provider", "fallback"];
 
@@ -68,9 +73,10 @@ const jobSchema = s.looseRequiredObject(
       }),
     ),
     estimated_cost_usd: s.number("The estimated cost in USD when the job was created."),
+    metadata: s.record("Labels supplied when the job was created.", s.string("Label value.")),
     cost_usd: s.nullableNumber("The amount charged in USD, or null until it is known."),
   },
-  { optional: ["mode", "provider", "estimated_cost_usd", "cost_usd"] },
+  { optional: ["mode", "provider", "metadata", "estimated_cost_usd", "cost_usd"] },
 );
 
 export const studiorouterActions: ActionDefinition[] = [
@@ -190,8 +196,21 @@ export const studiorouterActions: ActionDefinition[] = [
       "The job to create.",
       {
         ...generationProperties,
-        project: s.nonEmptyString(
-          "The id or exact name of the Studio Router project to save the result to. The default project is used when omitted.",
+        project: s.anyOf("Save the result to one or more projects. Omit to use the default project.", [
+          projectSchema,
+          s.array("Projects to save the result to.", projectSchema, {
+            minItems: 1,
+            maxItems: 10,
+          }),
+        ]),
+        metadata: s.object(
+          "Labels returned with the job and webhook notifications.",
+          {},
+          {
+            additionalProperties: s.string("Label value.", { maxLength: 500 }),
+            maxProperties: 50,
+            propertyNames: s.string("Label name.", { minLength: 1, maxLength: 40 }),
+          },
         ),
         webhookUrl: s.string("A public HTTPS URL that receives the job when it ends.", {
           format: "uri",
@@ -202,7 +221,7 @@ export const studiorouterActions: ActionDefinition[] = [
           { pattern: "^[!-~]{1,255}$" },
         ),
       },
-      { optional: [...generationOptional, "project", "webhookUrl", "idempotencyKey"] },
+      { optional: [...generationOptional, "project", "metadata", "webhookUrl", "idempotencyKey"] },
     ),
     outputSchema: s.requiredObject("The created job.", { job: jobSchema }),
   }),

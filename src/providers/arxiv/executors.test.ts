@@ -1,7 +1,7 @@
 import type { ExecutionContext } from "../../core/types.ts";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { executors } from "./executors.ts";
+import { executors, proxy } from "./executors.ts";
 
 const emptyFeed =
   "<feed><opensearch:totalResults>0</opensearch:totalResults><opensearch:startIndex>0</opensearch:startIndex><opensearch:itemsPerPage>0</opensearch:itemsPerPage></feed>";
@@ -37,6 +37,41 @@ afterEach(() => {
 });
 
 describe("arxiv provider executors", () => {
+  it("holds the shared slot until the proxy body is read", async () => {
+    const body = new TransformStream<Uint8Array>();
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(body.readable))
+      .mockResolvedValueOnce(new Response(emptyFeed));
+    vi.stubGlobal("fetch", fetch);
+    const first = proxy({ method: "GET", endpoint: "/query" }, { getCredential: async () => undefined });
+    await vi.advanceTimersByTimeAsync(1);
+    const next = search("next");
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await body.writable.close();
+    await expect(first).resolves.toMatchObject({ ok: true });
+    await expect(next).resolves.toMatchObject({ ok: true });
+  });
+
+  it("rejects queued requests while cancellation is overdue and recovers after close", async () => {
+    const closing = Promise.withResolvers<Response>();
+    const fetch = vi.fn().mockReturnValueOnce(closing.promise).mockResolvedValueOnce(new Response(emptyFeed));
+    vi.stubGlobal("fetch", fetch);
+    const controller = new AbortController();
+    const first = search("first", controller.signal);
+    await vi.advanceTimersByTimeAsync(1);
+    controller.abort();
+    await expect(first).resolves.toMatchObject(timedOut);
+    const next = search("next");
+    await vi.advanceTimersByTimeAsync(3001);
+    await expect(next).resolves.toMatchObject({ ok: false, error: { details: { status: 503 } } });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    closing.resolve(new Response(emptyFeed));
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(search("retry")).resolves.toMatchObject({ ok: true });
+  });
+
   it("drops cancelled searches from the queue instead of delaying the next one", async () => {
     const queries: Array<string | null> = [];
     vi.stubGlobal(

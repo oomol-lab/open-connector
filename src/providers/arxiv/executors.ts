@@ -4,8 +4,8 @@ import type { ProviderActionHandlers } from "../provider-executors.ts";
 import { waitForSignal } from "../../core/cancellation.ts";
 import { optionalNumber } from "../../core/cast.ts";
 import { defineProviderExecutors } from "../provider-executors.ts";
-import { defineProviderProxy } from "../provider-proxy.ts";
-import { providerFetch, ProviderRequestError, runProviderRequest } from "../provider-runtime.ts";
+import { defineProviderProxy, toProviderProxyError } from "../provider-proxy.ts";
+import { ProviderRequestError, runProviderRequest } from "../provider-runtime.ts";
 
 const service = "arxiv";
 const arxivApiBaseUrl = "https://export.arxiv.org/api";
@@ -13,8 +13,11 @@ const arxivApiUrl = `${arxivApiBaseUrl}/query`;
 const defaultMaxResults = 10;
 const minimumRequestIntervalMs = 3000;
 
-let nextDefaultFetchAt = 0;
-let defaultFetchQueue: Promise<void> = Promise.resolve();
+const feedAccept = "application/atom+xml, application/xml, text/xml";
+
+let nextRequestAt = 0;
+let requestQueue: Promise<void> = Promise.resolve();
+let cancellationOverdue = false;
 
 type ArxivSortBy = "lastUpdatedDate" | "relevance" | "submittedDate";
 type ArxivSortOrder = "ascending" | "descending";
@@ -95,18 +98,25 @@ export const executors: ProviderExecutors = defineProviderExecutors<ArxivActionC
   },
 });
 
-export const proxy: ProviderProxyExecutor = defineProviderProxy({
+const requestProxy = defineProviderProxy({
   service,
   baseUrl: arxivApiBaseUrl,
   auth: { type: "none" },
   skipDnsValidation: true,
-  async customizeRequest({ context, headers }) {
+  customizeRequest({ headers }) {
     if (!headers.has("accept")) {
-      headers.set("accept", "application/atom+xml, application/xml, text/xml");
+      headers.set("accept", feedAccept);
     }
-    await throttleArxivRequest(context.signal);
   },
 });
+
+export const proxy: ProviderProxyExecutor = async (input, context) => {
+  try {
+    return await runArxivRequest(context.signal, (signal) => requestProxy(input, { ...context, signal }));
+  } catch (error) {
+    return toProviderProxyError(error, "arXiv request failed");
+  }
+};
 
 function searchPapers(input: Record<string, unknown>, context: ArxivActionContext): Promise<unknown> {
   return requestArxiv(
@@ -256,46 +266,55 @@ async function requestArxiv(options: QueryOptions, context: ArxivActionContext):
     url.searchParams.set("sortOrder", options.sortOrder);
   }
 
-  if (context.fetcher === providerFetch) {
-    await throttleArxivRequest(context.signal);
-  }
-  const body = await runProviderRequest({ label: "arXiv", signal: context.signal }, async (signal) => {
-    const response = await context.fetcher(url, {
-      method: "GET",
-      headers: {
-        accept: "application/atom+xml, application/xml, text/xml",
-      },
-      signal,
-    });
+  const body = await runArxivRequest(context.signal, async (signal) => {
+    const response = await context.fetcher(url, { method: "GET", headers: { accept: feedAccept }, signal });
     const text = await response.text();
-    if (!response.ok) {
-      throw mapArxivError(response, text);
-    }
+    if (!response.ok) throw mapArxivError(response, text);
     return text;
   });
-
   return parseArxivFeed(body);
 }
 
-async function throttleArxivRequest(signal: AbortSignal | undefined): Promise<void> {
-  const queued = defaultFetchQueue.then(async () => {
-    const now = Date.now();
-    const waitMs = Math.max(0, nextDefaultFetchAt - now);
-    if (waitMs > 0) {
-      await sleep(waitMs, signal);
-    }
-    // A cancelled caller must not reserve a slot, or it would delay the callers behind it.
-    signal?.throwIfAborted();
-    nextDefaultFetchAt = Date.now() + minimumRequestIntervalMs;
+// Both the queue wait and the response body count against the request timeout.
+function runArxivRequest<T>(parent: AbortSignal | undefined, request: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  return runProviderRequest({ label: "arXiv", signal: parent }, (signal) => {
+    const released = Promise.withResolvers<void>();
+    const queued = requestQueue.then(async () => {
+      signal.throwIfAborted();
+      if (cancellationOverdue) {
+        throw new ProviderRequestError(503, "arXiv is still closing the previous connection. Retry later.");
+      }
+      const delay = nextRequestAt - Date.now();
+      if (delay > 0) await sleep(delay, signal);
+      signal.throwIfAborted();
+      nextRequestAt = Date.now() + minimumRequestIntervalMs;
+      return holdConnection(signal, request, released.resolve);
+    });
+    requestQueue = released.promise;
+    return waitForSignal(queued.finally(released.resolve), signal);
   });
-  defaultFetchQueue = queued.catch(() => undefined);
+}
+
+// Let queued callers fail after one interval, without opening another connection.
+async function holdConnection<T>(
+  signal: AbortSignal,
+  request: (signal: AbortSignal) => Promise<T>,
+  release: () => void,
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const onAbort = () => {
+    timer = setTimeout(() => {
+      cancellationOverdue = true;
+      release();
+    }, minimumRequestIntervalMs);
+  };
+  signal.addEventListener("abort", onAbort, { once: true });
   try {
-    await waitForSignal(queued, signal);
-  } catch (error) {
-    if (signal?.aborted) {
-      throw new ProviderRequestError(504, "arXiv request timed out");
-    }
-    throw error;
+    return await request(signal);
+  } finally {
+    signal.removeEventListener("abort", onAbort);
+    clearTimeout(timer);
+    cancellationOverdue = false;
   }
 }
 

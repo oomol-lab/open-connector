@@ -2,6 +2,8 @@ import type { ExecutionContext, ResolvedCredential } from "../../core/types.ts";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setDefaultGuardedFetchDnsLookup } from "../../core/guarded-fetch.ts";
+import { validateActionInput } from "../../core/validation.ts";
+import { studiorouterActions } from "./actions.ts";
 import { credentialValidators, executors } from "./executors.ts";
 
 const credential: Extract<ResolvedCredential, { authType: "api_key" }> = {
@@ -52,6 +54,33 @@ function apiError(status: number, code: string, message: string, headers?: Recor
 }
 
 describe("studiorouter.create_job", () => {
+  it("rejects oversized label sets and keys that would otherwise pass record validation", () => {
+    const action = studiorouterActions.find((action) => action.name === "create_job")!;
+    const accepts = (metadata: Record<string, string>) =>
+      validateActionInput(action, { ...imageRequest, metadata }).valid;
+    const labels = Object.fromEntries(Array.from({ length: 50 }, (_, i) => [String(i), "ok"]));
+    expect(accepts(labels)).toBe(true);
+    expect(accepts({ ...labels, extra: "too many" })).toBe(false);
+    expect(accepts({ ["x".repeat(41)]: "too long" })).toBe(false);
+  });
+
+  it("preserves provider order, numeric fallback, project lists and labels on the wire", async () => {
+    const routing = { provider: ["first", "second"], fallback: 0 };
+    const labels = { project: ["one", "two"], metadata: { batch: "42" } };
+    const calls = stubFetch((request) =>
+      Response.json(
+        request.url.endsWith("/estimate")
+          ? { estimated_cost_usd: 0, hold_usd: 0 }
+          : { ...queuedJob, metadata: labels.metadata },
+      ),
+    );
+    await executors["studiorouter.estimate_cost"]!({ ...imageRequest, ...routing }, context);
+    const result = await executors["studiorouter.create_job"]!({ ...imageRequest, ...routing, ...labels }, context);
+    expect(await calls[0]!.json()).toMatchObject(routing);
+    expect(await calls[1]!.json()).toMatchObject({ ...routing, ...labels });
+    expect(result).toMatchObject({ ok: true, output: { job: { metadata: labels.metadata } } });
+  });
+
   it("posts the generation with the bearer key and the caller's idempotency key", async () => {
     const calls = stubFetch(() => Response.json(queuedJob, { status: 202 }));
 
