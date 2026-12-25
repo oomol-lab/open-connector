@@ -159,25 +159,29 @@ export const mailmanapiActions: ActionDefinition[] = [
     name: "quote_mail",
     operationType: "read",
     description: "Get the full price of a letter or postcard, with printing and postage, before making it.",
-    inputSchema: s.oneOf(
-      [
-        s.object(
-          "A letter to price.",
-          {
-            product: s.literal("letter", { description: "A letter." }),
-            service: s.stringEnum(letterServices, { description: letterServiceDescription }),
-            pages: s.integer("The number of pages.", { minimum: 1, maximum: 10 }),
-            color: s.boolean("Price it in color instead of black and white."),
-          },
-          { optional: ["color"] },
-        ),
-        s.requiredObject("A postcard to price. It goes by First-Class Mail.", {
-          product: s.literal("postcard", { description: "A postcard." }),
-          size: s.stringEnum(postcardSizes, { description: "The size in inches." }),
-        }),
+    inputSchema: {
+      ...s.object(
+        "What to price. A letter needs service and pages, a postcard needs size.",
+        {
+          product: s.stringEnum(["letter", "postcard"], { description: "The kind of mail." }),
+          service: s.stringEnum(letterServices, {
+            description: `${letterServiceDescription} A postcard is always first_class.`,
+          }),
+          pages: s.integer("The number of letter pages. Leave it out for a postcard.", { minimum: 1, maximum: 10 }),
+          color: s.boolean("Price a letter in color instead of black and white."),
+          size: s.stringEnum(postcardSizes, { description: "The postcard size in inches. Leave it out for a letter." }),
+        },
+        { optional: ["service", "pages", "color", "size"] },
+      ),
+      oneOf: [
+        { properties: { product: { const: "letter" } }, required: ["service", "pages"], not: { required: ["size"] } },
+        {
+          properties: { product: { const: "postcard" }, service: { const: "first_class" } },
+          required: ["size"],
+          not: { anyOf: [{ required: ["pages"] }, { required: ["color"] }] },
+        },
       ],
-      { description: "What to price." },
-    ),
+    },
     outputSchema: s.looseObject(
       "The price.",
       {

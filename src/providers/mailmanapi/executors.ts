@@ -8,6 +8,7 @@ import { objectPayload, requestJson } from "../http-json-runtime.ts";
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import {
   ProviderRequestError,
+  readProviderErrorBody,
   requiredInputString,
   runProviderRequest,
   withRetryAfterSeconds,
@@ -147,8 +148,12 @@ async function requestMailmanapi(
 }
 
 /** Errors carry a message and a fix. A refused send also carries the saved draft, so its approval page stays reachable. */
-async function readMailmanapiError(response: Response, phase: ProviderRequestPhase): Promise<ProviderRequestError> {
-  const payload: unknown = await response.json().catch(() => undefined);
+async function readMailmanapiError(
+  response: Response,
+  phase: ProviderRequestPhase,
+  signal?: AbortSignal,
+): Promise<ProviderRequestError> {
+  const payload = await readProviderErrorBody(response, "MailmanAPI", signal);
   const error = optionalRecord(optionalRecord(payload)?.error);
   const message =
     [optionalString(error?.message), optionalString(error?.fix)].filter(Boolean).join(" ") ||
