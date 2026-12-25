@@ -1,15 +1,26 @@
 import type { CredentialValidators, ProviderExecutors, ProviderProxyExecutor } from "../../core/types.ts";
 import type { OAuthProviderContext, ProviderActionHandlers } from "../provider-executors.ts";
 
-import { looseArray, optionalNumber, optionalRecord, optionalString, requiredString } from "../../core/cast.ts";
+import {
+  looseArray,
+  optionalNumber,
+  optionalRecord,
+  optionalString,
+  recordOrEmpty,
+  requiredString,
+} from "../../core/cast.ts";
 import { compactJson, encodePathSegment } from "../../core/request.ts";
-import { microsoftGraphJson } from "../outlook/microsoft-graph.ts";
+import { microsoftGraphJson, microsoftGraphText } from "../outlook/microsoft-graph.ts";
 import { defineOAuthProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
 import { requiredInputString } from "../provider-runtime.ts";
 
 const service = "microsoft_teams";
 const graphBaseUrl = "https://graph.microsoft.com/v1.0";
+// The calendar fields a meeting record needs: the occurrence, its times, people, series, and join URL, plus the
+// meeting provider, cancellation, and event type that tell a held Teams meeting from other events.
+const calendarEventSelect =
+  "id,iCalUId,subject,start,end,isOnlineMeeting,onlineMeeting,onlineMeetingProvider,isCancelled,type,seriesMasterId,organizer,attendees";
 
 type Handler = (input: Record<string, unknown>, context: OAuthProviderContext) => Promise<unknown>;
 
@@ -24,36 +35,21 @@ const handlers: ProviderActionHandlers<"microsoft_teams", Handler> = {
   get_current_user(_input, context) {
     return getCurrentUser(context);
   },
-  list_joined_teams(input, context) {
-    return listJoinedTeams(input, context);
-  },
-  get_team(input, context) {
-    return getTeam(input, context);
-  },
-  list_team_channels(input, context) {
-    return listTeamChannels(input, context);
-  },
-  get_channel(input, context) {
-    return getChannel(input, context);
-  },
-  list_channel_messages(input, context) {
-    return listChannelMessages(input, context);
-  },
-  list_chats(input, context) {
-    return listChats(input, context);
-  },
-  list_chat_messages(input, context) {
-    return listChatMessages(input, context);
-  },
-  send_channel_message(input, context) {
-    return sendChannelMessage(input, context);
-  },
-  reply_to_channel_message(input, context) {
-    return replyToChannelMessage(input, context);
-  },
-  send_chat_message(input, context) {
-    return sendChatMessage(input, context);
-  },
+  list_joined_teams: listJoinedTeams,
+  get_team: getTeam,
+  list_team_channels: listTeamChannels,
+  get_channel: getChannel,
+  list_channel_messages: listChannelMessages,
+  list_chats: listChats,
+  list_chat_messages: listChatMessages,
+  send_channel_message: sendChannelMessage,
+  reply_to_channel_message: replyToChannelMessage,
+  send_chat_message: sendChatMessage,
+  list_calendar_view: listCalendarView,
+  get_online_meeting_by_join_url: getOnlineMeetingByJoinUrl,
+  list_meeting_transcripts: listMeetingTranscripts,
+  get_transcript_content: getTranscriptContent,
+  list_meeting_ai_insights: listMeetingAiInsights,
 };
 
 export const executors: ProviderExecutors = defineOAuthProviderExecutors(service, handlers, {
@@ -228,6 +224,136 @@ async function sendChatMessage(input: Record<string, unknown>, context: OAuthPro
   );
 }
 
+async function listCalendarView(input: Record<string, unknown>, context: OAuthProviderContext): Promise<unknown> {
+  const nextLink = optionalString(input.nextLink);
+  const payload = await microsoftGraphJson<Record<string, unknown>>(nextLink ?? "me/calendarView", {
+    ...requestOptions(
+      context,
+      "list calendar view",
+      nextLink
+        ? undefined
+        : {
+            startDateTime: requiredInputString(input.startDateTime, "startDateTime"),
+            endDateTime: requiredInputString(input.endDateTime, "endDateTime"),
+            $select: calendarEventSelect,
+            $top: optionalNumber(input.top)?.toString(),
+          },
+      (pathname) => allowCalendarViewNextLink(pathname, context.accountId),
+    ),
+    // Event times in UTC on every page, so a window caller never parses a mailbox time zone.
+    headers: { prefer: 'outlook.timezone="UTC"' },
+  });
+  return listOutput(payload, "events");
+}
+
+async function getOnlineMeetingByJoinUrl(
+  input: Record<string, unknown>,
+  context: OAuthProviderContext,
+): Promise<unknown> {
+  const joinUrl = requiredInputString(input.joinUrl, "joinUrl");
+  const payload = await microsoftGraphJson<Record<string, unknown>>(
+    "me/onlineMeetings",
+    requestOptions(context, "get online meeting by join URL", {
+      // OData string literals escape a quote by doubling it.
+      $filter: `JoinWebUrl eq '${joinUrl.replaceAll("'", "''")}'`,
+    }),
+  );
+  return { onlineMeeting: looseArray(payload.value)[0] ?? null };
+}
+
+async function listMeetingTranscripts(input: Record<string, unknown>, context: OAuthProviderContext): Promise<unknown> {
+  const meeting = requiredInputString(input.onlineMeetingId, "onlineMeetingId");
+  const resource = `onlineMeetings/${encodePathSegment(meeting)}/transcripts`;
+  const payload = await microsoftGraphJson<Record<string, unknown>>(
+    optionalString(input.nextLink) ?? `me/${resource}`,
+    requestOptions(context, "list meeting transcripts", undefined, (pathname) =>
+      matchesUserPath(pathname, resource, context.accountId),
+    ),
+  );
+  return listOutput(payload, "transcripts");
+}
+
+async function getTranscriptContent(input: Record<string, unknown>, context: OAuthProviderContext): Promise<unknown> {
+  const meeting = requiredInputString(input.onlineMeetingId, "onlineMeetingId");
+  const transcriptId = requiredInputString(input.transcriptId, "transcriptId");
+  const content = await microsoftGraphText(
+    `me/onlineMeetings/${encodePathSegment(meeting)}/transcripts/${encodePathSegment(transcriptId)}/content`,
+    {
+      ...requestOptions(context, "get transcript content", { $format: "text/vtt" }),
+      headers: { accept: "text/vtt" },
+    },
+  );
+  return {
+    contentType: "text/vtt",
+    content,
+  };
+}
+
+async function listMeetingAiInsights(input: Record<string, unknown>, context: OAuthProviderContext): Promise<unknown> {
+  const meeting = requiredInputString(input.onlineMeetingId, "onlineMeetingId");
+  const nextLink = optionalString(input.nextLink);
+  const userId = optionalString(input.userId) ?? context.accountId ?? (await currentUserId(context));
+  const insightsPath = `copilot/users/${encodePathSegment(userId)}/onlineMeetings/${encodePathSegment(meeting)}/aiInsights`;
+  const payload = await microsoftGraphJson<Record<string, unknown>>(
+    nextLink ?? insightsPath,
+    requestOptions(context, "list meeting AI insights", undefined, (pathname) =>
+      matchesGraphPath(pathname, insightsPath),
+    ),
+  );
+  // The list answers only each insight's identity; its notes and action items come from the item read.
+  const insights = [];
+  for (const summary of looseArray(payload.value)) {
+    const id = requiredString(optionalRecord(summary)?.id, "Microsoft Teams AI insight id");
+    const insight = await microsoftGraphJson<Record<string, unknown>>(
+      `${insightsPath}/${encodePathSegment(id)}`,
+      requestOptions(context, "get meeting AI insight"),
+    );
+    insights.push(normalizeAiInsight(insight));
+  }
+  return {
+    insights,
+    nextLink: optionalString(payload["@odata.nextLink"]) ?? null,
+  };
+}
+
+async function currentUserId(context: OAuthProviderContext): Promise<string> {
+  const profile = await microsoftGraphJson<Record<string, unknown>>(
+    "me",
+    requestOptions(context, "get current user", { $select: "id" }),
+  );
+  return requiredString(profile.id, "Microsoft Teams current account id");
+}
+
+function normalizeAiInsight(insight: Record<string, unknown>): Record<string, unknown> {
+  return {
+    id: requiredString(insight.id, "Microsoft Teams AI insight id"),
+    callId: optionalString(insight.callId) ?? null,
+    contentCorrelationId: optionalString(insight.contentCorrelationId) ?? null,
+    createdDateTime: optionalString(insight.createdDateTime) ?? null,
+    endDateTime: optionalString(insight.endDateTime) ?? null,
+    meetingNotes: looseArray(insight.meetingNotes).map((value) => {
+      const note = recordOrEmpty(value);
+      return {
+        title: optionalString(note.title) ?? null,
+        text: optionalString(note.text) ?? null,
+        subpoints: looseArray(note.subpoints).map((subpoint) => ({
+          title: optionalString(recordOrEmpty(subpoint).title) ?? null,
+          text: optionalString(recordOrEmpty(subpoint).text) ?? null,
+        })),
+      };
+    }),
+    actionItems: looseArray(insight.actionItems).map((value) => {
+      const item = recordOrEmpty(value);
+      return {
+        title: optionalString(item.title) ?? null,
+        text: optionalString(item.text) ?? null,
+        ownerDisplayName: optionalString(item.ownerDisplayName) ?? null,
+      };
+    }),
+    viewpoint: optionalRecord(insight.viewpoint) ?? null,
+  };
+}
+
 function requestOptions(
   context: OAuthProviderContext,
   operation: string,
@@ -311,4 +437,31 @@ function allowChannelMessageNextLink(pathname: string): boolean {
 function allowChatMessageNextLink(pathname: string): boolean {
   const segments = pathname.split("/").filter(Boolean);
   return segments.length === 4 && segments[0] === "v1.0" && segments[1] === "chats" && segments[3] === "messages";
+}
+
+// Graph can return an equivalent /users/{id} path for a request made through /me.
+function allowCalendarViewNextLink(pathname: string, accountId?: string): boolean {
+  const normalized = pathname.replace(/\/calendarview$/iu, "/calendarView");
+  return matchesUserPath(normalized, "calendarView", accountId);
+}
+
+function matchesUserPath(pathname: string, resource: string, accountId?: string): boolean {
+  return (
+    matchesGraphPath(pathname, `me/${resource}`) ||
+    (accountId != null && matchesGraphPath(pathname, `users/${encodePathSegment(accountId)}/${resource}`))
+  );
+}
+
+// Compare segments independently so encoded separators stay part of the ID.
+function matchesGraphPath(pathname: string, resource: string): boolean {
+  const expected = `/v1.0/${resource}`.split("/");
+  const actual = pathname.split("/");
+  try {
+    return (
+      actual.length === expected.length &&
+      actual.every((segment, index) => decodeURIComponent(segment) === decodeURIComponent(expected[index]!))
+    );
+  } catch {
+    return false;
+  }
 }
