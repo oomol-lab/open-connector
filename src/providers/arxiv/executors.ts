@@ -4,7 +4,7 @@ import type { ProviderActionHandlers } from "../provider-executors.ts";
 import { waitForSignal } from "../../core/cancellation.ts";
 import { optionalNumber } from "../../core/cast.ts";
 import { defineProviderExecutors } from "../provider-executors.ts";
-import { defineProviderProxy, toProviderProxyError } from "../provider-proxy.ts";
+import { defineProviderProxy } from "../provider-proxy.ts";
 import { ProviderRequestError, runProviderRequest } from "../provider-runtime.ts";
 
 const service = "arxiv";
@@ -98,25 +98,14 @@ export const executors: ProviderExecutors = defineProviderExecutors<ArxivActionC
   },
 });
 
-const requestProxy = defineProviderProxy({
+export const proxy: ProviderProxyExecutor = defineProviderProxy({
   service,
   baseUrl: arxivApiBaseUrl,
   auth: { type: "none" },
   skipDnsValidation: true,
-  customizeRequest({ headers }) {
-    if (!headers.has("accept")) {
-      headers.set("accept", feedAccept);
-    }
-  },
+  defaultHeaders: { accept: feedAccept },
+  scheduleRequest: scheduleArxivRequest,
 });
-
-export const proxy: ProviderProxyExecutor = async (input, context) => {
-  try {
-    return await runArxivRequest(context.signal, (signal) => requestProxy(input, { ...context, signal }));
-  } catch (error) {
-    return toProviderProxyError(error, "arXiv request failed");
-  }
-};
 
 function searchPapers(input: Record<string, unknown>, context: ArxivActionContext): Promise<unknown> {
   return requestArxiv(
@@ -266,41 +255,37 @@ async function requestArxiv(options: QueryOptions, context: ArxivActionContext):
     url.searchParams.set("sortOrder", options.sortOrder);
   }
 
-  const body = await runArxivRequest(context.signal, async (signal) => {
-    const response = await context.fetcher(url, { method: "GET", headers: { accept: feedAccept }, signal });
-    const text = await response.text();
-    if (!response.ok) throw mapArxivError(response, text);
-    return text;
-  });
+  const body = await runProviderRequest({ label: "arXiv", signal: context.signal }, (signal) =>
+    scheduleArxivRequest(signal, async () => {
+      const response = await context.fetcher(url, { method: "GET", headers: { accept: feedAccept }, signal });
+      const text = await response.text();
+      if (!response.ok) throw mapArxivError(response, text);
+      return text;
+    }),
+  );
   return parseArxivFeed(body);
 }
 
 // Both the queue wait and the response body count against the request timeout.
-function runArxivRequest<T>(parent: AbortSignal | undefined, request: (signal: AbortSignal) => Promise<T>): Promise<T> {
-  return runProviderRequest({ label: "arXiv", signal: parent }, (signal) => {
-    const released = Promise.withResolvers<void>();
-    const queued = requestQueue.then(async () => {
-      signal.throwIfAborted();
-      if (cancellationOverdue) {
-        throw new ProviderRequestError(503, "arXiv is still closing the previous connection. Retry later.");
-      }
-      const delay = nextRequestAt - Date.now();
-      if (delay > 0) await sleep(delay, signal);
-      signal.throwIfAborted();
-      nextRequestAt = Date.now() + minimumRequestIntervalMs;
-      return holdConnection(signal, request, released.resolve);
-    });
-    requestQueue = released.promise;
-    return waitForSignal(queued.finally(released.resolve), signal);
+function scheduleArxivRequest<T>(signal: AbortSignal, request: () => Promise<T>): Promise<T> {
+  const released = Promise.withResolvers<void>();
+  const queued = requestQueue.then(async () => {
+    signal.throwIfAborted();
+    if (cancellationOverdue) {
+      throw new ProviderRequestError(503, "arXiv is still closing the previous connection. Retry later.");
+    }
+    const delay = nextRequestAt - Date.now();
+    if (delay > 0) await sleep(delay, signal);
+    signal.throwIfAborted();
+    nextRequestAt = Date.now() + minimumRequestIntervalMs;
+    return holdConnection(signal, request, released.resolve);
   });
+  requestQueue = released.promise;
+  return waitForSignal(queued.finally(released.resolve), signal);
 }
 
 // Let queued callers fail after one interval, without opening another connection.
-async function holdConnection<T>(
-  signal: AbortSignal,
-  request: (signal: AbortSignal) => Promise<T>,
-  release: () => void,
-): Promise<T> {
+async function holdConnection<T>(signal: AbortSignal, request: () => Promise<T>, release: () => void): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const onAbort = () => {
     timer = setTimeout(() => {
@@ -310,7 +295,7 @@ async function holdConnection<T>(
   };
   signal.addEventListener("abort", onAbort, { once: true });
   try {
-    return await request(signal);
+    return await request();
   } finally {
     signal.removeEventListener("abort", onAbort);
     clearTimeout(timer);
