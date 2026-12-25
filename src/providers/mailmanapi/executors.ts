@@ -1,13 +1,17 @@
 import type { QueryValue } from "../../core/request.ts";
-import type { CredentialValidators, ProviderExecutors, ProviderProxyExecutor } from "../../core/types.ts";
+import type { CredentialValidators, ProviderExecutors } from "../../core/types.ts";
 import type { ProviderRequestPhase } from "../http-json-runtime.ts";
 import type { ApiKeyProviderContext, ProviderActionHandlers } from "../provider-executors.ts";
 
 import { compactObject, optionalInteger, optionalRecord, optionalString } from "../../core/cast.ts";
 import { objectPayload, requestJson } from "../http-json-runtime.ts";
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
-import { defineProviderProxy } from "../provider-proxy.ts";
-import { ProviderRequestError, requiredInputString } from "../provider-runtime.ts";
+import {
+  ProviderRequestError,
+  requiredInputString,
+  runProviderRequest,
+  withRetryAfterSeconds,
+} from "../provider-runtime.ts";
 
 const service = "mailmanapi";
 const mailmanapiBaseUrl = "https://mailmanapi.com/v1";
@@ -55,7 +59,7 @@ export const mailmanapiActionHandlers: ProviderActionHandlers<typeof service, Ma
       path: "/quotes",
       body: compactObject({
         product: input.product,
-        service: input.service,
+        service: input.service ?? "first_class",
         pages: input.pages,
         options: Object.keys(options).length > 0 ? options : undefined,
       }),
@@ -88,12 +92,6 @@ export const credentialValidators: CredentialValidators = {
     };
   },
 };
-
-export const proxy: ProviderProxyExecutor = defineProviderProxy({
-  service,
-  baseUrl: mailmanapiBaseUrl,
-  auth: { type: "api_key_authorization", prefix: "Bearer " },
-});
 
 function createMail(
   input: Record<string, unknown>,
@@ -131,18 +129,20 @@ async function requestMailmanapi(
   context: ApiKeyProviderContext,
   request: MailmanapiRequest,
 ): Promise<Record<string, unknown>> {
-  const payload = await requestJson({
-    providerName: "MailmanAPI",
-    baseUrl: mailmanapiBaseUrl,
-    path: request.path,
-    query: request.query,
-    headers: { ...request.headers, authorization: `Bearer ${context.apiKey}` },
-    body: request.body,
-    phase: request.phase,
-    fetcher: context.fetcher,
-    signal: context.signal,
-    readError: readMailmanapiError,
-  });
+  const payload = await runProviderRequest({ label: "MailmanAPI", signal: context.signal }, (signal) =>
+    requestJson({
+      providerName: "MailmanAPI",
+      baseUrl: mailmanapiBaseUrl,
+      path: request.path,
+      query: request.query,
+      headers: { ...request.headers, authorization: `Bearer ${context.apiKey}` },
+      body: request.body,
+      phase: request.phase,
+      fetcher: context.fetcher,
+      signal,
+      readError: readMailmanapiError,
+    }),
+  );
   return objectPayload(payload, "MailmanAPI");
 }
 
@@ -164,5 +164,5 @@ async function readMailmanapiError(response: Response, phase: ProviderRequestPha
   if (phase === "validate" && (response.status === 401 || response.status === 403)) {
     return new ProviderRequestError(400, message, payload);
   }
-  return new ProviderRequestError(response.status, message, payload);
+  return new ProviderRequestError(response.status, message, withRetryAfterSeconds(response, payload));
 }

@@ -50,7 +50,7 @@ const sendingFields = {
 };
 const optionalSendingFields = ["reference", "send", "max_total_cents", "hold_on_warning"];
 
-const pieceIdInputSchema = s.object("The input for selecting one mailpiece.", {
+const pieceIdInputSchema = s.requiredObject("The input for selecting one mailpiece.", {
   id: s.nonWhitespaceString("The mailpiece ID, which starts with mp_."),
 });
 
@@ -159,18 +159,24 @@ export const mailmanapiActions: ActionDefinition[] = [
     name: "quote_mail",
     operationType: "read",
     description: "Get the full price of a letter or postcard, with printing and postage, before making it.",
-    inputSchema: s.object(
-      "What to price.",
-      {
-        product: s.stringEnum(["letter", "postcard"], { description: "The kind of mail." }),
-        service: s.stringEnum(letterServices, {
-          description: `${letterServiceDescription} A postcard is always first_class.`,
+    inputSchema: s.oneOf(
+      [
+        s.object(
+          "A letter to price.",
+          {
+            product: s.literal("letter", { description: "A letter." }),
+            service: s.stringEnum(letterServices, { description: letterServiceDescription }),
+            pages: s.integer("The number of pages.", { minimum: 1, maximum: 10 }),
+            color: s.boolean("Price it in color instead of black and white."),
+          },
+          { optional: ["color"] },
+        ),
+        s.requiredObject("A postcard to price. It goes by First-Class Mail.", {
+          product: s.literal("postcard", { description: "A postcard." }),
+          size: s.stringEnum(postcardSizes, { description: "The size in inches." }),
         }),
-        pages: s.integer("The number of letter pages. Leave it out for a postcard.", { minimum: 1, maximum: 10 }),
-        color: s.boolean("Price a letter in color instead of black and white."),
-        size: s.stringEnum(postcardSizes, { description: "The postcard size in inches. Leave it out for a letter." }),
-      },
-      { optional: ["pages", "color", "size"] },
+      ],
+      { description: "What to price." },
     ),
     outputSchema: s.looseObject(
       "The price.",
@@ -189,7 +195,7 @@ export const mailmanapiActions: ActionDefinition[] = [
     name: "verify_address",
     operationType: "read",
     description: "Check whether USPS can deliver mail to a US postal address, and get the corrected address.",
-    inputSchema: s.object("The address to check.", { address: addressInputSchema("The US address to check.") }),
+    inputSchema: s.requiredObject("The address to check.", { address: addressInputSchema("The US address to check.") }),
     outputSchema: s.looseObject(
       "The result of the check.",
       {
