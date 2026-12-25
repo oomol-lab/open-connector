@@ -487,18 +487,24 @@ const actions: SharePointActionSource[] = [
       }),
     },
   ),
-  action("list_workbook_tables", "read", workbook, "List the tables of an Excel workbook in a document library.", {
-    input: s.actionInput({ driveId, itemId }, ["driveId", "itemId"]),
-    output: s.actionOutput({
-      tables: s.array(
-        s.looseObject(
-          { id: s.nonEmptyString("Table ID."), name: text("Table name.") },
-          { description: "Workbook table." },
+  action(
+    "list_workbook_tables",
+    "read",
+    sharePointProviderScopes.filesRead,
+    "List the tables of an Excel workbook in a document library.",
+    {
+      input: s.actionInput({ driveId, itemId }, ["driveId", "itemId"]),
+      output: s.actionOutput({
+        tables: s.array(
+          s.looseObject(
+            { id: s.nonEmptyString("Table ID."), name: text("Table name.") },
+            { description: "Workbook table." },
+          ),
+          { description: "Tables." },
         ),
-        { description: "Tables." },
-      ),
-    }),
-  }),
+      }),
+    },
+  ),
   action("list_table_rows", "read", workbook, "Read the rows of an Excel table in a document library workbook.", {
     input: s.actionInput(
       {
