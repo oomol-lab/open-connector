@@ -2,10 +2,9 @@ import type { CredentialValidators, ProviderExecutors } from "../../core/types.t
 import type { ProviderRequestPhase } from "../http-json-runtime.ts";
 import type { ApiKeyProviderContext, ProviderActionHandlers } from "../provider-executors.ts";
 
-import { randomUUID } from "node:crypto";
-import { optionalNumber, optionalRecord, optionalString } from "../../core/cast.ts";
+import { optionalBoolean, optionalInteger, optionalNumber, optionalRecord, optionalString } from "../../core/cast.ts";
 import { encodePathSegment, hasPathTraversalSegment } from "../../core/request.ts";
-import { arrayPayload, createJsonRequestError, definedBody, objectPayload, requestJson } from "../http-json-runtime.ts";
+import { arrayPayload, createJsonRequestError, objectPayload, requestJson } from "../http-json-runtime.ts";
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import {
   ProviderRequestError,
@@ -64,33 +63,22 @@ async function readAinestraError(
   const message =
     optionalString(optionalRecord(record?.error)?.message) ?? optionalString(record?.message) ?? fallback.message;
 
-  if (response.status === 401) {
-    return new ProviderRequestError(
-      phase === "validate" ? 400 : 401,
-      message,
-      payload,
-      phase === "validate" ? "invalid_input" : "authorization_failed",
-    );
-  }
   if (response.status === 402) {
     return new ProviderRequestError(402, message, payload, "insufficient_credit");
-  }
-  if (response.status === 403) {
-    return new ProviderRequestError(403, message, payload, "provider_error");
   }
   return new ProviderRequestError(fallback.status, message, withRetryAfterSeconds(response, payload), fallback.code);
 }
 
 function requireTaskId(input: Record<string, unknown>): string {
-  const raw = optionalString(input.task_id)?.trim();
+  const raw = optionalString(input.task_id);
   if (!raw || hasPathTraversalSegment(raw) || raw.includes("/") || raw.includes("\\")) {
     throw providerInputError("task_id must be a non-empty task identifier without path separators");
   }
   return encodePathSegment(raw);
 }
 
-function validateHttpsImageUrl(raw: unknown): string | undefined {
-  const value = optionalString(raw)?.trim();
+function validateHttpsImageUrl(raw: unknown, fieldName = "image_url"): string | undefined {
+  const value = optionalString(raw);
   if (!value) {
     return undefined;
   }
@@ -98,21 +86,41 @@ function validateHttpsImageUrl(raw: unknown): string | undefined {
   try {
     parsed = new URL(value);
   } catch {
-    throw providerInputError("image_url must be a valid HTTPS URL");
+    throw providerInputError(`${fieldName} must be a valid HTTPS URL`);
   }
   if (parsed.protocol !== "https:") {
-    throw providerInputError("image_url must use https://");
+    throw providerInputError(`${fieldName} must use https://`);
   }
   if (parsed.username || parsed.password) {
-    throw providerInputError("image_url must not contain embedded credentials");
+    throw providerInputError(`${fieldName} must not contain embedded credentials`);
   }
   return parsed.toString();
 }
 
-function buildWriteHeaders(input: Record<string, unknown>, prefix: string): Record<string, string> {
-  const headers: Record<string, string> = {
-    "idempotency-key": optionalString(input.idempotency_key)?.trim() || `ainestra-${prefix}-${randomUUID()}`,
-  };
+function validateHttpsImageUrls(raw: unknown): string[] | undefined {
+  if (raw === undefined) {
+    return undefined;
+  }
+  if (!Array.isArray(raw) || raw.length === 0) {
+    throw providerInputError("images must be a non-empty array of HTTPS URLs");
+  }
+  const urls: string[] = [];
+  for (const item of raw) {
+    const validated = validateHttpsImageUrl(item, "images");
+    if (!validated) {
+      throw providerInputError("images entries must be valid HTTPS URLs");
+    }
+    urls.push(validated);
+  }
+  return urls;
+}
+
+function buildWriteHeaders(input: Record<string, unknown>): Record<string, string> {
+  const headers: Record<string, string> = {};
+  const idempotencyKey = optionalString(input.idempotency_key);
+  if (idempotencyKey) {
+    headers["idempotency-key"] = idempotencyKey;
+  }
   const maxCostUsd = optionalNumber(input.max_cost_usd);
   if (maxCostUsd !== undefined) {
     if (!Number.isFinite(maxCostUsd) || maxCostUsd <= 0) {
@@ -129,41 +137,44 @@ const ainestraActionHandlers: ProviderActionHandlers<typeof service, AinestraAct
   },
 
   async estimate_video_cost(input, context) {
-    const model = optionalString(input.model)?.trim();
+    const model = optionalString(input.model);
     if (!model) {
       throw providerInputError("model is required");
     }
-    const body = definedBody({
-      model,
-      duration: optionalNumber(input.duration),
-      aspect_ratio: optionalString(input.aspect_ratio)?.trim(),
-      resolution: optionalString(input.resolution)?.trim(),
-    });
     return objectPayload(
-      await requestAinestra(context, { path: "/v1/videos/estimate", method: "POST", body }),
+      await requestAinestra(context, {
+        path: "/v1/videos/estimate",
+        method: "POST",
+        body: {
+          model,
+          seconds: optionalInteger(input.seconds),
+          aspect_ratio: optionalString(input.aspect_ratio),
+          resolution: optionalString(input.resolution),
+        },
+      }),
       "Ainestra video cost estimate",
     );
   },
 
   async submit_video_generation(input, context) {
-    const model = optionalString(input.model)?.trim();
-    const prompt = optionalString(input.prompt)?.trim();
+    const model = optionalString(input.model);
+    const prompt = optionalString(input.prompt);
     if (!model || !prompt) {
       throw providerInputError("model and prompt are required");
     }
-    const body = definedBody({
-      model,
-      prompt,
-      duration: optionalNumber(input.duration) ?? 5,
-      aspect_ratio: optionalString(input.aspect_ratio)?.trim() || "16:9",
-      image_url: validateHttpsImageUrl(input.image_url),
-    });
     return objectPayload(
       await requestAinestra(context, {
         path: "/v1/videos",
         method: "POST",
-        body,
-        headers: buildWriteHeaders(input, "vid"),
+        body: {
+          model,
+          prompt,
+          seconds: optionalInteger(input.seconds) ?? 5,
+          aspect_ratio: optionalString(input.aspect_ratio) ?? "16:9",
+          resolution: optionalString(input.resolution),
+          image_url: validateHttpsImageUrl(input.image_url, "image_url"),
+        },
+        headers: buildWriteHeaders(input),
       }),
       "Ainestra video task submission",
     );
@@ -175,23 +186,22 @@ const ainestraActionHandlers: ProviderActionHandlers<typeof service, AinestraAct
   },
 
   async submit_image_generation(input, context) {
-    const model = optionalString(input.model)?.trim();
-    const prompt = optionalString(input.prompt)?.trim();
+    const model = optionalString(input.model);
+    const prompt = optionalString(input.prompt);
     if (!model || !prompt) {
       throw providerInputError("model and prompt are required");
     }
-    const body = definedBody({
-      model,
-      prompt,
-      size: optionalString(input.size)?.trim() || "2048x2048",
-      response_format: optionalString(input.response_format)?.trim() || "url",
-    });
     return objectPayload(
       await requestAinestra(context, {
         path: "/v1/images/generations/async",
         method: "POST",
-        body,
-        headers: buildWriteHeaders(input, "img"),
+        body: {
+          model,
+          prompt,
+          size: optionalString(input.size) ?? "2048x2048",
+          n: optionalInteger(input.n),
+        },
+        headers: buildWriteHeaders(input),
       }),
       "Ainestra image task submission",
     );
@@ -203,24 +213,23 @@ const ainestraActionHandlers: ProviderActionHandlers<typeof service, AinestraAct
   },
 
   async submit_music_generation(input, context) {
-    const model = optionalString(input.model)?.trim();
-    const prompt = optionalString(input.prompt)?.trim();
+    const model = optionalString(input.model);
+    const prompt = optionalString(input.prompt);
     if (!model || !prompt) {
       throw providerInputError("model and prompt are required");
     }
-    const body = definedBody({
-      model,
-      prompt,
-      make_instrumental: Boolean(input.make_instrumental),
-      tags: optionalString(input.tags)?.trim(),
-      title: optionalString(input.title)?.trim(),
-    });
     return objectPayload(
       await requestAinestra(context, {
         path: "/v1/music/generations",
         method: "POST",
-        body,
-        headers: buildWriteHeaders(input, "mus"),
+        body: {
+          model,
+          prompt,
+          instrumental: optionalBoolean(input.instrumental),
+          style: optionalString(input.style),
+          title: optionalString(input.title),
+        },
+        headers: buildWriteHeaders(input),
       }),
       "Ainestra music task submission",
     );
@@ -232,26 +241,25 @@ const ainestraActionHandlers: ProviderActionHandlers<typeof service, AinestraAct
   },
 
   async submit_3d_generation(input, context) {
-    const model = optionalString(input.model)?.trim();
+    const model = optionalString(input.model);
     if (!model) {
       throw providerInputError("model is required");
     }
-    const prompt = optionalString(input.prompt)?.trim();
-    const imageUrl = validateHttpsImageUrl(input.image_url);
-    if (!prompt && !imageUrl) {
-      throw providerInputError("At least one of prompt or image_url is required for 3D generation");
+    const prompt = optionalString(input.prompt);
+    const images = validateHttpsImageUrls(input.images);
+    if (!prompt && !images) {
+      throw providerInputError("At least one of prompt or images is required for 3D generation");
     }
-    const body = definedBody({
-      model,
-      prompt,
-      image_url: imageUrl,
-    });
     return objectPayload(
       await requestAinestra(context, {
         path: "/v1/3d/generations",
         method: "POST",
-        body,
-        headers: buildWriteHeaders(input, "3d"),
+        body: {
+          model,
+          prompt,
+          images,
+        },
+        headers: buildWriteHeaders(input),
       }),
       "Ainestra 3D task submission",
     );

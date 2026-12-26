@@ -25,7 +25,7 @@ afterEach(() => {
 });
 
 describe("ainestra", () => {
-  it("validates the API key against GET /v1/models and maps 401 to a field error", async () => {
+  it("validates the API key against GET /v1/models and maps 401/403 to connection field errors", async () => {
     const fetcher = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
       expect(url.toString()).toBe("https://api.ainestracloud.com/v1/models");
       expect(init?.method).toBe("GET");
@@ -42,33 +42,37 @@ describe("ainestra", () => {
         { apiKey: "bad-key", values: {} },
         { fetcher: async () => errorResponse(401, "Invalid API key") },
       ),
-    ).rejects.toMatchObject({ status: 400, code: "invalid_input", message: "Invalid API key" });
+    ).rejects.toMatchObject({ status: 400, message: "Invalid API key" });
+
+    await expect(
+      credentialValidators.apiKey!(
+        { apiKey: "restricted-key", values: {} },
+        { fetcher: async () => errorResponse(403, "Key forbidden") },
+      ),
+    ).rejects.toMatchObject({ status: 400, message: "Key forbidden" });
   });
 
-  it("submits async video generation with Idempotency-Key and X-Max-Cost headers", async () => {
-    const fetcher = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
-      expect(url.toString()).toBe("https://api.ainestracloud.com/v1/videos");
-      expect(init?.method).toBe("POST");
-      const headers = new Headers(init?.headers);
-      expect(headers.get("authorization")).toBe("Bearer test-key");
-      expect(headers.get("idempotency-key")).toBe("vid-req-001");
-      expect(headers.get("x-max-cost")).toBe("2.5");
-      expect(JSON.parse(String(init?.body))).toEqual({
-        model: "seedance-2.0-mini-720p",
-        prompt: "A paper lantern drifting over calm water at dusk",
-        duration: 5,
-        aspect_ratio: "16:9",
-        image_url: "https://cdn.example.com/frame.png",
+  it("sends canonical video estimate and async submit payloads with explicit headers only when supplied", async () => {
+    const calls: Array<{ url: string; headers: Headers; body: unknown }> = [];
+    vi.stubGlobal("fetch", async (url: RequestInfo | URL, init?: RequestInit) => {
+      calls.push({
+        url: url.toString(),
+        headers: new Headers(init?.headers),
+        body: init?.body ? JSON.parse(String(init.body)) : undefined,
       });
       return Response.json({ id: "vid_123", status: "queued" });
     });
-    vi.stubGlobal("fetch", fetcher);
+
+    await expect(
+      executors["ainestra.estimate_video_cost"]!({ model: "kling-v3-pro", seconds: 5, resolution: "720p" }, context),
+    ).resolves.toMatchObject({ ok: true });
 
     await expect(
       executors["ainestra.submit_video_generation"]!(
         {
           model: "seedance-2.0-mini-720p",
           prompt: "A paper lantern drifting over calm water at dusk",
+          seconds: 5,
           image_url: "https://cdn.example.com/frame.png",
           max_cost_usd: 2.5,
           idempotency_key: "vid-req-001",
@@ -76,9 +80,78 @@ describe("ainestra", () => {
         context,
       ),
     ).resolves.toEqual({ ok: true, output: { id: "vid_123", status: "queued" } });
+
+    await expect(
+      executors["ainestra.submit_image_generation"]!(
+        { model: "gpt-image-2.6-sunburst", prompt: "Minimalist studio ceramic lamp" },
+        context,
+      ),
+    ).resolves.toMatchObject({ ok: true });
+
+    await expect(
+      executors["ainestra.submit_music_generation"]!(
+        {
+          model: "flowmusic-v1",
+          prompt: "Warm lo-fi piano",
+          instrumental: true,
+          style: "lo-fi jazz hop, 84 bpm",
+          title: "Rainy Cafe",
+        },
+        context,
+      ),
+    ).resolves.toMatchObject({ ok: true });
+
+    await expect(
+      executors["ainestra.submit_3d_generation"]!(
+        {
+          model: "tripo-h-v3.1-image-to-3d",
+          images: ["https://cdn.example.com/ref-front.png"],
+        },
+        context,
+      ),
+    ).resolves.toMatchObject({ ok: true });
+
+    expect(calls[0]!.url).toBe("https://api.ainestracloud.com/v1/videos/estimate");
+    expect(calls[0]!.body).toEqual({ model: "kling-v3-pro", seconds: 5, resolution: "720p" });
+
+    expect(calls[1]!.url).toBe("https://api.ainestracloud.com/v1/videos");
+    expect(calls[1]!.headers.get("authorization")).toBe("Bearer test-key");
+    expect(calls[1]!.headers.get("idempotency-key")).toBe("vid-req-001");
+    expect(calls[1]!.headers.get("x-max-cost")).toBe("2.5");
+    expect(calls[1]!.body).toEqual({
+      model: "seedance-2.0-mini-720p",
+      prompt: "A paper lantern drifting over calm water at dusk",
+      seconds: 5,
+      aspect_ratio: "16:9",
+      image_url: "https://cdn.example.com/frame.png",
+    });
+
+    // Omitting idempotency_key must not synthesize a fresh per-call UUID that breaks caller retries.
+    expect(calls[2]!.url).toBe("https://api.ainestracloud.com/v1/images/generations/async");
+    expect(calls[2]!.headers.get("idempotency-key")).toBeNull();
+    expect(calls[2]!.body).toEqual({
+      model: "gpt-image-2.6-sunburst",
+      prompt: "Minimalist studio ceramic lamp",
+      size: "2048x2048",
+    });
+
+    expect(calls[3]!.url).toBe("https://api.ainestracloud.com/v1/music/generations");
+    expect(calls[3]!.body).toEqual({
+      model: "flowmusic-v1",
+      prompt: "Warm lo-fi piano",
+      instrumental: true,
+      style: "lo-fi jazz hop, 84 bpm",
+      title: "Rainy Cafe",
+    });
+
+    expect(calls[4]!.url).toBe("https://api.ainestracloud.com/v1/3d/generations");
+    expect(calls[4]!.body).toEqual({
+      model: "tripo-h-v3.1-image-to-3d",
+      images: ["https://cdn.example.com/ref-front.png"],
+    });
   });
 
-  it("rejects non-HTTPS or credentialed image_url values before calling the network", async () => {
+  it("rejects non-HTTPS or credentialed image URLs and empty 3D inputs before calling the network", async () => {
     const fetcher = vi.fn();
     vi.stubGlobal("fetch", fetcher);
 
@@ -96,8 +169,8 @@ describe("ainestra", () => {
     await expect(
       executors["ainestra.submit_3d_generation"]!(
         {
-          model: "tripo-h-v3.1-text-to-3d",
-          image_url: "https://user:pass@cdn.example.com/ref.png",
+          model: "tripo-h-v3.1-image-to-3d",
+          images: ["https://user:pass@cdn.example.com/ref.png"],
         },
         context,
       ),
@@ -114,7 +187,7 @@ describe("ainestra", () => {
     const seenUrls: string[] = [];
     vi.stubGlobal("fetch", async (url: RequestInfo | URL) => {
       seenUrls.push(String(url));
-      return Response.json({ id: "task_42", status: "succeeded" });
+      return Response.json({ id: "task_42", status: "completed" });
     });
 
     await expect(executors["ainestra.get_video_task"]!({ task_id: "../admin" }, context)).resolves.toMatchObject({
@@ -153,7 +226,7 @@ describe("ainestra", () => {
 
     vi.stubGlobal("fetch", async () => errorResponse(402, "Insufficient balance"));
     await expect(
-      executors["ainestra.estimate_video_cost"]!({ model: "kling-v3-pro", duration: 5 }, context),
+      executors["ainestra.estimate_video_cost"]!({ model: "kling-v3-pro", seconds: 5 }, context),
     ).resolves.toMatchObject({
       ok: false,
       error: { code: "insufficient_credit", message: "Insufficient balance" },
@@ -162,7 +235,7 @@ describe("ainestra", () => {
     vi.stubGlobal("fetch", async () => errorResponse(403, "Key lacks video scope"));
     await expect(executors["ainestra.list_video_models"]!({}, context)).resolves.toMatchObject({
       ok: false,
-      error: { code: "provider_error", message: "Key lacks video scope" },
+      error: { code: "authorization_failed", message: "Key lacks video scope" },
     });
 
     vi.stubGlobal("fetch", async () => errorResponse(429, "Rate limited", { "retry-after": "12" }));
@@ -177,7 +250,7 @@ describe("ainestra", () => {
     vi.stubGlobal("fetch", redirectFetcher);
     await expect(
       executors["ainestra.submit_music_generation"]!({ model: "suno-v6", prompt: "ambient piano" }, context),
-    ).resolves.toMatchObject({ ok: false });
+    ).resolves.toMatchObject({ ok: false, error: { code: "provider_error" } });
     expect(redirectFetcher).toHaveBeenCalledOnce();
   });
 });

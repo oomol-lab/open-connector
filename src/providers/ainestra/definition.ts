@@ -14,7 +14,7 @@ export const provider: ProviderDefinition = {
       label: "API Key",
       placeholder: "sk-...",
       description:
-        "Create an API key at https://ainestracloud.com. Requests use Bearer authentication; asynchronous media jobs support per-request X-Max-Cost spending caps and Idempotency-Key replay protection.",
+        "Create an API key at https://ainestracloud.com. Requests use Bearer authentication; asynchronous media jobs support optional X-Max-Cost spending caps and caller-supplied Idempotency-Key replay protection.",
       extraFields: [],
     },
   ],
