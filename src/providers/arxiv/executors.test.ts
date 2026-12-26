@@ -33,6 +33,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -96,6 +97,36 @@ describe("arxiv provider executors", () => {
 
     await expect(first).resolves.toMatchObject({ ok: true });
     await expect(next).resolves.toMatchObject({ ok: true });
+  });
+
+  it("skips a turn whose Workers request ended but still waits for the search ahead of it", async () => {
+    const slow = Promise.withResolvers<Response>();
+    const fetch = vi.fn().mockReturnValueOnce(slow.promise).mockResolvedValueOnce(new Response(emptyFeed));
+    vi.stubGlobal("fetch", fetch);
+    const first = search("first");
+    await vi.advanceTimersByTimeAsync(1);
+
+    // workerd rejects a promise for other requests once the request that created it has ended.
+    const ended = Promise.withResolvers<void>();
+    const withResolvers = vi
+      .spyOn(Promise, "withResolvers")
+      .mockReturnValueOnce({ ...ended, resolve: () => undefined });
+    const controller = new AbortController();
+    void search("disconnected", controller.signal);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(withResolvers).toHaveBeenCalledOnce();
+    withResolvers.mockRestore();
+    const next = search("next");
+    await vi.advanceTimersByTimeAsync(1);
+    controller.abort();
+    ended.reject(new Error("This promise was created by a request that has since ended"));
+
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    slow.resolve(new Response(emptyFeed));
+    await expect(first).resolves.toMatchObject({ ok: true });
+    await expect(next).resolves.toMatchObject({ ok: true });
+    expect(new URL(fetch.mock.calls[1]![0]).searchParams.get("search_query")).toContain("next");
   });
 
   it("aborts the request in flight when the caller cancels", async () => {

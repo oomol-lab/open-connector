@@ -15,8 +15,14 @@ const minimumRequestIntervalMs = 3000;
 
 const feedAccept = "application/atom+xml, application/xml, text/xml";
 
+interface QueueTurn {
+  released: Promise<void>;
+  /** The turn ahead; dropped on release, when nothing ahead needs waiting for. */
+  previous: QueueTurn | undefined;
+}
+
 let nextRequestAt = 0;
-let requestQueue: Promise<void> = Promise.resolve();
+let lastTurn: QueueTurn | undefined;
 let cancellationOverdue = false;
 
 type ArxivSortBy = "lastUpdatedDate" | "relevance" | "submittedDate";
@@ -268,8 +274,13 @@ async function requestArxiv(options: QueryOptions, context: ArxivActionContext):
 
 // Both the queue wait and the response body count against the request timeout.
 function scheduleArxivRequest<T>(signal: AbortSignal, request: () => Promise<T>): Promise<T> {
-  const released = Promise.withResolvers<void>();
-  const queued = requestQueue.then(async () => {
+  const { promise: released, resolve } = Promise.withResolvers<void>();
+  const turn: QueueTurn = { released, previous: lastTurn };
+  const release = (): void => {
+    turn.previous = undefined;
+    resolve();
+  };
+  const queued = waitForTurn(lastTurn).then(async () => {
     signal.throwIfAborted();
     if (cancellationOverdue) {
       throw new ProviderRequestError(503, "arXiv is still closing the previous connection. Retry later.");
@@ -278,10 +289,24 @@ function scheduleArxivRequest<T>(signal: AbortSignal, request: () => Promise<T>)
     if (delay > 0) await sleep(delay, signal);
     signal.throwIfAborted();
     nextRequestAt = Date.now() + minimumRequestIntervalMs;
-    return holdConnection(signal, request, released.resolve);
+    return holdConnection(signal, request, release);
   });
-  requestQueue = released.promise;
-  return waitForSignal(queued.finally(released.resolve), signal);
+  lastTurn = turn;
+  return waitForSignal(queued.finally(release), signal);
+}
+
+/**
+ * On Workers, awaiting a turn whose request ended (its client disconnected) rejects. That turn is over and its
+ * connection is closed, but the turn ahead of it may still be running.
+ */
+async function waitForTurn(last: QueueTurn | undefined): Promise<void> {
+  for (let turn = last; turn; turn = turn.previous) {
+    try {
+      return await turn.released;
+    } catch {
+      // Keep waiting for the turn ahead.
+    }
+  }
 }
 
 // Let queued callers fail after one interval, without opening another connection.
