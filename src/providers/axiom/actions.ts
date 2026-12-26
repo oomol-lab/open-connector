@@ -114,7 +114,8 @@ export const axiomActions: ActionDefinition[] = [
   defineProviderAction(service, {
     name: "run_apl_query",
     operationType: "read",
-    description: "Run an Axiom Processing Language query through the global API endpoint.",
+    description:
+      "Run an Axiom Processing Language query in the region of the first dataset that it names, so one query cannot join datasets of two regions.",
     requiredScopes: [],
     inputSchema: s.object(
       "The input payload for running an Axiom APL query.",

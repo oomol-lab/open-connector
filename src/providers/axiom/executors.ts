@@ -1,7 +1,14 @@
 import type { CredentialValidators, ProviderExecutors, ProviderProxyExecutor } from "../../core/types.ts";
 import type { ProviderActionHandlers, ApiKeyProviderContext } from "../provider-executors.ts";
 
-import { compactObject, optionalRecord, optionalString, requiredRecord, requiredString } from "../../core/cast.ts";
+import {
+  compactObject,
+  objectArray,
+  optionalRecord,
+  optionalString,
+  requiredRecord,
+  requiredString,
+} from "../../core/cast.ts";
 import { requireApiKeyCredential } from "../provider-credentials.ts";
 import { defineProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
@@ -14,6 +21,8 @@ import {
 
 const service = "axiom";
 const axiomApiBaseUrl = "https://api.axiom.co";
+const defaultEdgeUrl = "https://us-east-1.aws.edge.axiom.co";
+const axiomEdgeUrls: readonly string[] = [defaultEdgeUrl, "https://eu-central-1.aws.edge.axiom.co"];
 
 type AxiomPhase = "validate" | "execute";
 type AxiomMethod = "GET" | "POST" | "DELETE";
@@ -76,18 +85,20 @@ const axiomActionHandlers: ProviderActionHandlers<"axiom", AxiomActionHandler> =
     };
   },
   async run_apl_query(input, context) {
+    const apl = requiredString(input.apl, "apl");
     const payload = await requestAxiomJson({
       context,
-      path: "/v1/datasets/_apl",
+      baseUrl: await findEdgeUrl(apl, context),
+      path: "/v1/query/_apl",
       method: "POST",
       query: compactObject({
         format: optionalString(input.format) ?? "tabular",
         nocache: typeof input.nocache === "boolean" ? String(input.nocache) : undefined,
         saveAsKind: optionalString(input.saveAsKind),
-        dataset_name: optionalString(input.dataset_name),
+        id: optionalString(input.dataset_name),
       }),
       body: compactObject({
-        apl: requiredString(input.apl, "apl"),
+        apl,
         cursor: optionalString(input.cursor),
         endTime: optionalString(input.endTime),
         includeCursor: input.includeCursor,
@@ -125,6 +136,7 @@ export const executors: ProviderExecutors = defineProviderExecutors<ApiKeyProvid
 export const proxy: ProviderProxyExecutor = defineProviderProxy({
   service,
   baseUrl: axiomApiBaseUrl,
+  allowedOrigins: axiomEdgeUrls,
   auth: { type: "api_key_authorization", prefix: "Bearer " },
   skipDnsValidation: true,
   defaultHeaders: { accept: "application/json" },
@@ -161,17 +173,49 @@ export const credentialValidators: CredentialValidators = {
   },
 };
 
+/**
+ * Find the edge deployment for a query. Axiom keeps a dataset in one region, and only the edge deployment there can
+ * query it. A name in quotes, as in ['web-logs'] or `web-logs`, counts before a plain word, which can also be part of a
+ * comment or a variable. A query that names no known dataset goes to the region of the organization itself.
+ */
+async function findEdgeUrl(apl: string, context: ApiKeyProviderContext): Promise<string> {
+  const payload = await requestAxiomJson({
+    context,
+    path: "/v2/datasets",
+    query: { exclude: "labels" },
+    phase: "execute",
+  });
+  const datasets = objectArray(payload ?? [], "Axiom datasets", providerResponseError);
+  const quotedNames = apl.match(/(?<=\[')[^']+(?='\])|(?<=\[")[^"]+(?="\])|(?<=`)[^`]+(?=`)/g) ?? [];
+  const words = apl.match(/[\w.-]+/g) ?? [];
+  const datasetsByName = new Map(datasets.map((dataset) => [dataset.name, dataset]));
+  const name = [...quotedNames, ...words].find((candidate) => datasetsByName.has(candidate));
+  const dataset = name ? datasetsByName.get(name) : datasets.find(({ sharedByOrg }) => !sharedByOrg);
+  const edgeDeploymentUrl = optionalString(dataset?.edgeDeploymentUrl);
+  return edgeDeploymentUrl ? readEdgeUrl(edgeDeploymentUrl) : defaultEdgeUrl;
+}
+
+/** Read the domain or URL of an edge deployment. Only an Axiom host is accepted, because the token is sent there. */
+function readEdgeUrl(edgeDeployment: string): string {
+  const url = URL.parse(edgeDeployment.includes("://") ? edgeDeployment : `https://${edgeDeployment}`);
+  if (url?.protocol !== "https:" || !url.hostname.endsWith(".edge.axiom.co")) {
+    throw providerResponseError("Axiom returned an edge deployment that is not an Axiom domain");
+  }
+  return url.origin;
+}
+
 async function requestAxiomJson(input: {
   context: ApiKeyProviderContext;
   path: string;
   phase: AxiomPhase;
+  baseUrl?: string;
   method?: AxiomMethod;
   query?: Record<string, string | undefined>;
   body?: Record<string, unknown>;
 }): Promise<unknown> {
   let response: Response;
   try {
-    response = await input.context.fetcher(buildAxiomUrl(input.path, input.query), {
+    response = await input.context.fetcher(buildAxiomUrl(input.path, input.query, input.baseUrl), {
       method: input.method ?? "GET",
       headers: buildAxiomHeaders(input.context.apiKey, input.body !== undefined),
       body: input.body === undefined ? undefined : JSON.stringify(input.body),
@@ -192,9 +236,9 @@ async function requestAxiomJson(input: {
   return readAxiomPayload(response);
 }
 
-function buildAxiomUrl(path: string, query?: Record<string, string | undefined>): URL {
+function buildAxiomUrl(path: string, query?: Record<string, string | undefined>, baseUrl = axiomApiBaseUrl): URL {
   const normalizedPath = path.startsWith("/") ? path.slice(1) : path;
-  const url = new URL(normalizedPath, `${axiomApiBaseUrl}/`);
+  const url = new URL(normalizedPath, `${baseUrl}/`);
   if (query) {
     setSearchParams(url, query);
   }
