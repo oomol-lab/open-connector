@@ -53,8 +53,24 @@ const mplQueryFields = {
   mpl: s.nonEmptyString(
     "The MPL query, such as `my-metrics`:`http.server.duration` | align to 5m using avg. Read get_mpl_reference for the language.",
   ),
-  startTime: s.dateTime("Start of the time range in RFC 3339, such as 2026-12-01T00:00:00Z."),
-  endTime: s.dateTime("End of the time range in RFC 3339."),
+  startTime: aplQueryFields.startTime,
+  endTime: aplQueryFields.endTime,
+  params: s.record(
+    'Values for the parameters that the query declares with param. Add param__ before the name of a parameter, and write its value as an MPL literal in a string, such as {"param__ds": "`my-metrics`", "param__host": "\\"web-1\\"", "param__window": "5m"}.',
+    s.string(),
+  ),
+};
+
+/**
+ * The query from its dataset on, or the value of the parameter that is the dataset. Texts and comments are left out,
+ * and so are the directives and declarations before the dataset, because all of them can hold other names.
+ */
+const mplDatasetSource = ({ mpl, params }: Record<string, unknown>): string => {
+  const source = String(mpl)
+    .replace(/"(?:\\[^]|[^"\\])*"?|\/\/.*/g, "")
+    .replace(/^(?:[\s(]|(?:set|param)\b[^;]*;)+/, "");
+  const parameter = /^\$([\p{L}\p{N}_]+)/u.exec(source)?.[1];
+  return parameter ? String(recordOrEmpty(params)[`param__${parameter}`] ?? "") : source;
 };
 
 const metricsTimeRange = {
@@ -134,7 +150,7 @@ export const dataOperations: readonly AxiomOperation[] = [
     capability: "query|read",
     method: "POST",
     path: "/v1/query/_mpl",
-    datasetIn: ({ mpl }) => String(mpl),
+    datasetIn: mplDatasetSource,
     prepare: (input) => ({ ...input, format: "metrics-v2" }),
     query: ["format"],
     inputSchema: s.actionInput(mplQueryFields, ["mpl", "startTime", "endTime"]),
@@ -167,7 +183,10 @@ export const dataOperations: readonly AxiomOperation[] = [
     datasetIn: ({ queries }) =>
       looseArray(queries)
         .map(recordOrEmpty)
-        .map(({ aplRequest, mplRequest }) => optionalRecord(aplRequest)?.apl ?? optionalRecord(mplRequest)?.mpl)
+        .map(
+          ({ aplRequest, mplRequest }) =>
+            optionalRecord(aplRequest)?.apl ?? mplDatasetSource(recordOrEmpty(mplRequest)),
+        )
         .join("\n"),
     query: ["maxConcurrency", "nocache"],
     body: "queries",

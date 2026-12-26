@@ -91,6 +91,28 @@ describe("region of a query", () => {
     expect(lookups).toHaveLength(1);
   });
 
+  it.each([
+    [
+      "a dataset parameter",
+      "set legacy_prom_rate;\nparam $path: Regex;\nparam $logs: // not events; audit\n  Dataset;\n($logs:cpu | where path == $path, $logs:mem) | compute load using /",
+    ],
+    ["a dataset parameter with a name outside of ASCII", "param $métriques: Dataset;\n$métriques:cpu"],
+    [
+      "a dataset after a comment and a text",
+      '// param $logs: Dataset\nset custom_unit = "a // b; audit"; `host-metrics`:cpu | where note == ";"',
+    ],
+  ])("comes from %s in a metrics query", async (_source, mpl) => {
+    const params = { param__path: "#/audit/", param__logs: "`host-metrics`", param__métriques: "`host-metrics`" };
+    const mplRequest = { mpl, params, startTime: "now-1h", endTime: "now" };
+    const queries = [{ queryId: "a", mplRequest }];
+
+    expect(await run("run_mpl_query", mplRequest)).toMatchObject({ ok: true });
+    expect(await run("run_query_batch", { queries })).toMatchObject({ ok: true });
+
+    expect(requests.map(({ url }) => new URL(url).origin)).toEqual([euEdge, euEdge]);
+    expect(requests.map(({ body }) => JSON.parse(body!))).toEqual([mplRequest, queries]);
+  });
+
   it("is the region of the organization's own datasets when the query names none", async () => {
     answerLookup = () => Response.json([{ ...datasets[0], sharedByOrg: "another-org" }, datasets[2]]);
 
