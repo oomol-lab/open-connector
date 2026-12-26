@@ -92,8 +92,14 @@ describe("region of a query", () => {
   });
 
   it.each([
-    ["a dataset parameter", "param $path: Regex;\nparam $logs: Dataset;\n$logs:cpu | where path == $path"],
-    ["a dataset below a declaration in a comment", '// param $logs: Dataset\n`host-metrics`:cpu | where note == ";"'],
+    [
+      "a dataset parameter",
+      "set legacy_prom_rate;\n// by path\nparam $path: Regex;\nparam $logs: Dataset;\n($logs:cpu | where path == $path, $logs:mem) | compute load using /",
+    ],
+    [
+      "a dataset after a comment and a text",
+      '// param $logs: Dataset\nset custom_unit = "a // b; audit"; `host-metrics`:cpu | where note == ";"',
+    ],
   ])("comes from %s in a metrics query", async (_source, mpl) => {
     const params = { param__path: "#/audit/", param__logs: "`host-metrics`" };
     const mplRequest = { mpl, params, startTime: "now-1h", endTime: "now" };

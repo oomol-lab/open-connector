@@ -62,14 +62,13 @@ const mplQueryFields = {
 };
 
 /**
- * The query with the value of each parameter where the query uses it, because a value can be the dataset. Comments and
- * declarations are left out, because they can name a dataset that the query does not read.
+ * The query from its dataset on, or the value of the parameter that is the dataset. The comments, directives, and
+ * declarations before the dataset are left out, because they can hold other names.
  */
 const mplDatasetSource = ({ mpl, params }: Record<string, unknown>): string => {
-  const values = recordOrEmpty(params);
-  return String(mpl).replace(/\/\/.*|\bparam\s+\$[^;$]*;|\$([\p{L}\p{N}_]+)/gu, (_token, name?: string) =>
-    name ? String(values[`param__${name}`] ?? "") : "",
-  );
+  const source = String(mpl).replace(/^(?:[\s(]|\/\/.*|(?:set|param)\b(?:"(?:\\.|[^"\\])*"|[^;"])*;)+/, "");
+  const parameter = /^\$([\p{L}\p{N}_]+)/u.exec(source)?.[1];
+  return parameter ? String(recordOrEmpty(params)[`param__${parameter}`] ?? "") : source;
 };
 
 const metricsTimeRange = {
