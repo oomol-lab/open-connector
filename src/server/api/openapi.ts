@@ -1976,7 +1976,11 @@ function gitPath(operation: "info/refs" | "git-upload-pack" | "git-receive-pack"
             "Empty redirect. Only a validated repository rename during discovery includes a gateway-relative Location.",
           headers: { Location: { schema: { type: "string" } } },
         },
-        400: { description: "Invalid Git request, caller cancellation before response, or upstream rejection" },
+        400: {
+          description:
+            "Invalid Git request or provider configuration, caller cancellation before response, or upstream rejection",
+        },
+        401: { description: "Missing or invalid gateway, connection or upstream credentials" },
         403: { description: "Gateway permission denied or upstream access refused" },
         404: { description: "Provider, transport, scoped connection or upstream repository unavailable" },
         413: { description: "Request too large for the gateway or upstream" },

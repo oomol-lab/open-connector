@@ -6,7 +6,7 @@ import { ConnectionError } from "../../connection-error.ts";
 import { ExecutionError } from "../../core/execution-error.ts";
 import { withRuntimeExecution } from "../../core/runtime-execution.ts";
 import { resolveExecutionTarget } from "../../execution-target.ts";
-import { ProviderDispatchRequestError } from "../../providers/provider-runtime.ts";
+import { ProviderDispatchRequestError, ProviderRequestError } from "../../providers/provider-runtime.ts";
 import { readRuntimeGrant } from "./auth.ts";
 interface GitOptions extends Pick<
   IConnectServerOptions,
@@ -70,6 +70,13 @@ export function createGitSmartHttpRoutes(options: GitOptions, getPolicy: PolicyS
       } catch (error) {
         if (error instanceof ProviderDispatchRequestError) throw error;
         if (signal.aborted) return c.body(null, 400);
+        if (
+          error instanceof ProviderRequestError &&
+          Number.isInteger(error.status) &&
+          error.status >= 400 &&
+          error.status < 500
+        )
+          return new Response(null, { status: error.status });
         if (
           (error instanceof ConnectionError && error.code === "connection_not_found") ||
           (error instanceof ExecutionError && error.kind === "not_found")

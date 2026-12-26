@@ -45,6 +45,50 @@ describe("scope isolation", () => {
     expect(reply.status).toBe(404);
     expect(upstream).not.toHaveBeenCalled();
   });
+  it.each([400, 401])(
+    "preserves a Git credential error (%i) without returning details or sending a request",
+    async (status) => {
+      const upstream = stubProvider();
+      runtime = await createConnectorRuntime(await fixture());
+      const connection = await call("/v1/connections/github/connect/api-key", { apiKey: "fixture", scope: "alice" });
+      const id = (await connection.json()).data.id;
+      const token = await createToken({
+        scope: "alice",
+        allowedConnections: [id],
+        allowedProxies: ["github", "github-git"],
+      });
+      upstream.mockClear();
+      const original = ConnectionService.prototype.resolveConnection;
+      const resolve = vi.spyOn(ConnectionService.prototype, "resolveConnection");
+      try {
+        resolve.mockImplementationOnce(async function (this: ConnectionService, ...args) {
+          const result = await original.call(this, ...args);
+          if (result.source !== "local" || result.credential?.authType !== "api_key")
+            throw new Error("Expected local fixture");
+          if (status === 401) return { ...result, credential: undefined };
+          return {
+            ...result,
+            credential: {
+              authType: "custom_credential",
+              values: { appId: "invalid!" },
+              profile: result.credential.profile,
+              metadata: {},
+            },
+          };
+        });
+        const response = await call(
+          `/v1/git/github/${id}/acme/demo.git/info/refs?service=git-upload-pack`,
+          undefined,
+          token,
+        );
+        expect(response.status).toBe(status);
+        expect(await response.text()).toBe("");
+        expect(upstream).not.toHaveBeenCalled();
+      } finally {
+        resolve.mockRestore();
+      }
+    },
+  );
   it("distinguishes unsupported Git proxy targets from upstream refusals", async () => {
     const upstream = stubProvider();
     runtime = await createConnectorRuntime(await fixture());
