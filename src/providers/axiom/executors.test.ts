@@ -91,13 +91,12 @@ describe("region of a query", () => {
     expect(lookups).toHaveLength(1);
   });
 
-  it("comes from the parameter that a metrics query reads as its dataset", async () => {
-    const mplRequest = {
-      mpl: "param $path: Regex;\nparam $logs: Dataset;\n$logs:cpu | where path == $path | align to 5m using avg",
-      params: { param__path: "#/audit/", param__logs: "`host-metrics`" },
-      startTime: "now-1h",
-      endTime: "now",
-    };
+  it.each([
+    ["a dataset parameter", "param $path: Regex;\nparam $logs: Dataset;\n$logs:cpu | where path == $path"],
+    ["a dataset below a declaration in a comment", '// param $logs: Dataset\n`host-metrics`:cpu | where note == ";"'],
+  ])("comes from %s in a metrics query", async (_source, mpl) => {
+    const params = { param__path: "#/audit/", param__logs: "`host-metrics`" };
+    const mplRequest = { mpl, params, startTime: "now-1h", endTime: "now" };
     const queries = [{ queryId: "a", mplRequest }];
 
     expect(await run("run_mpl_query", mplRequest)).toMatchObject({ ok: true });
