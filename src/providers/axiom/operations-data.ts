@@ -69,7 +69,7 @@ const mplDatasetSource = ({ mpl, params }: Record<string, unknown>): string => {
   const source = String(mpl)
     .replace(/"(?:\\[^]|[^"\\])*"?|\/\/.*/g, "")
     .replace(/^(?:[\s(]|(?:set|param)\b[^;]*;)+/, "");
-  const parameter = /^\$(\w+)/.exec(source)?.[1];
+  const parameter = /^\$([\p{L}\p{N}_]+)/u.exec(source)?.[1];
   return parameter ? String(recordOrEmpty(params)[`param__${parameter}`] ?? "") : source;
 };
 

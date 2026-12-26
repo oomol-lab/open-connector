@@ -96,12 +96,13 @@ describe("region of a query", () => {
       "a dataset parameter",
       "set legacy_prom_rate;\nparam $path: Regex;\nparam $logs: // not events; audit\n  Dataset;\n($logs:cpu | where path == $path, $logs:mem) | compute load using /",
     ],
+    ["a dataset parameter with a name outside of ASCII", "param $métriques: Dataset;\n$métriques:cpu"],
     [
       "a dataset after a comment and a text",
       '// param $logs: Dataset\nset custom_unit = "a // b; audit"; `host-metrics`:cpu | where note == ";"',
     ],
   ])("comes from %s in a metrics query", async (_source, mpl) => {
-    const params = { param__path: "#/audit/", param__logs: "`host-metrics`" };
+    const params = { param__path: "#/audit/", param__logs: "`host-metrics`", param__métriques: "`host-metrics`" };
     const mplRequest = { mpl, params, startTime: "now-1h", endTime: "now" };
     const queries = [{ queryId: "a", mplRequest }];
 
