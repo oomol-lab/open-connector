@@ -11,7 +11,6 @@
       "src/providers/autobound/executors.ts": 2,
       "src/providers/aviationstack/executors.ts": 2,
       "src/providers/aws_sts/executors.ts": 2,
-      "src/providers/axiom/executors.ts": 2,
       "src/providers/ayrshare/executors.ts": 2,
       "src/providers/baidu_maps/runtime.ts": 1,
       "src/providers/balldontlie_worldcup/executors.ts": 2,

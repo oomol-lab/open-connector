@@ -18,6 +18,7 @@ describe("summarizeForRunLog", () => {
         aliyunDeviceAccessKeyId: "device-key-id",
         aliyunDeviceAccessKeySecret: "device-key-secret",
         token: "abc.def.ghi",
+        routingKey: "routing-secret",
         temporaryUrl: "https://user:pass@example.com/file?token=secret#fragment",
       }),
     ).toEqual({
@@ -28,6 +29,7 @@ describe("summarizeForRunLog", () => {
       aliyunDeviceAccessKeyId: "[redacted]",
       aliyunDeviceAccessKeySecret: "[redacted]",
       token: "[redacted]",
+      routingKey: "[redacted]",
       temporaryUrl: "[redacted-url]",
     });
   });
