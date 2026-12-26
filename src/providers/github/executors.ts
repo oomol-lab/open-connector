@@ -1,9 +1,4 @@
-import type {
-  CredentialValidators,
-  ExecutionContext,
-  ProviderExecutors,
-  ProviderProxyExecutor,
-} from "../../core/types.ts";
+import type { CredentialValidators, ProviderExecutors, ProviderProxyExecutor } from "../../core/types.ts";
 import type { IntegrationDefinition } from "../../triggers/common/integration.ts";
 import type { PollDefinition } from "../../triggers/common/poll.ts";
 import type { GitHubActionContext, GitHubActionHandler } from "./runtime-shared.ts";
@@ -13,12 +8,14 @@ import { requireBearerCredential } from "../provider-credentials.ts";
 import { combineProviderActionHandlers, defineProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
 import { ProviderRequestError } from "../provider-runtime.ts";
+import { resolveGitHubAccessToken } from "./access-token.ts";
 import {
   createGitHubInstallationTokenResolver,
   fetchGitHubAppInstallation,
   mintGitHubInstallationToken,
   readGitHubAppInstallationCredential,
 } from "./app-installation.ts";
+import { prepareGitStream } from "./git-smart-http.ts";
 import { activityActionHandlers } from "./runtime-activity.ts";
 import { issueActionHandlers } from "./runtime-issue.ts";
 import { pullRequestActionHandlers } from "./runtime-pull-request.ts";
@@ -84,6 +81,7 @@ export const executors: ProviderExecutors = {
 
 export const proxy: ProviderProxyExecutor = defineProviderProxy({
   service,
+  prepareStream: prepareGitStream,
   baseUrl: githubApiBaseUrl,
   // Resolved rather than `bearer`, because an installation credential has no
   // stored token: it is minted from the App key at request time.
@@ -99,14 +97,6 @@ export const proxy: ProviderProxyExecutor = defineProviderProxy({
     headers.set("x-github-api-version", githubApiVersion);
   },
 });
-
-async function resolveGitHubAccessToken(context: ExecutionContext, fetcher: typeof fetch): Promise<string> {
-  const credential = await context.getCredential(service);
-  if (credential?.authType === "custom_credential") {
-    return createGitHubInstallationTokenResolver(credential.values, fetcher)(context.signal);
-  }
-  return (await requireBearerCredential(context, service)).accessToken;
-}
 
 export const credentialValidators: CredentialValidators = {
   async apiKey(input, { fetcher }) {

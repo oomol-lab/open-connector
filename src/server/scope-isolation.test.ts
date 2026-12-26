@@ -4,6 +4,9 @@ import { cp, mkdtemp, mkdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ConnectionError } from "../connection-error.ts";
+import { ConnectionService } from "../connection-service.ts";
+import { ExecutionError } from "../core/execution-error.ts";
 import { createConnectorRuntime } from "./connector-runtime.ts";
 
 const publicOrigin = "https://host.example";
@@ -25,6 +28,216 @@ interface Tenant {
 }
 
 describe("scope isolation", () => {
+  it("does not turn a JSON-only provider into a Git transport even with explicit grants", async () => {
+    const upstream = stubProvider();
+    runtime = await createConnectorRuntime(await fixture());
+    const { connectionId } = await tenant("alice", "fixture");
+    const token = await createToken({
+      scope: "alice",
+      allowedConnections: [connectionId],
+      allowedProxies: ["ninjapear", "ninjapear-git"],
+    });
+    upstream.mockClear();
+    const reply = await call(
+      `/v1/git/ninjapear/${connectionId}/acme/demo.git/info/refs?service=git-upload-pack`,
+      undefined,
+      token,
+    );
+    expect(reply.status).toBe(404);
+    expect(upstream).not.toHaveBeenCalled();
+  });
+  it.each([400, 401])(
+    "preserves a Git credential error (%i) without returning details or sending a request",
+    async (status) => {
+      const upstream = stubProvider();
+      runtime = await createConnectorRuntime(await fixture());
+      const connection = await call("/v1/connections/github/connect/api-key", { apiKey: "fixture", scope: "alice" });
+      const id = (await connection.json()).data.id;
+      const token = await createToken({
+        scope: "alice",
+        allowedConnections: [id],
+        allowedProxies: ["github", "github-git"],
+      });
+      upstream.mockClear();
+      const original = ConnectionService.prototype.resolveConnection;
+      const resolve = vi.spyOn(ConnectionService.prototype, "resolveConnection");
+      try {
+        resolve.mockImplementationOnce(async function (this: ConnectionService, ...args) {
+          const result = await original.call(this, ...args);
+          if (result.source !== "local" || result.credential?.authType !== "api_key")
+            throw new Error("Expected local fixture");
+          if (status === 401) return { ...result, credential: undefined };
+          return {
+            ...result,
+            credential: {
+              authType: "custom_credential",
+              values: { appId: "invalid!" },
+              profile: result.credential.profile,
+              metadata: {},
+            },
+          };
+        });
+        const response = await call(
+          `/v1/git/github/${id}/acme/demo.git/info/refs?service=git-upload-pack`,
+          undefined,
+          token,
+        );
+        expect(response.status).toBe(status);
+        expect(await response.text()).toBe("");
+        expect(upstream).not.toHaveBeenCalled();
+      } finally {
+        resolve.mockRestore();
+      }
+    },
+  );
+  it.each([
+    ["oauth_reauth_required", 401],
+    ["oauth_token_expired", 401],
+    ["oauth_refresh_unavailable", 502],
+    ["oauth_token_refresh_failed", 502],
+  ] as const)("maps %s to Git HTTP %i without exposing the OAuth error", async (code, status) => {
+    const upstream = stubProvider();
+    runtime = await createConnectorRuntime(await fixture());
+    const connection = await call("/v1/connections/github/connect/api-key", { apiKey: "fixture", scope: "alice" });
+    const id = (await connection.json()).data.id;
+    const token = await createToken({
+      scope: "alice",
+      allowedConnections: [id],
+      allowedProxies: ["github", "github-git"],
+    });
+    upstream.mockClear();
+    const resolve = vi.spyOn(ConnectionService.prototype, "resolveConnection");
+    try {
+      resolve.mockRejectedValueOnce(new ConnectionError(code, "private diagnostic"));
+      const response = await call(
+        `/v1/git/github/${id}/acme/demo.git/info/refs?service=git-upload-pack`,
+        undefined,
+        token,
+      );
+      expect(response.status).toBe(status);
+      expect(await response.text()).toBe("");
+      expect(upstream).not.toHaveBeenCalled();
+    } finally {
+      resolve.mockRestore();
+    }
+  });
+  it("distinguishes unsupported Git proxy targets from upstream refusals", async () => {
+    const upstream = stubProvider();
+    runtime = await createConnectorRuntime(await fixture());
+    const connection = await call("/v1/connections/github/connect/api-key", { apiKey: "fixture", scope: "alice" });
+    const id = (await connection.json()).data.id;
+    const token = await createToken({
+      scope: "alice",
+      allowedConnections: [id],
+      allowedProxies: ["github", "github-git"],
+    });
+    const discover = () =>
+      call(`/v1/git/github/${id}/acme/demo.git/info/refs?service=git-upload-pack`, undefined, token);
+    upstream.mockClear();
+    const resolve = vi.spyOn(ConnectionService.prototype, "resolveConnection");
+    try {
+      resolve.mockRejectedValueOnce(new ExecutionError("proxy_not_supported", "Unsupported connection", "unsupported"));
+      expect((await discover()).status).toBe(501);
+      resolve.mockRejectedValueOnce(new Error("unrelated failure"));
+      expect((await discover()).status).toBe(502);
+      expect(upstream).not.toHaveBeenCalled();
+    } finally {
+      resolve.mockRestore();
+    }
+    for (const status of [403, 429, 503]) {
+      upstream.mockResolvedValueOnce(new Response("private diagnostic", { status, headers: { "retry-after": "73" } }));
+      const response = await discover();
+      expect(response.status).toBe(status);
+      expect(response.headers.has("retry-after")).toBe(false);
+      expect(await response.text()).toBe("");
+    }
+    expect(upstream).toHaveBeenCalledTimes(3);
+  });
+  it("keeps a Git dispatch denial distinct from upstream failure", async () => {
+    const upstream = stubProvider();
+    runtime = await createConnectorRuntime({
+      ...(await fixture()),
+      providerHttpDispatch: {
+        beforeAttempt: async (attempt) =>
+          attempt.context.operation === "proxy" ? { allow: false, retryAfterSeconds: 45 } : { allow: true },
+      },
+    });
+    const connectionId = (
+      await (await call("/v1/connections/github/connect/api-key", { apiKey: "fixture", scope: "alice" })).json()
+    ).data.id;
+    const token = await createToken({
+      scope: "alice",
+      allowedConnections: [connectionId],
+      allowedProxies: ["github", "github-git"],
+    });
+    upstream.mockClear();
+    const response = await call(
+      `/v1/git/github/${connectionId}/acme/demo.git/info/refs?service=git-upload-pack`,
+      undefined,
+      token,
+    );
+    expect(response.status).toBe(429);
+    expect(response.headers.get("Retry-After")).toBe("45");
+    expect(upstream).not.toHaveBeenCalled();
+  });
+  it("cancels an open Git stream when the runtime closes", async () => {
+    stubProvider();
+    runtime = await createConnectorRuntime(await fixture());
+    const connection = await call("/v1/connections/github/connect/api-key", { apiKey: "fixture", scope: "alice" });
+    const id = (await connection.json()).data.id;
+    const token = await createToken({
+      scope: "alice",
+      allowedConnections: [id],
+      allowedProxies: ["github", "github-git"],
+    });
+    const cancel = vi.fn();
+    vi.stubGlobal(
+      "fetch",
+      async () =>
+        new Response(new ReadableStream({ cancel }), {
+          headers: { "content-type": "application/x-git-upload-pack-advertisement" },
+        }),
+    );
+    const response = await call(
+      `/v1/git/github/${id}/acme/demo.git/info/refs?service=git-upload-pack`,
+      undefined,
+      token,
+    );
+    expect(response.status).toBe(200);
+    await runtime.close();
+    await vi.waitFor(() => expect(cancel).toHaveBeenCalledOnce(), { timeout: 500 });
+  });
+  it.each(["https://api.github.com/next", "https://outside.example/next"])(
+    "returns Git redirects without dispatching a second credentialed request: %s",
+    async (location) => {
+      stubProvider();
+      runtime = await createConnectorRuntime(await fixture());
+      const connected = await call("/v1/connections/github/connect/api-key", { apiKey: "fixture", scope: "alice" });
+      expect(connected.status).toBe(200);
+      const id = (await connected.json()).data.id;
+      const token = await createToken({
+        scope: "alice",
+        allowedConnections: [id],
+        allowedProxies: ["github", "github-git"],
+      });
+      const headers = { authorization: `Bearer ${token}` };
+      const transport = vi.fn<typeof fetch>(async (_input, init) => {
+        expect(init?.redirect).toBe("manual");
+        return new Response("upstream diagnostic", { status: 307, headers: { location, "set-cookie": "synthetic" } });
+      });
+      vi.stubGlobal("fetch", transport);
+      const url = `${publicOrigin}/v1/git/github/${id}/acme/demo.git/info/refs?service=git-upload-pack`;
+      const cancelled = await runtime.fetch(new Request(url, { headers, signal: AbortSignal.abort() }));
+      expect(cancelled.status).toBe(400);
+      expect(transport).not.toHaveBeenCalled();
+      const response = await runtime.fetch(new Request(url, { headers }));
+      expect(response.status).toBe(307);
+      expect(response.headers.has("location")).toBe(false);
+      expect(response.headers.has("set-cookie")).toBe(false);
+      expect(await response.text()).toBe("");
+      expect(transport).toHaveBeenCalledTimes(1);
+    },
+  );
   it("lets a scoped token see and run only the connections of its own scope", async () => {
     const fetcher = stubProvider();
     runtime = await createConnectorRuntime(await fixture());

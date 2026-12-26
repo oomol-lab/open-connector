@@ -534,6 +534,9 @@ export function createOpenApiDocument(options: OpenApiDocumentOptions = {}): Ope
     "/api/files/{fileId}": createTransitFilePath(),
     "/v1/actions/{actionId}": runPath,
     "/v1/proxy/{service}": createProxyPath(),
+    "/v1/git/{service}/{connection}/{owner}/{repo}/info/refs": gitPath("info/refs"),
+    "/v1/git/{service}/{connection}/{owner}/{repo}/git-upload-pack": gitPath("git-upload-pack"),
+    "/v1/git/{service}/{connection}/{owner}/{repo}/git-receive-pack": gitPath("git-receive-pack"),
     "/v1/providers/{service}/trigger-permissions": runtimeGetOperation(
       "Triggers",
       "Read provider-native Trigger permission guidance.",
@@ -1923,6 +1926,73 @@ function createRunPath(): Record<string, unknown> {
         "Generic action run creation request.",
       ),
       responses: actionRunResponses(jsonSchema.unknown("Action output matching the catalog schema.")),
+    },
+  };
+}
+
+function gitPath(operation: "info/refs" | "git-upload-pack" | "git-receive-pack"): Record<string, unknown> {
+  const discovery = operation === "info/refs";
+  const binary = { schema: { type: "string", format: "binary" } };
+  return {
+    parameters: ["service", "connection", "owner", "repo"].map((name) => ({
+      in: "path",
+      name,
+      required: true,
+      schema: { type: "string" },
+    })),
+    [discovery ? "get" : "post"]: {
+      tags: ["Proxy"],
+      summary: `Git smart HTTP: ${operation}`,
+      description: [
+        "Requires a Git-capable provider (currently only GitHub), its proxy permission, an explicit `<service>-git` grant, and a local connection ID in `allowedConnections`. SaaS and Marketplace connections are unsupported. Repository names include `.git`. Both `git-receive-pack` discovery and push also require an explicit `<service>-git-push` grant; these grants do not limit REST writes.",
+        "Streams up to 1 GiB per direction and times out after 120 seconds without data. If a repository was renamed, discovery returns a redirect to its new gateway path; no other redirect target is followed or exposed.",
+        "Upstream HTTP statuses 300–599 pass through without upstream bodies or headers, including `Retry-After`. A status alone does not confirm whether the request reached upstream; check remote refs before retrying an interrupted push.",
+      ].join("\n\n"),
+      parameters: discovery
+        ? [
+            {
+              in: "query",
+              name: "service",
+              required: true,
+              schema: { type: "string", enum: ["git-upload-pack", "git-receive-pack"] },
+            },
+          ]
+        : [],
+      requestBody: discovery
+        ? undefined
+        : { required: true, content: { [`application/x-${operation}-request`]: binary } },
+      responses: {
+        200: {
+          description: "Git smart HTTP response",
+          content: discovery
+            ? {
+                "application/x-git-upload-pack-advertisement": binary,
+                "application/x-git-receive-pack-advertisement": binary,
+              }
+            : { [`application/x-${operation}-result`]: binary },
+        },
+        "3XX": {
+          description:
+            "Empty redirect. Only a validated repository rename during discovery includes a gateway-relative Location.",
+          headers: { Location: { schema: { type: "string" } } },
+        },
+        400: {
+          description:
+            "Invalid Git request or provider configuration, caller cancellation before response, or upstream rejection",
+        },
+        401: { description: "Missing or invalid gateway, connection or upstream credentials" },
+        403: { description: "Gateway permission denied or upstream access refused" },
+        404: { description: "Provider, transport, scoped connection or upstream repository unavailable" },
+        413: { description: "Request too large for the gateway or upstream" },
+        429: {
+          description:
+            "Gateway dispatch denied or upstream rate limit reached. Only a gateway denial may include Retry-After.",
+        },
+        501: { description: "Unsupported proxy target (SaaS or Marketplace) or upstream 501" },
+        502: { description: "Gateway transfer failure, invalid Git response or upstream 502" },
+        504: { description: "Gateway idle timeout before response or upstream 504" },
+        "default": { description: "Other upstream HTTP error. The gateway omits the upstream body and headers." },
+      },
     },
   };
 }
