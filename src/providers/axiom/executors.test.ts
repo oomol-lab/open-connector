@@ -91,6 +91,22 @@ describe("region of a query", () => {
     expect(lookups).toHaveLength(1);
   });
 
+  it("comes from the value of a parameter, not from its name", async () => {
+    const mplRequest = {
+      mpl: "param $logs: Dataset;\n$logs:cpu | align to 5m using avg",
+      params: { param__logs: "`host-metrics`" },
+      startTime: "now-1h",
+      endTime: "now",
+    };
+    const queries = [{ queryId: "a", mplRequest }];
+
+    expect(await run("run_mpl_query", mplRequest)).toMatchObject({ ok: true });
+    expect(await run("run_query_batch", { queries })).toMatchObject({ ok: true });
+
+    expect(requests.map(({ url }) => new URL(url).origin)).toEqual([euEdge, euEdge]);
+    expect(requests.map(({ body }) => JSON.parse(body!))).toEqual([mplRequest, queries]);
+  });
+
   it("is the region of the organization's own datasets when the query names none", async () => {
     answerLookup = () => Response.json([{ ...datasets[0], sharedByOrg: "another-org" }, datasets[2]]);
 
