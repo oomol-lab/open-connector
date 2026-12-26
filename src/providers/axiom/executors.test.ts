@@ -4,6 +4,7 @@ import { Validator } from "@cfworker/json-schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { executeAction } from "../../core/execution.ts";
 import { ProviderRequestError, providerFetch } from "../provider-runtime.ts";
+import { axiomOperations } from "./actions.ts";
 import { provider } from "./definition.ts";
 import { credentialValidators, executors, proxy } from "./executors.ts";
 
@@ -81,8 +82,10 @@ describe("region of a query", () => {
     ["a dataset without quotes on its own line", "let limit = 5;\nlogs\n| take limit", usEdge],
     ["the dataset that comes first", "['web-logs'] | join (['audit']) on id", euEdge],
     ["the whole name of the dataset", "['web-logs'] | where kind == 'logs'", euEdge],
-    ["a quoted dataset after a comment", "// compare with audit\n['web-logs'] | count", euEdge],
-    ["a quoted dataset after a variable", 'let logs = ["web-logs"] | limit 9; logs | count', euEdge],
+    ["a dataset after a comment", "// was ['web-logs']\nlogs | count", usEdge],
+    ["a dataset after a text", "let host = \"web-logs // ['web-logs']\"; logs | where h == host", usEdge],
+    ["a dataset before a quoted field", "logs | where ['web-logs'] == 1", usEdge],
+    ["a dataset in a variable with the name of another one", 'let logs = ["web-logs"] | limit 9; logs | count', euEdge],
   ])("comes from %s", async (_source, apl, edge) => {
     expect(await edgeOf(apl)).toBe(edge);
     expect(lookups).toHaveLength(1);
@@ -92,6 +95,14 @@ describe("region of a query", () => {
     answerLookup = () => Response.json([{ ...datasets[0], sharedByOrg: "another-org" }, datasets[2]]);
 
     expect(await edgeOf("print now()")).toBe(euEdge);
+  });
+
+  it("is not guessed when the query names no dataset and the organization uses several regions", async () => {
+    expect(await run("run_apl_query", { apl: "['web-*'] | count" })).toMatchObject({
+      ok: false,
+      error: { code: "invalid_input", message: expect.stringContaining("enter the edge deployment") },
+    });
+    expect(requests).toEqual([]);
   });
 
   it.each([[[]], [null], [[{ name: "logs" }]]])("is the default region when the dataset list is %j", async (body) => {
@@ -310,6 +321,17 @@ describe("requests", () => {
     expect(headers.get("accept")).toBe(accept ?? "application/json");
     expect(headers.get("authorization")).toBe(`Bearer ${apiToken}`);
     expect(new Validator(findAction(name).outputSchema, "2020-12").validate(returns).errors).toEqual([]);
+  });
+
+  it("requires every input that is part of a path", () => {
+    const missing = axiomOperations.flatMap(({ name, path, inputSchema }) => {
+      const required = (inputSchema.required ?? []) as string[];
+      return Array.from(path.matchAll(/\{(\w+)\}/g), ([, input]) => input!)
+        .filter((input) => !required.includes(input))
+        .map((input) => `${name}.${input}`);
+    });
+
+    expect(missing).toEqual([]);
   });
 
   it("refuses to save the query that run_apl_query runs", async () => {

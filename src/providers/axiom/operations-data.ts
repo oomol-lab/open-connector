@@ -93,7 +93,7 @@ export const dataOperations: readonly AxiomOperation[] = [
     name: "run_apl_query",
     operationType: "read",
     description:
-      "Run a query in the Axiom Processing Language (APL) on logs, traces, or events. The query runs in the region of the first dataset that it names, so one query cannot join datasets of two regions. A wildcard finds only datasets in the default region of the organization. Without limit or take, Axiom returns up to 1,000 rows.",
+      "Run a query in the Axiom Processing Language (APL) on logs, traces, or events. The query runs in the region of the first dataset that it names, so one query cannot join datasets of two regions. A wildcard finds only datasets in the default region of the organization. When the organization has datasets in several regions, a query that names none of them, such as one on a wildcard or a view, needs a connection with an edge deployment. Without limit or take, Axiom returns up to 1,000 rows.",
     capability: "query|read",
     method: "POST",
     path: "/v1/query/_apl",
@@ -391,7 +391,7 @@ export const dataOperations: readonly AxiomOperation[] = [
     operationType: "read",
     description: "Get an Axiom dataset by ID or unique name.",
     path: "/v2/datasets/{dataset_id}",
-    inputSchema: s.object("The input payload for getting an Axiom dataset.", { dataset_id: datasetId }),
+    inputSchema: datasetInput(),
     outputSchema: s.object("The response returned when getting an Axiom dataset.", { dataset }),
     result: "dataset",
   },
@@ -458,7 +458,7 @@ export const dataOperations: readonly AxiomOperation[] = [
     capability: "datasets|delete",
     method: "DELETE",
     path: "/v2/datasets/{dataset_id}",
-    inputSchema: s.object("The input payload for deleting an Axiom dataset.", { dataset_id: datasetId }),
+    inputSchema: datasetInput(),
     outputSchema: s.object("The response returned when deleting an Axiom dataset.", {
       deleted: s.boolean("Whether the delete request completed successfully."),
     }),

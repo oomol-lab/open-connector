@@ -7,6 +7,7 @@ import { looseArray, objectArray, optionalRecord, optionalString, recordOrEmpty 
 import {
   createProviderRetryDetails,
   encodeNonDotPathSegment,
+  parseProviderJsonBodyText,
   providerInputError,
   ProviderRequestError,
   providerResponseError,
@@ -23,6 +24,8 @@ const defaultEdgeUrl = "https://us-east-1.aws.edge.axiom.co";
 export const axiomEdgeUrls: readonly string[] = [defaultEdgeUrl, "https://eu-central-1.aws.edge.axiom.co"];
 
 const queryTimeoutMs = 120_000;
+
+const jsonOptions = { emptyBody: undefined, invalidJsonMessage: "Axiom returned invalid JSON" };
 
 /** Axiom reads these lists as repeated parameters, and every other list as one value with commas. */
 const repeatedParameters = new Set(["kind", "label"]);
@@ -122,9 +125,8 @@ async function countDatasets(context: AxiomContext): Promise<number | undefined>
 
 /**
  * Find the edge deployment for a request. Axiom keeps a dataset in one region, and only the edge deployment there can
- * query it or add events to it. A name in quotes, as in ['web-logs'] or `web-logs`, counts before a plain word, which
- * can also be part of a comment or a variable. A request that names no known dataset goes to the region of the
- * organization itself.
+ * query it or add events to it. A request that names no known dataset goes to the region of the organization's own
+ * datasets. When they are in several regions, it is refused, because an API token cannot read which one is the default.
  */
 async function findEdgeUrl(datasetSource: string | undefined, context: AxiomContext): Promise<string> {
   if (context.edgeUrl) return context.edgeUrl;
@@ -138,18 +140,38 @@ async function findEdgeUrl(datasetSource: string | undefined, context: AxiomCont
       error.details,
     );
   });
-  const quotedNames = datasetSource.match(/(?<=\[')[^']+(?='\])|(?<=\[")[^"]+(?="\])|(?<=`)[^`]+(?=`)/g) ?? [];
-  const words = datasetSource.match(/[\w.-]+/g) ?? [];
   const datasetsByName = new Map(datasets.map((dataset) => [dataset.name, dataset]));
-  const name = [...quotedNames, ...words].find((candidate) => datasetsByName.has(candidate));
-  const dataset = name ? datasetsByName.get(name) : datasets.find(({ sharedByOrg }) => !sharedByOrg);
-  const edgeDeploymentUrl = optionalString(dataset?.edgeDeploymentUrl);
-  return edgeDeploymentUrl ? readEdgeUrl(edgeDeploymentUrl, providerResponseError) : defaultEdgeUrl;
+  const name = readNames(datasetSource).find((candidate) => datasetsByName.has(candidate));
+  const candidates = name ? [datasetsByName.get(name)] : datasets.filter(({ sharedByOrg }) => !sharedByOrg);
+  const [edgeDeploymentUrl = defaultEdgeUrl, ...otherRegions] = new Set(
+    candidates.map((dataset) => optionalString(dataset?.edgeDeploymentUrl) ?? defaultEdgeUrl),
+  );
+  if (otherRegions.length > 0) {
+    throw providerInputError(
+      "The request names no dataset that the token can list, and the organization has datasets in several regions. Name a dataset, or enter the edge deployment in the Axiom connection.",
+    );
+  }
+  return readEdgeUrl(edgeDeploymentUrl, providerResponseError);
+}
+
+/**
+ * Read the names in an APL or MPL query in the order in which they appear. A dataset is written as ['web-logs'],
+ * `web-logs`, or logs. Comments and texts are skipped, and so is a plain word that the query defines with let.
+ */
+function readNames(query: string): string[] {
+  const tokens = query.matchAll(
+    /\/\/.*|\[\s*(?:'([^']+)'|"([^"]+)")\s*\]|`([^`]+)`|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\blet\s+(\w+)|([\w.-]+)/g,
+  );
+  const variables = new Set<string>();
+  return Array.from(tokens).flatMap(([, singleQuoted, doubleQuoted, backquoted, variable, word]) => {
+    if (variable) variables.add(variable);
+    return singleQuoted ?? doubleQuoted ?? backquoted ?? (word && !variables.has(word) ? word : []);
+  });
 }
 
 async function listDatasets(context: AxiomContext): Promise<Record<string, unknown>[]> {
   const text = await fetchAxiom(context, { url: new URL("/v2/datasets?exclude=labels", axiomApiUrl) });
-  return objectArray(readJson(text) ?? [], "Axiom datasets", providerResponseError);
+  return objectArray(parseProviderJsonBodyText(text, jsonOptions) ?? [], "Axiom datasets", providerResponseError);
 }
 
 async function fetchAxiom(context: AxiomContext, request: AxiomRequest): Promise<string> {
@@ -189,21 +211,14 @@ export async function readAxiomError(response: Response, signal?: AbortSignal): 
 
 function readOutput(operation: AxiomOperation, text: string): unknown {
   if (!operation.result) return { deleted: true };
-  const answer = (operation.parse ?? readJson)(text) ?? operation.empty;
+  const answer =
+    (operation.parse ? operation.parse(text) : parseProviderJsonBodyText(text, jsonOptions)) ?? operation.empty;
   if (answer === undefined) throw providerResponseError("Axiom returned an empty answer");
   const fields = recordOrEmpty(answer);
   return {
     [operation.result]: answer,
     ...Object.fromEntries((operation.repeats ?? []).map((name) => [name, fields[name]])),
   };
-}
-
-function readJson(text: string): unknown {
-  try {
-    return text.trim() ? (JSON.parse(text) as unknown) : undefined;
-  } catch {
-    throw providerResponseError("Axiom returned invalid JSON");
-  }
 }
 
 function appendParameter(parameters: URLSearchParams, name: string, value: unknown): void {
