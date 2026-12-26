@@ -48,6 +48,7 @@ import { createConsoleOAuthRoutes } from "./api/console-oauth-routes.ts";
 import { createCustomMcpRoutes } from "./api/custom-mcp-routes.ts";
 import { createDocsRoutes, loadDocsHandler } from "./api/docs-routes.ts";
 import { createEventVerificationRoutes } from "./api/event-verification-routes.ts";
+import { createGitSmartHttpRoutes } from "./api/git-smart-http-routes.ts";
 import { HttpRequestError, internalError, jsonError, notFound } from "./api/http-utils.ts";
 import { createMarketplaceRoutes } from "./api/marketplace-routes.ts";
 import { createMcpRoutes, loadMcpModule } from "./api/mcp-routes.ts";
@@ -82,7 +83,7 @@ export async function preloadOptionalServerModules(): Promise<void> {
 /**
  * Dependencies required to construct the local connector server.
  */
-interface IConnectServerOptions {
+export interface IConnectServerOptions {
   customMcp?: CustomMcpService;
   network?: ProviderNetworkPolicy;
   providerHttpDispatch?: ProviderHttpDispatchOptions;
@@ -273,6 +274,7 @@ export class ConnectServer {
         getPolicySnapshot: this.getPolicySnapshot,
       }),
     );
+    app.route("/v1", createGitSmartHttpRoutes(this.options, this.getPolicySnapshot));
     app.route("/v1", createConnectionRoutes(this.options));
 
     // Triggers and protocols

@@ -25,6 +25,37 @@ interface Tenant {
 }
 
 describe("scope isolation", () => {
+  it.each(["https://api.github.com/next", "https://outside.example/next"])(
+    "returns Git redirects without dispatching a second credentialed request: %s",
+    async (location) => {
+      stubProvider();
+      runtime = await createConnectorRuntime(await fixture());
+      const connected = await call("/v1/connections/github/connect/api-key", { apiKey: "fixture", scope: "alice" });
+      expect(connected.status).toBe(200);
+      const id = (await connected.json()).data.id;
+      const token = await createToken({
+        scope: "alice",
+        allowedConnections: [id],
+        allowedProxies: ["github", "github-git"],
+      });
+      const headers = { authorization: `Bearer ${token}` };
+      const transport = vi.fn<typeof fetch>(async (_input, init) => {
+        expect(init?.redirect).toBe("manual");
+        return new Response("upstream diagnostic", { status: 307, headers: { location, "set-cookie": "synthetic" } });
+      });
+      vi.stubGlobal("fetch", transport);
+      const url = `${publicOrigin}/v1/git/github/${id}/acme/demo.git/info/refs?service=git-upload-pack`;
+      const cancelled = await runtime.fetch(new Request(url, { headers, signal: AbortSignal.abort() }));
+      expect(cancelled.status).toBe(400);
+      expect(transport).not.toHaveBeenCalled();
+      const response = await runtime.fetch(new Request(url, { headers }));
+      expect(response.status).toBe(307);
+      expect(response.headers.has("location")).toBe(false);
+      expect(response.headers.has("set-cookie")).toBe(false);
+      expect(await response.text()).toBe("");
+      expect(transport).toHaveBeenCalledTimes(1);
+    },
+  );
   it("lets a scoped token see and run only the connections of its own scope", async () => {
     const fetcher = stubProvider();
     runtime = await createConnectorRuntime(await fixture());

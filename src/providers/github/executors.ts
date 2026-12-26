@@ -100,7 +100,7 @@ export const proxy: ProviderProxyExecutor = defineProviderProxy({
   },
 });
 
-async function resolveGitHubAccessToken(context: ExecutionContext, fetcher: typeof fetch): Promise<string> {
+export async function resolveGitHubAccessToken(context: ExecutionContext, fetcher: typeof fetch): Promise<string> {
   const credential = await context.getCredential(service);
   if (credential?.authType === "custom_credential") {
     return createGitHubInstallationTokenResolver(credential.values, fetcher)(context.signal);

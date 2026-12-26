@@ -534,6 +534,9 @@ export function createOpenApiDocument(options: OpenApiDocumentOptions = {}): Ope
     "/api/files/{fileId}": createTransitFilePath(),
     "/v1/actions/{actionId}": runPath,
     "/v1/proxy/{service}": createProxyPath(),
+    "/v1/git/github/{connection}/{owner}/{repo}/info/refs": gitPath("info/refs"),
+    "/v1/git/github/{connection}/{owner}/{repo}/git-upload-pack": gitPath("git-upload-pack"),
+    "/v1/git/github/{connection}/{owner}/{repo}/git-receive-pack": gitPath("git-receive-pack"),
     "/v1/providers/{service}/trigger-permissions": runtimeGetOperation(
       "Triggers",
       "Read provider-native Trigger permission guidance.",
@@ -1923,6 +1926,61 @@ function createRunPath(): Record<string, unknown> {
         "Generic action run creation request.",
       ),
       responses: actionRunResponses(jsonSchema.unknown("Action output matching the catalog schema.")),
+    },
+  };
+}
+
+function gitPath(operation: "info/refs" | "git-upload-pack" | "git-receive-pack"): Record<string, unknown> {
+  const discovery = operation === "info/refs";
+  const binary = { schema: { type: "string", format: "binary" } };
+  return {
+    parameters: ["connection", "owner", "repo"].map((name) => ({
+      in: "path",
+      name,
+      required: true,
+      schema: { type: "string" },
+    })),
+    [discovery ? "get" : "post"]: {
+      tags: ["Proxy"],
+      summary: `GitHub smart HTTP: ${operation}`,
+      description:
+        "Requires the github and github-git runtime grants and the selected local GitHub connection ID; connections authorized through SaaS answer 501. The repository name includes .git. Streams up to 1 GiB per direction and stops after 120 seconds without data. When a repository was renamed, discovery answers with a redirect to its new gateway path; no other redirect target is followed or exposed.",
+      parameters: discovery
+        ? [
+            {
+              in: "query",
+              name: "service",
+              required: true,
+              schema: { type: "string", enum: ["git-upload-pack", "git-receive-pack"] },
+            },
+          ]
+        : [],
+      requestBody: discovery
+        ? undefined
+        : { required: true, content: { [`application/x-${operation}-request`]: binary } },
+      responses: {
+        200: {
+          description: "Git smart HTTP response",
+          content: discovery
+            ? {
+                "application/x-git-upload-pack-advertisement": binary,
+                "application/x-git-receive-pack-advertisement": binary,
+              }
+            : { [`application/x-${operation}-result`]: binary },
+        },
+        "3XX": {
+          description:
+            "Empty redirect. Only a validated repository rename during discovery includes a gateway-relative Location.",
+          headers: { Location: { schema: { type: "string" } } },
+        },
+        400: { description: "Invalid Git request or caller cancellation before response" },
+        501: { description: "SaaS connections are not supported" },
+        502: { description: "Upstream transfer failed or returned an invalid Git response" },
+        403: { description: "Missing Git or connection grant" },
+        404: { description: "Connection missing from caller scope or repository unavailable" },
+        413: { description: "Request too large" },
+        504: { description: "Deadline expired before response" },
+      },
     },
   };
 }
