@@ -177,6 +177,27 @@ describe("ainestra", () => {
     ).resolves.toMatchObject({ ok: false, error: { code: "invalid_input" } });
 
     await expect(
+      executors["ainestra.submit_3d_generation"]!(
+        {
+          model: "tripo-h-v3.1-image-to-3d",
+          images: ["https://127.0.0.1/ref.png"],
+        },
+        context,
+      ),
+    ).resolves.toMatchObject({ ok: false, error: { code: "invalid_input" } });
+
+    await expect(
+      executors["ainestra.submit_video_generation"]!(
+        {
+          model: "kling-v3-pro",
+          prompt: "Camera pans across mountains",
+          image_url: "https://169.254.169.254/latest/meta-data/",
+        },
+        context,
+      ),
+    ).resolves.toMatchObject({ ok: false, error: { code: "invalid_input" } });
+
+    await expect(
       executors["ainestra.submit_3d_generation"]!({ model: "tripo-h-v3.1-text-to-3d" }, context),
     ).resolves.toMatchObject({ ok: false, error: { code: "invalid_input" } });
 

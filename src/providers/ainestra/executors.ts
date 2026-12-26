@@ -3,7 +3,7 @@ import type { ProviderRequestPhase } from "../http-json-runtime.ts";
 import type { ApiKeyProviderContext, ProviderActionHandlers } from "../provider-executors.ts";
 
 import { optionalBoolean, optionalInteger, optionalNumber, optionalRecord, optionalString } from "../../core/cast.ts";
-import { encodePathSegment, hasPathTraversalSegment } from "../../core/request.ts";
+import { assertPublicHttpUrl, encodePathSegment, hasPathTraversalSegment } from "../../core/request.ts";
 import { arrayPayload, createJsonRequestError, objectPayload, requestJson } from "../http-json-runtime.ts";
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import {
@@ -82,12 +82,7 @@ function validateHttpsImageUrl(raw: unknown, fieldName = "image_url"): string | 
   if (!value) {
     return undefined;
   }
-  let parsed: URL;
-  try {
-    parsed = new URL(value);
-  } catch {
-    throw providerInputError(`${fieldName} must be a valid HTTPS URL`);
-  }
+  const parsed = assertPublicHttpUrl(value, { fieldName, createError: providerInputError });
   if (parsed.protocol !== "https:") {
     throw providerInputError(`${fieldName} must use https://`);
   }
