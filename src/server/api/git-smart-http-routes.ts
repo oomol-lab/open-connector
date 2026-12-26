@@ -82,6 +82,11 @@ export function createGitSmartHttpRoutes(options: GitOptions, getPolicy: PolicyS
           (error instanceof ExecutionError && error.kind === "not_found")
         )
           return c.body(null, 404);
+        if (
+          error instanceof ExecutionError &&
+          (error.code === "oauth_reauth_required" || error.code === "oauth_token_expired")
+        )
+          return c.body(null, 401);
         if (error instanceof ExecutionError && error.kind === "forbidden") return c.body(null, 403);
         if (error instanceof ExecutionError && error.code === "proxy_not_supported") return c.body(null, 501);
         return c.body(null, 502);

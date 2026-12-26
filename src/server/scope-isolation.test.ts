@@ -4,6 +4,7 @@ import { cp, mkdtemp, mkdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ConnectionError } from "../connection-error.ts";
 import { ConnectionService } from "../connection-service.ts";
 import { ExecutionError } from "../core/execution-error.ts";
 import { createConnectorRuntime } from "./connector-runtime.ts";
@@ -89,6 +90,37 @@ describe("scope isolation", () => {
       }
     },
   );
+  it.each([
+    ["oauth_reauth_required", 401],
+    ["oauth_token_expired", 401],
+    ["oauth_refresh_unavailable", 502],
+    ["oauth_token_refresh_failed", 502],
+  ] as const)("maps %s to Git HTTP %i without exposing the OAuth error", async (code, status) => {
+    const upstream = stubProvider();
+    runtime = await createConnectorRuntime(await fixture());
+    const connection = await call("/v1/connections/github/connect/api-key", { apiKey: "fixture", scope: "alice" });
+    const id = (await connection.json()).data.id;
+    const token = await createToken({
+      scope: "alice",
+      allowedConnections: [id],
+      allowedProxies: ["github", "github-git"],
+    });
+    upstream.mockClear();
+    const resolve = vi.spyOn(ConnectionService.prototype, "resolveConnection");
+    try {
+      resolve.mockRejectedValueOnce(new ConnectionError(code, "private diagnostic"));
+      const response = await call(
+        `/v1/git/github/${id}/acme/demo.git/info/refs?service=git-upload-pack`,
+        undefined,
+        token,
+      );
+      expect(response.status).toBe(status);
+      expect(await response.text()).toBe("");
+      expect(upstream).not.toHaveBeenCalled();
+    } finally {
+      resolve.mockRestore();
+    }
+  });
   it("distinguishes unsupported Git proxy targets from upstream refusals", async () => {
     const upstream = stubProvider();
     runtime = await createConnectorRuntime(await fixture());
