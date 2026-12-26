@@ -94,7 +94,7 @@ describe("region of a query", () => {
   it.each([
     [
       "a dataset parameter",
-      "set legacy_prom_rate;\n// by path\nparam $path: Regex;\nparam $logs: Dataset;\n($logs:cpu | where path == $path, $logs:mem) | compute load using /",
+      "set legacy_prom_rate;\nparam $path: Regex;\nparam $logs: // not events; audit\n  Dataset;\n($logs:cpu | where path == $path, $logs:mem) | compute load using /",
     ],
     [
       "a dataset after a comment and a text",
