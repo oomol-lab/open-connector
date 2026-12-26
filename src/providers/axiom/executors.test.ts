@@ -91,10 +91,10 @@ describe("region of a query", () => {
     expect(lookups).toHaveLength(1);
   });
 
-  it("comes from the value of a parameter, not from its name", async () => {
+  it("comes from the parameter that a metrics query reads as its dataset", async () => {
     const mplRequest = {
-      mpl: "param $logs: Dataset;\n$logs:cpu | align to 5m using avg",
-      params: { param__logs: "`host-metrics`" },
+      mpl: "param $path: Regex;\nparam $logs: Dataset;\n$logs:cpu | where path == $path | align to 5m using avg",
+      params: { param__path: "#/audit/", param__logs: "`host-metrics`" },
       startTime: "now-1h",
       endTime: "now",
     };

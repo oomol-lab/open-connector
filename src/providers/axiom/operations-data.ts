@@ -61,9 +61,13 @@ const mplQueryFields = {
   ),
 };
 
-/** A parameter can hold the dataset. Values come first, because a parameter can be named like another dataset. */
-const mplDatasetSource = ({ mpl, params }: Record<string, unknown>): string =>
-  [...Object.values(recordOrEmpty(params)), mpl].join("\n");
+/** The query with the value of each parameter where the query uses it, because a value can be the dataset. */
+const mplDatasetSource = ({ mpl, params }: Record<string, unknown>): string => {
+  const values = recordOrEmpty(params);
+  return String(mpl)
+    .replace(/\bparam\s+\$[^;$]*;/g, "")
+    .replace(/\$([\p{L}\p{N}_]+)/gu, (reference, name: string) => String(values[`param__${name}`] ?? reference));
+};
 
 const metricsTimeRange = {
   start: s.dateTime("Start of the time range in RFC 3339, such as 2026-12-01T00:00:00Z."),
