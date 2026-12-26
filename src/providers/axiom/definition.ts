@@ -35,7 +35,7 @@ export const provider: ProviderDefinition = {
           secret: false,
           placeholder: "eu-central-1.aws.edge.axiom.co",
           description:
-            "Leave it empty, and queries and new events go to the region of their dataset. Enter the domain only when the token may not list datasets, such as a token that can only query or only add events. Everything then goes to this region: us-east-1.aws.edge.axiom.co or eu-central-1.aws.edge.axiom.co. Axiom shows yours under Settings > General.",
+            "Leave it empty, and queries and new events go to the region of their dataset. Enter the domain when the token may not list datasets, such as a token that can only query or only add events. Enter it also for queries on a wildcard or a view when your organization's own datasets are not all in one region. Everything then goes to this region: us-east-1.aws.edge.axiom.co or eu-central-1.aws.edge.axiom.co. Axiom shows yours under Settings > General.",
         },
       ],
     },

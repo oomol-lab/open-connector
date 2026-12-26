@@ -97,16 +97,23 @@ describe("region of a query", () => {
     expect(await edgeOf("print now()")).toBe(euEdge);
   });
 
-  it("is not guessed when the query names no dataset and the organization uses several regions", async () => {
-    expect(await run("run_apl_query", { apl: "['web-*'] | count" })).toMatchObject({
+  it.each([
+    ["datasets in several regions", datasets],
+    ["only a shared dataset", [{ ...datasets[0], sharedByOrg: "another-org" }]],
+    ["no dataset", []],
+    ["null", null],
+  ])("is not guessed for a wildcard when Axiom lists %s", async (_listed, body) => {
+    answerLookup = () => Response.json(body);
+
+    expect(await run("run_apl_query", { apl: "union logs* | count" })).toMatchObject({
       ok: false,
       error: { code: "invalid_input", message: expect.stringContaining("enter the edge deployment") },
     });
     expect(requests).toEqual([]);
   });
 
-  it.each([[[]], [null], [[{ name: "logs" }]]])("is the default region when the dataset list is %j", async (body) => {
-    answerLookup = () => Response.json(body);
+  it("is the default region when Axiom lists the dataset without one", async () => {
+    answerLookup = () => Response.json([{ name: "logs" }]);
 
     expect(await edgeOf("logs | count")).toBe(usEdge);
   });

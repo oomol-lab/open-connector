@@ -126,7 +126,7 @@ async function countDatasets(context: AxiomContext): Promise<number | undefined>
 /**
  * Find the edge deployment for a request. Axiom keeps a dataset in one region, and only the edge deployment there can
  * query it or add events to it. A request that names no known dataset goes to the region of the organization's own
- * datasets. When they are in several regions, it is refused, because an API token cannot read which one is the default.
+ * datasets. It is refused unless they are all in one region, because an API token cannot read which one is the default.
  */
 async function findEdgeUrl(datasetSource: string | undefined, context: AxiomContext): Promise<string> {
   if (context.edgeUrl) return context.edgeUrl;
@@ -143,12 +143,12 @@ async function findEdgeUrl(datasetSource: string | undefined, context: AxiomCont
   const datasetsByName = new Map(datasets.map((dataset) => [dataset.name, dataset]));
   const name = readNames(datasetSource).find((candidate) => datasetsByName.has(candidate));
   const candidates = name ? [datasetsByName.get(name)] : datasets.filter(({ sharedByOrg }) => !sharedByOrg);
-  const [edgeDeploymentUrl = defaultEdgeUrl, ...otherRegions] = new Set(
+  const [edgeDeploymentUrl, ...otherRegions] = new Set(
     candidates.map((dataset) => optionalString(dataset?.edgeDeploymentUrl) ?? defaultEdgeUrl),
   );
-  if (otherRegions.length > 0) {
+  if (!edgeDeploymentUrl || otherRegions.length > 0) {
     throw providerInputError(
-      "The request names no dataset that the token can list, and the organization has datasets in several regions. Name a dataset, or enter the edge deployment in the Axiom connection.",
+      "The request names no dataset that the token can list, so the region of the data is unknown. Name a dataset, or enter the edge deployment in the Axiom connection.",
     );
   }
   return readEdgeUrl(edgeDeploymentUrl, providerResponseError);
@@ -156,11 +156,12 @@ async function findEdgeUrl(datasetSource: string | undefined, context: AxiomCont
 
 /**
  * Read the names in an APL or MPL query in the order in which they appear. A dataset is written as ['web-logs'],
- * `web-logs`, or logs. Comments and texts are skipped, and so is a plain word that the query defines with let.
+ * `web-logs`, or logs. Comments and texts are skipped, and so is a plain word that the query defines with let. A word
+ * keeps its wildcard, as in web*, so that it does not count as the dataset web.
  */
 function readNames(query: string): string[] {
   const tokens = query.matchAll(
-    /\/\/.*|\[\s*(?:'([^']+)'|"([^"]+)")\s*\]|`([^`]+)`|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\blet\s+(\w+)|([\w.-]+)/g,
+    /\/\/.*|\[\s*(?:'([^']+)'|"([^"]+)")\s*\]|`([^`]+)`|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\blet\s+(\w+)|([\w.*-]+)/g,
   );
   const variables = new Set<string>();
   return Array.from(tokens).flatMap(([, singleQuoted, doubleQuoted, backquoted, variable, word]) => {

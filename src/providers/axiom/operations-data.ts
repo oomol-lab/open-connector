@@ -93,7 +93,7 @@ export const dataOperations: readonly AxiomOperation[] = [
     name: "run_apl_query",
     operationType: "read",
     description:
-      "Run a query in the Axiom Processing Language (APL) on logs, traces, or events. The query runs in the region of the first dataset that it names, so one query cannot join datasets of two regions. A wildcard finds only datasets in the default region of the organization. When the organization has datasets in several regions, a query that names none of them, such as one on a wildcard or a view, needs a connection with an edge deployment. Without limit or take, Axiom returns up to 1,000 rows.",
+      "Run a query in the Axiom Processing Language (APL) on logs, traces, or events. The query runs in the region of the first dataset that it names, so one query cannot join datasets of two regions. A wildcard, as in union web*, finds only datasets in the default region of the organization. A query that names no dataset, such as one on a wildcard or a view, needs a connection with an edge deployment, unless the organization's own datasets are all in one region. Without limit or take, Axiom returns up to 1,000 rows.",
     capability: "query|read",
     method: "POST",
     path: "/v1/query/_apl",
