@@ -4,6 +4,8 @@ import { cp, mkdtemp, mkdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ConnectionService } from "../connection-service.ts";
+import { ExecutionError } from "../core/execution-error.ts";
 import { createConnectorRuntime } from "./connector-runtime.ts";
 
 const publicOrigin = "https://host.example";
@@ -42,6 +44,38 @@ describe("scope isolation", () => {
     );
     expect(reply.status).toBe(404);
     expect(upstream).not.toHaveBeenCalled();
+  });
+  it("distinguishes unsupported Git proxy targets from upstream refusals", async () => {
+    const upstream = stubProvider();
+    runtime = await createConnectorRuntime(await fixture());
+    const connection = await call("/v1/connections/github/connect/api-key", { apiKey: "fixture", scope: "alice" });
+    const id = (await connection.json()).data.id;
+    const token = await createToken({
+      scope: "alice",
+      allowedConnections: [id],
+      allowedProxies: ["github", "github-git"],
+    });
+    const discover = () =>
+      call(`/v1/git/github/${id}/acme/demo.git/info/refs?service=git-upload-pack`, undefined, token);
+    upstream.mockClear();
+    const resolve = vi.spyOn(ConnectionService.prototype, "resolveConnection");
+    try {
+      resolve.mockRejectedValueOnce(new ExecutionError("proxy_not_supported", "Unsupported connection", "unsupported"));
+      expect((await discover()).status).toBe(501);
+      resolve.mockRejectedValueOnce(new Error("unrelated failure"));
+      expect((await discover()).status).toBe(502);
+      expect(upstream).not.toHaveBeenCalled();
+    } finally {
+      resolve.mockRestore();
+    }
+    for (const status of [403, 429, 503]) {
+      upstream.mockResolvedValueOnce(new Response("private diagnostic", { status, headers: { "retry-after": "73" } }));
+      const response = await discover();
+      expect(response.status).toBe(status);
+      expect(response.headers.has("retry-after")).toBe(false);
+      expect(await response.text()).toBe("");
+    }
+    expect(upstream).toHaveBeenCalledTimes(3);
   });
   it("keeps a Git dispatch denial distinct from upstream failure", async () => {
     const upstream = stubProvider();

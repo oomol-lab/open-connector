@@ -1943,8 +1943,11 @@ function gitPath(operation: "info/refs" | "git-upload-pack" | "git-receive-pack"
     [discovery ? "get" : "post"]: {
       tags: ["Proxy"],
       summary: `Git smart HTTP: ${operation}`,
-      description:
-        "Requires a provider that supports Git, its proxy permission, an explicit <service>-git grant and a local connection ID in allowedConnections; connections authorized through SaaS answer 501. The repository name includes .git. Both receive-pack discovery and push additionally require the explicit <service>-git-push grant. GitHub is currently the only implementation. These grants do not limit REST writes. Streams up to 1 GiB per direction and stops after 120 seconds without data. When a repository was renamed, discovery answers with a redirect to its new gateway path; no other redirect target is followed or exposed.",
+      description: [
+        "Requires a Git-capable provider (currently only GitHub), its proxy permission, an explicit `<service>-git` grant, and a local connection ID in `allowedConnections`. SaaS and Marketplace connections are unsupported. Repository names include `.git`. Both `git-receive-pack` discovery and push also require an explicit `<service>-git-push` grant; these grants do not limit REST writes.",
+        "Streams up to 1 GiB per direction and times out after 120 seconds without data. If a repository was renamed, discovery returns a redirect to its new gateway path; no other redirect target is followed or exposed.",
+        "Upstream HTTP statuses 300–599 pass through without upstream bodies or headers, including `Retry-After`. A status alone does not confirm whether the request reached upstream; check remote refs before retrying an interrupted push.",
+      ].join("\n\n"),
       parameters: discovery
         ? [
             {
@@ -1973,14 +1976,18 @@ function gitPath(operation: "info/refs" | "git-upload-pack" | "git-receive-pack"
             "Empty redirect. Only a validated repository rename during discovery includes a gateway-relative Location.",
           headers: { Location: { schema: { type: "string" } } },
         },
-        400: { description: "Invalid Git request or caller cancellation before response" },
-        429: { description: "Provider dispatch denied before the request was sent" },
-        501: { description: "SaaS connections are not supported" },
-        502: { description: "Upstream transfer failed or returned an invalid Git response" },
-        403: { description: "Missing Git or connection grant" },
-        404: { description: "Connection missing from caller scope or repository unavailable" },
-        413: { description: "Request too large" },
-        504: { description: "Deadline expired before response" },
+        400: { description: "Invalid Git request, caller cancellation before response, or upstream rejection" },
+        403: { description: "Gateway permission denied or upstream access refused" },
+        404: { description: "Provider, transport, scoped connection or upstream repository unavailable" },
+        413: { description: "Request too large for the gateway or upstream" },
+        429: {
+          description:
+            "Gateway dispatch denied or upstream rate limit reached. Only a gateway denial may include Retry-After.",
+        },
+        501: { description: "Unsupported proxy target (SaaS or Marketplace) or upstream 501" },
+        502: { description: "Gateway transfer failure, invalid Git response or upstream 502" },
+        504: { description: "Gateway idle timeout before response or upstream 504" },
+        "default": { description: "Other upstream HTTP error. The gateway omits the upstream body and headers." },
       },
     },
   };

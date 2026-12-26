@@ -2,7 +2,6 @@ import type {
   ExecutionContext,
   ProviderProxyExecutor,
   ProxyExecutionResult,
-  ProxyRequestInput,
   ProxyResponse,
   ResolvedCredential,
 } from "../core/types.ts";
