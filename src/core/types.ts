@@ -548,10 +548,21 @@ export type ProxyExecutionResult =
       };
     };
 
-export type ProviderProxyExecutor = (
-  input: ProxyRequestInput,
-  context: ExecutionContext,
-) => Promise<ProxyExecutionResult>;
+export interface ProxyStreamRequest extends Pick<Request, "method" | "headers" | "body" | "signal"> {
+  path: string;
+  gatewayPath: string;
+}
+
+export interface ProviderProxyExecutor {
+  (input: ProxyRequestInput, context: ExecutionContext): Promise<ProxyExecutionResult>;
+  prepareStream?(request: ProxyStreamRequest):
+    | 400
+    | 413
+    | {
+        access: "read" | "write";
+        send(context: ExecutionContext): Promise<Response>;
+      };
+}
 
 /**
  * Executor map for one provider.

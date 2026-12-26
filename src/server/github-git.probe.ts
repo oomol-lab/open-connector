@@ -58,6 +58,7 @@ it("streams real git clone, push and fetch over a scoped runtime route to a TLS 
   const cert = await readFile(join(root, "cert"), "utf8");
   const tlsFetch = createCustomCaFetch(cert);
   let upstreamCalls = 0;
+  const redirected = new Set<string>();
   const upstream = createServer({ cert, key: await readFile(join(root, "key")) }, (req, res) => {
     upstreamCalls++;
     if (req.headers.authorization !== "Basic " + Buffer.from("x-access-token:fixture-A").toString("base64")) {
@@ -65,6 +66,11 @@ it("streams real git clone, push and fetch over a scoped runtime route to a TLS 
       return;
     }
     const url = new URL(req.url!, "https://localhost");
+    if (url.pathname.startsWith("/old/")) {
+      if (req.method !== "GET") return res.writeHead(404).end();
+      redirected.add(url.search);
+      return res.writeHead(301, { location: "https://github.com/acme/demo.git/info/refs" + url.search }).end();
+    }
     const child = spawn("git", ["http-backend"], {
       env: {
         ...env,
@@ -102,7 +108,7 @@ it("streams real git clone, push and fetch over a scoped runtime route to a TLS 
   await once(upstream, "listening");
   const runtime = await createConnectorRuntime({
     dataDir: join(root, "state"),
-    publicOrigin: "https://oc.example",
+    publicOrigin: "https://oc.example/connector",
     encryptionKey: "fixture-encryption-key",
     adminToken: "fixture-admin",
     assets: { catalogDir: join(root, "catalog"), migrationDirectory: resolve(import.meta.dirname, "../../migrations") },
@@ -112,7 +118,7 @@ it("streams real git clone, push and fetch over a scoped runtime route to a TLS 
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const api = (path: string, body: unknown) =>
     runtime.fetch(
-      new Request("https://oc.example" + path, {
+      new Request("https://oc.example/connector" + path, {
         method: "POST",
         headers: { "content-type": "application/json", "authorization": "Bearer fixture-admin" },
         body: JSON.stringify(body),
@@ -155,7 +161,7 @@ it("streams real git clone, push and fetch over a scoped runtime route to a TLS 
     const path = (connection: string) => `/v1/git/github/${connection}/acme/demo.git`;
     const adv = (connection: string, t: string) =>
       runtime.fetch(
-        new Request("https://oc.example" + path(connection) + "/info/refs?service=git-upload-pack", {
+        new Request("https://oc.example/connector" + path(connection) + "/info/refs?service=git-upload-pack", {
           headers: { authorization: `Bearer ${t}` },
         }),
       );
@@ -167,23 +173,48 @@ it("streams real git clone, push and fetch over a scoped runtime route to a TLS 
     expect((await adv(otherScope, token)).status).toBe(403);
     expect((await adv(otherScope, await mint(["github", "github-git"], [otherScope]))).status).toBe(404);
     expect(upstreamCalls).toBe(0);
-    const remote = base + path(id);
+    const writeToken = await mint(["github", "github-git", "github-git-push"], [id]);
+    for (const restricted of [token, await mint(["*", "github-git"], [id])]) {
+      for (const discovery of [true, false]) {
+        const url =
+          "https://oc.example/connector" +
+          path(id) +
+          (discovery ? "/info/refs?service=git-receive-pack" : "/git-receive-pack");
+        const response = await runtime.fetch(
+          new Request(url, {
+            method: discovery ? "GET" : "POST",
+            headers: {
+              "authorization": `Bearer ${restricted}`,
+              "content-type": "application/x-git-receive-pack-request",
+            },
+            body: discovery ? undefined : "0000",
+          }),
+        );
+        expect(response.status).toBe(403);
+      }
+    }
+    expect(upstreamCalls).toBe(0);
+    const remote = base + "/connector" + path(id).replace("/acme/demo.git", "/old/former.git");
+    const writeAuth = ["-c", `http.extraHeader=Authorization: Bearer ${writeToken}`];
     const auth = ["-c", `http.extraHeader=Authorization: Bearer ${token}`];
     await git([...auth, "clone", remote, "writer"]);
     const binary = randomBytes(256 * 1024);
     await writeFile(join(root, "writer", "blob"), binary);
     await git(["-C", "writer", "add", "blob"]);
     await git(["-C", "writer", "commit", "-m", "binary"]);
-    await git([...auth, "-C", "writer", "push", "origin", "HEAD:refs/heads/main"]);
+    await git([...writeAuth, "-C", "writer", "push", "origin", "HEAD:refs/heads/main"]);
     await git([...auth, "clone", remote, "reader"]);
     expect((await readFile(join(root, "reader", "blob"))).equals(binary)).toBe(true);
     await git(["-C", "writer", "commit", "--allow-empty", "-m", "next"]);
-    await git([...auth, "-C", "writer", "push", "origin", "HEAD:refs/heads/main"]);
+    await git([...writeAuth, "-C", "writer", "push", "origin", "HEAD:refs/heads/main"]);
     await git([...auth, "-C", "reader", "fetch", "origin"]);
     expect((await git(["-C", "reader", "rev-parse", "origin/main"])).stdout).toBe(
       (await git(["-C", "writer", "rev-parse", "HEAD"])).stdout,
     );
-    expect(upstreamCalls).toBeGreaterThan(3);
+    expect(redirected).toEqual(new Set(["?service=git-upload-pack", "?service=git-receive-pack"]));
+    const before = upstreamCalls;
+    await expect(git([...auth, "-C", "writer", "push", "origin", "HEAD:refs/heads/denied"])).rejects.toThrow();
+    expect(upstreamCalls).toBe(before);
   } finally {
     vi.unstubAllGlobals();
     server.close();

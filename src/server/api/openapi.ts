@@ -534,9 +534,9 @@ export function createOpenApiDocument(options: OpenApiDocumentOptions = {}): Ope
     "/api/files/{fileId}": createTransitFilePath(),
     "/v1/actions/{actionId}": runPath,
     "/v1/proxy/{service}": createProxyPath(),
-    "/v1/git/github/{connection}/{owner}/{repo}/info/refs": gitPath("info/refs"),
-    "/v1/git/github/{connection}/{owner}/{repo}/git-upload-pack": gitPath("git-upload-pack"),
-    "/v1/git/github/{connection}/{owner}/{repo}/git-receive-pack": gitPath("git-receive-pack"),
+    "/v1/git/{service}/{connection}/{owner}/{repo}/info/refs": gitPath("info/refs"),
+    "/v1/git/{service}/{connection}/{owner}/{repo}/git-upload-pack": gitPath("git-upload-pack"),
+    "/v1/git/{service}/{connection}/{owner}/{repo}/git-receive-pack": gitPath("git-receive-pack"),
     "/v1/providers/{service}/trigger-permissions": runtimeGetOperation(
       "Triggers",
       "Read provider-native Trigger permission guidance.",
@@ -1934,7 +1934,7 @@ function gitPath(operation: "info/refs" | "git-upload-pack" | "git-receive-pack"
   const discovery = operation === "info/refs";
   const binary = { schema: { type: "string", format: "binary" } };
   return {
-    parameters: ["connection", "owner", "repo"].map((name) => ({
+    parameters: ["service", "connection", "owner", "repo"].map((name) => ({
       in: "path",
       name,
       required: true,
@@ -1942,9 +1942,9 @@ function gitPath(operation: "info/refs" | "git-upload-pack" | "git-receive-pack"
     })),
     [discovery ? "get" : "post"]: {
       tags: ["Proxy"],
-      summary: `GitHub smart HTTP: ${operation}`,
+      summary: `Git smart HTTP: ${operation}`,
       description:
-        "Requires the github and github-git runtime grants and the selected local GitHub connection ID; connections authorized through SaaS answer 501. The repository name includes .git. Streams up to 1 GiB per direction and stops after 120 seconds without data. When a repository was renamed, discovery answers with a redirect to its new gateway path; no other redirect target is followed or exposed.",
+        "Requires a provider that supports Git, its proxy permission, an explicit <service>-git grant and a local connection ID in allowedConnections; connections authorized through SaaS answer 501. The repository name includes .git. Both receive-pack discovery and push additionally require the explicit <service>-git-push grant. GitHub is currently the only implementation. These grants do not limit REST writes. Streams up to 1 GiB per direction and stops after 120 seconds without data. When a repository was renamed, discovery answers with a redirect to its new gateway path; no other redirect target is followed or exposed.",
       parameters: discovery
         ? [
             {
@@ -1974,6 +1974,7 @@ function gitPath(operation: "info/refs" | "git-upload-pack" | "git-receive-pack"
           headers: { Location: { schema: { type: "string" } } },
         },
         400: { description: "Invalid Git request or caller cancellation before response" },
+        429: { description: "Provider dispatch denied before the request was sent" },
         501: { description: "SaaS connections are not supported" },
         502: { description: "Upstream transfer failed or returned an invalid Git response" },
         403: { description: "Missing Git or connection grant" },
