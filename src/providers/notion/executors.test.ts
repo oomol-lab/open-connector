@@ -620,10 +620,7 @@ describe("notion path encoding and abort signal handling", () => {
     vi.stubGlobal("fetch", fetcher);
     try {
       const ctx = contextFor(grant(userGrant()));
-      await executors["notion.retrieve_page_property"]!(
-        { pageId: "../secret?x=1", propertyId: "a/b%3D;c#d" },
-        ctx,
-      );
+      await executors["notion.retrieve_page_property"]!({ pageId: "../secret?x=1", propertyId: "a/b%3D;c#d" }, ctx);
       await executors["notion.retrieve_block"]!({ blockId: "blk/1?foo=bar" }, ctx);
       await executors["notion.retrieve_user"]!({ userId: "usr/1#frag" }, ctx);
       await executors["notion.retrieve_database"]!({ databaseId: "db/../admin" }, ctx);

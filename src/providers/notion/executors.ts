@@ -452,12 +452,7 @@ async function notionRetrievePage(
  * and retrying it against a second endpoint would only double the cost and
  * blur the error.
  */
-async function notionLastEditedTime(
-  id: string,
-  accessToken: string,
-  fetcher: typeof fetch,
-  signal?: AbortSignal,
-) {
+async function notionLastEditedTime(id: string, accessToken: string, fetcher: typeof fetch, signal?: AbortSignal) {
   const encodedId = encodePathSegment(id);
   for (const path of [`/pages/${encodedId}`, `/blocks/${encodedId}`]) {
     let object: NotionObject;
