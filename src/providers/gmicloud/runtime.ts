@@ -20,6 +20,8 @@ import {
 } from "../provider-runtime.ts";
 
 export const gmicloudApiBaseUrl = "https://api.gmi-serving.com/v1";
+/** A non-streaming completion can take far longer than the shared 30-second budget. */
+export const gmicloudInferenceTimeoutMs = 300_000;
 /** The video API is documented on the console host, with the same Bearer API key. */
 const gmicloudVideoApiBaseUrl = "https://console.gmicloud.ai/api/v1/ie/requestqueue/apikey";
 
@@ -30,6 +32,7 @@ interface GmicloudRequestOptions {
   /** Sent as a JSON POST when present; the request is a GET otherwise. */
   body?: Record<string, unknown>;
   mode?: "validate" | "execute";
+  timeoutMs?: number;
   context: ApiKeyProviderContext;
 }
 
@@ -73,7 +76,12 @@ async function createChatCompletion(input: Record<string, unknown>, context: Api
     throw providerInputError("stream=true is not supported by connector actions");
   }
   const completion = requiredResponseRecord(
-    await gmicloudRequest({ url: `${gmicloudApiBaseUrl}/chat/completions`, body: input, context }),
+    await gmicloudRequest({
+      url: `${gmicloudApiBaseUrl}/chat/completions`,
+      body: input,
+      timeoutMs: gmicloudInferenceTimeoutMs,
+      context,
+    }),
     "GMI Cloud chat completion",
   );
   if (!Array.isArray(completion.choices)) {
@@ -121,10 +129,11 @@ function readVideoRequest(value: unknown): Record<string, unknown> {
 }
 
 async function gmicloudRequest(options: GmicloudRequestOptions): Promise<unknown> {
-  return runProviderRequest({ label: "GMI Cloud", signal: options.context.signal }, async (signal) => {
+  const { context, timeoutMs } = options;
+  return runProviderRequest({ label: "GMI Cloud", signal: context.signal, timeoutMs }, async (signal) => {
     const headers = new Headers({
       "accept": "application/json",
-      "authorization": `Bearer ${options.context.apiKey}`,
+      "authorization": `Bearer ${context.apiKey}`,
       "user-agent": providerUserAgent,
     });
     const init: RequestInit = { headers, signal };
@@ -134,7 +143,7 @@ async function gmicloudRequest(options: GmicloudRequestOptions): Promise<unknown
       init.body = JSON.stringify(options.body);
     }
 
-    const response = await options.context.fetcher(options.url, init);
+    const response = await context.fetcher(options.url, init);
     if (!response.ok) {
       const payload = await readProviderErrorBody(response, "GMI Cloud", signal);
       throw mapGmicloudError(response, payload, options.mode ?? "execute");

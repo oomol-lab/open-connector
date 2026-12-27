@@ -71,7 +71,7 @@ export const gmicloudActions: ActionDefinition[] = [
   }),
   defineProviderAction(service, {
     name: "create_chat_completion",
-    operationType: "write",
+    operationType: "read",
     description: "Create a non-streaming GMI Cloud chat completion, optionally with tool calling.",
     inputSchema: chatCompletionInputSchema,
     outputSchema: s.looseRequiredObject("The chat completion.", {
@@ -108,7 +108,7 @@ export const gmicloudActions: ActionDefinition[] = [
     followUpActions: [videoLifecycle.statusActionId],
     operationType: "write",
     description:
-      "Queue an asynchronous GMI Cloud video request, which may be billed. Poll get_video_request with the returned request_id for the status and result.",
+      "Queue an asynchronous GMI Cloud video request, which may be billed. Poll get_video_request, passing the returned request_id as requestId, for the status and result.",
     inputSchema: s.requiredObject("The video request.", {
       model: videoModelIdSchema,
       payload: s.looseObject("The model parameters listed by get_video_model, such as prompt."),

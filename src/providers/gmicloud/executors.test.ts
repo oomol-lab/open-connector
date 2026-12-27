@@ -20,6 +20,7 @@ const videoRoot = "https://console.gmicloud.ai/api/v1/ie/requestqueue/apikey";
 
 afterEach(() => {
   setDefaultGuardedFetchDnsLookup(undefined);
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -61,6 +62,33 @@ describe("gmicloud executors", () => {
     expect(await calls[1]!.json()).toEqual(input);
     expect(models).toMatchObject({ ok: true, output: { data: [{ id: "deepseek-ai/DeepSeek-R1" }] } });
     expect(completion).toMatchObject({ ok: true, output: { choices: [{ message: { tool_calls: [toolCall] } }] } });
+  });
+
+  it("waits longer than 30 seconds for a chat completion, directly and through the proxy", async () => {
+    vi.useFakeTimers();
+    setDefaultGuardedFetchDnsLookup(async () => [{ address: "93.184.216.34", family: 4 }]);
+    vi.stubGlobal(
+      "fetch",
+      (_url: RequestInfo | URL, init?: RequestInit) =>
+        new Promise<Response>((resolve, reject) => {
+          const timer = setTimeout(() => resolve(Response.json({ choices: [] })), 60_000);
+          init?.signal?.addEventListener("abort", () => {
+            clearTimeout(timer);
+            reject(new DOMException("aborted", "AbortError"));
+          });
+        }),
+    );
+    const body = { model: "m", messages: [{ role: "user", content: "Hi" }] };
+
+    const direct = expect(executors["gmicloud.create_chat_completion"]!(body, context)).resolves.toMatchObject({
+      ok: true,
+    });
+    const proxied = expect(
+      proxy({ endpoint: "/chat/completions", method: "POST", body }, context),
+    ).resolves.toMatchObject({ ok: true });
+
+    await vi.advanceTimersByTimeAsync(60_000);
+    await Promise.all([direct, proxied]);
   });
 
   it("rejects streaming without calling GMI Cloud", async () => {
