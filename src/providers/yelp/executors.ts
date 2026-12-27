@@ -4,7 +4,16 @@ import type { ProviderActionHandlers, ApiKeyProviderContext, ProviderRuntimeHand
 import { compactObject, optionalBoolean, optionalNumber, optionalRecord, optionalString } from "../../core/cast.ts";
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
-import { providerUserAgent, ProviderRequestError } from "../provider-runtime.ts";
+import {
+  encodeNonDotPathSegment,
+  parseProviderJsonBodyText,
+  providerUserAgent,
+  ProviderRequestError,
+  readProviderErrorBody,
+  readProviderTextBody,
+  runProviderRequest,
+  withRetryAfterSeconds,
+} from "../provider-runtime.ts";
 
 const service = "yelp";
 const yelpApiBaseUrl = "https://api.yelp.com";
@@ -62,7 +71,7 @@ const yelpActionHandlers: ProviderActionHandlers<"yelp", YelpActionHandler> = {
   async get_business_details(input, context) {
     const businessId = requireInputString(input.businessId, "businessId");
     const payload = await requestYelpJson({
-      path: `/v3/businesses/${encodeURIComponent(businessId)}`,
+      path: `/v3/businesses/${encodeNonDotPathSegment(businessId)}`,
       query: compactObject({
         locale: optionalString(input.locale),
       }),
@@ -122,28 +131,22 @@ async function requestYelpJson(input: {
   context: ApiKeyProviderContext;
   phase: "validate" | "execute";
 }): Promise<unknown> {
-  let response: Response;
-  let payload: unknown;
-  try {
-    response = await input.context.fetcher(buildYelpUrl(input.path, input.query), {
+  return runProviderRequest({ label: "Yelp", signal: input.context.signal }, async (signal) => {
+    const response = await input.context.fetcher(buildYelpUrl(input.path, input.query), {
       method: "GET",
       headers: yelpHeaders(input.context.apiKey),
-      signal: input.context.signal,
+      signal,
     });
-    payload = await readYelpPayload(response);
-  } catch (error) {
-    if (error instanceof ProviderRequestError) {
-      throw error;
+    if (!response.ok) {
+      const payload = await readProviderErrorBody(response, "Yelp", signal);
+      throw createYelpError(response, payload, input.phase);
     }
-    throw new ProviderRequestError(
-      502,
-      error instanceof Error ? `Yelp request failed: ${error.message}` : "Yelp request failed",
-    );
-  }
-  if (!response.ok) {
-    throw createYelpError(response, payload, input.phase);
-  }
-  return payload;
+    const text = await readProviderTextBody(response, "Yelp response", undefined, signal);
+    return parseProviderJsonBodyText(text, {
+      emptyBody: {},
+      invalidJsonMessage: "Yelp returned invalid JSON",
+    });
+  });
 }
 
 function buildYelpUrl(path: string, query: Record<string, YelpQueryValue>): string {
@@ -164,31 +167,19 @@ function yelpHeaders(apiKey: string): Headers {
   });
 }
 
-async function readYelpPayload(response: Response): Promise<unknown> {
-  const contentType = response.headers.get("content-type") ?? "";
-  if (contentType.includes("application/json")) {
-    return response.json() as Promise<unknown>;
-  }
-  const text = await response.text();
-  if (!text) {
-    return {};
-  }
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return { error: { description: text } };
-  }
-}
-
 function createYelpError(response: Response, payload: unknown, phase: "validate" | "execute"): ProviderRequestError {
   const message = readYelpMessage(payload) ?? `Yelp request failed with ${response.status}`;
+  const details = withRetryAfterSeconds(response, payload);
   if (phase === "validate" && (response.status === 401 || response.status === 403)) {
-    return new ProviderRequestError(400, message, payload);
+    return new ProviderRequestError(400, message, details);
   }
-  return new ProviderRequestError(response.status, message, payload);
+  return new ProviderRequestError(response.status, message, details);
 }
 
 function readYelpMessage(payload: unknown): string | undefined {
+  if (typeof payload === "string") {
+    return optionalString(payload);
+  }
   const record = optionalRecord(payload);
   const errorRecord = optionalRecord(record?.error);
   return (
