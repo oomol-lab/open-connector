@@ -103,7 +103,6 @@ export const looplingActions: ActionDefinition[] = [
     outputSchema: s.requiredObject("The uploaded image.", {
       file: s.looseRequiredObject("The file as loopling keeps it.", {
         id: s.nonEmptyString("The file id, such as file_0b7c6f1e2d4a4e8b9c3f5a1d7e2b8c40."),
-        expires_at: s.string("When the file is deleted. Using the file in a video moves this later."),
       }),
     }),
   }),
@@ -111,7 +110,7 @@ export const looplingActions: ActionDefinition[] = [
     name: "create_video",
     operationType: "write",
     description:
-      "Start a loopling video from a text prompt, or from a first frame image and a prompt, and return it queued. The video is billed. Poll get_video with its id every 5 seconds or slower until the status is final, and keep polling until a minute past deadline_at: a video that is no longer polled is still made and charged. Each request is tagged with the client name open-connector.",
+      "Start a loopling video from a text prompt, or from a first frame image and a prompt, and return it queued. The video is billed. Poll get_video with its id until the status is final, every 5 seconds or slower, and no more often than a tenth of estimated_seconds when the video carries it. Keep polling until a minute past deadline_at: a video that is no longer polled is still made and charged. Each request is tagged with the client name open-connector.",
     followUpActions: ["loopling.get_video"],
     asyncLifecycle: videoLifecycle,
     inputSchema: s.object(
@@ -139,11 +138,11 @@ export const looplingActions: ActionDefinition[] = [
           "The image the video ends on: a public URL, or a file id from upload_image. Requires firstFrameUrl.",
         ),
         idempotencyKey: s.string(
-          "A key that makes the request safe to repeat: the same key with the same input returns the same video, even one that failed, so use a new key to try again after a failure. When omitted, a random key is used, and an error with an unknown outcome names it.",
+          "A key that makes the request safe to repeat: the same key with the same input returns the same video, even one that failed, so use a new key to try again after a failure. When omitted, a random key is used, and an error with an unknown outcome names it. Pass your own key if you may cancel the call, because a cancelled call names none.",
           { pattern: "^[A-Za-z0-9._:-]{1,128}$" },
         ),
       },
-      { required: ["model", "prompt", "duration"] },
+      { required: ["model", "prompt", "duration"], dependentRequired: { lastFrameUrl: ["firstFrameUrl"] } },
     ),
     outputSchema: videoOutput,
   }),

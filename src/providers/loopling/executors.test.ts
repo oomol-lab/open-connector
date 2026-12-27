@@ -259,30 +259,13 @@ describe("loopling.list_models", () => {
 describe("loopling.upload_image", () => {
   it("uploads a transit file as the multipart part named file", async () => {
     const calls = stubFetch(() =>
-      Response.json(
-        { id: "file_1", object: "file", kind: "image", expires_at: "2026-12-30T00:00:00Z" },
-        { status: 201 },
-      ),
+      Response.json({ id: "file_1", object: "file", kind: "image", expires_at: null }, { status: 201 }),
     );
     const image = new File([new Uint8Array([1, 2, 3])], "frame.png", { type: "image/png" });
 
     const result = await executors["loopling.upload_image"]!(
       { file: { fileId: "transit_1" } },
-      {
-        ...context,
-        transitFiles: {
-          maxBytes: 1024,
-          async create() {
-            throw new Error("not used");
-          },
-          async delete() {
-            throw new Error("not used");
-          },
-          async read(fileId) {
-            return { fileId, file: image, name: image.name, mimeType: image.type, sizeBytes: image.size };
-          },
-        },
-      },
+      { ...context, transitFiles: transitFilesWith(image) },
     );
 
     expect(result).toMatchObject({ ok: true, output: { file: { id: "file_1" } } });
@@ -291,6 +274,34 @@ describe("loopling.upload_image", () => {
     const part = (await calls[0]!.formData()).get("file") as File;
     expect([part.name, part.type, part.size]).toEqual(["frame.png", "image/png", 3]);
   });
+
+  it("refuses an image over 20 MiB without sending it", async () => {
+    const calls = stubFetch(() => Response.json({}, { status: 201 }));
+    const image = new File([new Uint8Array([1, 2, 3])], "frame.png", { type: "image/png" });
+
+    const result = await executors["loopling.upload_image"]!(
+      { file: { fileId: "transit_1" } },
+      { ...context, transitFiles: transitFilesWith(image, 20 * 1024 * 1024 + 1) },
+    );
+
+    expect(result).toMatchObject({ ok: false, error: { message: "loopling accepts images up to 20 MiB." } });
+    expect(calls).toHaveLength(0);
+  });
+
+  function transitFilesWith(file: File, sizeBytes = file.size): NonNullable<ExecutionContext["transitFiles"]> {
+    return {
+      maxBytes: 100 * 1024 * 1024,
+      async create() {
+        throw new Error("not used");
+      },
+      async delete() {
+        throw new Error("not used");
+      },
+      async read(fileId) {
+        return { fileId, file, name: file.name, mimeType: file.type, sizeBytes };
+      },
+    };
+  }
 });
 
 describe("loopling credentials", () => {

@@ -33,6 +33,7 @@ const accountPath = "/me";
 // loopling reads the frame images, for up to 60 seconds, before it answers a submission.
 const createVideoTimeoutMs = 90_000;
 const uploadTimeoutMs = 120_000;
+const maxImageBytes = 20 * 1024 * 1024;
 
 type LooplingActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
@@ -148,6 +149,9 @@ function summarizeModel(model: Record<string, unknown>): Record<string, unknown>
 
 async function uploadImage(input: Record<string, unknown>, context: ApiKeyProviderContext): Promise<unknown> {
   const image = await readTransitFileInput(input.file, context);
+  if (image.sizeBytes > maxImageBytes) {
+    throw new ProviderRequestError(413, "loopling accepts images up to 20 MiB.");
+  }
   const body = new FormData();
   body.set("file", image.file, image.name);
   const file = requiredResponseRecord(
@@ -155,7 +159,6 @@ async function uploadImage(input: Record<string, unknown>, context: ApiKeyProvid
     "loopling file response",
   );
   requiredResponseString(file.id, "loopling file id");
-  requiredResponseString(file.expires_at, "loopling file expires_at");
   return { file };
 }
 
