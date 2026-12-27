@@ -26,6 +26,7 @@ import {
   ProviderRequestError,
   providerUserAgent,
   requiredInputString,
+  runProviderRequest,
   withRetryAfterSeconds,
 } from "../provider-runtime.ts";
 import { notionDatabasePageEvent } from "./trigger-on-database-page-event.ts";
@@ -47,6 +48,7 @@ interface NotionRequestInput {
 interface NotionActionContext {
   accessToken: string;
   fetcher: typeof fetch;
+  signal?: AbortSignal;
   /**
    * The stored credential's runtime metadata. For an OAuth credential this is
    * the token-exchange response minus its secrets — `workspace_id`, `owner`,
@@ -65,82 +67,82 @@ const notionActionHandlers: ProviderActionHandlers<"notion", NotionActionHandler
     return Promise.resolve(notionGetCurrentUser(context.metadata));
   },
   search(input, context): Promise<unknown> {
-    return notionSearch(input, context.accessToken, context.fetcher);
+    return notionSearch(input, context.accessToken, context.fetcher, context.signal);
   },
   get_page(input, context): Promise<unknown> {
-    return notionGetPage(input, context.accessToken, context.fetcher);
+    return notionGetPage(input, context.accessToken, context.fetcher, context.signal);
   },
   create_page(input, context): Promise<unknown> {
-    return notionCreatePage(input, context.accessToken, context.fetcher);
+    return notionCreatePage(input, context.accessToken, context.fetcher, context.signal);
   },
   update_page(input, context): Promise<unknown> {
-    return notionUpdatePage(input, context.accessToken, context.fetcher);
+    return notionUpdatePage(input, context.accessToken, context.fetcher, context.signal);
   },
   move_page(input, context): Promise<unknown> {
-    return notionMovePage(input, context.accessToken, context.fetcher);
+    return notionMovePage(input, context.accessToken, context.fetcher, context.signal);
   },
   append_block(input, context): Promise<unknown> {
-    return notionAppendBlock(input, context.accessToken, context.fetcher);
+    return notionAppendBlock(input, context.accessToken, context.fetcher, context.signal);
   },
   retrieve_page(input, context): Promise<unknown> {
-    return notionRetrievePage(input, context.accessToken, context.fetcher);
+    return notionRetrievePage(input, context.accessToken, context.fetcher, context.signal);
   },
   retrieve_page_markdown(input, context): Promise<unknown> {
-    return notionRetrievePageMarkdown(input, context.accessToken, context.fetcher);
+    return notionRetrievePageMarkdown(input, context.accessToken, context.fetcher, context.signal);
   },
   update_page_markdown(input, context): Promise<unknown> {
-    return notionUpdatePageMarkdown(input, context.accessToken, context.fetcher);
+    return notionUpdatePageMarkdown(input, context.accessToken, context.fetcher, context.signal);
   },
   retrieve_page_property(input, context): Promise<unknown> {
-    return notionRetrievePageProperty(input, context.accessToken, context.fetcher);
+    return notionRetrievePageProperty(input, context.accessToken, context.fetcher, context.signal);
   },
   list_users(input, context): Promise<unknown> {
-    return notionListUsers(input, context.accessToken, context.fetcher);
+    return notionListUsers(input, context.accessToken, context.fetcher, context.signal);
   },
   retrieve_user(input, context): Promise<unknown> {
-    return notionRetrieveUser(input, context.accessToken, context.fetcher);
+    return notionRetrieveUser(input, context.accessToken, context.fetcher, context.signal);
   },
   retrieve_block(input, context): Promise<unknown> {
-    return notionRetrieveBlock(input, context.accessToken, context.fetcher);
+    return notionRetrieveBlock(input, context.accessToken, context.fetcher, context.signal);
   },
   list_block_children(input, context): Promise<unknown> {
-    return notionListBlockChildren(input, context.accessToken, context.fetcher);
+    return notionListBlockChildren(input, context.accessToken, context.fetcher, context.signal);
   },
   append_block_children(input, context): Promise<unknown> {
-    return notionAppendBlockChildren(input, context.accessToken, context.fetcher);
+    return notionAppendBlockChildren(input, context.accessToken, context.fetcher, context.signal);
   },
   update_block(input, context): Promise<unknown> {
-    return notionUpdateBlock(input, context.accessToken, context.fetcher);
+    return notionUpdateBlock(input, context.accessToken, context.fetcher, context.signal);
   },
   delete_block(input, context): Promise<unknown> {
-    return notionDeleteBlock(input, context.accessToken, context.fetcher);
+    return notionDeleteBlock(input, context.accessToken, context.fetcher, context.signal);
   },
   create_database(input, context): Promise<unknown> {
-    return notionCreateDatabase(input, context.accessToken, context.fetcher);
+    return notionCreateDatabase(input, context.accessToken, context.fetcher, context.signal);
   },
   retrieve_database(input, context): Promise<unknown> {
-    return notionRetrieveDatabase(input, context.accessToken, context.fetcher);
+    return notionRetrieveDatabase(input, context.accessToken, context.fetcher, context.signal);
   },
   update_database(input, context): Promise<unknown> {
-    return notionUpdateDatabase(input, context.accessToken, context.fetcher);
+    return notionUpdateDatabase(input, context.accessToken, context.fetcher, context.signal);
   },
   create_data_source(input, context): Promise<unknown> {
-    return notionCreateDataSource(input, context.accessToken, context.fetcher);
+    return notionCreateDataSource(input, context.accessToken, context.fetcher, context.signal);
   },
   retrieve_data_source(input, context): Promise<unknown> {
-    return notionRetrieveDataSource(input, context.accessToken, context.fetcher);
+    return notionRetrieveDataSource(input, context.accessToken, context.fetcher, context.signal);
   },
   update_data_source(input, context): Promise<unknown> {
-    return notionUpdateDataSource(input, context.accessToken, context.fetcher);
+    return notionUpdateDataSource(input, context.accessToken, context.fetcher, context.signal);
   },
   query_data_source(input, context): Promise<unknown> {
-    return notionQueryDataSource(input, context.accessToken, context.fetcher);
+    return notionQueryDataSource(input, context.accessToken, context.fetcher, context.signal);
   },
   list_data_source_templates(input, context): Promise<unknown> {
-    return notionListDataSourceTemplates(input, context.accessToken, context.fetcher);
+    return notionListDataSourceTemplates(input, context.accessToken, context.fetcher, context.signal);
   },
   list_comments(input, context): Promise<unknown> {
-    return notionListComments(input, context.accessToken, context.fetcher);
+    return notionListComments(input, context.accessToken, context.fetcher, context.signal);
   },
   list_views(input, context): Promise<unknown> {
     const databaseId = optionalString(input.databaseId);
@@ -160,6 +162,7 @@ const notionActionHandlers: ProviderActionHandlers<"notion", NotionActionHandler
         },
       },
       context.fetcher,
+      context.signal,
     );
   },
   retrieve_view(input, context): Promise<unknown> {
@@ -167,6 +170,7 @@ const notionActionHandlers: ProviderActionHandlers<"notion", NotionActionHandler
       context.accessToken,
       { path: `/views/${encodePathSegment(requiredInputString(input.viewId, "viewId"))}` },
       context.fetcher,
+      context.signal,
     );
   },
   update_view(input, context): Promise<unknown> {
@@ -184,10 +188,11 @@ const notionActionHandlers: ProviderActionHandlers<"notion", NotionActionHandler
         },
       },
       context.fetcher,
+      context.signal,
     );
   },
   create_comment(input, context): Promise<unknown> {
-    return notionCreateComment(input, context.accessToken, context.fetcher);
+    return notionCreateComment(input, context.accessToken, context.fetcher, context.signal);
   },
 };
 
@@ -202,6 +207,7 @@ export const executors: ProviderExecutors = defineProviderExecutors<NotionAction
     return {
       accessToken: bearerTokenOf(stored),
       fetcher,
+      signal: context.signal,
       metadata: stored && stored.authType !== "no_auth" ? stored.metadata : {},
     };
   },
@@ -245,8 +251,8 @@ export const proxy: ProviderProxyExecutor = async (input, context) => {
 };
 
 export const credentialValidators: CredentialValidators = {
-  async apiKey(input, { fetcher }) {
-    return validateNotionCredential(input.apiKey, fetcher);
+  async apiKey(input, { fetcher, signal }) {
+    return validateNotionCredential(input.apiKey, fetcher, signal);
   },
   /**
    * The profile is the OWNING USER, not the bot.
@@ -259,8 +265,8 @@ export const credentialValidators: CredentialValidators = {
    * already names the human; it is on `input.metadata`. The liveness call
    * still runs, because that is what proves the token works.
    */
-  async oauth2(input, { fetcher }) {
-    const live = await validateNotionCredential(input.accessToken, fetcher);
+  async oauth2(input, { fetcher, signal }) {
+    const live = await validateNotionCredential(input.accessToken, fetcher, signal);
     const owner = grantOwner(input.metadata);
     if (!owner) {
       return live;
@@ -341,11 +347,12 @@ function notionGetCurrentUser(metadata: Record<string, unknown>) {
 async function validateNotionCredential(
   accessToken: string,
   fetcher: typeof fetch,
+  signal?: AbortSignal,
 ): Promise<{
   profile: { accountId: string; displayName: string };
   metadata: Record<string, unknown>;
 }> {
-  const profile = await fetchNotionCurrentAccount(accessToken, fetcher);
+  const profile = await fetchNotionCurrentAccount(accessToken, fetcher, signal);
   return {
     profile: {
       accountId: profile.providerAccountId,
@@ -355,27 +362,35 @@ async function validateNotionCredential(
   };
 }
 
-async function fetchNotionCurrentAccount(accessToken: string, fetcher: typeof fetch) {
-  const response = await fetcher("https://api.notion.com/v1/users/me", {
-    headers: buildNotionHeaders(accessToken, "/users/me", false),
+async function fetchNotionCurrentAccount(accessToken: string, fetcher: typeof fetch, signal?: AbortSignal) {
+  return runProviderRequest({ label: "Notion", signal }, async (requestSignal) => {
+    const response = await fetcher("https://api.notion.com/v1/users/me", {
+      headers: buildNotionHeaders(accessToken, "/users/me", false),
+      signal: requestSignal,
+    });
+
+    await assertNotionResponse(response);
+    const payload = (await response.json()) as {
+      id: string;
+      name?: string;
+      bot?: { workspace_name?: string };
+      workspace_name?: string;
+    };
+
+    return {
+      providerAccountId: payload.id,
+      accountLabel: payload.bot?.workspace_name ?? payload.name ?? payload.workspace_name ?? payload.id,
+      providerMetadata: payload as Record<string, unknown>,
+    };
   });
-
-  await assertNotionResponse(response);
-  const payload = (await response.json()) as {
-    id: string;
-    name?: string;
-    bot?: { workspace_name?: string };
-    workspace_name?: string;
-  };
-
-  return {
-    providerAccountId: payload.id,
-    accountLabel: payload.bot?.workspace_name ?? payload.name ?? payload.workspace_name ?? payload.id,
-    providerMetadata: payload as Record<string, unknown>,
-  };
 }
 
-async function notionSearch(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function notionSearch(
+  input: Record<string, unknown>,
+  accessToken: string,
+  fetcher: typeof fetch,
+  signal?: AbortSignal,
+) {
   const payload = await notionRequest<NotionObject>(
     accessToken,
     {
@@ -395,19 +410,26 @@ async function notionSearch(input: Record<string, unknown>, accessToken: string,
       }),
     },
     fetcher,
+    signal,
   );
 
   return payload ?? {};
 }
 
-async function notionRetrievePage(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function notionRetrievePage(
+  input: Record<string, unknown>,
+  accessToken: string,
+  fetcher: typeof fetch,
+  signal?: AbortSignal,
+) {
   const pageId = String(input.pageId);
   const page = await notionRequest<NotionObject>(
     accessToken,
     {
-      path: `/pages/${pageId}`,
+      path: `/pages/${encodePathSegment(pageId)}`,
     },
     fetcher,
+    signal,
   );
 
   return page ?? {};
@@ -430,11 +452,17 @@ async function notionRetrievePage(input: Record<string, unknown>, accessToken: s
  * and retrying it against a second endpoint would only double the cost and
  * blur the error.
  */
-async function notionLastEditedTime(id: string, accessToken: string, fetcher: typeof fetch) {
-  for (const path of [`/pages/${id}`, `/blocks/${id}`]) {
+async function notionLastEditedTime(
+  id: string,
+  accessToken: string,
+  fetcher: typeof fetch,
+  signal?: AbortSignal,
+) {
+  const encodedId = encodePathSegment(id);
+  for (const path of [`/pages/${encodedId}`, `/blocks/${encodedId}`]) {
     let object: NotionObject;
     try {
-      object = (await notionRequest<NotionObject>(accessToken, { path }, fetcher)) ?? {};
+      object = (await notionRequest<NotionObject>(accessToken, { path }, fetcher, signal)) ?? {};
     } catch (error) {
       if (error instanceof ProviderRequestError && error.status === 404 && !path.startsWith("/blocks/")) {
         continue;
@@ -472,20 +500,26 @@ async function notionLastEditedTime(id: string, accessToken: string, fetcher: ty
  * undashed in its own body, and a consumer joining rows to bindings needs the
  * spelling it asked with.
  */
-async function notionRetrievePageMarkdown(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function notionRetrievePageMarkdown(
+  input: Record<string, unknown>,
+  accessToken: string,
+  fetcher: typeof fetch,
+  signal?: AbortSignal,
+) {
   const pageId = String(input.pageId);
-  const lastEditedTime = await notionLastEditedTime(pageId, accessToken, fetcher);
+  const lastEditedTime = await notionLastEditedTime(pageId, accessToken, fetcher, signal);
   const rendered =
     (await notionRequest<NotionObject>(
       accessToken,
       {
-        path: `/pages/${pageId}/markdown`,
+        path: `/pages/${encodePathSegment(pageId)}/markdown`,
         query: compactQuery({
           include_transcript:
             typeof input.includeTranscript === "boolean" ? String(input.includeTranscript) : undefined,
         }),
       },
       fetcher,
+      signal,
     )) ?? {};
 
   return {
@@ -500,38 +534,55 @@ async function notionRetrievePageMarkdown(input: Record<string, unknown>, access
   };
 }
 
-async function notionRetrievePageProperty(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function notionRetrievePageProperty(
+  input: Record<string, unknown>,
+  accessToken: string,
+  fetcher: typeof fetch,
+  signal?: AbortSignal,
+) {
   const payload = await notionRequest<NotionObject>(
     accessToken,
     {
-      path: `/pages/${String(input.pageId)}/properties/${String(input.propertyId)}`,
+      path: `/pages/${encodePathSegment(String(input.pageId))}/properties/${encodePathSegment(String(input.propertyId))}`,
       query: compactQuery({
         page_size: asNumber(input.pageSize),
         start_cursor: asNonEmptyString(input.startCursor),
       }),
     },
     fetcher,
+    signal,
   );
 
   return payload ?? {};
 }
 
-async function notionUpdatePageMarkdown(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function notionUpdatePageMarkdown(
+  input: Record<string, unknown>,
+  accessToken: string,
+  fetcher: typeof fetch,
+  signal?: AbortSignal,
+) {
   const pageId = String(input.pageId);
   const payload = await notionRequest<NotionObject>(
     accessToken,
     {
       method: "PATCH",
-      path: `/pages/${pageId}/markdown`,
+      path: `/pages/${encodePathSegment(pageId)}/markdown`,
       body: buildUpdatePageMarkdownBody(input),
     },
     fetcher,
+    signal,
   );
 
   return payload ?? {};
 }
 
-async function notionCreatePage(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function notionCreatePage(
+  input: Record<string, unknown>,
+  accessToken: string,
+  fetcher: typeof fetch,
+  signal?: AbortSignal,
+) {
   const payload = await notionRequest<NotionObject>(
     accessToken,
     {
@@ -540,28 +591,40 @@ async function notionCreatePage(input: Record<string, unknown>, accessToken: str
       body: buildCreatePageBody(input),
     },
     fetcher,
+    signal,
   );
 
   return payload ?? {};
 }
 
-async function notionMovePage(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function notionMovePage(
+  input: Record<string, unknown>,
+  accessToken: string,
+  fetcher: typeof fetch,
+  signal?: AbortSignal,
+) {
   const payload = await notionRequest<NotionObject>(
     accessToken,
     {
       method: "POST",
-      path: `/pages/${String(input.pageId)}/move`,
+      path: `/pages/${encodePathSegment(String(input.pageId))}/move`,
       body: {
         parent: asObject(input.parent),
       },
     },
     fetcher,
+    signal,
   );
 
   return payload ?? {};
 }
 
-async function notionUpdatePage(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function notionUpdatePage(
+  input: Record<string, unknown>,
+  accessToken: string,
+  fetcher: typeof fetch,
+  signal?: AbortSignal,
+) {
   const pageId = String(input.pageId);
   const properties = asObject(input.properties);
   const nextProperties =
@@ -585,20 +648,26 @@ async function notionUpdatePage(input: Record<string, unknown>, accessToken: str
     accessToken,
     {
       method: "PATCH",
-      path: `/pages/${pageId}`,
+      path: `/pages/${encodePathSegment(pageId)}`,
       body,
     },
     fetcher,
+    signal,
   );
 
   return payload ?? {};
 }
 
-async function notionGetPage(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function notionGetPage(
+  input: Record<string, unknown>,
+  accessToken: string,
+  fetcher: typeof fetch,
+  signal?: AbortSignal,
+) {
   const pageId = String(input.pageId);
   const [page, blockChildren] = await Promise.all([
-    notionRetrievePage({ pageId }, accessToken, fetcher),
-    notionListBlockChildren({ blockId: pageId }, accessToken, fetcher),
+    notionRetrievePage({ pageId }, accessToken, fetcher, signal),
+    notionListBlockChildren({ blockId: pageId }, accessToken, fetcher, signal),
   ]);
 
   return {
@@ -607,19 +676,30 @@ async function notionGetPage(input: Record<string, unknown>, accessToken: string
   };
 }
 
-async function notionRetrieveBlock(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function notionRetrieveBlock(
+  input: Record<string, unknown>,
+  accessToken: string,
+  fetcher: typeof fetch,
+  signal?: AbortSignal,
+) {
   const payload = await notionRequest<NotionObject>(
     accessToken,
     {
-      path: `/blocks/${String(input.blockId)}`,
+      path: `/blocks/${encodePathSegment(String(input.blockId))}`,
     },
     fetcher,
+    signal,
   );
 
   return payload ?? {};
 }
 
-async function notionListUsers(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function notionListUsers(
+  input: Record<string, unknown>,
+  accessToken: string,
+  fetcher: typeof fetch,
+  signal?: AbortSignal,
+) {
   const payload = await notionRequest<NotionObject>(
     accessToken,
     {
@@ -630,88 +710,124 @@ async function notionListUsers(input: Record<string, unknown>, accessToken: stri
       }),
     },
     fetcher,
+    signal,
   );
 
   return payload ?? {};
 }
 
-async function notionRetrieveUser(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function notionRetrieveUser(
+  input: Record<string, unknown>,
+  accessToken: string,
+  fetcher: typeof fetch,
+  signal?: AbortSignal,
+) {
   const payload = await notionRequest<NotionObject>(
     accessToken,
     {
-      path: `/users/${String(input.userId)}`,
+      path: `/users/${encodePathSegment(String(input.userId))}`,
     },
     fetcher,
+    signal,
   );
 
   return payload ?? {};
 }
 
-async function notionListBlockChildren(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function notionListBlockChildren(
+  input: Record<string, unknown>,
+  accessToken: string,
+  fetcher: typeof fetch,
+  signal?: AbortSignal,
+) {
   const payload = await notionRequest<NotionObject>(
     accessToken,
     {
-      path: `/blocks/${String(input.blockId)}/children`,
+      path: `/blocks/${encodePathSegment(String(input.blockId))}/children`,
       query: compactQuery({
         page_size: asNumber(input.pageSize),
         start_cursor: asNonEmptyString(input.startCursor),
       }),
     },
     fetcher,
+    signal,
   );
 
   return payload ?? {};
 }
 
-async function notionAppendBlockChildren(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function notionAppendBlockChildren(
+  input: Record<string, unknown>,
+  accessToken: string,
+  fetcher: typeof fetch,
+  signal?: AbortSignal,
+) {
   const payload = await notionRequest<NotionObject>(
     accessToken,
     {
       method: "PATCH",
-      path: `/blocks/${String(input.blockId)}/children`,
+      path: `/blocks/${encodePathSegment(String(input.blockId))}/children`,
       body: compactObject({
         children: Array.isArray(input.children) ? input.children : [],
         position: asObject(input.position),
       }),
     },
     fetcher,
+    signal,
   );
 
   return payload ?? {};
 }
 
-async function notionUpdateBlock(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function notionUpdateBlock(
+  input: Record<string, unknown>,
+  accessToken: string,
+  fetcher: typeof fetch,
+  signal?: AbortSignal,
+) {
   const { blockId, ...rest } = input;
   const payload = await notionRequest<NotionObject>(
     accessToken,
     {
       method: "PATCH",
-      path: `/blocks/${String(blockId)}`,
+      path: `/blocks/${encodePathSegment(String(blockId))}`,
       body: compactObject({
         ...rest,
         in_trash: typeof input.in_trash === "boolean" ? input.in_trash : undefined,
       }),
     },
     fetcher,
+    signal,
   );
 
   return payload ?? {};
 }
 
-async function notionDeleteBlock(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function notionDeleteBlock(
+  input: Record<string, unknown>,
+  accessToken: string,
+  fetcher: typeof fetch,
+  signal?: AbortSignal,
+) {
   const payload = await notionRequest<NotionObject>(
     accessToken,
     {
       method: "DELETE",
-      path: `/blocks/${String(input.blockId)}`,
+      path: `/blocks/${encodePathSegment(String(input.blockId))}`,
     },
     fetcher,
+    signal,
   );
 
   return payload ?? {};
 }
 
-async function notionAppendBlock(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function notionAppendBlock(
+  input: Record<string, unknown>,
+  accessToken: string,
+  fetcher: typeof fetch,
+  signal?: AbortSignal,
+) {
   const payload = await notionAppendBlockChildren(
     {
       blockId: String(input.pageId),
@@ -732,12 +848,18 @@ async function notionAppendBlock(input: Record<string, unknown>, accessToken: st
     },
     accessToken,
     fetcher,
+    signal,
   );
 
   return payload;
 }
 
-async function notionCreateDatabase(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function notionCreateDatabase(
+  input: Record<string, unknown>,
+  accessToken: string,
+  fetcher: typeof fetch,
+  signal?: AbortSignal,
+) {
   const payload = await notionRequest<NotionObject>(
     accessToken,
     {
@@ -754,29 +876,41 @@ async function notionCreateDatabase(input: Record<string, unknown>, accessToken:
       }),
     },
     fetcher,
+    signal,
   );
 
   return payload ?? {};
 }
 
-async function notionRetrieveDatabase(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function notionRetrieveDatabase(
+  input: Record<string, unknown>,
+  accessToken: string,
+  fetcher: typeof fetch,
+  signal?: AbortSignal,
+) {
   const payload = await notionRequest<NotionObject>(
     accessToken,
     {
-      path: `/databases/${String(input.databaseId)}`,
+      path: `/databases/${encodePathSegment(String(input.databaseId))}`,
     },
     fetcher,
+    signal,
   );
 
   return payload ?? {};
 }
 
-async function notionUpdateDatabase(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function notionUpdateDatabase(
+  input: Record<string, unknown>,
+  accessToken: string,
+  fetcher: typeof fetch,
+  signal?: AbortSignal,
+) {
   const payload = await notionRequest<NotionObject>(
     accessToken,
     {
       method: "PATCH",
-      path: `/databases/${String(input.databaseId)}`,
+      path: `/databases/${encodePathSegment(String(input.databaseId))}`,
       body: compactObject({
         parent: asObject(input.parent),
         title: Array.isArray(input.title) ? input.title : undefined,
@@ -789,12 +923,18 @@ async function notionUpdateDatabase(input: Record<string, unknown>, accessToken:
       }),
     },
     fetcher,
+    signal,
   );
 
   return payload ?? {};
 }
 
-async function notionCreateDataSource(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function notionCreateDataSource(
+  input: Record<string, unknown>,
+  accessToken: string,
+  fetcher: typeof fetch,
+  signal?: AbortSignal,
+) {
   const payload = await notionRequest<NotionObject>(
     accessToken,
     {
@@ -808,29 +948,41 @@ async function notionCreateDataSource(input: Record<string, unknown>, accessToke
       }),
     },
     fetcher,
+    signal,
   );
 
   return payload ?? {};
 }
 
-async function notionRetrieveDataSource(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function notionRetrieveDataSource(
+  input: Record<string, unknown>,
+  accessToken: string,
+  fetcher: typeof fetch,
+  signal?: AbortSignal,
+) {
   const payload = await notionRequest<NotionObject>(
     accessToken,
     {
-      path: `/data_sources/${String(input.dataSourceId)}`,
+      path: `/data_sources/${encodePathSegment(String(input.dataSourceId))}`,
     },
     fetcher,
+    signal,
   );
 
   return payload ?? {};
 }
 
-async function notionUpdateDataSource(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function notionUpdateDataSource(
+  input: Record<string, unknown>,
+  accessToken: string,
+  fetcher: typeof fetch,
+  signal?: AbortSignal,
+) {
   const payload = await notionRequest<NotionObject>(
     accessToken,
     {
       method: "PATCH",
-      path: `/data_sources/${String(input.dataSourceId)}`,
+      path: `/data_sources/${encodePathSegment(String(input.dataSourceId))}`,
       body: compactObject({
         title: Array.isArray(input.title) ? input.title : undefined,
         description: Array.isArray(input.description) ? input.description : undefined,
@@ -841,12 +993,18 @@ async function notionUpdateDataSource(input: Record<string, unknown>, accessToke
       }),
     },
     fetcher,
+    signal,
   );
 
   return payload ?? {};
 }
 
-async function notionQueryDataSource(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function notionQueryDataSource(
+  input: Record<string, unknown>,
+  accessToken: string,
+  fetcher: typeof fetch,
+  signal?: AbortSignal,
+) {
   const filterProperties = Array.isArray(input.filterProperties)
     ? input.filterProperties.map((item) => (typeof item === "string" ? item : "")).filter((item) => item.length > 0)
     : undefined;
@@ -855,7 +1013,7 @@ async function notionQueryDataSource(input: Record<string, unknown>, accessToken
     accessToken,
     {
       method: "POST",
-      path: `/data_sources/${String(input.dataSourceId)}/query`,
+      path: `/data_sources/${encodePathSegment(String(input.dataSourceId))}/query`,
       query: compactQuery({
         "filter_properties[]": filterProperties,
       }),
@@ -869,6 +1027,7 @@ async function notionQueryDataSource(input: Record<string, unknown>, accessToken
       }),
     },
     fetcher,
+    signal,
   );
 
   return payload ?? {};
@@ -878,23 +1037,30 @@ async function notionListDataSourceTemplates(
   input: Record<string, unknown>,
   accessToken: string,
   fetcher: typeof fetch,
+  signal?: AbortSignal,
 ) {
   const payload = await notionRequest<NotionObject>(
     accessToken,
     {
-      path: `/data_sources/${String(input.dataSourceId)}/templates`,
+      path: `/data_sources/${encodePathSegment(String(input.dataSourceId))}/templates`,
       query: compactQuery({
         page_size: asNumber(input.pageSize),
         start_cursor: asNonEmptyString(input.startCursor),
       }),
     },
     fetcher,
+    signal,
   );
 
   return payload ?? {};
 }
 
-async function notionListComments(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function notionListComments(
+  input: Record<string, unknown>,
+  accessToken: string,
+  fetcher: typeof fetch,
+  signal?: AbortSignal,
+) {
   const payload = await notionRequest<NotionObject>(
     accessToken,
     {
@@ -906,12 +1072,18 @@ async function notionListComments(input: Record<string, unknown>, accessToken: s
       }),
     },
     fetcher,
+    signal,
   );
 
   return payload ?? {};
 }
 
-async function notionCreateComment(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+async function notionCreateComment(
+  input: Record<string, unknown>,
+  accessToken: string,
+  fetcher: typeof fetch,
+  signal?: AbortSignal,
+) {
   const parent = asObject(input.parent);
   const discussionId = asNonEmptyString(input.discussion_id);
   if (!parent === !discussionId) {
@@ -932,12 +1104,18 @@ async function notionCreateComment(input: Record<string, unknown>, accessToken: 
       }),
     },
     fetcher,
+    signal,
   );
 
   return payload ?? {};
 }
 
-async function notionRequest<T>(accessToken: string, input: NotionRequestInput, fetcher: typeof fetch) {
+async function notionRequest<T>(
+  accessToken: string,
+  input: NotionRequestInput,
+  fetcher: typeof fetch,
+  signal?: AbortSignal,
+) {
   const url = new URL(`https://api.notion.com/v1${input.path}`);
   for (const [key, value] of Object.entries(input.query ?? {})) {
     if (value == null) {
@@ -954,18 +1132,21 @@ async function notionRequest<T>(accessToken: string, input: NotionRequestInput, 
     url.searchParams.set(key, String(value));
   }
 
-  const init: RequestInit = {
-    method: input.method ?? "GET",
-    headers: buildNotionHeaders(accessToken, input.path, input.body != null),
-  };
-  if (input.body) {
-    init.body = JSON.stringify(input.body);
-  }
+  return runProviderRequest({ label: "Notion", signal }, async (requestSignal) => {
+    const init: RequestInit = {
+      method: input.method ?? "GET",
+      headers: buildNotionHeaders(accessToken, input.path, input.body != null),
+      signal: requestSignal,
+    };
+    if (input.body) {
+      init.body = JSON.stringify(input.body);
+    }
 
-  const response = await fetcher(url.toString(), init);
+    const response = await fetcher(url.toString(), init);
 
-  await assertNotionResponse(response);
-  return parseJsonBody<T>(response);
+    await assertNotionResponse(response);
+    return parseJsonBody<T>(response);
+  });
 }
 
 function buildNotionHeaders(accessToken: string, path: string, hasBody: boolean) {
