@@ -4,7 +4,13 @@ import type { ProviderActionHandlers, ApiKeyProviderContext } from "../provider-
 import { compactObject, optionalRecord } from "../../core/cast.ts";
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
-import { providerUserAgent, ProviderRequestError } from "../provider-runtime.ts";
+import {
+  ProviderRequestError,
+  providerUserAgent,
+  readProviderErrorBody,
+  runProviderRequest,
+  withRetryAfterSeconds,
+} from "../provider-runtime.ts";
 
 const service = "writer";
 const writerApiBaseUrl = "https://api.writer.com";
@@ -83,26 +89,20 @@ async function writerRequest(context: ApiKeyProviderContext, input: WriterReques
     throw new ProviderRequestError(400, "writer apiKey is required");
   }
 
-  let response: Response;
-  try {
-    response = await context.fetcher(`${writerApiBaseUrl}${input.path}`, {
+  return runProviderRequest({ label: "Writer", signal: context.signal }, async (signal) => {
+    const response = await context.fetcher(`${writerApiBaseUrl}${input.path}`, {
       method: input.method ?? "GET",
       headers: writerHeaders(apiKey),
       body: input.body ? JSON.stringify(input.body) : undefined,
-      signal: context.signal,
+      signal,
     });
-  } catch (error) {
-    throw new ProviderRequestError(
-      502,
-      error instanceof Error ? `Writer request failed: ${error.message}` : "Writer request failed",
-    );
-  }
 
-  if (!response.ok) {
-    throw await createWriterError(response, input.mode);
-  }
+    if (!response.ok) {
+      throw await createWriterError(response, input.mode, signal);
+    }
 
-  return response.json();
+    return response.json() as Promise<unknown>;
+  });
 }
 
 function writerHeaders(apiKey: string): Record<string, string> {
@@ -120,59 +120,58 @@ function assertStreamingDisabled(input: Record<string, unknown>): void {
   }
 }
 
-async function createWriterError(response: Response, mode: WriterRequestMode): Promise<ProviderRequestError> {
-  const error = await readWriterError(response);
+async function createWriterError(
+  response: Response,
+  mode: WriterRequestMode,
+  signal: AbortSignal,
+): Promise<ProviderRequestError> {
+  const error = await readWriterError(response, signal);
+  const details = withRetryAfterSeconds(response, error);
 
   if (response.status === 429) {
-    return new ProviderRequestError(429, error.message, error);
+    return new ProviderRequestError(429, error.message, details);
   }
   if (mode === "validate" && (response.status === 401 || response.status === 403)) {
-    return new ProviderRequestError(400, error.message, error);
+    return new ProviderRequestError(400, error.message, details);
   }
   if (mode === "execute" && (response.status === 401 || response.status === 403)) {
-    return new ProviderRequestError(response.status, error.message, error);
+    return new ProviderRequestError(response.status, error.message, details);
   }
   if (response.status === 400 || response.status === 422) {
-    return new ProviderRequestError(400, error.message, error);
+    return new ProviderRequestError(400, error.message, details);
   }
 
-  return new ProviderRequestError(response.status, error.message, error);
+  return new ProviderRequestError(response.status, error.message, details);
 }
 
-async function readWriterError(response: Response): Promise<{ type: string; message: string }> {
-  try {
-    const payload = (await response.json()) as {
-      tpe?: unknown;
-      errors?: Array<{ description?: unknown; key?: unknown }>;
-      message?: unknown;
-      error?: unknown;
-    };
-    const descriptions = Array.isArray(payload.errors)
-      ? payload.errors
-          .map((item) => item.description)
-          .filter((description): description is string => typeof description === "string")
-      : [];
-    const nestedMessage =
-      payload.error && typeof payload.error === "object" ? (payload.error as { message?: unknown }).message : undefined;
-    const message =
-      descriptions.length > 0
-        ? descriptions.join("; ")
-        : typeof payload.message === "string"
-          ? payload.message
-          : typeof nestedMessage === "string"
-            ? nestedMessage
-            : `Writer API request failed with HTTP ${response.status}`;
-
-    return {
-      type: typeof payload.tpe === "string" ? payload.tpe : "provider_error",
-      message,
-    };
-  } catch {
+async function readWriterError(response: Response, signal: AbortSignal): Promise<{ type: string; message: string }> {
+  const payload = optionalRecord(await readProviderErrorBody(response, "Writer", signal));
+  if (!payload) {
     return {
       type: "provider_error",
       message: `Writer API request failed with HTTP ${response.status}`,
     };
   }
+
+  const descriptions = Array.isArray(payload.errors)
+    ? payload.errors
+        .map((item) => optionalRecord(item)?.description)
+        .filter((description): description is string => typeof description === "string")
+    : [];
+  const nestedMessage = optionalRecord(payload.error)?.message;
+  const message =
+    descriptions.length > 0
+      ? descriptions.join("; ")
+      : typeof payload.message === "string"
+        ? payload.message
+        : typeof nestedMessage === "string"
+          ? nestedMessage
+          : `Writer API request failed with HTTP ${response.status}`;
+
+  return {
+    type: typeof payload.tpe === "string" ? payload.tpe : "provider_error",
+    message,
+  };
 }
 
 function optionalModelArray(value: unknown): Array<{ id?: unknown }> {
