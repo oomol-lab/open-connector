@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { githubRequestTextTail } from "./runtime-shared.ts";
+import { buildIssueAndPullRequestSearchQuery, githubRequestTextTail } from "./runtime-shared.ts";
 
 describe("GitHub text responses", () => {
   it("returns complete text below the tail limit", async () => {
@@ -90,3 +90,26 @@ function chunkedTextResponse(chunks: string[]): Response {
     { status: 200, headers: { "content-type": "text/plain" } },
   );
 }
+
+describe("GitHub issue and pull request search query", () => {
+  it("adds is:pr when a filter only matches pull requests", () => {
+    expect(buildIssueAndPullRequestSearchQuery({ owner: "oomol", repo: "connect", isMerged: true })).toBe(
+      "repo:oomol/connect is:pr is:merged",
+    );
+    expect(buildIssueAndPullRequestSearchQuery({ owner: "oomol", repo: "connect", baseBranch: "main" })).toBe(
+      "repo:oomol/connect is:pr base:main",
+    );
+    expect(buildIssueAndPullRequestSearchQuery({ owner: "oomol", repo: "connect", headBranch: "fix/x" })).toBe(
+      "repo:oomol/connect is:pr head:fix/x",
+    );
+  });
+
+  it("keeps an explicit type", () => {
+    expect(buildIssueAndPullRequestSearchQuery({ repo: "oomol/connect", type: "issue", label: "bug" })).toBe(
+      "repo:oomol/connect is:issue label:bug",
+    );
+    expect(buildIssueAndPullRequestSearchQuery({ repo: "oomol/connect", type: "pr", isMerged: false })).toBe(
+      "repo:oomol/connect is:pr is:unmerged",
+    );
+  });
+});
