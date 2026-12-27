@@ -3,7 +3,12 @@ import type { ApiKeyProviderContext, ProviderActionHandlers, ProviderRuntimeHand
 
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
-import { ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
+import {
+  ProviderRequestError,
+  providerUserAgent,
+  readProviderErrorBody,
+  runProviderRequest,
+} from "../provider-runtime.ts";
 type Context = Parameters<Parameters<typeof defineApiKeyProviderExecutors>[1][string]>[1];
 const routes: Record<string, { method: string; path: string; query?: string[]; body?: string[]; deleted?: boolean }> = {
   list_deals: { method: "GET", path: "/api/v1/deals", query: ["page"] },
@@ -72,22 +77,33 @@ async function execute(name: string, input: Record<string, unknown>, context: Co
   const body = route.body
     ? Object.fromEntries(route.body.filter((key) => input[key] !== undefined).map((key) => [key, input[key]]))
     : undefined;
-  const response = await context.fetcher(url, {
-    method: route.method,
-    headers: {
-      "accept": "application/json",
-      "authorization": `Bearer ${context.apiKey}`,
-      "content-type": "application/json",
-      "user-agent": providerUserAgent,
-    },
-    body: body ? JSON.stringify(body) : undefined,
-    signal: context.signal,
+  return runProviderRequest({ label: "Parma", signal: context.signal }, async (signal) => {
+    const response = await context.fetcher(url, {
+      method: route.method,
+      headers: {
+        "accept": "application/json",
+        "authorization": `Bearer ${context.apiKey}`,
+        "content-type": "application/json",
+        "user-agent": providerUserAgent,
+      },
+      body: body ? JSON.stringify(body) : undefined,
+      signal,
+    });
+    if (!response.ok) {
+      const payload = await readProviderErrorBody(response, "Parma", signal);
+      throw new ProviderRequestError(response.status, `Parma request failed with status ${response.status}`, payload);
+    }
+    const text = await response.text();
+    let payload: unknown = null;
+    if (text) {
+      try {
+        payload = JSON.parse(text) as unknown;
+      } catch {
+        throw new ProviderRequestError(502, "Parma returned invalid JSON");
+      }
+    }
+    return route.deleted ? { deleted: true } : payload;
   });
-  const text = await response.text();
-  const payload = text ? (JSON.parse(text) as unknown) : null;
-  if (!response.ok)
-    throw new ProviderRequestError(response.status, `Parma request failed with status ${response.status}`, payload);
-  return route.deleted ? { deleted: true } : payload;
 }
 const handlers: ProviderActionHandlers<"parma", ProviderRuntimeHandler<ApiKeyProviderContext>> = {
   list_deals: (input, context) => execute("list_deals", input, context),
@@ -129,11 +145,9 @@ export const proxy: ProviderProxyExecutor = defineProviderProxy({
 });
 export const credentialValidators: CredentialValidators = {
   async apiKey(input, { fetcher, signal }) {
-    const payload = (await execute("get_current_user", {}, { apiKey: input.apiKey, fetcher, signal })) as Record<
-      string,
-      unknown
-    >;
-    const data = payload.data as Record<string, unknown> | undefined;
+    const payload = await execute("get_current_user", {}, { apiKey: input.apiKey, fetcher, signal });
+    const record = payload && typeof payload === "object" ? (payload as Record<string, unknown>) : undefined;
+    const data = record?.data as Record<string, unknown> | undefined;
     const user = data?.user as Record<string, unknown> | undefined;
     const account = data?.account as Record<string, unknown> | undefined;
     const accountId = String(account?.id ?? user?.id ?? "api_key");
