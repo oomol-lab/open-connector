@@ -385,7 +385,10 @@ function mapMinimaxError(status: number, payload: Record<string, unknown>, respo
   if (status === 401 || status === 403 || errorCode === "1004" || errorCode === "2049") {
     return new ProviderRequestError(401, message, details);
   }
-  if (status === 429 || errorCode === "1002" || errorCode === "1008" || errorCode === "1039") {
+  if (status === 402 || errorCode === "1008" || errorCode === "2053") {
+    return new ProviderRequestError(402, message, details, "insufficient_credit");
+  }
+  if (status === 429 || errorCode === "1002" || errorCode === "1039") {
     return new ProviderRequestError(429, message, details);
   }
   if (status >= 400 && status < 500) {

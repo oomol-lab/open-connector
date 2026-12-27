@@ -176,3 +176,46 @@ describe("MiniMax create_video_generation_v2 validation", () => {
     expect(bodies).toHaveLength(3);
   });
 });
+
+describe("MiniMax account balance errors", () => {
+  const context: ExecutionContext = { getCredential: async () => credential };
+
+  // The v1 endpoints answer HTTP 200 and carry the failure in base_resp.
+  it.each([
+    { statusCode: 1008, message: "insufficient balance", code: "insufficient_credit", status: 402 },
+    { statusCode: 2053, message: "insufficient credit", code: "insufficient_credit", status: 402 },
+    { statusCode: 1002, message: "rate limit", code: "rate_limited", status: 429 },
+  ])("maps base_resp code $statusCode to $code", async ({ statusCode, message, code, status }) => {
+    vi.stubGlobal("fetch", async () =>
+      Response.json({ task_id: "", base_resp: { status_code: statusCode, status_msg: message } }),
+    );
+
+    const result = await executors["minimax.text_to_video"]!(
+      { model: "MiniMax-Hailuo-2.3", prompt: "A calm ocean wave" },
+      context,
+    );
+
+    expect(result).toMatchObject({ ok: false, error: { code, message, details: { status } } });
+  });
+
+  it("maps an HTTP 402 from the v2 endpoints to insufficient_credit", async () => {
+    vi.stubGlobal("fetch", async () =>
+      Response.json(
+        { type: "error", error: { type: "insufficient_balance_error", message: "insufficient balance (1008)" } },
+        { status: 402 },
+      ),
+    );
+
+    const result = await executeCreateVideoV2({
+      model: "MiniMax-H3",
+      duration: 5,
+      ratio: "16:9",
+      content: [{ type: "text", text: "A calm ocean wave" }],
+    });
+
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: "insufficient_credit", message: "insufficient balance (1008)", details: { status: 402 } },
+    });
+  });
+});
