@@ -325,7 +325,7 @@ export const haryaiActions: ActionDefinition[] = [
         model: s.nonEmptyString("An image model id from list_models, such as gemini-nano-banana-3."),
         prompt: s.nonEmptyString("What to draw, or how to change the reference images."),
         referenceImageUrls: s.array(
-          "Images to edit or follow, which HaryAI receives as uploads.",
+          "Images to edit or follow, which HaryAI receives as uploads. At most 20 MiB each and 64 MiB together.",
           mediaUrl("Public HTTPS image URL."),
           { minItems: 1, maxItems: 16 },
         ),

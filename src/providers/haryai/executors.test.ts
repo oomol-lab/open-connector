@@ -320,6 +320,33 @@ describe("haryai.get_video_task", () => {
     expect(calls[0]!.url).toBe(`${tasksUrl}/task_1`);
   });
 
+  it.each([
+    ["created", "queued"],
+    ["cancelled", "failed"],
+    ["expired", "failed"],
+  ])("reports a %s task as %s when polling and listing", async (upstream, status) => {
+    const task = { id: "task_1", model: seedance.model, status: upstream };
+    stubFetch((request) => Response.json(request.url.includes("?") ? { items: [task], total: 1 } : task));
+
+    expect(await executors["haryai.get_video_task"]!({ taskId: "task_1" }, context)).toEqual({
+      ok: true,
+      output: { task: { ...task, status } },
+    });
+    expect(await executors["haryai.list_video_tasks"]!({}, context)).toEqual({
+      ok: true,
+      output: { tasks: [{ ...task, status }], total: 1 },
+    });
+  });
+
+  it("refuses a status it does not know", async () => {
+    stubFetch(() => Response.json({ id: "task_1", status: "paused" }));
+
+    expect(await executors["haryai.get_video_task"]!({ taskId: "task_1" }, context)).toMatchObject({
+      ok: false,
+      error: { code: "provider_error", message: expect.stringContaining("unknown status: paused") },
+    });
+  });
+
   it("keeps a task id inside its path segment", async () => {
     const calls = stubFetch(() => Response.json({ id: "x", status: "queued" }));
 
@@ -459,6 +486,27 @@ describe("haryai.generate_image", () => {
     expect(form.get("response_format")).toBe("url");
     expect(form.has("size")).toBe(false);
     expect(form.getAll("image").map((file) => (file as File).name)).toEqual(["reference-1.jpeg", "reference-2.jpeg"]);
+  });
+
+  it("refuses reference images that are too large together before submitting", async () => {
+    const image = new Uint8Array(17 * 1024 * 1024);
+    const calls = stubFetch(() => new Response(image, { headers: { "content-type": "image/png" } }));
+
+    const result = await executors["haryai.generate_image"]!(
+      {
+        model: "gemini-nano-banana-3",
+        prompt: "combine them",
+        referenceImageUrls: [1, 2, 3, 4, 5].map((index) => `https://example.com/${index}.png`),
+      },
+      context,
+    );
+
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: "invalid_input", message: "referenceImageUrls must not exceed 64 MiB together" },
+    });
+    // The fourth image passes the limit, so the fifth is not downloaded and nothing reaches HaryAI.
+    expect(calls.map((call) => new URL(call.url).host)).toEqual(Array(4).fill("example.com"));
   });
 
   it("stores the image bytes GPT-Image returns", async () => {

@@ -39,6 +39,20 @@ const wanTasksPath = "/api/v1/tasks";
 const submitTimeoutMs = 120_000;
 const imageTimeoutMs = 600_000;
 
+// Reference images are held in memory until the form is sent, so they are bounded together as well as one by one.
+const maxReferenceImageBytes = 64 * 1024 * 1024;
+
+/** ModelArk's task statuses, mapped to the ones the actions report. */
+const videoTaskStatuses = new Map([
+  ["created", "queued"],
+  ["queued", "queued"],
+  ["running", "running"],
+  ["succeeded", "succeeded"],
+  ["failed", "failed"],
+  ["cancelled", "failed"],
+  ["expired", "failed"],
+]);
+
 type HaryaiActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
 interface HaryaiRequestOptions {
@@ -187,8 +201,12 @@ async function listVideoTasks(input: Record<string, unknown>, context: ApiKeyPro
 function readVideoTask(value: unknown): Record<string, unknown> {
   const task = requiredResponseRecord(value, "HaryAI video task");
   requiredResponseString(task.id, "HaryAI video task id");
-  requiredResponseString(task.status, "HaryAI video task status");
-  return task;
+  const upstreamStatus = requiredResponseString(task.status, "HaryAI video task status");
+  const status = videoTaskStatuses.get(upstreamStatus);
+  if (!status) {
+    throw providerResponseError(`HaryAI video task has an unknown status: ${upstreamStatus}`);
+  }
+  return { ...task, status };
 }
 
 async function createWanVideoTask(input: Record<string, unknown>, context: ApiKeyProviderContext): Promise<unknown> {
@@ -280,6 +298,7 @@ async function buildEditForm(
   context: ApiKeyProviderContext,
 ): Promise<FormData> {
   const form = new FormData();
+  let totalBytes = 0;
   for (const [name, value] of Object.entries(fields)) {
     if (value !== undefined) {
       form.set(name, String(value));
@@ -292,6 +311,10 @@ async function buildEditForm(
       fetcher: context.fetcher,
       signal: context.signal,
     });
+    totalBytes += source.bytes.byteLength;
+    if (totalBytes > maxReferenceImageBytes) {
+      throw providerInputError("referenceImageUrls must not exceed 64 MiB together");
+    }
     const type = source.contentType?.split(";")[0]?.trim() ?? "";
     if (!type.startsWith("image/")) {
       throw providerInputError("referenceImageUrls must return images");
