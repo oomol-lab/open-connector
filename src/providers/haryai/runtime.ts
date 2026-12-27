@@ -48,6 +48,8 @@ interface HaryaiRequestOptions {
   headers?: Record<string, string>;
   timeoutMs?: number;
   mode?: "validate" | "execute";
+  /** Called once the upstream answers with success, before the reply is read. */
+  onAccepted?: () => void;
   context: ApiKeyProviderContext;
 }
 
@@ -139,8 +141,8 @@ async function renderVideoDraft(input: Record<string, unknown>, context: ApiKeyP
 }
 
 async function submitVideoTask(body: Record<string, unknown>, context: ApiKeyProviderContext): Promise<unknown> {
-  return billedRequest("look for the task with list_video_tasks", async () => {
-    const payload = await haryaiRequest({ path: videoTasksPath, body, timeoutMs: submitTimeoutMs, context });
+  return billedRequest("look for the task with list_video_tasks", async (onAccepted) => {
+    const payload = await haryaiRequest({ path: videoTasksPath, body, timeoutMs: submitTimeoutMs, onAccepted, context });
     const task = requiredResponseRecord(payload, "HaryAI video task");
     return { taskId: requiredResponseString(task.id, "HaryAI video task id") };
   });
@@ -202,12 +204,13 @@ async function createWanVideoTask(input: Record<string, unknown>, context: ApiKe
     },
   };
 
-  return billedRequest("check the account's usage", async () => {
+  return billedRequest("check the account's usage", async (onAccepted) => {
     const payload = await haryaiRequest({
       path: wanSubmitPath,
       body,
       headers: { "x-dashscope-async": "enable" },
       timeoutMs: submitTimeoutMs,
+      onAccepted,
       context,
     });
     const task = requiredResponseRecord(optionalRecord(payload)?.output, "HaryAI Wan response output");
@@ -244,23 +247,24 @@ async function generateImage(input: Record<string, unknown>, context: ApiKeyProv
   const references = readMediaUrls(input, "referenceImageUrls");
   const form = references.length > 0 ? await buildEditForm(fields, references, isGptImage, context) : undefined;
 
-  const payload = await billedRequest("check the account's usage", () =>
-    haryaiRequest({
+  return billedRequest("check the account's usage", async (onAccepted) => {
+    const payload = await haryaiRequest({
       path: form ? "/v1/images/edits" : "/v1/images/generations",
       body: form ?? fields,
       timeoutMs: imageTimeoutMs,
+      onAccepted,
       context,
-    }),
-  );
-  const items = looseArray(requiredResponseRecord(payload, "HaryAI image response").data);
-  if (items.length === 0) {
-    throw providerResponseError("HaryAI image response has no images");
-  }
-  const images: { url: string }[] = [];
-  for (const [index, item] of items.entries()) {
-    images.push({ url: await readImageUrl(requiredResponseRecord(item, "HaryAI image"), index, context) });
-  }
-  return { images };
+    });
+    const items = looseArray(requiredResponseRecord(payload, "HaryAI image response").data);
+    if (items.length === 0) {
+      throw providerResponseError("HaryAI image response has no images");
+    }
+    const images: { url: string }[] = [];
+    for (const [index, item] of items.entries()) {
+      images.push({ url: await readImageUrl(requiredResponseRecord(item, "HaryAI image"), index, context) });
+    }
+    return { images };
+  });
 }
 
 async function buildEditForm(
@@ -303,7 +307,11 @@ async function readImageUrl(
   }
   const bytes = base64Bytes(encoded, "HaryAI image", providerResponseError);
   const file = new File([bytes], `haryai-${index + 1}.png`, { type: "image/png" });
-  return (await context.transitFiles.create(file)).downloadUrl;
+  try {
+    return (await context.transitFiles.create(file)).downloadUrl;
+  } catch {
+    throw providerResponseError("HaryAI generated the image, but it could not be stored");
+  }
 }
 
 /** Collects frames and references in one order, so "image 1" in a prompt means the first image listed. */
@@ -358,18 +366,24 @@ function requiredDuration(input: Record<string, unknown>): number {
 
 /**
  * Runs a request that is billed once accepted. The API has no idempotency key, so after a timeout, a lost
- * connection or an unreadable reply the caller is told how to find out whether it went through.
+ * connection or a failure to read or store a successful reply, the caller is told how to find out whether it
+ * went through. A refusal by the upstream was not billed and passes unchanged.
  */
-async function billedRequest<T>(check: string, request: () => Promise<T>): Promise<T> {
+async function billedRequest<T>(check: string, request: (onAccepted: () => void) => Promise<T>): Promise<T> {
+  let accepted = false;
   try {
-    return await request();
+    return await request(() => {
+      accepted = true;
+    });
   } catch (error) {
-    if (error instanceof ProviderRequestError && error.status >= 500) {
+    if (error instanceof ProviderRequestError && (accepted || error.status >= 500)) {
+      // Once accepted, a local 4xx such as the reply size limit is not the caller's input error.
+      const local = error.status < 500;
       throw new ProviderRequestError(
-        error.status,
+        local ? 502 : error.status,
         `${error.message} (the request may have been accepted and billed; ${check} before sending it again)`,
         error.details,
-        error.code,
+        local ? undefined : error.code,
       );
     }
     throw error;
@@ -402,6 +416,7 @@ async function haryaiRequest(options: HaryaiRequestOptions): Promise<unknown> {
         const payload = await readProviderErrorBody(response, "HaryAI", signal);
         throw mapHaryaiError(response, payload, options.mode ?? "execute");
       }
+      options.onAccepted?.();
       return readProviderJsonBody(response, {
         emptyBody: undefined,
         invalidJsonMessage: "HaryAI returned invalid JSON",

@@ -40,8 +40,12 @@ const durationSchema = s.integer(
   { minimum: -1, maximum: 45 },
 );
 const referenceTaskSchema = s.stringEnum(
-  "What to do with a reference video: change it (edit, with a duration of -1) or continue it (extend). Use it with the adaptive ratio.",
+  "What to do with a reference video: change it (edit, with a duration of -1) or continue it (extend). Use it with the adaptive ratio. Seedance only.",
   ["edit", "extend"],
+);
+const wanReferenceTaskSchema = s.stringEnum(
+  "How to use the reference media: as references for a new clip (reference), or to change (edit, with a duration of -1) or continue (extend) a reference video. The model decides when left out. HappyWan only.",
+  ["reference", "edit", "extend"],
 );
 const mediaProperties = {
   firstFrameUrl: mediaUrl("Public HTTPS URL of the image the clip starts from."),
@@ -58,6 +62,13 @@ const mediaProperties = {
   }),
 };
 const mediaOptional = Object.keys(mediaProperties);
+const framesWithReferences: JsonSchema = {
+  anyOf: ["firstFrameUrl", "lastFrameUrl"].flatMap((frame) =>
+    ["referenceImageUrls", "referenceVideoUrls", "referenceAudioUrls"].map((reference) => ({
+      required: [frame, reference],
+    })),
+  ),
+};
 
 const taskIdSchema = s.nonWhitespaceString("The task id returned when the task was created.", { maxLength: 256 });
 
@@ -168,7 +179,7 @@ export const haryaiActions: ActionDefinition[] = [
     followUpActions: [videoLifecycle.statusActionId],
     operationType: "write",
     description:
-      "Start a Seedance or Kling video task from text, a first and last frame, or reference media, and return its id. The task is billed. If the outcome of a call is unknown, look for the task with list_video_tasks before creating it again.",
+      "Start a Seedance or Kling video task from text, a first and last frame, or, on Seedance only, reference images, videos and audio, and return its id. The task is billed. If the outcome of a call is unknown, look for the task with list_video_tasks before creating it again.",
     inputSchema: s.object(
       "The video to create.",
       {
@@ -202,6 +213,8 @@ export const haryaiActions: ActionDefinition[] = [
           "referenceTask",
           "outputFormat",
         ],
+        anyOf: ["prompt", ...mediaOptional].map((field) => ({ required: [field] })),
+        not: framesWithReferences,
       },
     ),
     outputSchema: createdTaskSchema,
@@ -270,7 +283,7 @@ export const haryaiActions: ActionDefinition[] = [
         generateAudio: s.boolean("Whether to generate sound with the video."),
         watermark: s.boolean("Whether to add a watermark."),
         returnLastFrame: s.boolean("Also return the last frame as an image. HappyWan only."),
-        referenceTask: referenceTaskSchema,
+        referenceTask: wanReferenceTaskSchema,
         outputFormat: s.stringEnum("Container of the video file. HappyWan only.", ["mp4", "mov"]),
         seed: s.integer("Random seed. Wan 3.0 only.", { minimum: 0, maximum: 2147483647 }),
         promptExtend: s.boolean("Let the model rewrite the prompt first. Wan 3.0 only."),
@@ -288,6 +301,7 @@ export const haryaiActions: ActionDefinition[] = [
           "seed",
           "promptExtend",
         ],
+        not: framesWithReferences,
       },
     ),
     outputSchema: createdTaskSchema,

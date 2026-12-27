@@ -27,6 +27,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** A success reply over the size limit of the shared JSON reader. */
+function oversizedReply() {
+  return new Response("{}", { headers: { "content-length": String(1024 ** 4) } });
+}
+
 function stubFetch(handler: (request: Request) => Response | Promise<Response>) {
   const calls: Request[] = [];
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -111,6 +116,22 @@ describe("haryai.create_video_task", () => {
     const action = haryaiActions.find((action) => action.name === "create_video_task")!;
     expect(validateActionInput(action, seedance).valid).toBe(true);
     expect(validateActionInput(action, { model: seedance.model, prompt: seedance.prompt }).valid).toBe(false);
+  });
+
+  it.each([
+    ["neither a prompt nor media", { prompt: undefined }, false],
+    ["frames only", { prompt: undefined, firstFrameUrl: "https://example.com/a.jpg" }, true],
+    [
+      "frames mixed with references",
+      { firstFrameUrl: "https://example.com/a.jpg", referenceVideoUrls: ["https://example.com/a.mp4"] },
+      false,
+    ],
+  ])("checks %s in the schema", (_name, fields, valid) => {
+    const action = haryaiActions.find((action) => action.name === "create_video_task")!;
+    const input = Object.fromEntries(
+      Object.entries({ ...seedance, ...fields }).filter(([, value]) => value !== undefined),
+    );
+    expect(validateActionInput(action, input).valid).toBe(valid);
   });
 
   it("posts the prompt, frames and settings in the ModelArk format", async () => {
@@ -204,6 +225,7 @@ describe("haryai.create_video_task", () => {
     ],
     ["an unreadable success", () => new Response("<html></html>")],
     ["a reply without a task id", () => Response.json({})],
+    ["a success too large to read", oversizedReply],
   ])("sends once and points to list_video_tasks after %s", async (_name, handler) => {
     const calls = stubFetch(handler);
 
@@ -229,6 +251,17 @@ describe("haryai.create_video_task", () => {
     expect(result).toMatchObject({
       ok: false,
       error: { code: "insufficient_credit", message: "insufficient_user_quota: Your balance has run out" },
+    });
+  });
+
+  it("treats a 413 from the upstream as a refusal", async () => {
+    stubFetch(() => Response.json({ error: { code: "InvalidParameter", message: "Too large" } }, { status: 413 }));
+
+    const result = await executors["haryai.create_video_task"]!(seedance, context);
+
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: "invalid_input", message: "InvalidParameter: Too large" },
     });
   });
 
@@ -349,6 +382,13 @@ describe("haryai Wan video tasks", () => {
     });
   });
 
+  it("takes the plain reference mode", () => {
+    const action = haryaiActions.find((action) => action.name === "create_wan_video_task")!;
+    const input = { ...happywan, referenceImageUrls: ["https://example.com/a.jpg"], referenceTask: "reference" };
+    expect(validateActionInput(action, input).valid).toBe(true);
+    expect(validateActionInput(action, { ...input, firstFrameUrl: "https://example.com/b.jpg" }).valid).toBe(false);
+  });
+
   it("warns before a second submission when the outcome is unknown", async () => {
     const calls = stubFetch(() => Promise.reject(new TypeError("fetch failed")));
 
@@ -438,6 +478,44 @@ describe("haryai.generate_image", () => {
     });
     expect(result).toEqual({ ok: true, output: { images: [{ url: "https://files.example/haryai-1.png" }] } });
     expect(await transit.files[0]!.text()).toBe("png");
+  });
+
+  it.each([
+    ["a reply without images", () => Response.json({})],
+    ["an image without a URL", () => Response.json({ data: [{}] })],
+    ["a success too large to read", oversizedReply],
+  ])("warns that the image may be billed after %s", async (_name, handler) => {
+    const calls = stubFetch(handler);
+
+    const result = await executors["haryai.generate_image"]!(
+      { model: "dola-seedream-5-5-261028", prompt: "green tea" },
+      context,
+    );
+
+    expect(calls).toHaveLength(1);
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: "provider_error", message: expect.stringContaining("may have been accepted and billed") },
+    });
+  });
+
+  it("warns that the image may be billed when it cannot be stored", async () => {
+    stubFetch(() => Response.json({ data: [{ b64_json: Buffer.from("png").toString("base64") }] }));
+    const transit = transitContext();
+    transit.context.transitFiles!.create = async () => {
+      throw new Error("disk full at /var/transit");
+    };
+
+    const result = await executors["haryai.generate_image"]!(
+      { model: "gpt-image-2.6-flare", prompt: "green tea" },
+      transit.context,
+    );
+
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: "provider_error", message: expect.stringContaining("may have been accepted and billed") },
+    });
+    expect(JSON.stringify(result)).not.toContain("disk full");
   });
 
   it("does not start a GPT-Image request whose result could not be stored", async () => {
