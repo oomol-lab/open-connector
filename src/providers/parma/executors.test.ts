@@ -137,9 +137,7 @@ describe("parma requests", () => {
   it("handles an empty 200 response during credential validation without crashing", async () => {
     const fetcher = respondWith("", 200, "application/json");
 
-    await expect(
-      credentialValidators.apiKey!({ apiKey: "test-key", values: {} }, { fetcher }),
-    ).resolves.toEqual({
+    await expect(credentialValidators.apiKey!({ apiKey: "test-key", values: {} }, { fetcher })).resolves.toEqual({
       profile: { accountId: "api_key", displayName: "Parma API Token" },
       metadata: { accountId: undefined, validationEndpoint: "/api/v1/users/me" },
     });
