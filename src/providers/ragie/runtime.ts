@@ -393,9 +393,9 @@ async function readRagieError(response: Response, signal: AbortSignal) {
   const payload = await readProviderErrorBody(response, "Ragie", signal);
   const record = optionalRecord(payload);
   return (
-    optionalRawString(record?.detail) ??
-    optionalRawString(record?.error) ??
-    optionalRawString(record?.message) ??
+    optionalString(record?.detail) ??
+    optionalString(record?.error) ??
+    optionalString(record?.message) ??
     optionalString(payload) ??
     `Ragie request failed with status ${response.status}`
   );

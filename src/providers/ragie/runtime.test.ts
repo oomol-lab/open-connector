@@ -104,6 +104,26 @@ describe("ragie runtime path encoding and error handling", () => {
     });
   });
 
+  it("skips empty JSON error fields and falls back to the next field or status message", async () => {
+    const nextFieldFetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(Response.json({ detail: "", error: "   ", message: "Rate limited" }, { status: 429 }));
+
+    await expect(getDocument("doc-1", nextFieldFetcher)).rejects.toMatchObject({
+      status: 429,
+      message: "Rate limited",
+    });
+
+    const allEmptyFetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(Response.json({ detail: "", error: "", message: "   " }, { status: 503 }));
+
+    await expect(getDocument("doc-1", allEmptyFetcher)).rejects.toMatchObject({
+      status: 500,
+      message: "Ragie request failed with status 503",
+    });
+  });
+
   it("maps network failures to 502", async () => {
     const fetcher = vi.fn<typeof fetch>().mockRejectedValue(new TypeError("fetch failed"));
 
