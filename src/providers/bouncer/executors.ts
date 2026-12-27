@@ -14,12 +14,12 @@ import {
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
 import {
-  createProviderTimeout,
-  isAbortLikeError,
+  defaultProviderRequestTimeoutMs,
+  encodeNonDotPathSegment,
   providerInputError,
   ProviderRequestError,
   providerUserAgent,
-  defaultProviderRequestTimeoutMs,
+  runProviderRequest,
 } from "../provider-runtime.ts";
 
 const service = "bouncer";
@@ -284,7 +284,7 @@ async function requestBouncerBatchStatus(
   input: BouncerBaseRequestInput & { batchId: string; includeStats: boolean },
 ): Promise<Record<string, unknown>> {
   const payload = await requestBouncerJson({
-    path: `/v1.1/email/verify/batch/${input.batchId}`,
+    path: `/v1.1/email/verify/batch/${encodeNonDotPathSegment(input.batchId)}`,
     apiKey: input.apiKey,
     fetcher: input.fetcher,
     signal: input.signal,
@@ -301,7 +301,7 @@ async function requestBouncerFinishBatch(
   input: BouncerBaseRequestInput & { batchId: string },
 ): Promise<Record<string, unknown>> {
   await requestBouncerJson({
-    path: `/v1.1/email/verify/batch/${input.batchId}/finish`,
+    path: `/v1.1/email/verify/batch/${encodeNonDotPathSegment(input.batchId)}/finish`,
     method: "POST",
     apiKey: input.apiKey,
     fetcher: input.fetcher,
@@ -319,7 +319,7 @@ async function requestBouncerBatchResults(
   input: BouncerBaseRequestInput & { batchId: string; download?: string },
 ): Promise<Record<string, unknown>> {
   const payload = await requestBouncerJson({
-    path: `/v1.1/email/verify/batch/${input.batchId}/download`,
+    path: `/v1.1/email/verify/batch/${encodeNonDotPathSegment(input.batchId)}/download`,
     apiKey: input.apiKey,
     fetcher: input.fetcher,
     signal: input.signal,
@@ -340,7 +340,7 @@ async function requestBouncerDeleteBatchRequest(
   input: BouncerBaseRequestInput & { batchId: string },
 ): Promise<Record<string, unknown>> {
   await requestBouncerJson({
-    path: `/v1.1/email/verify/batch/${input.batchId}`,
+    path: `/v1.1/email/verify/batch/${encodeNonDotPathSegment(input.batchId)}`,
     method: "DELETE",
     apiKey: input.apiKey,
     fetcher: input.fetcher,
@@ -374,7 +374,7 @@ async function requestBouncerToxicityListJobStatus(
   input: BouncerBaseRequestInput & { id: string },
 ): Promise<Record<string, unknown>> {
   const payload = await requestBouncerJson({
-    path: `/v1/toxicity/list/${input.id}`,
+    path: `/v1/toxicity/list/${encodeNonDotPathSegment(input.id)}`,
     apiKey: input.apiKey,
     fetcher: input.fetcher,
     signal: input.signal,
@@ -388,7 +388,7 @@ async function requestBouncerToxicityListResults(
   input: BouncerBaseRequestInput & { id: string },
 ): Promise<Record<string, unknown>> {
   const payload = await requestBouncerJson({
-    path: `/v1/toxicity/list/${input.id}/data`,
+    path: `/v1/toxicity/list/${encodeNonDotPathSegment(input.id)}/data`,
     apiKey: input.apiKey,
     fetcher: input.fetcher,
     signal: input.signal,
@@ -405,7 +405,7 @@ async function requestBouncerDeleteToxicityListJob(
   input: BouncerBaseRequestInput & { id: string },
 ): Promise<Record<string, unknown>> {
   await requestBouncerJson({
-    path: `/v1/toxicity/list/${input.id}`,
+    path: `/v1/toxicity/list/${encodeNonDotPathSegment(input.id)}`,
     method: "DELETE",
     apiKey: input.apiKey,
     fetcher: input.fetcher,
@@ -436,8 +436,7 @@ async function requestBouncerJson(input: {
     }
   }
 
-  const timeout = createProviderTimeout(input.signal);
-  try {
+  return runProviderRequest({ label: "Bouncer", signal: input.signal }, async (signal) => {
     const headers: Record<string, string> = {
       "accept": "application/json",
       "user-agent": providerUserAgent,
@@ -451,28 +450,14 @@ async function requestBouncerJson(input: {
       method: input.method ?? "GET",
       headers,
       body: input.body,
-      signal: timeout.signal,
+      signal,
     });
     const payload = await readBouncerPayload(response);
     if (!response.ok) {
       throw mapBouncerError(response.status, payload, input.phase);
     }
     return payload;
-  } catch (error) {
-    if (error instanceof ProviderRequestError) {
-      throw error;
-    }
-    if (timeout.didTimeout() && isAbortLikeError(error)) {
-      throw new ProviderRequestError(504, "Bouncer request timed out");
-    }
-
-    throw new ProviderRequestError(
-      502,
-      error instanceof Error ? `Bouncer request failed: ${error.message}` : "Bouncer request failed",
-    );
-  } finally {
-    timeout.cleanup();
-  }
+  });
 }
 
 async function readBouncerPayload(response: Response): Promise<unknown> {
