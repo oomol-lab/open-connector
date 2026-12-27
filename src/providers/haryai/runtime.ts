@@ -142,7 +142,13 @@ async function renderVideoDraft(input: Record<string, unknown>, context: ApiKeyP
 
 async function submitVideoTask(body: Record<string, unknown>, context: ApiKeyProviderContext): Promise<unknown> {
   return billedRequest("look for the task with list_video_tasks", async (onAccepted) => {
-    const payload = await haryaiRequest({ path: videoTasksPath, body, timeoutMs: submitTimeoutMs, onAccepted, context });
+    const payload = await haryaiRequest({
+      path: videoTasksPath,
+      body,
+      timeoutMs: submitTimeoutMs,
+      onAccepted,
+      context,
+    });
     const task = requiredResponseRecord(payload, "HaryAI video task");
     return { taskId: requiredResponseString(task.id, "HaryAI video task id") };
   });
