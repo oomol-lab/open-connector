@@ -4,7 +4,14 @@ import type { ApiKeyProviderContext, ProviderActionHandlers, ProviderRuntimeHand
 import { optionalString } from "../../core/cast.ts";
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
-import { ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
+import {
+  parseProviderJsonBodyText,
+  ProviderRequestError,
+  providerUserAgent,
+  readProviderErrorBody,
+  readProviderTextBody,
+  runProviderRequest,
+} from "../provider-runtime.ts";
 
 const baseUrl = "https://api.simplelocalize.io";
 
@@ -17,26 +24,32 @@ async function request(
   const url = new URL(path, baseUrl);
   if (method === "GET")
     for (const [key, value] of Object.entries(input)) if (value !== undefined) url.searchParams.set(key, String(value));
-  const response = await context.fetcher(url, {
-    method,
-    headers: {
-      "accept": "application/json",
-      "x-simplelocalize-token": context.apiKey,
-      "content-type": "application/json",
-      "user-agent": providerUserAgent,
-    },
-    body: method === "GET" || method === "DELETE" ? undefined : JSON.stringify(input),
-    signal: context.signal,
+  return runProviderRequest({ label: "SimpleLocalize", signal: context.signal }, async (signal) => {
+    const response = await context.fetcher(url, {
+      method,
+      headers: {
+        "accept": "application/json",
+        "x-simplelocalize-token": context.apiKey,
+        "content-type": "application/json",
+        "user-agent": providerUserAgent,
+      },
+      body: method === "GET" || method === "DELETE" ? undefined : JSON.stringify(input),
+      signal,
+    });
+    if (!response.ok) {
+      const payload = await readProviderErrorBody(response, "SimpleLocalize", signal);
+      throw new ProviderRequestError(
+        response.status,
+        `SimpleLocalize request failed with status ${response.status}`,
+        payload,
+      );
+    }
+    const text = await readProviderTextBody(response, "SimpleLocalize response", undefined, signal);
+    return parseProviderJsonBodyText(text, {
+      emptyBody: null,
+      invalidJsonMessage: "SimpleLocalize returned invalid JSON",
+    });
   });
-  const text = await response.text();
-  const payload = text ? (JSON.parse(text) as unknown) : null;
-  if (!response.ok)
-    throw new ProviderRequestError(
-      response.status,
-      `SimpleLocalize request failed with status ${response.status}`,
-      payload,
-    );
-  return payload;
 }
 function record(payload: unknown): Record<string, unknown> {
   return payload && typeof payload === "object" && !Array.isArray(payload) ? (payload as Record<string, unknown>) : {};
