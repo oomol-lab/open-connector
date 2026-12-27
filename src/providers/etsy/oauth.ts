@@ -28,6 +28,7 @@ export const oauth: ProviderOAuthRuntime = {
       },
       input.clientConfig,
       input.fetcher,
+      input.signal,
     );
     if (!token.refreshToken) throw input.createError("Etsy token response is missing refresh_token");
     return {
@@ -59,13 +60,14 @@ async function exchangeToken(
   fields: Record<string, string>,
   clientConfig: OAuthClientConfig,
   fetcher: typeof fetch,
+  signal?: AbortSignal,
 ): Promise<OAuthTokenResult> {
-  return runProviderRequest({ label: "Etsy OAuth" }, async (signal) => {
+  return runProviderRequest({ label: "Etsy OAuth", signal }, async (requestSignal) => {
     const response = await fetcher(etsyTokenUrl, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded", "accept": "application/json" },
       body: new URLSearchParams({ ...fields, client_id: clientConfig.clientId }),
-      signal,
+      signal: requestSignal,
       redirect: "manual",
     });
     const payload = await readEtsyResponse(response);

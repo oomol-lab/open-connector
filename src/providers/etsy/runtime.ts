@@ -46,8 +46,9 @@ export async function requestEtsy(
   apiKey: string,
   fetcher: typeof fetch,
   body?: Record<string, unknown>,
+  signal?: AbortSignal,
 ): Promise<Record<string, unknown>> {
-  return runProviderRequest({ label: "Etsy" }, async (signal) => {
+  return runProviderRequest({ label: "Etsy", signal }, async (requestSignal) => {
     const response = await fetcher(url, {
       method: body ? "POST" : "GET",
       headers: {
@@ -57,7 +58,7 @@ export async function requestEtsy(
         "content-type": "application/json",
       },
       body: body ? JSON.stringify(body) : undefined,
-      signal,
+      signal: requestSignal,
       redirect: "manual",
     });
     return readEtsyResponse(response);
