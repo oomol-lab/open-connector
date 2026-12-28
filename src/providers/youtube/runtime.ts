@@ -54,6 +54,7 @@ interface YoutubeResource {
   contentDetails?: unknown;
   statistics?: unknown;
   status?: unknown;
+  localizations?: unknown;
   player?: unknown;
   replies?: unknown;
 }
@@ -253,7 +254,10 @@ async function createPlaylist(input: Record<string, unknown>, context: YoutubeAc
 async function updatePlaylist(input: Record<string, unknown>, context: YoutubeActionContext): Promise<unknown> {
   const id = requireString(optionalString(input.playlistId), "playlistId is required");
   const changes = buildPlaylistMutationBody(input);
-  const current = await fetchUpdatableResource("/playlists", id, "snippet", context);
+  const current = await fetchUpdatableResource("/playlists", id, "snippet,localizations", context);
+  // The entry for the default language mirrors the snippet, so sending it back would carry the old title.
+  const localizations = { ...asLooseObject(current.localizations) };
+  delete localizations[String(asLooseObject(current.snippet).defaultLanguage)];
   const body = {
     ...changes,
     id,
@@ -262,6 +266,7 @@ async function updatePlaylist(input: Record<string, unknown>, context: YoutubeAc
       ...asLooseObject(changes.snippet),
       ...pickFields(input, ["description"]),
     },
+    ...(Object.keys(localizations).length > 0 ? { localizations } : {}),
   };
   const payload = await youtubeJsonRequest<YoutubeResource>("/playlists", {
     context,
@@ -870,7 +875,7 @@ function buildPlaylistMutationBody(
 }
 
 function playlistMutationPart(body: Record<string, unknown>): string {
-  return body.status === undefined ? "snippet" : "snippet,status";
+  return ["snippet", "status", "localizations"].filter((part) => body[part] !== undefined).join(",");
 }
 
 function buildPlaylistItemMutationBody(input: Record<string, unknown>): Record<string, unknown> {

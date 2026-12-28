@@ -179,16 +179,16 @@ describe("YouTube updates", () => {
     });
   });
 
-  it("applies explicit video changes, including clearing the description and tags", async () => {
+  it("applies explicit video changes, including clearing the description", async () => {
     const { body } = await update("update_video", currentVideo, {
       videoId: "video-1",
       title: "New title",
       description: "",
-      tags: [],
+      tags: ["three"],
       categoryId: "22",
       privacyStatus: "public",
     });
-    expect(body.snippet).toMatchObject({ description: "", tags: [], categoryId: "22" });
+    expect(body.snippet).toMatchObject({ description: "", tags: ["three"], categoryId: "22" });
     expect(body.status).toMatchObject({ privacyStatus: "public", embeddable: true });
     expect(body.status).not.toHaveProperty("publishAt");
   });
@@ -201,6 +201,17 @@ describe("YouTube updates", () => {
       id: "PL1",
       snippet: { title: "New", description: "About this list", defaultLanguage: "en" },
     });
+  });
+
+  it("keeps playlist translations, without the entry that mirrors the old title", async () => {
+    const french = { title: "Ma liste", description: "Bonjour" };
+    const current = {
+      snippet: { title: "Old", description: "About", defaultLanguage: "en" },
+      localizations: { en: { title: "Old", description: "About" }, fr: french },
+    };
+    const { url, body } = await update("update_playlist", current, { playlistId: "PL1", title: "New" });
+    expect(url.searchParams.get("part")).toBe("snippet,localizations");
+    expect(body.localizations).toEqual({ fr: french });
   });
 
   it("clears the playlist description when asked to", async () => {
