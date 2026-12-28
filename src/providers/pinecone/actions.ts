@@ -7,7 +7,7 @@ const service = "pinecone";
 
 const indexNameSchema = s.nonEmptyString("The Pinecone index name. Index names must be unique within a project.");
 const indexHostSchema = s.url(
-  "The full Pinecone index host URL used for data-plane operations, such as https://example.svc.us-east-1-aws.pinecone.io.",
+  "The full Pinecone index host URL used for data-plane operations, such as https://example.svc.us-east-1-aws.pinecone.io. Only pinecone.io hosts on port 443 are accepted.",
 );
 const namespaceSchema = s.nonEmptyString("The Pinecone namespace to read or write.");
 const metadataFilterSchema = s.looseObject("The Pinecone metadata filter expression used to select records.");

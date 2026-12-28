@@ -391,8 +391,11 @@ function requireIndexHost(value: unknown) {
   if (parsed.username || parsed.password) {
     throw new ProviderRequestError(400, "indexHost must not include credentials");
   }
-  parsed.pathname = parsed.pathname.replace(/\/+$/, "");
-  parsed.search = "";
-  parsed.hash = "";
-  return parsed.toString().replace(/\/+$/, "");
+  const hostname = parsed.hostname.toLowerCase();
+  if (!hostname.endsWith(".pinecone.io") || parsed.port) {
+    throw providerInputError(
+      "indexHost must be a Pinecone index host on port 443, such as https://example.svc.us-east-1-aws.pinecone.io",
+    );
+  }
+  return parsed.origin;
 }
