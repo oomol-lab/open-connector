@@ -5,10 +5,12 @@ import type { ProviderFetch } from "../provider-runtime.ts";
 import { compactObject, optionalRecord, optionalString, recordOrEmpty, requiredRecord } from "../../core/cast.ts";
 import { storeResponseInTransit } from "../../core/request.ts";
 import {
+  defaultProviderRequestTimeoutMs,
+  encodeNonDotPathSegment,
   providerFetch,
   ProviderRequestError,
   providerUserAgent,
-  defaultProviderRequestTimeoutMs,
+  runProviderRequest,
 } from "../provider-runtime.ts";
 
 const agentyApiBaseUrl = "https://api.agenty.com/v2";
@@ -137,7 +139,6 @@ export async function validateAgentyApiKey(
     apiKey: trimmedApiKey,
     fetcher,
     signal,
-    timeoutLabel: "agenty /agents request timed out after 30 seconds",
     errorMode: "validation",
   });
 
@@ -236,7 +237,7 @@ async function listAgents(input: Record<string, unknown>, context: AgentyRuntime
 async function getAgent(input: Record<string, unknown>, context: AgentyRuntimeContext) {
   const agentId = asRequiredIdentifier(input.agent_id, "agent_id");
   const payload = await requestAgentyApiJson({
-    path: `/agents/${agentId}`,
+    path: `/agents/${encodeNonDotPathSegment(agentId)}`,
     context,
   });
   return {
@@ -259,7 +260,7 @@ async function createAgent(input: Record<string, unknown>, context: AgentyRuntim
 async function updateAgent(input: Record<string, unknown>, context: AgentyRuntimeContext) {
   const agentId = asRequiredIdentifier(input.agent_id, "agent_id");
   const payload = await requestAgentyApiJson({
-    path: `/agents/${agentId}`,
+    path: `/agents/${encodeNonDotPathSegment(agentId)}`,
     method: "PUT",
     body: omitKeys(input, ["agent_id"]),
     context,
@@ -272,7 +273,7 @@ async function updateAgent(input: Record<string, unknown>, context: AgentyRuntim
 async function copyAgent(input: Record<string, unknown>, context: AgentyRuntimeContext) {
   const agentId = asRequiredIdentifier(input.agent_id, "agent_id");
   const payload = await requestAgentyApiJson({
-    path: `/agents/${agentId}/clone`,
+    path: `/agents/${encodeNonDotPathSegment(agentId)}/clone`,
     context,
   });
   return {
@@ -283,7 +284,7 @@ async function copyAgent(input: Record<string, unknown>, context: AgentyRuntimeC
 async function deleteAgent(input: Record<string, unknown>, context: AgentyRuntimeContext) {
   const agentId = asRequiredIdentifier(input.agent_id, "agent_id");
   const payload = await requestAgentyApiJson({
-    path: `/agents/${agentId}`,
+    path: `/agents/${encodeNonDotPathSegment(agentId)}`,
     method: "DELETE",
     context,
   });
@@ -302,7 +303,7 @@ async function getAgentTemplates(input: Record<string, unknown>, context: Agenty
 async function getAgentInputs(input: Record<string, unknown>, context: AgentyRuntimeContext) {
   const agentId = asRequiredIdentifier(input.agent_id, "agent_id");
   const payload = await requestAgentyApiJson({
-    path: `/inputs/${agentId}`,
+    path: `/inputs/${encodeNonDotPathSegment(agentId)}`,
     context,
   });
   return {
@@ -313,7 +314,7 @@ async function getAgentInputs(input: Record<string, unknown>, context: AgentyRun
 async function updateAgentInputs(input: Record<string, unknown>, context: AgentyRuntimeContext) {
   const agentId = asRequiredIdentifier(input.agent_id, "agent_id");
   const payload = await requestAgentyApiJson({
-    path: `/inputs/${agentId}`,
+    path: `/inputs/${encodeNonDotPathSegment(agentId)}`,
     method: "PUT",
     body: omitKeys(input, ["agent_id"]),
     context,
@@ -336,7 +337,7 @@ async function createList(input: Record<string, unknown>, context: AgentyRuntime
 async function getList(input: Record<string, unknown>, context: AgentyRuntimeContext) {
   const listId = asRequiredIdentifier(input.list_id, "list_id");
   const payload = await requestAgentyApiJson({
-    path: `/lists/${listId}`,
+    path: `/lists/${encodeNonDotPathSegment(listId)}`,
     context,
   });
   const record = recordOrEmpty(payload);
@@ -348,7 +349,7 @@ async function getList(input: Record<string, unknown>, context: AgentyRuntimeCon
 async function addListRows(input: Record<string, unknown>, context: AgentyRuntimeContext) {
   const listId = asRequiredIdentifier(input.list_id, "list_id");
   const payload = await requestAgentyApiJson({
-    path: `/lists/${listId}/rows`,
+    path: `/lists/${encodeNonDotPathSegment(listId)}/rows`,
     method: "POST",
     body: input.rows,
     context,
@@ -360,7 +361,7 @@ async function getListRow(input: Record<string, unknown>, context: AgentyRuntime
   const listId = asRequiredIdentifier(input.list_id, "list_id");
   const rowId = asRequiredIdentifier(input.row_id, "row_id");
   const payload = await requestAgentyApiJson({
-    path: `/lists/${listId}/rows/${rowId}`,
+    path: `/lists/${encodeNonDotPathSegment(listId)}/rows/${encodeNonDotPathSegment(rowId)}`,
     context,
   });
   return {
@@ -372,7 +373,7 @@ async function deleteListRow(input: Record<string, unknown>, context: AgentyRunt
   const listId = asRequiredIdentifier(input.list_id, "list_id");
   const rowId = asRequiredIdentifier(input.row_id, "row_id");
   const payload = await requestAgentyApiJson({
-    path: `/lists/${listId}/rows/${rowId}`,
+    path: `/lists/${encodeNonDotPathSegment(listId)}/rows/${encodeNonDotPathSegment(rowId)}`,
     method: "DELETE",
     context,
   });
@@ -386,7 +387,7 @@ async function deleteListRows(input: Record<string, unknown>, context: AgentyRun
     query.append("id", rowId);
   }
   const payload = await requestAgentyApiJson({
-    path: `/lists/${listId}/rows`,
+    path: `/lists/${encodeNonDotPathSegment(listId)}/rows`,
     method: "DELETE",
     query,
     context,
@@ -398,7 +399,7 @@ async function clearListRows(input: Record<string, unknown>, context: AgentyRunt
   const listId = asRequiredIdentifier(input.list_id, "list_id");
   const payload = await requestAgentyApiJson({
     baseUrl: "https://api.agenty.com/v1",
-    path: `/lists/${listId}/clear`,
+    path: `/lists/${encodeNonDotPathSegment(listId)}/clear`,
     method: "DELETE",
     context,
   });
@@ -408,7 +409,7 @@ async function clearListRows(input: Record<string, unknown>, context: AgentyRunt
 async function downloadListRows(input: Record<string, unknown>, context: AgentyRuntimeContext) {
   const listId = asRequiredIdentifier(input.list_id, "list_id");
   const response = await requestAgentyApiResponse({
-    path: `/lists/${listId}/rows/download`,
+    path: `/lists/${encodeNonDotPathSegment(listId)}/rows/download`,
     context,
   });
   return {
@@ -510,39 +511,33 @@ async function downloadJobResult(input: Record<string, unknown>, context: Agenty
   });
   const record = unwrapAgentyPayload(payload);
   const downloadUrl = asRequiredString(record.downloadlink ?? record.downloadLink, "downloadlink");
-  const timeoutSignal = AbortSignal.timeout(defaultProviderRequestTimeoutMs);
-  const signal = context.signal ? AbortSignal.any([context.signal, timeoutSignal]) : timeoutSignal;
 
-  try {
-    const response = await context.fetcher(downloadUrl, {
-      headers: {
-        "User-Agent": providerUserAgent,
-      },
-      signal,
-    });
-    if (!response.ok) {
-      const payload = await readResponsePayload(response);
-      throw createAgentyError({
-        status: response.status,
-        payload,
-        mode: "execution",
+  return runProviderRequest(
+    {
+      signal: context.signal,
+      timeoutMs: defaultProviderRequestTimeoutMs,
+      label: `agenty ${downloadUrl} download`,
+    },
+    async (signal) => {
+      const response = await context.fetcher(downloadUrl, {
+        headers: {
+          "User-Agent": providerUserAgent,
+        },
+        signal,
       });
-    }
-    return {
-      content: await response.text(),
-    };
-  } catch (error) {
-    if (error instanceof ProviderRequestError) {
-      throw error;
-    }
-    if (timeoutSignal.aborted && !context.signal?.aborted) {
-      throw new ProviderRequestError(504, `agenty ${downloadUrl} download timed out after 30 seconds`);
-    }
-    throw new ProviderRequestError(
-      502,
-      error instanceof Error ? `agenty ${downloadUrl} download failed: ${error.message}` : "agenty download failed",
-    );
-  }
+      if (!response.ok) {
+        const errorPayload = await readResponsePayload(response);
+        throw createAgentyError({
+          status: response.status,
+          payload: errorPayload,
+          mode: "execution",
+        });
+      }
+      return {
+        content: await response.text(),
+      };
+    },
+  );
 }
 
 async function listJobFiles(input: Record<string, unknown>, context: AgentyRuntimeContext) {
@@ -623,7 +618,6 @@ async function requestAgentyApiJson(input: {
     apiKey: input.context.apiKey,
     fetcher: input.context.fetcher,
     signal: input.context.signal,
-    timeoutLabel: `agenty ${input.path} request timed out after 30 seconds`,
     errorMode: "execution",
     body: input.body,
     query: input.query,
@@ -638,41 +632,34 @@ async function requestAgentyApiResponse(input: {
   body?: unknown;
   baseUrl?: string;
 }) {
-  const timeoutSignal = AbortSignal.timeout(defaultProviderRequestTimeoutMs);
-  const signal = input.context.signal ? AbortSignal.any([input.context.signal, timeoutSignal]) : timeoutSignal;
-
-  try {
-    const response = await input.context.fetcher(
-      buildAgentyUrl(input.baseUrl ?? agentyApiBaseUrl, input.path, input.query),
-      {
-        method: input.method ?? "GET",
-        headers:
-          input.body === undefined ? agentyHeaders(input.context.apiKey) : agentyJsonHeaders(input.context.apiKey),
-        body: input.body === undefined ? undefined : JSON.stringify(input.body),
-        signal,
-      },
-    );
-    if (!response.ok) {
-      const payload = await readResponsePayload(response);
-      throw createAgentyError({
-        status: response.status,
-        payload,
-        mode: "execution",
-      });
-    }
-    return response;
-  } catch (error) {
-    if (error instanceof ProviderRequestError) {
-      throw error;
-    }
-    if (timeoutSignal.aborted && !input.context.signal?.aborted) {
-      throw new ProviderRequestError(504, `agenty ${input.path} request timed out after 30 seconds`);
-    }
-    throw new ProviderRequestError(
-      502,
-      error instanceof Error ? `agenty ${input.path} request failed: ${error.message}` : "agenty request failed",
-    );
-  }
+  return runProviderRequest(
+    {
+      signal: input.context.signal,
+      timeoutMs: defaultProviderRequestTimeoutMs,
+      label: `agenty ${input.path}`,
+    },
+    async (signal) => {
+      const response = await input.context.fetcher(
+        buildAgentyUrl(input.baseUrl ?? agentyApiBaseUrl, input.path, input.query),
+        {
+          method: input.method ?? "GET",
+          headers:
+            input.body === undefined ? agentyHeaders(input.context.apiKey) : agentyJsonHeaders(input.context.apiKey),
+          body: input.body === undefined ? undefined : JSON.stringify(input.body),
+          signal,
+        },
+      );
+      if (!response.ok) {
+        const payload = await readResponsePayload(response);
+        throw createAgentyError({
+          status: response.status,
+          payload,
+          mode: "execution",
+        });
+      }
+      return response;
+    },
+  );
 }
 
 async function requestAgentyBrowser(input: {
@@ -680,39 +667,32 @@ async function requestAgentyBrowser(input: {
   input: Record<string, unknown>;
   context: AgentyRuntimeContext;
 }) {
-  const timeoutSignal = AbortSignal.timeout(defaultProviderRequestTimeoutMs);
-  const signal = input.context.signal ? AbortSignal.any([input.context.signal, timeoutSignal]) : timeoutSignal;
-
-  try {
-    const response = await input.context.fetcher(buildAgentyUrl(agentyBrowserBaseUrl, input.path), {
-      method: "POST",
-      headers: agentyJsonHeaders(input.context.apiKey),
-      body: JSON.stringify(input.input),
-      signal,
-    });
-
-    if (!response.ok) {
-      const payload = await readResponsePayload(response);
-      throw createAgentyError({
-        status: response.status,
-        payload,
-        mode: "execution",
+  return runProviderRequest(
+    {
+      signal: input.context.signal,
+      timeoutMs: defaultProviderRequestTimeoutMs,
+      label: `agenty ${input.path}`,
+    },
+    async (signal) => {
+      const response = await input.context.fetcher(buildAgentyUrl(agentyBrowserBaseUrl, input.path), {
+        method: "POST",
+        headers: agentyJsonHeaders(input.context.apiKey),
+        body: JSON.stringify(input.input),
+        signal,
       });
-    }
 
-    return response;
-  } catch (error) {
-    if (error instanceof ProviderRequestError) {
-      throw error;
-    }
-    if (timeoutSignal.aborted && !input.context.signal?.aborted) {
-      throw new ProviderRequestError(504, `agenty ${input.path} request timed out after 30 seconds`);
-    }
-    throw new ProviderRequestError(
-      502,
-      error instanceof Error ? `agenty ${input.path} request failed: ${error.message}` : "agenty request failed",
-    );
-  }
+      if (!response.ok) {
+        const payload = await readResponsePayload(response);
+        throw createAgentyError({
+          status: response.status,
+          payload,
+          mode: "execution",
+        });
+      }
+
+      return response;
+    },
+  );
 }
 
 async function requestAgentyJson(input: {
@@ -722,42 +702,34 @@ async function requestAgentyJson(input: {
   apiKey: string;
   fetcher: ProviderFetch;
   signal?: AbortSignal;
-  timeoutLabel: string;
   errorMode: "validation" | "execution";
   body?: unknown;
   query?: URLSearchParams;
 }) {
-  const timeoutSignal = AbortSignal.timeout(defaultProviderRequestTimeoutMs);
-  const signal = input.signal ? AbortSignal.any([input.signal, timeoutSignal]) : timeoutSignal;
-
-  try {
-    const response = await input.fetcher(buildAgentyUrl(input.baseUrl, input.path, input.query), {
-      method: input.method,
-      headers: input.body === undefined ? agentyHeaders(input.apiKey) : agentyJsonHeaders(input.apiKey),
-      body: input.body === undefined ? undefined : JSON.stringify(input.body),
-      signal,
-    });
-    if (!response.ok) {
-      const payload = await readResponsePayload(response);
-      throw createAgentyError({
-        status: response.status,
-        payload,
-        mode: input.errorMode,
+  return runProviderRequest(
+    {
+      signal: input.signal,
+      timeoutMs: defaultProviderRequestTimeoutMs,
+      label: `agenty ${input.path}`,
+    },
+    async (signal) => {
+      const response = await input.fetcher(buildAgentyUrl(input.baseUrl, input.path, input.query), {
+        method: input.method,
+        headers: input.body === undefined ? agentyHeaders(input.apiKey) : agentyJsonHeaders(input.apiKey),
+        body: input.body === undefined ? undefined : JSON.stringify(input.body),
+        signal,
       });
-    }
-    return readJsonPayload(response);
-  } catch (error) {
-    if (error instanceof ProviderRequestError) {
-      throw error;
-    }
-    if (timeoutSignal.aborted && !input.signal?.aborted) {
-      throw new ProviderRequestError(504, input.timeoutLabel);
-    }
-    throw new ProviderRequestError(
-      502,
-      error instanceof Error ? `agenty ${input.path} request failed: ${error.message}` : "agenty request failed",
-    );
-  }
+      if (!response.ok) {
+        const payload = await readResponsePayload(response);
+        throw createAgentyError({
+          status: response.status,
+          payload,
+          mode: input.errorMode,
+        });
+      }
+      return readJsonPayload(response);
+    },
+  );
 }
 
 function agentyHeaders(apiKey: string) {
