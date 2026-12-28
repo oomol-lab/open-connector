@@ -191,18 +191,19 @@ function contentFields(prompt: string, input: Record<string, unknown>, files: Vi
 }
 
 /**
- * Places a paid order. Flatkey bills an order that it accepts and none that it refuses. A timeout, a lost connection, or
- * a gateway page leaves open which of the two happened, so the caller learns where to look before ordering again.
+ * Places a paid order. Flatkey bills an order that it accepts and none that it refuses. A timeout, a lost connection, a
+ * gateway's own error, or an answer without a task ID leaves open which of the two happened, so the caller learns where
+ * to look before ordering again. Only an error with Flatkey's code proves a refusal: a gateway can send a message too.
  */
 async function orderVideo(body: Record<string, unknown>, context: ApiKeyProviderContext): Promise<unknown> {
   try {
     const task = objectPayload(await requestFlatkey(context, { path: "/v1/videos", body }), "Flatkey video task");
     if (!optionalString(task.id)) {
-      throw new ProviderRequestError(502, "Flatkey did not return a video task ID", task);
+      throw new ProviderRequestError(502, "Flatkey did not return a video task ID", { task });
     }
     return task;
   } catch (error) {
-    if (!(error instanceof ProviderRequestError) || error.status < 500 || readRefusal(error.details)) {
+    if (!(error instanceof ProviderRequestError) || error.status < 500 || readRefusal(error.details)?.code) {
       throw error;
     }
     throw new ProviderRequestError(

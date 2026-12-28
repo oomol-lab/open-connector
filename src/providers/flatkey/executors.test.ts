@@ -195,11 +195,18 @@ describe("flatkey", () => {
   });
 
   it("warns before a second order only when it is unknown whether Flatkey took the first", async () => {
-    vi.stubGlobal("fetch", async () => new Response("<html>Bad gateway</html>", { status: 502 }));
-    await expect(orderSeedance()).resolves.toMatchObject({
-      ok: false,
-      error: { message: expect.stringMatching(/HTTP 502 \(the order may have been accepted and billed; look at/) },
-    });
+    for (const answer of [
+      () => new Response("<html>Bad gateway</html>", { status: 502 }),
+      () => Response.json({ message: "Bad gateway" }, { status: 502 }),
+      () => errorResponse(502, "Bad gateway"),
+      () => Response.json({ code: "success", message: "Task accepted", status: "queued" }),
+    ]) {
+      vi.stubGlobal("fetch", async () => answer());
+      await expect(orderSeedance()).resolves.toMatchObject({
+        ok: false,
+        error: { message: expect.stringMatching(/ \(the order may have been accepted and billed; look at/) },
+      });
+    }
 
     vi.stubGlobal("fetch", async () => refusedOrder(503, "get_channel_failed", "The model is busy"));
     await expect(orderSeedance()).resolves.toMatchObject({ ok: false, error: { message: "The model is busy" } });
