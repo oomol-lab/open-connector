@@ -1,8 +1,22 @@
 import type { CredentialValidationResult } from "../../core/types.ts";
 import type { ProviderActionHandlers } from "../provider-executors.ts";
 
-import { compactObject, looseArray, optionalBoolean, optionalRawString } from "../../core/cast.ts";
-import { ProviderRequestError } from "../provider-runtime.ts";
+import {
+  compactObject,
+  looseArray,
+  optionalBoolean,
+  optionalRawString,
+  optionalRecord,
+  optionalString,
+} from "../../core/cast.ts";
+import {
+  encodeNonDotPathSegment,
+  parseProviderJsonBodyText,
+  ProviderRequestError,
+  readProviderErrorBody,
+  readProviderTextBody,
+  runProviderRequest,
+} from "../provider-runtime.ts";
 
 export const ragieApiBaseUrl: string = "https://api.ragie.ai";
 
@@ -18,6 +32,7 @@ interface RagieRequestInput {
 type RagieActionContext = {
   apiKey: string;
   fetcher: typeof fetch;
+  signal?: AbortSignal;
 };
 
 type RagieActionHandler = (input: Record<string, unknown>, context: RagieActionContext) => Promise<unknown>;
@@ -47,14 +62,14 @@ export const ragieActionHandlers: ProviderActionHandlers<"ragie", RagieActionHan
 export async function validateRagieCredential(
   input: Record<string, string>,
   fetcher: typeof fetch,
+  signal?: AbortSignal,
 ): Promise<CredentialValidationResult> {
   const apiKey = input.apiKey;
   const payload = await ragieRequest<{ connectors?: unknown[] }>(
-    apiKey,
+    { apiKey, fetcher, signal },
     {
       path: "/connections/source-type",
     },
-    fetcher,
     "validate",
   );
 
@@ -68,319 +83,242 @@ export async function validateRagieCredential(
 }
 
 function ragieRetrieve(input: Record<string, unknown>, context: RagieActionContext) {
-  return ragieRequest<{ scored_chunks?: unknown[] }>(
-    context.apiKey,
-    {
-      method: "POST",
-      path: "/retrievals",
-      body: compactObject({
-        query: readRequiredString(input.query, "query"),
-        top_k: readOptionalNumber(input.topK),
-        filter: readOptionalObject(input.filter),
-        rerank: optionalBoolean(input.rerank),
-        partition: optionalRawString(input.partition),
-        recency_bias: optionalBoolean(input.recencyBias),
-        max_chunks_per_document: readOptionalNumber(input.maxChunksPerDocument),
-      }),
-    },
-    context.fetcher,
-  ).then((payload) => ({
+  return ragieRequest<{ scored_chunks?: unknown[] }>(context, {
+    method: "POST",
+    path: "/retrievals",
+    body: compactObject({
+      query: readRequiredString(input.query, "query"),
+      top_k: readOptionalNumber(input.topK),
+      filter: readOptionalObject(input.filter),
+      rerank: optionalBoolean(input.rerank),
+      partition: optionalRawString(input.partition),
+      recency_bias: optionalBoolean(input.recencyBias),
+      max_chunks_per_document: readOptionalNumber(input.maxChunksPerDocument),
+    }),
+  }).then((payload) => ({
     scoredChunks: looseArray(payload.scored_chunks).map((item) => mapScoredChunk(asObject(item))),
   }));
 }
 
 function ragieListDocuments(input: Record<string, unknown>, context: RagieActionContext) {
-  return ragieRequest<{ documents?: unknown[]; pagination?: unknown }>(
-    context.apiKey,
-    {
-      path: "/documents",
-      query: compactObject({
-        cursor: optionalRawString(input.cursor),
-        filter: optionalRawString(input.filter),
-        page_size: readOptionalNumber(input.pageSize),
-      }),
-      partition: optionalRawString(input.partition),
-    },
-    context.fetcher,
-  ).then((payload) => ({
+  return ragieRequest<{ documents?: unknown[]; pagination?: unknown }>(context, {
+    path: "/documents",
+    query: compactObject({
+      cursor: optionalRawString(input.cursor),
+      filter: optionalRawString(input.filter),
+      page_size: readOptionalNumber(input.pageSize),
+    }),
+    partition: optionalRawString(input.partition),
+  }).then((payload) => ({
     documents: looseArray(payload.documents).map((item) => mapDocument(asObject(item))),
     pagination: mapPagination(asObject(payload.pagination)),
   }));
 }
 
 function ragieGetDocument(input: Record<string, unknown>, context: RagieActionContext) {
-  return ragieRequest(
-    context.apiKey,
-    {
-      path: `/documents/${readRequiredString(input.documentId, "documentId")}`,
-      partition: optionalRawString(input.partition),
-    },
-    context.fetcher,
-  ).then((payload) => mapDetailedDocument(asObject(payload)));
+  return ragieRequest(context, {
+    path: `/documents/${encodeNonDotPathSegment(readRequiredString(input.documentId, "documentId"))}`,
+    partition: optionalRawString(input.partition),
+  }).then((payload) => mapDetailedDocument(asObject(payload)));
 }
 
 function ragieCreateDocumentRaw(input: Record<string, unknown>, context: RagieActionContext) {
-  return ragieRequest(
-    context.apiKey,
-    {
-      method: "POST",
-      path: "/documents/raw",
-      body: compactObject({
-        data: input.data,
-        name: optionalRawString(input.name),
-        metadata: readOptionalObject(input.metadata),
-        partition: optionalRawString(input.partition),
-        external_id: optionalRawString(input.externalId),
-      }),
-    },
-    context.fetcher,
-  ).then((payload) => mapDocument(asObject(payload)));
+  return ragieRequest(context, {
+    method: "POST",
+    path: "/documents/raw",
+    body: compactObject({
+      data: input.data,
+      name: optionalRawString(input.name),
+      metadata: readOptionalObject(input.metadata),
+      partition: optionalRawString(input.partition),
+      external_id: optionalRawString(input.externalId),
+    }),
+  }).then((payload) => mapDocument(asObject(payload)));
 }
 
 function ragieCreateDocumentFromUrl(input: Record<string, unknown>, context: RagieActionContext) {
-  return ragieRequest(
-    context.apiKey,
-    {
-      method: "POST",
-      path: "/documents/url",
-      body: compactObject({
-        url: readRequiredString(input.url, "url"),
-        mode: input.mode,
-        name: optionalRawString(input.name),
-        metadata: readOptionalObject(input.metadata),
-        partition: optionalRawString(input.partition),
-        external_id: optionalRawString(input.externalId),
-      }),
-    },
-    context.fetcher,
-  ).then((payload) => mapDocument(asObject(payload)));
+  return ragieRequest(context, {
+    method: "POST",
+    path: "/documents/url",
+    body: compactObject({
+      url: readRequiredString(input.url, "url"),
+      mode: input.mode,
+      name: optionalRawString(input.name),
+      metadata: readOptionalObject(input.metadata),
+      partition: optionalRawString(input.partition),
+      external_id: optionalRawString(input.externalId),
+    }),
+  }).then((payload) => mapDocument(asObject(payload)));
 }
 
 function ragiePatchDocumentMetadata(input: Record<string, unknown>, context: RagieActionContext) {
-  return ragieRequest(
-    context.apiKey,
-    {
-      method: "PATCH",
-      path: `/documents/${readRequiredString(input.documentId, "documentId")}/metadata`,
-      partition: optionalRawString(input.partition),
-      body: compactObject({
-        metadata: readRequiredObject(input.metadata, "metadata"),
-        async: optionalBoolean(input.async),
-      }),
-    },
-    context.fetcher,
-  ).then((payload) => mapMetadataPatchResult(asObject(payload)));
+  return ragieRequest(context, {
+    method: "PATCH",
+    path: `/documents/${encodeNonDotPathSegment(readRequiredString(input.documentId, "documentId"))}/metadata`,
+    partition: optionalRawString(input.partition),
+    body: compactObject({
+      metadata: readRequiredObject(input.metadata, "metadata"),
+      async: optionalBoolean(input.async),
+    }),
+  }).then((payload) => mapMetadataPatchResult(asObject(payload)));
 }
 
 function ragieGetDocumentContent(input: Record<string, unknown>, context: RagieActionContext) {
-  return ragieRequest(
-    context.apiKey,
-    {
-      path: `/documents/${readRequiredString(input.documentId, "documentId")}/content`,
-      query: compactObject({
-        media_type: optionalRawString(input.mediaType),
-        download: optionalBoolean(input.download),
-      }),
-      partition: optionalRawString(input.partition),
-      range: optionalRawString(input.range),
-    },
-    context.fetcher,
-  ).then((payload) => mapDocumentContent(asObject(payload)));
+  return ragieRequest(context, {
+    path: `/documents/${encodeNonDotPathSegment(readRequiredString(input.documentId, "documentId"))}/content`,
+    query: compactObject({
+      media_type: optionalRawString(input.mediaType),
+      download: optionalBoolean(input.download),
+    }),
+    partition: optionalRawString(input.partition),
+    range: optionalRawString(input.range),
+  }).then((payload) => mapDocumentContent(asObject(payload)));
 }
 
 function ragieGetDocumentSummary(input: Record<string, unknown>, context: RagieActionContext) {
-  return ragieRequest(
-    context.apiKey,
-    {
-      path: `/documents/${readRequiredString(input.documentId, "documentId")}/summary`,
-      partition: optionalRawString(input.partition),
-    },
-    context.fetcher,
-  ).then((payload) => mapDocumentSummary(asObject(payload)));
+  return ragieRequest(context, {
+    path: `/documents/${encodeNonDotPathSegment(readRequiredString(input.documentId, "documentId"))}/summary`,
+    partition: optionalRawString(input.partition),
+  }).then((payload) => mapDocumentSummary(asObject(payload)));
 }
 
 function ragieGetDocumentChunks(input: Record<string, unknown>, context: RagieActionContext) {
-  return ragieRequest<{ chunks?: unknown[]; pagination?: unknown }>(
-    context.apiKey,
-    {
-      path: `/documents/${readRequiredString(input.documentId, "documentId")}/chunks`,
-      partition: optionalRawString(input.partition),
-      query: compactObject({
-        cursor: optionalRawString(input.cursor),
-        page_size: readOptionalNumber(input.pageSize),
-        start_index: readOptionalNumber(input.startIndex),
-        end_index: readOptionalNumber(input.endIndex),
-      }),
-    },
-    context.fetcher,
-  ).then((payload) => ({
+  return ragieRequest<{ chunks?: unknown[]; pagination?: unknown }>(context, {
+    path: `/documents/${encodeNonDotPathSegment(readRequiredString(input.documentId, "documentId"))}/chunks`,
+    partition: optionalRawString(input.partition),
+    query: compactObject({
+      cursor: optionalRawString(input.cursor),
+      page_size: readOptionalNumber(input.pageSize),
+      start_index: readOptionalNumber(input.startIndex),
+      end_index: readOptionalNumber(input.endIndex),
+    }),
+  }).then((payload) => ({
     chunks: looseArray(payload.chunks).map((item) => mapDocumentChunk(asObject(item))),
     pagination: mapPagination(asObject(payload.pagination)),
   }));
 }
 
 function ragieDeleteDocument(input: Record<string, unknown>, context: RagieActionContext) {
-  return ragieRequest(
-    context.apiKey,
-    {
-      method: "DELETE",
-      path: `/documents/${readRequiredString(input.documentId, "documentId")}`,
-      partition: optionalRawString(input.partition),
-      query: compactObject({
-        async: optionalBoolean(input.async),
-      }),
-    },
-    context.fetcher,
-  ).then((payload) => mapStatusResult(asObject(payload)));
+  return ragieRequest(context, {
+    method: "DELETE",
+    path: `/documents/${encodeNonDotPathSegment(readRequiredString(input.documentId, "documentId"))}`,
+    partition: optionalRawString(input.partition),
+    query: compactObject({
+      async: optionalBoolean(input.async),
+    }),
+  }).then((payload) => mapStatusResult(asObject(payload)));
 }
 
 function ragieListPartitions(context: RagieActionContext, input: Record<string, unknown>) {
-  return ragieRequest<{ partitions?: unknown[]; pagination?: unknown }>(
-    context.apiKey,
-    {
-      path: "/partitions",
-      query: compactObject({
-        cursor: optionalRawString(input.cursor),
-        page_size: readOptionalNumber(input.pageSize),
-      }),
-    },
-    context.fetcher,
-  ).then((payload) => ({
+  return ragieRequest<{ partitions?: unknown[]; pagination?: unknown }>(context, {
+    path: "/partitions",
+    query: compactObject({
+      cursor: optionalRawString(input.cursor),
+      page_size: readOptionalNumber(input.pageSize),
+    }),
+  }).then((payload) => ({
     partitions: looseArray(payload.partitions).map((item) => mapPartition(asObject(item))),
     pagination: mapPagination(asObject(payload.pagination)),
   }));
 }
 
 function ragieGetPartition(input: Record<string, unknown>, context: RagieActionContext) {
-  return ragieRequest(
-    context.apiKey,
-    {
-      path: `/partitions/${readRequiredString(input.partitionId, "partitionId")}`,
-    },
-    context.fetcher,
-  ).then((payload) => mapPartition(asObject(payload)));
+  return ragieRequest(context, {
+    path: `/partitions/${encodeNonDotPathSegment(readRequiredString(input.partitionId, "partitionId"))}`,
+  }).then((payload) => mapPartition(asObject(payload)));
 }
 
 function ragieCreatePartition(input: Record<string, unknown>, context: RagieActionContext) {
-  return ragieRequest(
-    context.apiKey,
-    {
-      method: "POST",
-      path: "/partitions",
-      body: buildPartitionBody(input, true),
-    },
-    context.fetcher,
-  ).then((payload) => mapPartition(asObject(payload)));
+  return ragieRequest(context, {
+    method: "POST",
+    path: "/partitions",
+    body: buildPartitionBody(input, true),
+  }).then((payload) => mapPartition(asObject(payload)));
 }
 
 function ragieUpdatePartition(input: Record<string, unknown>, context: RagieActionContext) {
-  return ragieRequest(
-    context.apiKey,
-    {
-      method: "PATCH",
-      path: `/partitions/${readRequiredString(input.partitionId, "partitionId")}`,
-      body: compactObject({
-        description: optionalRawString(input.description),
-        context_aware: optionalBoolean(input.contextAware),
-        metadata_schema: readOptionalObject(input.metadataSchema),
-      }),
-    },
-    context.fetcher,
-  ).then((payload) => mapPartition(asObject(payload)));
+  return ragieRequest(context, {
+    method: "PATCH",
+    path: `/partitions/${encodeNonDotPathSegment(readRequiredString(input.partitionId, "partitionId"))}`,
+    body: compactObject({
+      description: optionalRawString(input.description),
+      context_aware: optionalBoolean(input.contextAware),
+      metadata_schema: readOptionalObject(input.metadataSchema),
+    }),
+  }).then((payload) => mapPartition(asObject(payload)));
 }
 
 function ragieSetPartitionLimits(input: Record<string, unknown>, context: RagieActionContext) {
-  return ragieRequest(
-    context.apiKey,
-    {
-      method: "PUT",
-      path: `/partitions/${readRequiredString(input.partitionId, "partitionId")}/limits`,
-      body: buildLimitBody(input),
-    },
-    context.fetcher,
-  ).then((payload) => mapPartition(asObject(payload)));
+  return ragieRequest(context, {
+    method: "PUT",
+    path: `/partitions/${encodeNonDotPathSegment(readRequiredString(input.partitionId, "partitionId"))}/limits`,
+    body: buildLimitBody(input),
+  }).then((payload) => mapPartition(asObject(payload)));
 }
 
 function ragieDeletePartition(input: Record<string, unknown>, context: RagieActionContext) {
-  return ragieRequest(
-    context.apiKey,
-    {
-      method: "DELETE",
-      path: `/partitions/${readRequiredString(input.partitionId, "partitionId")}`,
-      query: compactObject({
-        async_deletion: optionalBoolean(input.asyncDeletion),
-      }),
-    },
-    context.fetcher,
-  ).then((payload) => ({
+  return ragieRequest(context, {
+    method: "DELETE",
+    path: `/partitions/${encodeNonDotPathSegment(readRequiredString(input.partitionId, "partitionId"))}`,
+    query: compactObject({
+      async_deletion: optionalBoolean(input.asyncDeletion),
+    }),
+  }).then((payload) => ({
     message: readRequiredString(asObject(payload).message, "message"),
   }));
 }
 
 function ragieListConnectionSourceTypes(context: RagieActionContext) {
-  return ragieRequest<{ connectors?: unknown[] }>(
-    context.apiKey,
-    {
-      path: "/connections/source-type",
-    },
-    context.fetcher,
-  ).then((payload) => ({
+  return ragieRequest<{ connectors?: unknown[] }>(context, {
+    path: "/connections/source-type",
+  }).then((payload) => ({
     connectors: looseArray(payload.connectors).map((item) => mapConnectorSourceType(asObject(item))),
   }));
 }
 
 function ragieListConnections(input: Record<string, unknown>, context: RagieActionContext) {
-  return ragieRequest<{ connections?: unknown[]; pagination?: unknown }>(
-    context.apiKey,
-    {
-      path: "/connections",
-      query: compactObject({
-        cursor: optionalRawString(input.cursor),
-        filter: optionalRawString(input.filter),
-        page_size: readOptionalNumber(input.pageSize),
-      }),
-      partition: optionalRawString(input.partition),
-    },
-    context.fetcher,
-  ).then((payload) => ({
+  return ragieRequest<{ connections?: unknown[]; pagination?: unknown }>(context, {
+    path: "/connections",
+    query: compactObject({
+      cursor: optionalRawString(input.cursor),
+      filter: optionalRawString(input.filter),
+      page_size: readOptionalNumber(input.pageSize),
+    }),
+    partition: optionalRawString(input.partition),
+  }).then((payload) => ({
     connections: looseArray(payload.connections).map((item) => mapConnection(asObject(item))),
     pagination: mapPagination(asObject(payload.pagination)),
   }));
 }
 
 function ragieCreateOauthRedirectUrl(input: Record<string, unknown>, context: RagieActionContext) {
-  return ragieRequest(
-    context.apiKey,
-    {
-      method: "POST",
-      path: "/connections/oauth",
-      body: compactObject({
-        redirect_uri: readRequiredString(input.redirectUri, "redirectUri"),
-        source_type: optionalRawString(input.sourceType),
-        theme: optionalRawString(input.theme),
-        config: readOptionalObject(input.config),
-        metadata: readOptionalObject(input.metadata),
-        partition: optionalRawString(input.partition),
-        page_limit: readOptionalNumber(input.pageLimit),
-        mode: input.mode,
-        authenticator_id: optionalRawString(input.authenticatorId),
-      }),
-    },
-    context.fetcher,
-  ).then((payload) => ({
+  return ragieRequest(context, {
+    method: "POST",
+    path: "/connections/oauth",
+    body: compactObject({
+      redirect_uri: readRequiredString(input.redirectUri, "redirectUri"),
+      source_type: optionalRawString(input.sourceType),
+      theme: optionalRawString(input.theme),
+      config: readOptionalObject(input.config),
+      metadata: readOptionalObject(input.metadata),
+      partition: optionalRawString(input.partition),
+      page_limit: readOptionalNumber(input.pageLimit),
+      mode: input.mode,
+      authenticator_id: optionalRawString(input.authenticatorId),
+    }),
+  }).then((payload) => ({
     url: readRequiredString(asObject(payload).url, "url"),
   }));
 }
 
 async function ragieRequest<T>(
-  apiKey: string,
+  context: RagieActionContext,
   input: RagieRequestInput,
-  fetcher: typeof fetch,
   mode: "validate" | "execute" = "execute",
 ) {
   const url = buildRagieUrl(input.path, input.query);
   const headers: Record<string, string> = {
-    authorization: `Bearer ${apiKey}`,
+    authorization: `Bearer ${context.apiKey}`,
   };
   if (input.body !== undefined) {
     headers["content-type"] = "application/json";
@@ -392,14 +330,17 @@ async function ragieRequest<T>(
     headers.range = input.range;
   }
 
-  const response = await fetcher(url, {
-    method: input.method ?? "GET",
-    headers,
-    body: input.body === undefined ? undefined : JSON.stringify(input.body),
-  });
+  return runProviderRequest({ label: "Ragie", signal: context.signal }, async (signal) => {
+    const response = await context.fetcher(url, {
+      method: input.method ?? "GET",
+      headers,
+      body: input.body === undefined ? undefined : JSON.stringify(input.body),
+      signal,
+    });
 
-  await assertRagieResponse(response, mode);
-  return readRagieJson<T>(response);
+    await assertRagieResponse(response, mode, signal);
+    return readRagieJson<T>(response, signal);
+  });
 }
 
 function buildRagieUrl(path: string, query?: Record<string, string | number | boolean | undefined>) {
@@ -417,25 +358,25 @@ function buildRagieUrl(path: string, query?: Record<string, string | number | bo
   return url.toString();
 }
 
-async function readRagieJson<T>(response: Response) {
+async function readRagieJson<T>(response: Response, signal: AbortSignal): Promise<T> {
   if (response.status === 204) {
     return {} as T;
   }
 
-  const text = await response.text();
-  if (!text) {
-    return {} as T;
-  }
-
-  return JSON.parse(text) as T;
+  const text = await readProviderTextBody(response, "Ragie response", undefined, signal);
+  return parseProviderJsonBodyText(text, {
+    emptyBody: {},
+    invalidJsonMessage: "Ragie returned invalid JSON",
+    invalidJsonStatus: 502,
+  }) as T;
 }
 
-async function assertRagieResponse(response: Response, mode: "validate" | "execute") {
+async function assertRagieResponse(response: Response, mode: "validate" | "execute", signal: AbortSignal) {
   if (response.ok) {
     return;
   }
 
-  const message = await readRagieError(response);
+  const message = await readRagieError(response, signal);
   if (response.status === 401) {
     throw new ProviderRequestError(mode === "validate" ? 400 : 401, message);
   }
@@ -448,24 +389,16 @@ async function assertRagieResponse(response: Response, mode: "validate" | "execu
   throw new ProviderRequestError(500, message, response.status);
 }
 
-async function readRagieError(response: Response) {
-  try {
-    const payload = (await response.json()) as Record<string, unknown>;
-    const detail = optionalRawString(payload.detail);
-    if (detail) {
-      return detail;
-    }
-    const error = optionalRawString(payload.error);
-    if (error) {
-      return error;
-    }
-    const message = optionalRawString(payload.message);
-    if (message) {
-      return message;
-    }
-  } catch {}
-
-  return `Ragie request failed with status ${response.status}`;
+async function readRagieError(response: Response, signal: AbortSignal) {
+  const payload = await readProviderErrorBody(response, "Ragie", signal);
+  const record = optionalRecord(payload);
+  return (
+    optionalString(record?.detail) ??
+    optionalString(record?.error) ??
+    optionalString(record?.message) ??
+    optionalString(payload) ??
+    `Ragie request failed with status ${response.status}`
+  );
 }
 
 function buildPartitionBody(input: Record<string, unknown>, includeName: boolean) {
