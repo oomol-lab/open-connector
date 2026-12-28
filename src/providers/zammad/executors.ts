@@ -5,7 +5,15 @@ import { assertPublicHttpUrl, isPrivateNetworkAccessAllowed } from "../../core/r
 import { requireApiKeyCredential } from "../provider-credentials.ts";
 import { defineProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
-import { createProviderFetch, ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
+import {
+  createProviderFetch,
+  parseProviderJsonBodyText,
+  ProviderRequestError,
+  providerUserAgent,
+  readProviderErrorBody,
+  readProviderTextBody,
+  runProviderRequest,
+} from "../provider-runtime.ts";
 interface Context {
   baseUrl: string;
   apiKey: string;
@@ -34,22 +42,28 @@ async function request(
   const url = new URL(path, `${context.baseUrl}/`);
   if (method === "GET")
     for (const [key, value] of Object.entries(input)) if (value !== undefined) url.searchParams.set(key, String(value));
-  const response = await context.fetcher(url, {
-    method,
-    headers: {
-      "accept": "application/json",
-      "authorization": `Token token=${context.apiKey}`,
-      "content-type": "application/json",
-      "user-agent": providerUserAgent,
-    },
-    body: method === "GET" ? undefined : JSON.stringify(input),
-    signal: context.signal,
+  return runProviderRequest({ label: "Zammad", signal: context.signal }, async (signal) => {
+    const response = await context.fetcher(url, {
+      method,
+      headers: {
+        "accept": "application/json",
+        "authorization": `Token token=${context.apiKey}`,
+        "content-type": "application/json",
+        "user-agent": providerUserAgent,
+      },
+      body: method === "GET" ? undefined : JSON.stringify(input),
+      signal,
+    });
+    if (!response.ok) {
+      const payload = await readProviderErrorBody(response, "Zammad", signal);
+      throw new ProviderRequestError(response.status, `Zammad request failed with status ${response.status}`, payload);
+    }
+    const text = await readProviderTextBody(response, "Zammad response", undefined, signal);
+    return parseProviderJsonBodyText(text, {
+      emptyBody: {},
+      invalidJsonMessage: "Zammad returned invalid JSON",
+    });
   });
-  const text = await response.text();
-  const payload = text ? (JSON.parse(text) as unknown) : {};
-  if (!response.ok)
-    throw new ProviderRequestError(response.status, `Zammad request failed with status ${response.status}`, payload);
-  return payload;
 }
 function id(input: Record<string, unknown>): string {
   return encodeURIComponent(String(input.ticketId));
