@@ -120,3 +120,98 @@ describe("YouTube upload sources", () => {
     ).toBe(false);
   });
 });
+
+describe("YouTube updates", () => {
+  const currentVideo = {
+    id: "video-1",
+    snippet: {
+      title: "Old title",
+      description: "Long description",
+      tags: ["one", "two"],
+      categoryId: "27",
+      defaultLanguage: "fr",
+      defaultAudioLanguage: "fr",
+      channelTitle: "Read-only",
+    },
+    status: {
+      uploadStatus: "processed",
+      privacyStatus: "private",
+      publishAt: "2030-01-01T00:00:00Z",
+      license: "creativeCommon",
+      embeddable: true,
+      publicStatsViewable: true,
+      selfDeclaredMadeForKids: false,
+      madeForKids: false,
+    },
+  };
+
+  async function update(action: "update_video" | "update_playlist", current: unknown, input: Record<string, unknown>) {
+    const { transport, context } = fixture();
+    transport
+      .mockResolvedValueOnce(Response.json({ items: current ? [current] : [] }))
+      .mockResolvedValueOnce(Response.json({ id: "updated" }));
+    await youtubeActionHandlers[action](input, context);
+    const [url, init] = transport.mock.calls.at(-1)!;
+    return { url: new URL(String(url)), method: init?.method, body: JSON.parse(String(init?.body)) };
+  }
+
+  it("keeps the video metadata an update leaves out", async () => {
+    const { method, body } = await update("update_video", currentVideo, { videoId: "video-1", title: "New title" });
+    expect(method).toBe("PUT");
+    expect(body).toEqual({
+      id: "video-1",
+      snippet: {
+        title: "New title",
+        description: "Long description",
+        tags: ["one", "two"],
+        categoryId: "27",
+        defaultLanguage: "fr",
+        defaultAudioLanguage: "fr",
+      },
+      status: {
+        privacyStatus: "private",
+        publishAt: "2030-01-01T00:00:00Z",
+        license: "creativeCommon",
+        embeddable: true,
+        publicStatsViewable: true,
+        selfDeclaredMadeForKids: false,
+      },
+    });
+  });
+
+  it("applies explicit video changes, including clearing the description and tags", async () => {
+    const { body } = await update("update_video", currentVideo, {
+      videoId: "video-1",
+      title: "New title",
+      description: "",
+      tags: [],
+      categoryId: "22",
+      privacyStatus: "public",
+    });
+    expect(body.snippet).toMatchObject({ description: "", tags: [], categoryId: "22" });
+    expect(body.status).toMatchObject({ privacyStatus: "public", embeddable: true });
+    expect(body.status).not.toHaveProperty("publishAt");
+  });
+
+  it("keeps the playlist description when only the title changes", async () => {
+    const current = { snippet: { title: "Old", description: "About this list", defaultLanguage: "en" } };
+    const { url, body } = await update("update_playlist", current, { playlistId: "PL1", title: "New" });
+    expect(url.searchParams.get("part")).toBe("snippet");
+    expect(body).toEqual({
+      id: "PL1",
+      snippet: { title: "New", description: "About this list", defaultLanguage: "en" },
+    });
+  });
+
+  it("clears the playlist description when asked to", async () => {
+    const current = { snippet: { title: "Old", description: "About this list" } };
+    const { body } = await update("update_playlist", current, { playlistId: "PL1", title: "New", description: "" });
+    expect(body.snippet).toEqual({ title: "New", description: "" });
+  });
+
+  it("does not send an update when the video cannot be read", async () => {
+    await expect(update("update_video", undefined, { videoId: "missing", title: "New" })).rejects.toMatchObject({
+      status: 404,
+    });
+  });
+});

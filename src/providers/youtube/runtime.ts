@@ -18,6 +18,24 @@ const youtubeUploadApiBaseUrl = "https://www.googleapis.com/upload/youtube/v3";
 const youtubeLongRequestTimeoutMs = 120_000;
 const youtubeUploadSourceMaxBytes = 256 * 1024 * 1024;
 
+const updatableVideoSnippetFields = [
+  "title",
+  "description",
+  "tags",
+  "categoryId",
+  "defaultLanguage",
+  "defaultAudioLanguage",
+];
+const updatableVideoStatusFields = [
+  "privacyStatus",
+  "publishAt",
+  "license",
+  "embeddable",
+  "publicStatsViewable",
+  "selfDeclaredMadeForKids",
+  "containsSyntheticMedia",
+];
+
 type YoutubeActionContext = OAuthProviderContext;
 type YoutubeActionHandler = ProviderRuntimeHandler<YoutubeActionContext>;
 
@@ -233,9 +251,17 @@ async function createPlaylist(input: Record<string, unknown>, context: YoutubeAc
 }
 
 async function updatePlaylist(input: Record<string, unknown>, context: YoutubeActionContext): Promise<unknown> {
+  const id = requireString(optionalString(input.playlistId), "playlistId is required");
+  const changes = buildPlaylistMutationBody(input);
+  const current = await fetchUpdatableResource("/playlists", id, "snippet", context);
   const body = {
-    id: requireString(optionalString(input.playlistId), "playlistId is required"),
-    ...buildPlaylistMutationBody(input),
+    ...changes,
+    id,
+    snippet: {
+      ...pickFields(current.snippet, ["description", "defaultLanguage"]),
+      ...asLooseObject(changes.snippet),
+      ...pickFields(input, ["description"]),
+    },
   };
   const payload = await youtubeJsonRequest<YoutubeResource>("/playlists", {
     context,
@@ -401,22 +427,51 @@ async function uploadVideoFromUrl(input: Record<string, unknown>, context: Youtu
 }
 
 async function updateVideo(input: Record<string, unknown>, context: YoutubeActionContext): Promise<unknown> {
+  const id = requireString(optionalString(input.videoId), "videoId is required");
+  const title = requireString(optionalString(input.title), "title is required");
+  const current = await fetchUpdatableResource("/videos", id, "snippet,status", context);
+  const status: Record<string, unknown> = {
+    ...pickFields(current.status, updatableVideoStatusFields),
+    ...compactObject({ privacyStatus: optionalString(input.privacyStatus) }),
+  };
+  // YouTube accepts a scheduled publish time only on private videos.
+  if (status.privacyStatus !== "private") delete status.publishAt;
   const payload = await youtubeJsonRequest<YoutubeResource>("/videos", {
     context,
     method: "PUT",
     query: { part: "snippet,status" },
     body: {
-      id: requireString(optionalString(input.videoId), "videoId is required"),
-      snippet: compactObject({
-        title: requireString(optionalString(input.title), "title is required"),
-        description: optionalString(input.description),
-        tags: Array.isArray(input.tags) ? input.tags : undefined,
-        categoryId: optionalString(input.categoryId),
-      }),
-      status: compactObject({ privacyStatus: optionalString(input.privacyStatus) }),
+      id,
+      snippet: {
+        ...pickFields(current.snippet, updatableVideoSnippetFields),
+        ...pickFields(input, ["description", "tags", "categoryId"]),
+        title,
+      },
+      status,
     },
   });
   return { video: normalizeVideo(payload) };
+}
+
+/**
+ * Read the resource an update is about to replace. YouTube clears or resets most writable properties that
+ * an update request leaves out, so omitted inputs have to be sent back with their current values.
+ */
+async function fetchUpdatableResource(
+  path: "/videos" | "/playlists",
+  id: string,
+  part: string,
+  context: YoutubeActionContext,
+): Promise<YoutubeResource> {
+  const payload = await youtubeJsonRequest<YoutubeCollectionPayload>(path, { context, query: { part, id } });
+  const resource = Array.isArray(payload.items) ? payload.items[0] : undefined;
+  if (!resource) throw new ProviderRequestError(404, `YouTube resource ${id} was not found`);
+  return asLooseResource(resource);
+}
+
+function pickFields(value: unknown, fields: readonly string[]): Record<string, unknown> {
+  const source = asLooseObject(value);
+  return Object.fromEntries(fields.flatMap((key) => (source[key] === undefined ? [] : [[key, source[key]]])));
 }
 
 async function deleteVideo(input: Record<string, unknown>, context: YoutubeActionContext): Promise<unknown> {
