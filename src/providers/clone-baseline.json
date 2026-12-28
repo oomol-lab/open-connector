@@ -122,7 +122,6 @@
       "src/providers/aliyun_oss/executors.ts": 1,
       "src/providers/aliyun_sts/executors.ts": 1,
       "src/providers/alpaca/executors.ts": 1,
-      "src/providers/appdrag/executors.ts": 1,
       "src/providers/autoblogger/executors.ts": 1,
       "src/providers/avochato/executors.ts": 1,
       "src/providers/aws_s3/executors.ts": 1,
