@@ -19,6 +19,7 @@ interface EtsyContext {
   accessToken: string;
   apiKey: string;
   fetcher: typeof fetch;
+  signal?: AbortSignal;
 }
 
 export const executors: ProviderExecutors = defineProviderExecutors({
@@ -26,7 +27,12 @@ export const executors: ProviderExecutors = defineProviderExecutors({
   skipDnsValidation: true,
   async createContext(context, fetcher) {
     const credential = await requireOAuthCredential(context, "etsy");
-    return { accessToken: credential.accessToken, apiKey: signingKey(credential.providerSecret), fetcher };
+    return {
+      accessToken: credential.accessToken,
+      apiKey: signingKey(credential.providerSecret),
+      fetcher,
+      signal: context.signal,
+    };
   },
   handlers: Object.fromEntries(
     Object.entries(etsyRoutes).map(([name, route]) => [
@@ -44,7 +50,7 @@ export const executors: ProviderExecutors = defineProviderExecutors({
               Object.entries(data).filter(([key]) => !route.pathKeys.includes(key) && !route.queryKeys.includes(key)),
             )
           : undefined;
-        return requestEtsy(url, context.accessToken, context.apiKey, context.fetcher, body);
+        return requestEtsy(url, context.accessToken, context.apiKey, context.fetcher, body, context.signal);
       },
     ]),
   ),
@@ -62,13 +68,15 @@ export const proxy: ProviderProxyExecutor = defineProviderProxy({
   },
 });
 export const credentialValidators: CredentialValidators = {
-  async oauth2(input, { fetcher }) {
+  async oauth2(input, { fetcher, signal }) {
     const config = signingKey(input.providerSecret);
     const me = await requestEtsy(
       new URL("/v3/application/users/me", etsyApiBaseUrl),
       input.accessToken,
       config,
       fetcher,
+      undefined,
+      signal,
     );
     const id = optionalInteger(me.user_id);
     if (id == null || id <= 0) throw new ProviderRequestError(502, "Etsy response is missing user_id");
@@ -80,6 +88,8 @@ export const credentialValidators: CredentialValidators = {
         input.accessToken,
         config,
         fetcher,
+        undefined,
+        signal,
       );
       displayName = optionalString(shop.shop_name) || displayName;
     }
