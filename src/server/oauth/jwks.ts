@@ -154,15 +154,3 @@ function decodeJwtHeader(token: string): { kid?: string } | undefined {
     return undefined;
   }
 }
-
-/** Used by the signing-key store default and by tests that need a fresh key. */
-export async function generateSigningKeyRecord(): Promise<Omit<OAuthSigningKeyRecord, "kid"> & { kid: string }> {
-  const { exportJWK, generateKeyPair } = await jose();
-  const { publicKey, privateKey } = await generateKeyPair("ES256", { extractable: true });
-  return {
-    kid: crypto.randomUUID(),
-    privateKeyJwk: await exportJWK(privateKey),
-    publicKeyJwk: await exportJWK(publicKey),
-    createdAt: new Date().toISOString(),
-  };
-}
