@@ -82,23 +82,24 @@ function supaBirdError(response: Response, payload: unknown, phase: ProviderRequ
 }
 
 /**
- * Send a request that creates a post or draft. SupaBird has no idempotency key, so after a timeout or a server error
- * the caller is told where to look before repeating it.
+ * Send a write. SupaBird has no idempotency key, so after a timeout or a server error the caller is told that it may
+ * have gone through, and where to look before repeating it.
  */
-async function createOnce(
+async function sendWrite(
   context: ApiKeyProviderContext,
   input: SupaBirdRequest,
   checkAction: string,
+  outcome = "saved",
 ): Promise<Record<string, unknown>> {
   try {
-    return await requestSupaBird(context, { ...input, method: "POST" });
+    return await requestSupaBird(context, input);
   } catch (error) {
     if (!(error instanceof ProviderRequestError) || error.status < 500) {
       throw error;
     }
     throw new ProviderRequestError(
       error.status,
-      `${error.message} (SupaBird may still have saved it; check ${checkAction} before sending it again)`,
+      `${error.message} (SupaBird may still have ${outcome} it; check ${checkAction} before sending it again)`,
       error.details,
       error.code,
     );
@@ -117,6 +118,13 @@ function postBody(input: Record<string, unknown>): Record<string, unknown> {
 function requireTime(input: Record<string, unknown>): void {
   if ((input.scheduled_at === undefined) === (input.next_slot === undefined)) {
     throw providerInputError("Give either scheduled_at or next_slot");
+  }
+}
+
+/** TikTok settings are the user's own choice, so a TikTok post without them is sent back to ask for them. */
+function requireTikTokSettings(input: Record<string, unknown>): void {
+  if (looseArray(input.networks).includes("tiktok") && input.tiktok === undefined) {
+    throw providerInputError("Posting to TikTok needs tiktok: ask the user for privacy and music_consent");
   }
 }
 
@@ -154,19 +162,25 @@ const supaBirdActionHandlers: ProviderActionHandlers<typeof service, SupaBirdAct
     return requestSupaBird(context, { path: postPath(input.id) });
   },
   create_draft(input, context) {
-    return createOnce(context, { path: "/drafts", body: postBody(input) }, "list_drafts");
+    return sendWrite(context, { method: "POST", path: "/drafts", body: postBody(input) }, "list_drafts");
   },
   schedule_post(input, context) {
     requireTime(input);
-    return createOnce(context, { path: "/posts", body: postBody(input) }, "list_scheduled_posts");
+    requireTikTokSettings(input);
+    return sendWrite(context, { method: "POST", path: "/posts", body: postBody(input) }, "list_scheduled_posts");
   },
   schedule_draft(input, context) {
     requireTime(input);
+    requireTikTokSettings(input);
     const { id, ...body } = input;
-    return createOnce(context, { path: `${postPath(id)}/schedule`, body: compactObject(body) }, "list_scheduled_posts");
+    return sendWrite(
+      context,
+      { method: "POST", path: `${postPath(id)}/schedule`, body: compactObject(body) },
+      "list_scheduled_posts",
+    );
   },
   unschedule_post(input, context) {
-    return requestSupaBird(context, { path: postPath(input.id), method: "DELETE" });
+    return sendWrite(context, { method: "DELETE", path: postPath(input.id) }, "get_post", "cancelled");
   },
   get_job(input, context) {
     const jobId = requiredInputString(input.job_id, "job_id");

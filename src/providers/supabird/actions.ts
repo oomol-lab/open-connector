@@ -5,10 +5,10 @@ import { defineProviderAction } from "../../core/provider-definition.ts";
 
 const service = "supabird";
 
-const jobLifecycle = {
-  startActionId: "supabird.schedule_post",
+const jobLifecycle = (startAction: string) => ({
+  startActionId: `supabird.${startAction}`,
   statusActionId: "supabird.get_job",
-};
+});
 
 const socialSetSchema = s.nonWhitespaceString(
   "Social set name, ID, or one of its handles, from list_social_sets. Omit to read every set, or to write to the default set.",
@@ -98,11 +98,54 @@ const listOutputSchema = (description: string, item: JsonSchema): JsonSchema =>
     next_cursor: s.nullableString("Cursor of the next page."),
   });
 
-const postSchema = s.looseObject("A post.", {
+const postProperties: Record<string, JsonSchema> = {
   id: s.string("Post ID."),
+  text: s.string("Post text. For a thread, the first post."),
+  social_set: s.nullable(s.looseObject("Social set of the post. Null when the account has one set.")),
+};
+
+const publicUrlsSchema = s.array(
+  "Public URLs of the post.",
+  s.looseObject("Public URL on one network.", {
+    network: s.string("Network."),
+    url: s.string("Public address of the post."),
+    status: s.string("Status on that network."),
+  }),
+);
+
+const waitingForUrlSchema = s.array("Networks the post went out on whose URL is not known yet.", s.string("Network."));
+
+const scheduledPostSchema = s.looseObject("A scheduled post.", {
+  ...postProperties,
+  status: s.string("scheduled, scheduled_not_confirmed, or posted for a scheduled repost."),
+  kind: s.string("post or repost."),
+  scheduled_at: s.nullableString("Scheduled time."),
+  networks: s.array("Networks it posts to.", s.string("Network.")),
+});
+
+const publishedPostSchema = s.looseObject("A published post.", {
+  ...postProperties,
+  posted_at: s.nullableString("Publishing time."),
+  published_urls: publicUrlsSchema,
+  waiting_for_url: waitingForUrlSchema,
+});
+
+const postSchema = s.looseObject("A post.", {
+  ...postProperties,
   status: s.nullableString("Post status, for example scheduled, posted, draft, or unscheduled."),
   scheduled_at: s.nullableString("Scheduled time."),
   posted_at: s.nullableString("Publishing time."),
+  urls: s.array(
+    "Every network the post goes to.",
+    s.looseObject("One network.", {
+      network: s.string("Network."),
+      status: s.string("Status on that network."),
+      url: s.nullableString("Public address, once it is known."),
+      error: s.nullableString("Why it failed on that network."),
+    }),
+  ),
+  published_urls: publicUrlsSchema,
+  waiting_for_url: waitingForUrlSchema,
 });
 
 const draftSchema = s.looseObject("A draft.", {
@@ -156,14 +199,14 @@ export const supabirdActions: ActionDefinition[] = [
     operationType: "read",
     description: "List posts that are waiting to be published.",
     inputSchema: listInputSchema(100),
-    outputSchema: listOutputSchema("A page of scheduled posts.", postSchema),
+    outputSchema: listOutputSchema("A page of scheduled posts.", scheduledPostSchema),
   }),
   defineProviderAction(service, {
     name: "list_published_posts",
     operationType: "read",
     description: "List published posts with their public URLs.",
     inputSchema: listInputSchema(25),
-    outputSchema: listOutputSchema("A page of published posts.", postSchema),
+    outputSchema: listOutputSchema("A page of published posts.", publishedPostSchema),
   }),
   defineProviderAction(service, {
     name: "list_drafts",
@@ -185,7 +228,17 @@ export const supabirdActions: ActionDefinition[] = [
     description:
       "Save a draft in SupaBird. Nothing is published or scheduled. This is the right choice unless the user asked to schedule.",
     inputSchema: s.requireExactlyOneProperty(
-      s.object("Draft to save.", contentProperties, { optional: Object.keys(contentProperties) }),
+      s.object(
+        "Draft to save.",
+        {
+          ...contentProperties,
+          social_set: s.describe(
+            socialSetSchema,
+            "Social set name, ID, or one of its handles, from list_social_sets. Defaults to the default set.",
+          ),
+        },
+        { optional: Object.keys(contentProperties) },
+      ),
       ["text", "thread"],
     ),
     outputSchema: draftSchema,
@@ -196,7 +249,7 @@ export const supabirdActions: ActionDefinition[] = [
     description:
       "Schedule a new post to be published publicly on the user's social accounts. Only use it when the user asked to schedule; otherwise use create_draft. If the call ends without an answer, check list_scheduled_posts before sending it again.",
     followUpActions: ["supabird.get_job"],
-    asyncLifecycle: jobLifecycle,
+    asyncLifecycle: jobLifecycle("schedule_post"),
     inputSchema: s.object(
       "Post to schedule.",
       { ...contentProperties, ...timeProperties, tiktok: tiktokSchema },
@@ -216,6 +269,7 @@ export const supabirdActions: ActionDefinition[] = [
     description:
       "Schedule an existing draft to be published publicly. The draft keeps its text, media, and social set. Only use it when the user asked to schedule.",
     followUpActions: ["supabird.get_job"],
+    asyncLifecycle: jobLifecycle("schedule_draft"),
     inputSchema: s.requireExactlyOneProperty(
       s.object(
         "Draft to schedule.",
@@ -250,7 +304,6 @@ export const supabirdActions: ActionDefinition[] = [
     name: "get_job",
     operationType: "read",
     description: "Get the status of a job that schedule_post or schedule_draft returned. Jobs are kept for one hour.",
-    asyncLifecycle: jobLifecycle,
     inputSchema: s.requiredObject("Job to look up.", { job_id: s.nonWhitespaceString("Job ID.", { maxLength: 200 }) }),
     outputSchema: s.looseObject("Job status.", {
       id: s.string("Job ID."),
