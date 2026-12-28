@@ -30,6 +30,12 @@ import {
 export const secEdgarDataUrl = "https://data.sec.gov";
 export const secEdgarSiteUrl = "https://www.sec.gov";
 
+/**
+ * All figures of a company come in one file that grows with every report. The largest measured in 2026-12 are
+ * Citigroup at 8.94 MiB and MetLife at 8.90 MiB, which the default for Cloudflare Workers does not allow.
+ */
+const companyFactsMaxBytes = 16 * 1024 * 1024;
+
 export interface SecEdgarContext extends ProviderRequestContext {
   userAgent: string;
 }
@@ -143,6 +149,7 @@ export const secEdgarActionHandlers: ProviderActionHandlers<"sec_edgar", Provide
       context,
       `${secEdgarDataUrl}/api/xbrl/companyfacts/CIK${cik.padStart(10, "0")}.json`,
       `SEC EDGAR has no financial data for CIK ${cik}`,
+      companyFactsMaxBytes,
     );
     const matches = Object.entries(requiredResponseRecord(payload.facts, "SEC EDGAR facts"))
       .flatMap(([taxonomy, tags]) =>
@@ -264,7 +271,8 @@ export async function validateSecEdgarCredential(
     throw error;
   }
   return {
-    profile: { accountId: values.email!.trim(), displayName: values.name!.trim() },
+    // The SEC has no accounts, so there is no account ID to report.
+    profile: { displayName: values.name!.trim() },
     metadata: { apiBaseUrl: secEdgarDataUrl },
   };
 }
@@ -277,6 +285,7 @@ async function requestJson(
   context: SecEdgarContext,
   url: string,
   notFoundMessage: string,
+  maxBytes?: number,
 ): Promise<Record<string, unknown>> {
   return runProviderRequest({ signal: context.signal, label: "SEC EDGAR" }, async (signal) => {
     const response = await context.fetcher(url, {
@@ -298,6 +307,7 @@ async function requestJson(
     const payload = await readProviderJsonBody(response, {
       emptyBody: undefined,
       invalidJsonMessage: "SEC EDGAR returned invalid JSON",
+      maxBytes,
     });
     return requiredResponseRecord(payload, "SEC EDGAR response");
   });

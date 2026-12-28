@@ -1,6 +1,8 @@
 import type { ExecutionContext } from "../../core/types.ts";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { validateActionInput } from "../../core/validation.ts";
+import { secEdgarActions } from "./actions.ts";
 import { credentialValidators, executors, proxy } from "./executors.ts";
 
 const values = { name: "Example Company", email: "admin@example.com" };
@@ -167,6 +169,52 @@ describe("SEC EDGAR", () => {
     expect(String(fetch.mock.calls[0]![0])).toBe(
       "https://data.sec.gov/api/xbrl/frames/us-gaap/EarningsPerShareDiluted/USD-per-shares/CY2025.json",
     );
+  });
+
+  it("reads the file of a large company on Cloudflare Workers too", async () => {
+    vi.stubGlobal("navigator", { userAgent: "Cloudflare-Workers" });
+    vi.resetModules();
+    const { executors: workerExecutors } = await import("./executors.ts");
+    const amounts = Array.from({ length: 50_000 }, (_, index) => ({
+      end: "2025-12-31",
+      val: index,
+      accn: "0000789019-26-000001",
+      form: "10-K",
+      filed: "2026-01-28",
+    }));
+    const facts = { "us-gaap": { Assets: { label: "Assets", units: { USD: amounts } } } };
+    expect(JSON.stringify(facts).length).toBeGreaterThan(4 * 1024 * 1024);
+    stubFetch({ entityName: "MICROSOFT CORP", facts });
+
+    await expect(
+      workerExecutors["sec_edgar.list_company_concepts"]!({ cik: "789019" }, context),
+    ).resolves.toMatchObject({ ok: true, output: { concepts: [{ tag: "Assets", factCount: 50_000 }] } });
+  });
+
+  it("requires the CIK in every action about one company", () => {
+    const actions = secEdgarActions.filter((action) =>
+      Object.keys(action.inputSchema.properties ?? {}).includes("cik"),
+    );
+
+    expect(actions).toHaveLength(4);
+    for (const action of actions) {
+      expect(action.inputSchema).toMatchObject({ required: expect.arrayContaining(["cik"]) });
+    }
+  });
+
+  it("accepts every taxonomy that list_company_concepts can return", () => {
+    const action = secEdgarActions.find((action) => action.name === "get_company_concept")!;
+
+    expect(validateActionInput(action, { cik: "789019", taxonomy: "ecd", tag: "PeoTotalCompAmt" }).valid).toBe(true);
+  });
+
+  it("does not report the contact as a verified account", async () => {
+    const fetcher = stubFetch({ entityName: "Apple Inc." });
+
+    await expect(credentialValidators.customCredential!({ values }, { fetcher })).resolves.toEqual({
+      profile: { displayName: "Example Company" },
+      metadata: { apiBaseUrl: "https://data.sec.gov" },
+    });
   });
 
   it("explains a missing figure and a refused request", async () => {

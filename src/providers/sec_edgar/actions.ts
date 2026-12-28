@@ -9,9 +9,9 @@ const cikSchema = s.string(
   "The CIK, the number the SEC gives each filer, such as 320193 for Apple. Leading zeros are fine. Use search_companies to find it.",
   { pattern: "^[0-9]{1,10}$" },
 );
-const taxonomySchema = s.stringEnum(
-  "The reporting standard the tag belongs to. US companies use us-gaap, most foreign companies ifrs-full and general company data is in dei. Defaults to us-gaap.",
-  ["us-gaap", "ifrs-full", "dei", "srt"],
+const taxonomySchema = s.string(
+  "The reporting standard the tag belongs to, as returned by list_company_concepts. US companies use us-gaap, most foreign companies ifrs-full and general company data is in dei. Defaults to us-gaap.",
+  { pattern: "^[a-z][a-z0-9-]*$" },
 );
 const tagSchema = s.string("The XBRL tag of the figure, such as NetIncomeLoss, Assets or EarningsPerShareDiluted.", {
   pattern: "^[A-Za-z][A-Za-z0-9]*$",
@@ -26,7 +26,7 @@ const startSchema = s.nullableString("The first day of the period, or null for a
 const endSchema = s.string("The last day of the period, or the day of a figure at one point in time.");
 
 const addressSchema = s.nullable(
-  s.object("A company address.", {
+  s.requiredObject("A company address.", {
     street1: s.nullableString("The first address line."),
     street2: s.nullableString("The second address line."),
     city: s.nullableString("The city."),
@@ -49,10 +49,10 @@ export const secEdgarActions: ActionDefinition[] = [
       },
       { optional: ["limit"] },
     ),
-    outputSchema: s.object("The matching companies, with an exact ticker match first.", {
+    outputSchema: s.requiredObject("The matching companies, with an exact ticker match first.", {
       companies: s.array(
         "The matching companies. A company with several share classes has one entry for each ticker.",
-        s.object("One listed company.", {
+        s.requiredObject("One listed company.", {
           cik: outputCikSchema,
           name: s.string("The company name."),
           ticker: s.string("The ticker symbol."),
@@ -67,15 +67,15 @@ export const secEdgarActions: ActionDefinition[] = [
     operationType: "read",
     description:
       "Get the SEC profile of a company or other filer, with its industry, tickers, fiscal year end, addresses and former names.",
-    inputSchema: s.object("The company to read.", { cik: cikSchema }),
-    outputSchema: s.object("The company profile.", {
-      company: s.object("The company profile.", {
+    inputSchema: s.requiredObject("The company to read.", { cik: cikSchema }),
+    outputSchema: s.requiredObject("The company profile.", {
+      company: s.requiredObject("The company profile.", {
         cik: outputCikSchema,
         name: s.string("The current name."),
         entityType: s.nullableString("The kind of filer, such as operating or investment."),
         listings: s.array(
           "The ticker symbols of the company.",
-          s.object("One ticker symbol.", {
+          s.requiredObject("One ticker symbol.", {
             ticker: s.string("The ticker symbol."),
             exchange: s.nullableString("The exchange it trades on."),
           }),
@@ -92,7 +92,7 @@ export const secEdgarActions: ActionDefinition[] = [
         mailingAddress: addressSchema,
         formerNames: s.array(
           "The names used before the current one.",
-          s.object("One former name.", {
+          s.requiredObject("One former name.", {
             name: s.string("The former name."),
             from: s.nullableString("When the name was first used in a filing."),
             to: s.nullableString("When the name was last used in a filing."),
@@ -124,11 +124,11 @@ export const secEdgarActions: ActionDefinition[] = [
       },
       { optional: ["forms", "filedFrom", "filedTo", "limit", "olderFile"] },
     ),
-    outputSchema: s.object("The matching filings.", {
+    outputSchema: s.requiredObject("The matching filings.", {
       cik: outputCikSchema,
       filings: s.array(
         "The matching filings, newest first.",
-        s.object("One filing.", {
+        s.requiredObject("One filing.", {
           accessionNumber: accessionNumberSchema,
           form: s.string("The form type."),
           filingDate: s.string("The day it was filed."),
@@ -145,7 +145,7 @@ export const secEdgarActions: ActionDefinition[] = [
       matchCount: matchCountSchema,
       olderFiles: s.array(
         "The older parts of the history that these filings leave out. The SEC keeps at least one year or 1,000 filings in the first part.",
-        s.object("One older part.", {
+        s.requiredObject("One older part.", {
           name: s.string("The name to pass as olderFile."),
           filingCount: s.integer("How many filings it holds."),
           filedFrom: s.string("The date of its oldest filing."),
@@ -168,12 +168,12 @@ export const secEdgarActions: ActionDefinition[] = [
       },
       { optional: ["query", "limit"] },
     ),
-    outputSchema: s.object("The figures the company has reported.", {
+    outputSchema: s.requiredObject("The figures the company has reported.", {
       cik: outputCikSchema,
       companyName: s.string("The company name."),
       concepts: s.array(
         "The figures, starting with those reported for the latest date.",
-        s.object("One figure.", {
+        s.requiredObject("One figure.", {
           taxonomy: s.string("The reporting standard, such as us-gaap."),
           tag: s.string("The XBRL tag."),
           label: labelSchema,
@@ -198,20 +198,20 @@ export const secEdgarActions: ActionDefinition[] = [
         tag: tagSchema,
         unit: s.nonEmptyString("Only return values in this unit, such as USD or USD/shares."),
         onePerPeriod: s.boolean(
-          "Return one value for each calendar year or quarter. Companies repeat older values in later filings and this leaves the repeats out.",
+          "Return one value for each calendar year or quarter. This leaves out values repeated in later filings and other periods such as nine month totals.",
         ),
         limit: s.integer("The most values to return. Defaults to 100.", { minimum: 1, maximum: 1000 }),
       },
       { optional: ["taxonomy", "unit", "onePerPeriod", "limit"] },
     ),
-    outputSchema: s.object("The reported values.", {
+    outputSchema: s.requiredObject("The reported values.", {
       cik: outputCikSchema,
       companyName: s.string("The company name."),
       label: labelSchema,
       description: descriptionSchema,
       facts: s.array(
         "The values, newest first.",
-        s.object("One reported value.", {
+        s.requiredObject("One reported value.", {
           value: s.number("The value."),
           unit: s.string("The unit of the value."),
           start: startSchema,
@@ -247,12 +247,12 @@ export const secEdgarActions: ActionDefinition[] = [
       },
       { optional: ["taxonomy", "unit", "order", "limit"] },
     ),
-    outputSchema: s.object("The value of each company.", {
+    outputSchema: s.requiredObject("The value of each company.", {
       label: labelSchema,
       description: descriptionSchema,
       companies: s.array(
         "The companies in the chosen order.",
-        s.object("The value of one company.", {
+        s.requiredObject("The value of one company.", {
           cik: outputCikSchema,
           companyName: s.string("The company name."),
           location: s.nullableString("The country and state, such as US-CA."),
