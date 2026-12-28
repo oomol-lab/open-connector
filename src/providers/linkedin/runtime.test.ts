@@ -38,7 +38,11 @@ describe("LinkedIn commentary", () => {
   it.each([
     ["word hashtags", "Read this #opensource (#dev)", "Read this #opensource \\(#dev\\)"],
     ["a hash inside a URL", "https://example.com/a#b", "https://example.com/a\\#b"],
-    ["mentions", "Thanks @[Dev (Co)](urn:li:organization:24)", "Thanks @[Dev (Co)](urn:li:organization:24)"],
+    ["mentions", "Thanks @[Dev Co](urn:li:organization:24)", "Thanks @[Dev Co](urn:li:organization:24)"],
+    ["a mention name", "@[Dev (Co)](urn:li:organization:24)", "@[Dev \\(Co\\)](urn:li:organization:24)"],
+    ["an escaped mention name", "@[Dev \\(Co\\)](urn:li:person:a-1)", "@[Dev \\(Co\\)](urn:li:person:a-1)"],
+    ["mentions without a name", "Thanks @(urn:li:person:a-1)", "Thanks @(urn:li:person:a-1)"],
+    ["a hashtag template value", "{hashtag|#|my_tag}", "{hashtag|#|my\\_tag}"],
     ["hashtag templates", "{hashtag|\\#|MyTag} done", "{hashtag|\\#|MyTag} done"],
     ["an email address", "me@example.com", "me\\@example.com"],
     ["a backslash", "C:\\temp", "C:\\\\temp"],

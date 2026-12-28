@@ -4,11 +4,18 @@ import { ProviderRequestError, providerUserAgent } from "../../provider-runtime.
 export const linkedinApiVersion = "202605";
 
 /**
- * Mentions and hashtag templates, word hashtags, then any single character the `little` format reserves.
- * The first two groups are markup LinkedIn should parse; only the reserved characters are escaped.
+ * Named mentions, hashtag templates, bare mentions, word hashtags, then any single reserved character.
+ * All but the last are markup LinkedIn should parse. The first two also carry text, which is escaped.
  */
 const littleTextToken =
-  /@\[[^\]]*\]\(urn:li:(?:person|organization):[\w-]+\)|\{hashtag\|\\?[#\uFF03]\|[^{}|]+\}|(?<=^|[\s([{"'\u201C\u2018])#[\p{L}\p{M}\p{N}_]+|[|{}@[\]()<>#\\*_~]/gu;
+  /(@\[)((?:\\.|[^\]\\])*)(\]\(urn:li:(?:person|organization):[\w-]+\))|(\{hashtag\|\\?[#\uFF03]\|)((?:\\.|[^{}|\\])+)(\})|@\(urn:li:(?:person|organization):[\w-]+\)|(?<=^|[\s([{"'\u201C\u2018])#[\p{L}\p{M}\p{N}_]+|[|{}@[\]()<>#\\*_~]/gu;
+
+/** Escape the text inside markup, leaving characters the caller already escaped. */
+function escapeMarkupText(text: string): string {
+  return text.replace(/\\[|{}@[\]()<>#\\*_~]|[|{}@[\]()<>#\\*_~]/g, (token) =>
+    token.length > 1 ? token : `\\${token}`,
+  );
+}
 
 /**
  * Escape plain text for the Posts API `commentary` field, which LinkedIn parses as `little` text.
@@ -16,7 +23,11 @@ const littleTextToken =
  * https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/little-text-format
  */
 export function escapeLinkedinCommentary(text: string): string {
-  return text.replace(littleTextToken, (token) => (token.length > 1 ? token : `\\${token}`));
+  return text.replace(littleTextToken, (token, mention, name, urn, template, tag, end) => {
+    if (mention) return `${mention}${escapeMarkupText(name)}${urn}`;
+    if (template) return `${template}${escapeMarkupText(tag)}${end}`;
+    return token.length > 1 ? token : `\\${token}`;
+  });
 }
 
 export function buildLinkedinRestHeaders(
