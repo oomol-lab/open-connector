@@ -53,7 +53,9 @@ export function policyRulesFromEditorDraft(draft: PolicyEditorDraft): PolicyRule
     allowedProxies: draft.proxyAllowMode === "restricted" ? [...draft.rules.allowedProxies] : [],
     blockedProxies: [...draft.rules.blockedProxies],
     allowedTriggers: [...(draft.rules.allowedTriggers ?? [])],
+    allowedGit: [...(draft.rules.allowedGit ?? [])],
     blockedTriggers: [...(draft.rules.blockedTriggers ?? [])],
+    blockedGit: [...(draft.rules.blockedGit ?? [])],
   };
 }
 
@@ -267,7 +269,9 @@ function clonePolicyRules(rules: PolicyRules): PolicyRules {
     allowedProxies: [...rules.allowedProxies],
     blockedProxies: [...rules.blockedProxies],
     allowedTriggers: [...(rules.allowedTriggers ?? [])],
+    allowedGit: [...(rules.allowedGit ?? [])],
     blockedTriggers: [...(rules.blockedTriggers ?? [])],
+    blockedGit: [...(rules.blockedGit ?? [])],
   };
 }
 

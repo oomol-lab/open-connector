@@ -206,7 +206,7 @@ export class D1RuntimeTokenStore implements IRuntimeTokenStore {
         insert into runtime_tokens (
           ${runtimeTokenColumns}
         )
-        values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `,
       )
       .bind(
@@ -218,6 +218,7 @@ export class D1RuntimeTokenStore implements IRuntimeTokenStore {
         JSON.stringify(record.allowedProxies),
         JSON.stringify(record.allowedConnections ?? []),
         JSON.stringify(record.allowedTriggers ?? []),
+        JSON.stringify(record.allowedGit ?? []),
         record.createdAt,
         record.lastUsedAt ?? null,
         record.scope ?? null,
@@ -277,7 +278,7 @@ export class D1RuntimeTokenStore implements IRuntimeTokenStore {
       .prepare(
         `
         update runtime_tokens
-        set allowed_actions = ?, blocked_actions = ?, allowed_proxies = ?, allowed_connections = ?, allowed_triggers = ?
+        set allowed_actions = ?, blocked_actions = ?, allowed_proxies = ?, allowed_connections = ?, allowed_triggers = ?, allowed_git = ?
         where id = ?
         returning ${runtimeTokenColumns}
       `,
@@ -288,6 +289,7 @@ export class D1RuntimeTokenStore implements IRuntimeTokenStore {
         JSON.stringify(policy.allowedProxies),
         JSON.stringify(policy.allowedConnections ?? []),
         JSON.stringify(policy.allowedTriggers ?? []),
+        JSON.stringify(policy.allowedGit ?? []),
         id,
       )
       .first<RuntimeRow>();

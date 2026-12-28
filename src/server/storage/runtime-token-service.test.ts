@@ -47,6 +47,7 @@ describe("RuntimeTokenService", () => {
     };
 
     await expect(new RuntimeTokenService(store).resolveToken(token)).resolves.toEqual({
+      allowedGit: [],
       allowedTriggers: [],
       tokenId: "token-1",
       allowedActions: ["github.*"],
@@ -86,6 +87,7 @@ describe("RuntimeTokenService", () => {
     const logger = { error: vi.fn(), info: vi.fn(), warn: vi.fn() };
 
     await expect(new RuntimeTokenService(store, logger).resolveToken(token)).resolves.toEqual({
+      allowedGit: [],
       allowedTriggers: [],
       tokenId: "token-1",
       allowedActions: [],

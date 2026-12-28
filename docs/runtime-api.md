@@ -97,6 +97,57 @@ Chinese coverage currently includes shared generated credential labels, existing
 
 Each Chinese provider translation lives in `src/catalog-localization/zh-CN/<service>.ts`. The `src/catalog-localization/zh-CN.ts` catalog owns shared labels and categories and explicitly registers these translations. To add a provider translation, create its file with a typed `translation` export and register it in that catalog. `npm run generate:catalog` checks translation references against the provider definitions. Run `node scripts/check-catalog-translations.ts` to list providers without provider-specific Chinese entries. This list measures entry coverage, not whether every field of an entry has been translated.
 
+## Git Smart HTTP
+
+Use a local GitHub connection as an HTTPS remote with native Git. The remote URL is
+`/v1/git/github/{connectionId}/{owner}/{repo}.git`. OpenConnector supplies the upstream
+credentials for each request. It supports GitHub personal access tokens, OAuth and GitHub App
+installations with the required repository permissions.
+
+Create a read-only runtime token on the trusted host. Replace `<connection-id>` with the stable
+ID of the local account and `acme/demo` with the exact repository path, including case.
+
+```bash
+curl -sS http://localhost:3001/api/runtime-tokens \
+  -H "Authorization: Bearer $OOMOL_CONNECT_ADMIN_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "name": "demo-reader",
+    "blockedActions": ["*"],
+    "allowedProxies": [],
+    "allowedConnections": ["<connection-id>"],
+    "allowedGit": [
+      {"connectionId": "<connection-id>", "repository": "acme/demo", "access": "read"}
+    ]
+  }'
+```
+
+Save the returned token in `GIT_CONNECT_TOKEN` on the trusted host. Pass the header only to
+the gateway and keep it out of the remote URL. The example uses HTTP on loopback. Use HTTPS
+when connecting over a network.
+
+```bash
+export GIT_CONNECT_HEADER="Authorization: Bearer $GIT_CONNECT_TOKEN"
+git --config-env=http.http://localhost:3001/v1/git/.extraHeader=GIT_CONNECT_HEADER \
+  clone 'http://localhost:3001/v1/git/github/<connection-id>/acme/demo.git'
+```
+
+For a sandbox, a trusted host relay can add the runtime token to requests for a mapped remote.
+Keep both the runtime token and the upstream credential outside the sandbox.
+
+- `read` permits `ls-remote`, clone and fetch. `write` includes read and permits push, including
+  ref deletion and force pushes that GitHub allows. Use GitHub rules for branch protection.
+- Each discovery and RPC request needs a matching grant. Scope and `allowedConnections` still
+  apply. A repository grant covers one path. Submodules require their own grants and URL mappings.
+- Missing or empty token `allowedGit` denies Git access. A wildcard proxy grant gives no Git
+  access. When replacing a token policy with PUT, include the grants you want to retain.
+- Actions and REST proxies have independent permissions. The example blocks all Actions because
+  an empty Action allowlist leaves them unrestricted. The Git grant does not limit API access.
+- The gateway streams up to 1 GiB per direction per request with a 120-second idle timeout.
+  It rejects redirects. Update both the remote URL and grant after a repository rename.
+  Check remote refs before retrying an interrupted push.
+- SaaS and Marketplace connections, Git LFS and SSH transport are unsupported.
+
 ## Provider Triggers
 
 Provider Triggers run through registered server operations:
@@ -617,6 +668,7 @@ by age.
 - `GET /v1/apps/services/:service`
 - `GET /v1/apps/authenticated`
 - `POST /v1/proxy/:service`
+- [Git Smart HTTP](#git-smart-http) under `/v1/git/:service/:connectionId/:repository.git`
 
 `GET /v1/apps/authenticated` checks the repeated `service` query values and returns the authenticated
 service IDs from that candidate set. It returns an empty list when no candidates are supplied.

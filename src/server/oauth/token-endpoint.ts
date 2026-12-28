@@ -439,6 +439,7 @@ export async function resolveOAuthAccessToken(
     allowedProxies: backing.allowedProxies,
     allowedConnections: backing.allowedConnections ?? [],
     allowedTriggers: backing.allowedTriggers ?? [],
+    allowedGit: backing.allowedGit ?? [],
     scope: backing.scope,
   };
 }

@@ -212,7 +212,10 @@ export function AccessPage(props: AccessPageProps): ReactNode {
     const rules = policyRulesFromEditorDraft(editTokenDraft);
     setTokenStatus(t("access.policy.saving"));
     try {
-      await apiPut(`/api/runtime-tokens/${editingToken.id}`, runtimeTokenPolicyBody(rules, editConnections));
+      await apiPut(`/api/runtime-tokens/${editingToken.id}`, {
+        ...runtimeTokenPolicyBody(rules, editConnections),
+        allowedGit: editingToken.allowedGit,
+      });
       setEditingToken(null);
       setTokenStatus(t("access.policy.saved"));
       props.onRefresh();

@@ -10,6 +10,7 @@ import {
   idempotencyRetentionHours,
 } from "../actions/action-idempotency.ts";
 import { maxRedactInputPaths } from "../actions/run-log-summary.ts";
+import { gitRepositoryPattern } from "../git/smart-http.ts";
 import {
   oauthConnectionInput,
   apiKeyConnectionInput,
@@ -534,6 +535,9 @@ export function createOpenApiDocument(options: OpenApiDocumentOptions = {}): Ope
     "/api/files/{fileId}": createTransitFilePath(),
     "/v1/actions/{actionId}": runPath,
     "/v1/proxy/{service}": createProxyPath(),
+    "/v1/git/{service}/{connectionId}/{repository}/info/refs": gitPath("info/refs"),
+    "/v1/git/{service}/{connectionId}/{repository}/git-upload-pack": gitPath("git-upload-pack"),
+    "/v1/git/{service}/{connectionId}/{repository}/git-receive-pack": gitPath("git-receive-pack"),
     "/v1/providers/{service}/trigger-permissions": runtimeGetOperation(
       "Triggers",
       "Read provider-native Trigger permission guidance.",
@@ -857,6 +861,7 @@ export function createOpenApiDocument(options: OpenApiDocumentOptions = {}): Ope
         name: "Triggers",
         description: "Registered provider Trigger operations and owned remote subscription cleanup.",
       },
+      { name: "Git", description: "Git Smart HTTP for local connections." },
       { name: "Proxy", description: "Provider API proxy requests using the selected local or SaaS connection." },
       { name: "MCP", description: "Stateless MCP POST endpoint and tool metadata." },
     ],
@@ -1169,6 +1174,7 @@ export function createOpenApiDocument(options: OpenApiDocumentOptions = {}): Ope
             allowedProxies: policyRuleArraySchema(
               "Provider proxies explicitly granted to this token. An empty list grants no proxy access.",
             ),
+            allowedGit: gitGrantArraySchema(),
             allowedTriggers: policyRuleArraySchema(
               "Trigger IDs explicitly granted to this token. Omit or leave empty to deny all Trigger operations.",
             ),
@@ -1193,6 +1199,7 @@ export function createOpenApiDocument(options: OpenApiDocumentOptions = {}): Ope
               "blockedActions",
               "allowedProxies",
               "allowedConnections",
+              "allowedGit",
               "allowedTriggers",
               "createdAt",
             ],
@@ -1207,6 +1214,7 @@ export function createOpenApiDocument(options: OpenApiDocumentOptions = {}): Ope
             allowedProxies: policyRuleArraySchema(
               "Optional provider proxy grants for the new token. Omit or leave empty to deny proxy access.",
             ),
+            allowedGit: gitGrantArraySchema(),
             allowedTriggers: policyRuleArraySchema(
               "Trigger IDs explicitly granted to this token. Omit or leave empty to deny all Trigger operations.",
             ),
@@ -1235,6 +1243,7 @@ export function createOpenApiDocument(options: OpenApiDocumentOptions = {}): Ope
             allowedProxies: policyRuleArraySchema(
               "Provider proxies explicitly granted to this token. An empty list grants no proxy access.",
             ),
+            allowedGit: gitGrantArraySchema(),
             allowedTriggers: policyRuleArraySchema(
               "Trigger IDs explicitly granted to this token. Omit or leave empty to deny all Trigger operations.",
             ),
@@ -1245,7 +1254,7 @@ export function createOpenApiDocument(options: OpenApiDocumentOptions = {}): Ope
           {
             required: ["allowedActions", "blockedActions", "allowedProxies", "allowedConnections"],
             description:
-              "Complete replacement of one stored runtime token's Action, Trigger, proxy, and connection permissions.",
+              "Complete replacement of one stored runtime token's Action, Trigger, Git, proxy, and connection permissions.",
           },
         ),
         PolicyRules: policyRulesSchema(),
@@ -1741,6 +1750,8 @@ function policyRulesSchema(): JsonSchema {
       allowedTriggers: policyRuleArraySchema(
         "Trigger allow rules. Non-empty allowlists intersect across policy layers.",
       ),
+      allowedGit: policyRuleArraySchema("Git allow rules such as github.read or github.write."),
+      blockedGit: policyRuleArraySchema("Git block rules override grants."),
       blockedTriggers: policyRuleArraySchema("Trigger block rules override all grants."),
       blockedProxies: policyRuleArraySchema("Proxy service block rules."),
     },
@@ -1923,6 +1934,75 @@ function createRunPath(): Record<string, unknown> {
         "Generic action run creation request.",
       ),
       responses: actionRunResponses(jsonSchema.unknown("Action output matching the catalog schema.")),
+    },
+  };
+}
+
+function gitGrantArraySchema(): JsonSchema {
+  return jsonSchema.array(
+    jsonSchema.object(
+      {
+        connectionId: jsonSchema.string({ minLength: 1, maxLength: policyRuleMaxBytes }),
+        repository: jsonSchema.string({
+          pattern: gitRepositoryPattern.source,
+          maxLength: policyRuleMaxBytes,
+          description: "Exact namespace and repository name without the transport suffix.",
+        }),
+        access: { type: "string", enum: ["read", "write"] },
+      },
+      { required: ["connectionId", "repository", "access"] },
+    ),
+    {
+      maxItems: policyRuleListMaxItems,
+      description: "Write includes read. Omit or leave empty to deny all Git access.",
+    },
+  );
+}
+
+function gitPath(endpoint: "info/refs" | "git-upload-pack" | "git-receive-pack"): Record<string, unknown> {
+  const discovery = endpoint === "info/refs";
+  const binary = { schema: { type: "string", format: "binary" } };
+  return {
+    parameters: ["service", "connectionId", "repository"].map((name) => ({
+      in: "path",
+      name,
+      required: true,
+      schema: { type: "string" },
+    })),
+    [discovery ? "get" : "post"]: {
+      tags: ["Git"],
+      summary: `Git Smart HTTP ${endpoint}`,
+      description:
+        "Requires a runtime token with an exact allowedGit grant. Use the full slash-separated repository path including .git, for example owner/project.git. Receive-pack discovery and RPC require write access.",
+      parameters: discovery
+        ? [
+            {
+              in: "query",
+              name: "service",
+              required: true,
+              schema: { type: "string", enum: ["git-upload-pack", "git-receive-pack"] },
+            },
+          ]
+        : [],
+      requestBody: discovery
+        ? undefined
+        : { required: true, content: { [`application/x-${endpoint}-request`]: binary } },
+      responses: {
+        200: {
+          description: "Git advertisement or RPC result",
+          content: discovery
+            ? {
+                "application/x-git-upload-pack-advertisement": binary,
+                "application/x-git-receive-pack-advertisement": binary,
+              }
+            : { [`application/x-${endpoint}-result`]: binary },
+        },
+        403: { description: "Git operation or connection denied" },
+        404: { description: "Unknown provider, connection or repository" },
+        501: { description: "Git requires a local connection" },
+        502: { description: "Invalid upstream response or redirect" },
+        default: { description: "Request, transport or upstream error" },
+      },
     },
   };
 }

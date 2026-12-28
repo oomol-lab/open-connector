@@ -25,7 +25,7 @@ export async function decodeOAuthClientConfigs(
 
 /** The `runtime_tokens` columns every token query reads back, in the order `readRuntimeTokenRow` decodes. */
 export const runtimeTokenColumns =
-  "id, name, token_hash, allowed_actions, blocked_actions, allowed_proxies, allowed_connections, allowed_triggers, created_at, last_used_at, scope, allow_connect";
+  "id, name, token_hash, allowed_actions, blocked_actions, allowed_proxies, allowed_connections, allowed_triggers, allowed_git, created_at, last_used_at, scope, allow_connect";
 
 /** Read a column the query selected as a string, rejecting anything the schema cannot produce. */
 export function readString(row: RuntimeRow, key: string): string {
@@ -64,6 +64,7 @@ export function readRuntimeTokenRow(row: RuntimeRow): RuntimeTokenRecord {
     allowedProxies: parseJson(readString(row, "allowed_proxies")),
     allowedConnections: parseJson(readOptionalString(row, "allowed_connections") ?? "[]"),
     allowedTriggers: parseJson(readString(row, "allowed_triggers")),
+    allowedGit: parseJson(readString(row, "allowed_git")),
     createdAt: readString(row, "created_at"),
     lastUsedAt: readOptionalString(row, "last_used_at"),
     scope: readOptionalString(row, "scope"),

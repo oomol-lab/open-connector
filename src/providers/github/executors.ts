@@ -6,13 +6,19 @@ import type {
 } from "../../core/types.ts";
 import type { IntegrationDefinition } from "../../triggers/common/integration.ts";
 import type { PollDefinition } from "../../triggers/common/poll.ts";
+import type { ProviderGit } from "../provider-git.ts";
 import type { GitHubActionContext, GitHubActionHandler } from "./runtime-shared.ts";
 
 import { optionalInteger } from "../../core/cast.ts";
 import { requireBearerCredential } from "../provider-credentials.ts";
 import { combineProviderActionHandlers, defineProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
-import { ProviderRequestError } from "../provider-runtime.ts";
+import {
+  basicAuthorizationHeader,
+  createProviderFetch,
+  providerInputError,
+  ProviderRequestError,
+} from "../provider-runtime.ts";
 import {
   createGitHubInstallationTokenResolver,
   fetchGitHubAppInstallation,
@@ -80,6 +86,21 @@ export const executors: ProviderExecutors = {
       return { accessToken: bearer.accessToken, fetcher, signal: context.signal };
     },
   }),
+};
+
+export const git: ProviderGit = {
+  async resolve(repository, context) {
+    if (!/^[a-z\d][a-z\d-]{0,38}\/[\w.-]{1,100}$/i.test(repository)) {
+      throw providerInputError("Expected a GitHub owner/repository path.");
+    }
+    const fetcher = createProviderFetch({ skipDnsValidation: true });
+    const token = await resolveGitHubAccessToken(context, fetcher);
+    return {
+      url: new URL(`https://github.com/${repository}.git`),
+      authorization: basicAuthorizationHeader(`x-access-token:${token}`),
+      fetcher,
+    };
+  },
 };
 
 export const proxy: ProviderProxyExecutor = defineProviderProxy({

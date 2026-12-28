@@ -12,6 +12,7 @@ export interface RuntimeTokenRecord {
   allowedProxies: string[];
   allowedConnections: string[];
   allowedTriggers?: string[];
+  allowedGit?: TokenPolicy["allowedGit"];
   createdAt: string;
   lastUsedAt?: string;
   /** Immutable isolation scope. A token without one only sees unscoped connections, or nothing when scopes are required. */
@@ -28,6 +29,7 @@ export interface RuntimeTokenSummary {
   allowedProxies: string[];
   allowedConnections: string[];
   allowedTriggers?: string[];
+  allowedGit?: TokenPolicy["allowedGit"];
   createdAt: string;
   lastUsedAt?: string;
   scope?: string;
@@ -95,6 +97,7 @@ export class RuntimeTokenService {
       allowedProxies: policy.allowedProxies,
       allowedConnections: policy.allowedConnections ?? [],
       allowedTriggers: policy.allowedTriggers ?? [],
+      allowedGit: policy.allowedGit ?? [],
       createdAt: now,
       scope: options.scope,
       allowConnect: options.allowConnect ? true : undefined,
@@ -134,6 +137,7 @@ export class RuntimeTokenService {
       allowedProxies: matched.allowedProxies,
       allowedConnections: matched.allowedConnections ?? [],
       allowedTriggers: matched.allowedTriggers ?? [],
+      allowedGit: matched.allowedGit ?? [],
       scope: matched.scope,
       allowConnect: matched.allowConnect,
     };
@@ -169,6 +173,7 @@ export function summarizeRuntimeToken(record: RuntimeTokenRecord): RuntimeTokenS
     allowedProxies: record.allowedProxies,
     allowedConnections: record.allowedConnections,
     allowedTriggers: record.allowedTriggers ?? [],
+    allowedGit: record.allowedGit ?? [],
     createdAt: record.createdAt,
     lastUsedAt: record.lastUsedAt,
     scope: record.scope,

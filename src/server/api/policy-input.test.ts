@@ -12,7 +12,9 @@ describe("policy input", () => {
       }),
     ).toEqual({
       allowedTriggers: [],
+      allowedGit: [],
       blockedTriggers: [],
+      blockedGit: [],
       allowedActions: ["github.*", "github.create_issue"],
       blockedActions: [],
       allowedProxies: ["github"],
@@ -23,6 +25,7 @@ describe("policy input", () => {
   it("allows omitted token rules only during creation", () => {
     expect(readTokenPolicy({}, true)).toEqual({
       allowedTriggers: [],
+      allowedGit: [],
       allowedActions: [],
       blockedActions: [],
       allowedProxies: [],
@@ -34,6 +37,7 @@ describe("policy input", () => {
   it("treats omitted and empty allowedConnections as unrestricted on create", () => {
     expect(readTokenPolicy({ allowedActions: [], blockedActions: [], allowedProxies: [] }, true)).toEqual({
       allowedTriggers: [],
+      allowedGit: [],
       allowedActions: [],
       blockedActions: [],
       allowedProxies: [],
@@ -43,6 +47,7 @@ describe("policy input", () => {
       readTokenPolicy({ allowedActions: [], blockedActions: [], allowedProxies: [], allowedConnections: [] }),
     ).toEqual({
       allowedTriggers: [],
+      allowedGit: [],
       allowedActions: [],
       blockedActions: [],
       allowedProxies: [],
@@ -66,6 +71,7 @@ describe("policy input", () => {
       }),
     ).toEqual({
       allowedTriggers: [],
+      allowedGit: [],
       allowedActions: [],
       blockedActions: [],
       allowedProxies: [],
@@ -112,6 +118,31 @@ describe("policy input", () => {
       );
     },
   );
+
+  it("accepts exact Git grants and rejects ambiguous paths or unknown operations", () => {
+    const grant = { connectionId: "work", repository: "acme/demo", access: "read" };
+    expect(readTokenPolicy({ allowedGit: [grant] }, true).allowedGit).toEqual([grant]);
+    for (const repository of [
+      "*",
+      "acme/*",
+      "acme/../other",
+      "acme//demo",
+      "acme%2Fdemo",
+      "https://example.com/project",
+    ]) {
+      expect(() => readTokenPolicy({ allowedGit: [{ ...grant, repository }] }, true)).toThrow("allowedGit");
+    }
+    expect(() => readTokenPolicy({ allowedGit: [{ ...grant, access: "push" }] }, true)).toThrow("allowedGit");
+    expect(() =>
+      readRuntimePolicyRules({
+        allowedActions: [],
+        blockedActions: [],
+        allowedProxies: [],
+        blockedProxies: [],
+        blockedGit: ["github.push"],
+      }),
+    ).toThrow("invalid Git rule");
+  });
 
   it("rejects invalid proxy wildcards", () => {
     expect(() =>

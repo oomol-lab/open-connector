@@ -1,3 +1,4 @@
+import type { TokenPolicy } from "../../../core/action-policy.ts";
 import type { RuntimeActionHttpResult } from "../../api/runtime-api.ts";
 
 import { readFileSync } from "node:fs";
@@ -167,6 +168,7 @@ describe("SqliteRuntimeDatabase", () => {
       "0025_custom_mcp_protocol_version.sql",
       "0026_provider_oauth_grants.sql",
       "0027_provider_oauth_clients.sql",
+      "0028_git_policy.sql",
     ];
     expect(entries.filter((entry) => entry.message === "sqlite migration started")).toEqual(
       migrations.map((migration) => ({ fields: { migration }, message: "sqlite migration started" })),
@@ -998,14 +1000,19 @@ describe("SqliteRuntimeDatabase", () => {
 
       const second = new SqliteRuntimeDatabase(databasePath);
       try {
-        const policy = {
+        const policy: TokenPolicy = {
+          allowedGit: [{ connectionId: "example:work", repository: "acme/demo", access: "write" }],
           allowedActions: ["github.*"],
           blockedActions: ["github.delete_repository"],
           allowedProxies: ["github"],
           allowedConnections: ["example:work"],
         };
         await second.runtimeTokenStore.updatePolicy(tokenId, policy);
-        await expect(tokens.resolveToken(token)).resolves.toEqual({ tokenId, ...policy, allowedTriggers: [] });
+        await expect(tokens.resolveToken(token)).resolves.toEqual({
+          tokenId,
+          ...policy,
+          allowedTriggers: [],
+        });
       } finally {
         second.close();
       }

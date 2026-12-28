@@ -184,6 +184,7 @@ export interface RuntimeTokenSummary {
   blockedActions: string[];
   allowedProxies: string[];
   allowedTriggers?: string[];
+  allowedGit?: Array<{ connectionId: string; repository: string; access: "read" | "write" }>;
   allowedConnections: string[];
   createdAt: string;
   lastUsedAt?: string;
@@ -194,8 +195,10 @@ export interface PolicyRules {
   blockedActions: string[];
   allowedProxies: string[];
   allowedTriggers?: string[];
+  allowedGit?: string[];
   blockedProxies: string[];
   blockedTriggers?: string[];
+  blockedGit?: string[];
 }
 
 export interface RuntimePolicyState {

@@ -3,7 +3,7 @@ import { waitForSignal } from "./cancellation.ts";
 
 /** Runtime-owned identity. Never populate these fields from action input or HTTP headers. */
 export interface ProviderDispatchContext {
-  readonly operation: "runtime" | "action" | "proxy" | "trigger" | "credential_validation" | "oauth";
+  readonly operation: "runtime" | "action" | "proxy" | "git" | "trigger" | "credential_validation" | "oauth";
   readonly service?: string;
   readonly actionId?: string;
   readonly executionId?: string;

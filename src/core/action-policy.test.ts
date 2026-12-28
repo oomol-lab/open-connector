@@ -1,7 +1,8 @@
+import type { GitGrant } from "./action-policy.ts";
 import type { ActionDefinition } from "./types.ts";
 
 import { describe, expect, it } from "vitest";
-import { ActionPolicyService, parseActionPolicyList } from "./action-policy.ts";
+import { ActionPolicyService, emptyPolicyRules, parseActionPolicyList } from "./action-policy.ts";
 
 const action: ActionDefinition = {
   id: "github.create_issue",
@@ -439,5 +440,45 @@ describe("Trigger policy", () => {
         expect(snapshot.evaluateConnection(mine).allowed).toBe(false);
       }
     });
+  });
+});
+
+describe("Git grants", () => {
+  const read: GitGrant = { connectionId: workConnectionId, repository: "acme/demo", access: "read" };
+  const write: GitGrant = { ...read, access: "write" };
+  const token = { allowedActions: [], blockedActions: ["*"], allowedProxies: [], allowedGit: [write] };
+
+  it("requires an explicit grant even with unrestricted proxy access", () => {
+    const service = new ActionPolicyService();
+    expect(service.createSnapshot().evaluateGit("github", read).allowed).toBe(false);
+    expect(
+      service.createSnapshot(undefined, { ...token, allowedProxies: ["*"], allowedGit: [] }).evaluateGit("github", read)
+        .allowed,
+    ).toBe(false);
+    const policy = service.createSnapshot(undefined, token);
+    expect(policy.evaluateProxy("github").allowed).toBe(false);
+    expect(policy.evaluateGit("github", read).allowed).toBe(true);
+    expect(policy.evaluateGit("github", write).allowed).toBe(true);
+  });
+
+  it("keeps repository and connection grants paired", () => {
+    const policy = new ActionPolicyService().createSnapshot(undefined, {
+      ...token,
+      allowedGit: [read, { ...write, connectionId: otherConnectionId, repository: "acme/other" }],
+    });
+    expect(policy.evaluateGit("github", write).allowed).toBe(false);
+    expect(policy.evaluateGit("github", { ...read, connectionId: otherConnectionId }).allowed).toBe(false);
+    expect(policy.evaluateGit("github", { ...read, repository: "acme/other" }).allowed).toBe(false);
+  });
+
+  it("intersects token grants with deployment and runtime policy", () => {
+    const service = new ActionPolicyService({ allowedGit: ["github.*"], blockedGit: ["github.write"] });
+    const policy = service.createSnapshot({ ...emptyPolicyRules(), allowedGit: ["github.read"] }, token);
+    expect(policy.evaluateGit("github", read).allowed).toBe(true);
+    expect(policy.evaluateGit("github", write)).toMatchObject({ allowed: false, code: "git_blocked" });
+    expect(policy.evaluateGit("gitlab", read)).toMatchObject({ allowed: false, code: "git_not_allowed" });
+    expect(
+      service.createSnapshot({ ...emptyPolicyRules(), blockedGit: ["*"] }, token).evaluateGit("github", read).allowed,
+    ).toBe(false);
   });
 });
