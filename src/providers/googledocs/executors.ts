@@ -159,12 +159,12 @@ const googledocsActionHandlers: ProviderActionHandlers<"googledocs", ActionHandl
   delete_paragraph_bullets(input, { accessToken, fetcher }) {
     return runSingleBatchRequest(
       extractDocumentId(String(input.document_id)),
-      compactObject({
-        deleteParagraphBullets: compactObject({
-          range: asObject(input.range),
-          tabId: optionalString(input.tab_id),
-        }),
-      }),
+      {
+        deleteParagraphBullets: {
+          // The Docs API has no request-level tabId here; the range itself names the tab.
+          range: { ...asObject(input.range), ...compactObject({ tabId: optionalString(input.tab_id) }) },
+        },
+      },
       accessToken,
       fetcher,
     );
