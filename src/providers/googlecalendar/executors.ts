@@ -254,14 +254,17 @@ async function updateCalendarListEntry(
     fetcher,
   });
 
+  const body = {
+    ...pickWritableFields(current, calendarListEntryWritableKeys),
+    ...entry,
+  };
+
   return googlecalendarJsonRequest(url, {
     accessToken,
     fetcher,
     method: "PUT",
-    body: {
-      ...pickWritableFields(current, calendarListEntryWritableKeys),
-      ...entry,
-    },
+    query: calendarListColorQuery(body),
+    body,
   });
 }
 
@@ -269,12 +272,21 @@ async function patchCalendarListEntry(
   input: Record<string, unknown>,
   { accessToken, fetcher }: GooglecalendarRuntimeDeps,
 ) {
+  const body = pickWritableFields(asObject(input.entry), calendarListEntryWritableKeys);
+
   return googlecalendarJsonRequest(calendarListEntryUrl(resolveCalendarId(input)), {
     accessToken,
     fetcher,
     method: "PATCH",
-    body: pickWritableFields(asObject(input.entry), calendarListEntryWritableKeys),
+    query: calendarListColorQuery(body),
+    body,
   });
+}
+
+/** Google writes `backgroundColor` and `foregroundColor` only when the request sets `colorRgbFormat`. */
+function calendarListColorQuery(entry: Record<string, unknown>) {
+  const hasColor = entry.backgroundColor !== undefined || entry.foregroundColor !== undefined;
+  return hasColor ? { colorRgbFormat: "true" } : undefined;
 }
 
 async function removeCalendarFromList(input: Record<string, unknown>, deps: GooglecalendarRuntimeDeps) {
