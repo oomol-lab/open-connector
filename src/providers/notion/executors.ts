@@ -10,7 +10,6 @@ import type { PollDefinition } from "../../triggers/common/poll.ts";
 import type { ProviderActionHandlers } from "../provider-executors.ts";
 
 import { compactObject, optionalNumber, optionalString } from "../../core/cast.ts";
-import { encodePathSegment } from "../../core/request.ts";
 import { requireBearerCredential } from "../provider-credentials.ts";
 import { defineProviderExecutors } from "../provider-executors.ts";
 import {
@@ -22,6 +21,9 @@ import {
 } from "../provider-proxy.ts";
 import {
   createProviderFetch,
+  encodeNonDotPathSegment,
+  readProviderErrorTextBody,
+  readProviderTextBody,
   providerInputError,
   ProviderRequestError,
   providerUserAgent,
@@ -168,7 +170,7 @@ const notionActionHandlers: ProviderActionHandlers<"notion", NotionActionHandler
   retrieve_view(input, context): Promise<unknown> {
     return notionRequest<NotionObject>(
       context.accessToken,
-      { path: `/views/${encodePathSegment(requiredInputString(input.viewId, "viewId"))}` },
+      { path: `/views/${encodeNonDotPathSegment(requiredInputString(input.viewId, "viewId"))}` },
       context.fetcher,
       context.signal,
     );
@@ -178,7 +180,7 @@ const notionActionHandlers: ProviderActionHandlers<"notion", NotionActionHandler
       context.accessToken,
       {
         method: "PATCH",
-        path: `/views/${encodePathSegment(requiredInputString(input.viewId, "viewId"))}`,
+        path: `/views/${encodeNonDotPathSegment(requiredInputString(input.viewId, "viewId"))}`,
         body: {
           name: input.name,
           filter: input.filter,
@@ -369,7 +371,7 @@ async function fetchNotionCurrentAccount(accessToken: string, fetcher: typeof fe
       signal: requestSignal,
     });
 
-    await assertNotionResponse(response);
+    await assertNotionResponse(response, requestSignal);
     const payload = (await response.json()) as {
       id: string;
       name?: string;
@@ -426,7 +428,7 @@ async function notionRetrievePage(
   const page = await notionRequest<NotionObject>(
     accessToken,
     {
-      path: `/pages/${encodePathSegment(pageId)}`,
+      path: `/pages/${encodeNonDotPathSegment(pageId)}`,
     },
     fetcher,
     signal,
@@ -453,7 +455,7 @@ async function notionRetrievePage(
  * blur the error.
  */
 async function notionLastEditedTime(id: string, accessToken: string, fetcher: typeof fetch, signal?: AbortSignal) {
-  const encodedId = encodePathSegment(id);
+  const encodedId = encodeNonDotPathSegment(id);
   for (const path of [`/pages/${encodedId}`, `/blocks/${encodedId}`]) {
     let object: NotionObject;
     try {
@@ -507,7 +509,7 @@ async function notionRetrievePageMarkdown(
     (await notionRequest<NotionObject>(
       accessToken,
       {
-        path: `/pages/${encodePathSegment(pageId)}/markdown`,
+        path: `/pages/${encodeNonDotPathSegment(pageId)}/markdown`,
         query: compactQuery({
           include_transcript:
             typeof input.includeTranscript === "boolean" ? String(input.includeTranscript) : undefined,
@@ -529,6 +531,17 @@ async function notionRetrievePageMarkdown(
   };
 }
 
+// Notion returns URL-encoded property IDs. Accept raw IDs as well.
+function encodeNotionPropertyId(value: string): string {
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(value);
+  } catch {
+    decoded = value;
+  }
+  return encodeNonDotPathSegment(decoded);
+}
+
 async function notionRetrievePageProperty(
   input: Record<string, unknown>,
   accessToken: string,
@@ -538,7 +551,7 @@ async function notionRetrievePageProperty(
   const payload = await notionRequest<NotionObject>(
     accessToken,
     {
-      path: `/pages/${encodePathSegment(String(input.pageId))}/properties/${encodePathSegment(String(input.propertyId))}`,
+      path: `/pages/${encodeNonDotPathSegment(String(input.pageId))}/properties/${encodeNotionPropertyId(String(input.propertyId))}`,
       query: compactQuery({
         page_size: asNumber(input.pageSize),
         start_cursor: asNonEmptyString(input.startCursor),
@@ -562,7 +575,7 @@ async function notionUpdatePageMarkdown(
     accessToken,
     {
       method: "PATCH",
-      path: `/pages/${encodePathSegment(pageId)}/markdown`,
+      path: `/pages/${encodeNonDotPathSegment(pageId)}/markdown`,
       body: buildUpdatePageMarkdownBody(input),
     },
     fetcher,
@@ -602,7 +615,7 @@ async function notionMovePage(
     accessToken,
     {
       method: "POST",
-      path: `/pages/${encodePathSegment(String(input.pageId))}/move`,
+      path: `/pages/${encodeNonDotPathSegment(String(input.pageId))}/move`,
       body: {
         parent: asObject(input.parent),
       },
@@ -643,7 +656,7 @@ async function notionUpdatePage(
     accessToken,
     {
       method: "PATCH",
-      path: `/pages/${encodePathSegment(pageId)}`,
+      path: `/pages/${encodeNonDotPathSegment(pageId)}`,
       body,
     },
     fetcher,
@@ -680,7 +693,7 @@ async function notionRetrieveBlock(
   const payload = await notionRequest<NotionObject>(
     accessToken,
     {
-      path: `/blocks/${encodePathSegment(String(input.blockId))}`,
+      path: `/blocks/${encodeNonDotPathSegment(String(input.blockId))}`,
     },
     fetcher,
     signal,
@@ -720,7 +733,7 @@ async function notionRetrieveUser(
   const payload = await notionRequest<NotionObject>(
     accessToken,
     {
-      path: `/users/${encodePathSegment(String(input.userId))}`,
+      path: `/users/${encodeNonDotPathSegment(String(input.userId))}`,
     },
     fetcher,
     signal,
@@ -738,7 +751,7 @@ async function notionListBlockChildren(
   const payload = await notionRequest<NotionObject>(
     accessToken,
     {
-      path: `/blocks/${encodePathSegment(String(input.blockId))}/children`,
+      path: `/blocks/${encodeNonDotPathSegment(String(input.blockId))}/children`,
       query: compactQuery({
         page_size: asNumber(input.pageSize),
         start_cursor: asNonEmptyString(input.startCursor),
@@ -761,7 +774,7 @@ async function notionAppendBlockChildren(
     accessToken,
     {
       method: "PATCH",
-      path: `/blocks/${encodePathSegment(String(input.blockId))}/children`,
+      path: `/blocks/${encodeNonDotPathSegment(String(input.blockId))}/children`,
       body: compactObject({
         children: Array.isArray(input.children) ? input.children : [],
         position: asObject(input.position),
@@ -785,7 +798,7 @@ async function notionUpdateBlock(
     accessToken,
     {
       method: "PATCH",
-      path: `/blocks/${encodePathSegment(String(blockId))}`,
+      path: `/blocks/${encodeNonDotPathSegment(String(blockId))}`,
       body: compactObject({
         ...rest,
         in_trash: typeof input.in_trash === "boolean" ? input.in_trash : undefined,
@@ -808,7 +821,7 @@ async function notionDeleteBlock(
     accessToken,
     {
       method: "DELETE",
-      path: `/blocks/${encodePathSegment(String(input.blockId))}`,
+      path: `/blocks/${encodeNonDotPathSegment(String(input.blockId))}`,
     },
     fetcher,
     signal,
@@ -886,7 +899,7 @@ async function notionRetrieveDatabase(
   const payload = await notionRequest<NotionObject>(
     accessToken,
     {
-      path: `/databases/${encodePathSegment(String(input.databaseId))}`,
+      path: `/databases/${encodeNonDotPathSegment(String(input.databaseId))}`,
     },
     fetcher,
     signal,
@@ -905,7 +918,7 @@ async function notionUpdateDatabase(
     accessToken,
     {
       method: "PATCH",
-      path: `/databases/${encodePathSegment(String(input.databaseId))}`,
+      path: `/databases/${encodeNonDotPathSegment(String(input.databaseId))}`,
       body: compactObject({
         parent: asObject(input.parent),
         title: Array.isArray(input.title) ? input.title : undefined,
@@ -958,7 +971,7 @@ async function notionRetrieveDataSource(
   const payload = await notionRequest<NotionObject>(
     accessToken,
     {
-      path: `/data_sources/${encodePathSegment(String(input.dataSourceId))}`,
+      path: `/data_sources/${encodeNonDotPathSegment(String(input.dataSourceId))}`,
     },
     fetcher,
     signal,
@@ -977,7 +990,7 @@ async function notionUpdateDataSource(
     accessToken,
     {
       method: "PATCH",
-      path: `/data_sources/${encodePathSegment(String(input.dataSourceId))}`,
+      path: `/data_sources/${encodeNonDotPathSegment(String(input.dataSourceId))}`,
       body: compactObject({
         title: Array.isArray(input.title) ? input.title : undefined,
         description: Array.isArray(input.description) ? input.description : undefined,
@@ -1008,7 +1021,7 @@ async function notionQueryDataSource(
     accessToken,
     {
       method: "POST",
-      path: `/data_sources/${encodePathSegment(String(input.dataSourceId))}/query`,
+      path: `/data_sources/${encodeNonDotPathSegment(String(input.dataSourceId))}/query`,
       query: compactQuery({
         "filter_properties[]": filterProperties,
       }),
@@ -1037,7 +1050,7 @@ async function notionListDataSourceTemplates(
   const payload = await notionRequest<NotionObject>(
     accessToken,
     {
-      path: `/data_sources/${encodePathSegment(String(input.dataSourceId))}/templates`,
+      path: `/data_sources/${encodeNonDotPathSegment(String(input.dataSourceId))}/templates`,
       query: compactQuery({
         page_size: asNumber(input.pageSize),
         start_cursor: asNonEmptyString(input.startCursor),
@@ -1139,8 +1152,8 @@ async function notionRequest<T>(
 
     const response = await fetcher(url.toString(), init);
 
-    await assertNotionResponse(response);
-    return parseJsonBody<T>(response);
+    await assertNotionResponse(response, requestSignal);
+    return parseJsonBody<T>(response, requestSignal);
   });
 }
 
@@ -1156,8 +1169,8 @@ function buildNotionHeaders(accessToken: string, path: string, hasBody: boolean)
   return headers;
 }
 
-async function parseJsonBody<T>(response: Response) {
-  const text = await response.text().catch(() => "");
+async function parseJsonBody<T>(response: Response, signal: AbortSignal) {
+  const text = await readProviderTextBody(response, "Notion response", undefined, signal);
   if (!text) {
     return null as T;
   }
@@ -1165,12 +1178,12 @@ async function parseJsonBody<T>(response: Response) {
   return JSON.parse(text) as T;
 }
 
-async function assertNotionResponse(response: Response) {
+async function assertNotionResponse(response: Response, signal: AbortSignal) {
   if (response.ok) {
     return;
   }
 
-  const errorBody = await parseNotionErrorBody(response);
+  const errorBody = await parseNotionErrorBody(response, signal);
   const message = errorBody.message || `notion request failed with ${response.status}`;
   if (response.status === 400 && errorBody.code === "validation_error") {
     throw new ProviderRequestError(400, message);
@@ -1188,8 +1201,8 @@ async function assertNotionResponse(response: Response) {
   throw new ProviderRequestError(response.status, message);
 }
 
-async function parseNotionErrorBody(response: Response) {
-  const text = await response.text().catch(() => "");
+async function parseNotionErrorBody(response: Response, signal: AbortSignal) {
+  const text = await readProviderErrorTextBody(response, "Notion error response", signal);
   if (!text) {
     return { code: "", message: "" };
   }

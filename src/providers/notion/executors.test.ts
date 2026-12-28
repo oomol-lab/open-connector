@@ -627,12 +627,68 @@ describe("notion path encoding and abort signal handling", () => {
       await executors["notion.query_data_source"]!({ dataSourceId: "ds/1?a=b" }, ctx);
 
       expect(requestedUrls).toEqual([
-        "https://api.notion.com/v1/pages/..%2Fsecret%3Fx%3D1/properties/a%2Fb%253D%3Bc%23d",
+        "https://api.notion.com/v1/pages/..%2Fsecret%3Fx%3D1/properties/a%2Fb%3D%3Bc%23d",
         "https://api.notion.com/v1/blocks/blk%2F1%3Ffoo%3Dbar",
         "https://api.notion.com/v1/users/usr%2F1%23frag",
         "https://api.notion.com/v1/databases/db%2F..%2Fadmin",
         "https://api.notion.com/v1/data_sources/ds%2F1%3Fa%3Db/query",
       ]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("preserves an encoded property ID returned by Notion", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({}));
+    vi.stubGlobal("fetch", fetcher);
+    try {
+      const propertyId = "f%5C%5C%3Ap";
+      await executors["notion.retrieve_page_property"]!({ pageId: "p1", propertyId }, contextFor(grant(userGrant())));
+      expect(String(fetcher.mock.calls[0]![0])).toBe(`https://api.notion.com/v1/pages/p1/properties/${propertyId}`);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it.each([
+    { pageId: ".", propertyId: "title" },
+    { pageId: "..", propertyId: "title" },
+    { pageId: "p1", propertyId: "%2E%2E" },
+  ])("rejects dot segments before fetching %j", async (input) => {
+    const fetcher = vi.fn();
+    vi.stubGlobal("fetch", fetcher);
+    try {
+      const result = await executors["notion.retrieve_page_property"]!(input, contextFor(grant(userGrant())));
+      expect(result).toMatchObject({ ok: false, error: { details: { status: 400 } } });
+      expect(fetcher).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it.each([200, 429])("reports 504 when aborted while reading an HTTP %i body", async (status) => {
+    const controller = new AbortController();
+    const fetcher = vi.fn(
+      async () =>
+        new Response(
+          new ReadableStream({
+            pull() {
+              controller.abort("cancelled");
+            },
+          }),
+          { status },
+        ),
+    );
+    vi.stubGlobal("fetch", fetcher);
+    try {
+      const result = await executors["notion.retrieve_page"]!(
+        { pageId: "p1" },
+        {
+          ...contextFor(grant(userGrant())),
+          signal: controller.signal,
+        },
+      );
+      expect(result).toMatchObject({ ok: false, error: { details: { status: 504 } } });
     } finally {
       vi.unstubAllGlobals();
     }
