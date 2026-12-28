@@ -3,6 +3,22 @@ import { ProviderRequestError, providerUserAgent } from "../../provider-runtime.
 
 export const linkedinApiVersion = "202605";
 
+/**
+ * Mentions and hashtag templates, word hashtags, then any single character the `little` format reserves.
+ * The first two groups are markup LinkedIn should parse; only the reserved characters are escaped.
+ */
+const littleTextToken =
+  /@\[[^\]]*\]\(urn:li:(?:person|organization):[\w-]+\)|\{hashtag\|\\?[#\uFF03]\|[^{}|]+\}|(?<=^|[\s([{"'\u201C\u2018])#[\p{L}\p{M}\p{N}_]+|[|{}@[\]()<>#\\*_~]/gu;
+
+/**
+ * Escape plain text for the Posts API `commentary` field, which LinkedIn parses as `little` text.
+ * Hashtags, `@[Name](urn)` mentions, and `{hashtag|#|tag}` templates keep working.
+ * https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/little-text-format
+ */
+export function escapeLinkedinCommentary(text: string): string {
+  return text.replace(littleTextToken, (token) => (token.length > 1 ? token : `\\${token}`));
+}
+
 export function buildLinkedinRestHeaders(
   accessToken: string,
   headers: Record<string, string> = {},

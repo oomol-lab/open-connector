@@ -13,7 +13,12 @@ import {
   requiredResponseRecord,
   runProviderRequest,
 } from "../provider-runtime.ts";
-import { buildLinkedinRestHeaders, createLinkedinError, readLinkedinResponse } from "./shared/runtime.ts";
+import {
+  buildLinkedinRestHeaders,
+  createLinkedinError,
+  escapeLinkedinCommentary,
+  readLinkedinResponse,
+} from "./shared/runtime.ts";
 
 export const linkedinApiBaseUrl = "https://api.linkedin.com";
 const linkedinUserinfoUrl = `${linkedinApiBaseUrl}/v2/userinfo`;
@@ -216,7 +221,7 @@ async function createLinkedinReshare(input: Record<string, unknown>, context: OA
   return createLinkedinPost(
     {
       author: readLinkedinMemberAuthorUrn(input.authorUrn),
-      commentary: optionalString(input.commentary) ?? "",
+      commentary: escapeLinkedinCommentary(optionalString(input.commentary) ?? ""),
       visibility: optionalString(input.visibility) ?? "PUBLIC",
       distribution: buildLinkedinMainFeedDistribution(),
       lifecycleState: "PUBLISHED",
@@ -260,7 +265,7 @@ async function createLinkedinPost(
 function buildLinkedinPostBaseBody(input: Record<string, unknown>): Record<string, unknown> {
   return {
     author: readLinkedinMemberAuthorUrn(input.authorUrn),
-    commentary: requiredInputString(input.commentary, "commentary"),
+    commentary: escapeLinkedinCommentary(requiredInputString(input.commentary, "commentary")),
     visibility: optionalString(input.visibility) ?? "PUBLIC",
     distribution: buildLinkedinMainFeedDistribution(),
     lifecycleState: "PUBLISHED",
