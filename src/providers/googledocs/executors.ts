@@ -162,7 +162,7 @@ const googledocsActionHandlers: ProviderActionHandlers<"googledocs", ActionHandl
       {
         deleteParagraphBullets: {
           // The Docs API has no request-level tabId here; the range itself names the tab.
-          range: { ...asObject(input.range), ...compactObject({ tabId: optionalString(input.tab_id) }) },
+          range: { ...compactObject({ tabId: optionalString(input.tab_id) }), ...asObject(input.range) },
         },
       },
       accessToken,

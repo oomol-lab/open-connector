@@ -49,7 +49,7 @@ describe("Google Docs delete_paragraph_bullets", () => {
   it("keeps a tab already named by the range", async () => {
     const { body } = await run(
       "delete_paragraph_bullets",
-      { document_id: "doc-1", range: { ...range, tabId: "t.2" } },
+      { document_id: "doc-1", range: { ...range, tabId: "t.2" }, tab_id: "t.1" },
       [{ documentId: "doc-1", replies: [{}] }],
     );
     expect(body.requests).toEqual([{ deleteParagraphBullets: { range: { ...range, tabId: "t.2" } } }]);
