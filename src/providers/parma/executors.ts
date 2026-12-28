@@ -1,12 +1,17 @@
 import type { CredentialValidators, ProviderExecutors, ProviderProxyExecutor } from "../../core/types.ts";
 import type { ApiKeyProviderContext, ProviderActionHandlers, ProviderRuntimeHandler } from "../provider-executors.ts";
 
+import { optionalNumber, optionalRecord, optionalString } from "../../core/cast.ts";
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
 import {
+  parseProviderJsonBodyText,
   ProviderRequestError,
+  providerResponseError,
   providerUserAgent,
   readProviderErrorBody,
+  readProviderTextBody,
+  requiredResponseRecord,
   runProviderRequest,
 } from "../provider-runtime.ts";
 type Context = Parameters<Parameters<typeof defineApiKeyProviderExecutors>[1][string]>[1];
@@ -93,15 +98,11 @@ async function execute(name: string, input: Record<string, unknown>, context: Co
       const payload = await readProviderErrorBody(response, "Parma", signal);
       throw new ProviderRequestError(response.status, `Parma request failed with status ${response.status}`, payload);
     }
-    const text = await response.text();
-    let payload: unknown = null;
-    if (text) {
-      try {
-        payload = JSON.parse(text) as unknown;
-      } catch {
-        throw new ProviderRequestError(502, "Parma returned invalid JSON");
-      }
-    }
+    const text = await readProviderTextBody(response, "Parma response", undefined, signal);
+    const payload = parseProviderJsonBodyText(text, {
+      emptyBody: null,
+      invalidJsonMessage: "Parma returned invalid JSON",
+    });
     return route.deleted ? { deleted: true } : payload;
   });
 }
@@ -146,17 +147,17 @@ export const proxy: ProviderProxyExecutor = defineProviderProxy({
 export const credentialValidators: CredentialValidators = {
   async apiKey(input, { fetcher, signal }) {
     const payload = await execute("get_current_user", {}, { apiKey: input.apiKey, fetcher, signal });
-    const record = payload && typeof payload === "object" ? (payload as Record<string, unknown>) : undefined;
-    const data = record?.data as Record<string, unknown> | undefined;
-    const user = data?.user as Record<string, unknown> | undefined;
-    const account = data?.account as Record<string, unknown> | undefined;
-    const accountId = String(account?.id ?? user?.id ?? "api_key");
-    const displayName = [account?.name, user?.name, user?.email].find((value) => typeof value === "string") as
-      | string
-      | undefined;
+    const record = requiredResponseRecord(payload, "Parma current user response");
+    const data = requiredResponseRecord(record.data, "Parma current user data");
+    const user = optionalRecord(data.user);
+    const account = optionalRecord(data.account);
+    const accountId = optionalString(account?.id) ?? optionalNumber(account?.id);
+    const id = accountId ?? optionalString(user?.id) ?? optionalNumber(user?.id);
+    if (id === undefined) throw providerResponseError("Parma returned no account or user ID");
+    const displayName = optionalString(account?.name) ?? optionalString(user?.name) ?? optionalString(user?.email);
     return {
-      profile: { accountId, displayName: displayName ?? "Parma API Token" },
-      metadata: { accountId: account?.id, validationEndpoint: "/api/v1/users/me" },
+      profile: { accountId: String(id), displayName: displayName ?? "Parma API Token" },
+      metadata: { accountId, validationEndpoint: "/api/v1/users/me" },
     };
   },
 };

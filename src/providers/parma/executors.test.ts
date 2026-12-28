@@ -134,12 +134,23 @@ describe("parma requests", () => {
     });
   });
 
-  it("handles an empty 200 response during credential validation without crashing", async () => {
-    const fetcher = respondWith("", 200, "application/json");
+  it.each(["", "null", "{}", '{"data":{}}', '{"data":{"user":{"id":" "}}}'])(
+    "rejects a missing identity in a 200 response (%j)",
+    async (body) => {
+      const fetcher = respondWith(body, 200);
+      await expect(credentialValidators.apiKey!({ apiKey: "test-key", values: {} }, { fetcher })).rejects.toMatchObject(
+        { status: 502 },
+      );
+    },
+  );
 
-    await expect(credentialValidators.apiKey!({ apiKey: "test-key", values: {} }, { fetcher })).resolves.toEqual({
-      profile: { accountId: "api_key", displayName: "Parma API Token" },
-      metadata: { accountId: undefined, validationEndpoint: "/api/v1/users/me" },
+  it.each([
+    { data: { account: { id: 42, name: "Team" }, user: { id: "u1" } }, accountId: "42", displayName: "Team" },
+    { data: { user: { id: "u1", email: "me@example.com" } }, accountId: "u1", displayName: "me@example.com" },
+  ])("validates the identity for $accountId", async ({ data, accountId, displayName }) => {
+    const fetcher = respondWith(JSON.stringify({ data }), 200);
+    await expect(credentialValidators.apiKey!({ apiKey: "test-key", values: {} }, { fetcher })).resolves.toMatchObject({
+      profile: { accountId, displayName },
     });
   });
 });
