@@ -14,6 +14,40 @@ import { decodeRunLogCursor, encodeRunLogCursor } from "./runtime-store.ts";
 /** One row a runtime store backend read back from its database driver. */
 export type RuntimeRow = Record<string, unknown>;
 
+/** Primitive parameter value accepted by SQL runtime store queries. */
+export type SqlParam = string | number | boolean | null;
+
+/** One parameterized SQL statement executed as part of a batch. */
+export interface SqlStatement {
+  sql: string;
+  values?: readonly SqlParam[];
+}
+
+/**
+ * Backend-agnostic SQL executor shared by the SQLite, Cloudflare D1, and PostgreSQL runtime stores.
+ *
+ * Queries use `?` placeholders; the PostgreSQL executor translates them to `$1..$n`.
+ */
+export interface SqlStoreExecutor {
+  readonly dialect: "sqlite" | "d1" | "postgres";
+  all(sql: string, values?: readonly SqlParam[]): Promise<RuntimeRow[]>;
+  first(sql: string, values?: readonly SqlParam[]): Promise<RuntimeRow | undefined>;
+  run(sql: string, values?: readonly SqlParam[]): Promise<number>;
+  batch(statements: readonly SqlStatement[]): Promise<RuntimeRow[][]>;
+  /**
+   * Optional interactive transaction for backends with per-client transaction isolation
+   * (PostgreSQL). Omitted on SQLite and D1, where `batch` executes atomically without
+   * holding a connection-level transaction open across async microtasks.
+   */
+  transaction?<T>(work: (executor: SqlStoreExecutor) => Promise<T>): Promise<T>;
+}
+
+/** Rewrite positional `?` bind markers into PostgreSQL `$1..$n` placeholders. */
+export function postgresParameters(sql: string): string {
+  let index = 0;
+  return sql.replaceAll("?", () => `$${++index}`);
+}
+
 export async function decodeOAuthClientConfigs(
   rows: RuntimeRow[],
   codec: ISecretCodec,
