@@ -70,16 +70,7 @@ export interface RuntimePolicyState {
   updatedAt?: string;
 }
 
-export interface ActionPolicyConfig {
-  allowedActions?: string[];
-  blockedActions?: string[];
-  allowedProxies?: string[];
-  blockedProxies?: string[];
-  allowedTriggers?: string[];
-  allowedGit?: string[];
-  blockedTriggers?: string[];
-  blockedGit?: string[];
-}
+export type ActionPolicyConfig = Partial<PolicyRules>;
 
 interface CompiledRule {
   pattern: string;
@@ -93,8 +84,8 @@ interface CompiledLayer {
   allowedProxies: CompiledRule[];
   blockedProxies: CompiledRule[];
   allowedTriggers: CompiledRule[];
-  allowedGit: CompiledRule[];
   blockedTriggers: CompiledRule[];
+  allowedGit: CompiledRule[];
   blockedGit: CompiledRule[];
 }
 
@@ -106,32 +97,33 @@ export class ActionPolicySnapshot {
   private readonly layers: CompiledLayer[];
   private readonly runtimeLayers: CompiledLayer[];
   private readonly tokenProxyRules?: CompiledRule[];
-  private readonly gitGrants: readonly GitGrant[];
   private readonly tokenTriggerRules?: CompiledRule[];
+  private readonly gitGrants: readonly GitGrant[];
   private readonly allowedConnections: readonly string[];
   /** The only scope this request may read; every request without a scoped token sees only unscoped connections. */
   readonly within: ScopeFilter;
 
   constructor(deployment: PolicyRules, runtime: PolicyRules, token?: TokenPolicy, updatedAt?: string) {
-    this.gitGrants = (token?.allowedGit ?? []).map((grant) => ({ ...grant }));
     this.within = { scope: token?.scope };
     const deploymentRules = immutablePolicyRules(deployment);
     const runtimeRules = immutablePolicyRules(runtime);
     this.state = Object.freeze({ deployment: deploymentRules, runtime: runtimeRules, updatedAt });
     this.runtimeLayers = [compileLayer("deployment", deploymentRules), compileLayer("runtime", runtimeRules)];
-    this.layers = [...this.runtimeLayers];
-    this.allowedConnections = Object.freeze([...(token?.allowedConnections ?? [])]);
+    this.layers = this.runtimeLayers.slice();
+    this.allowedConnections = token?.allowedConnections?.slice() ?? [];
+    this.gitGrants = token?.allowedGit ? structuredClone(token.allowedGit) : [];
     if (token) {
       const tokenRules = immutablePolicyRules({
         allowedActions: token.allowedActions,
         blockedActions: token.blockedActions,
         allowedProxies: token.allowedProxies,
         blockedProxies: [],
+        allowedTriggers: token.allowedTriggers,
       });
       const tokenLayer = compileLayer("token", tokenRules);
       this.layers.push(tokenLayer);
       this.tokenProxyRules = tokenLayer.allowedProxies;
-      this.tokenTriggerRules = (token.allowedTriggers ?? []).map(compileActionRule);
+      this.tokenTriggerRules = tokenLayer.allowedTriggers;
     }
   }
 
@@ -214,11 +206,15 @@ export class ActionPolicySnapshot {
     return { allowed: true, checks };
   }
 
+  // Deployment and runtime rules match operation IDs, e.g. github.* matches
+  // github.read and github.write. Token grants are checked separately below.
   private evaluateProtocol(id: string, kind: "git" | "trigger"): ActionPolicyDecision {
     const label = kind === "git" ? "Git" : "Trigger";
+    const allowedKey = kind === "git" ? "allowedGit" : "allowedTriggers";
+    const blockedKey = kind === "git" ? "blockedGit" : "blockedTriggers";
     const checks: PolicyCheck[] = [];
     for (const layer of this.runtimeLayers) {
-      const blocked = (kind === "git" ? layer.blockedGit : layer.blockedTriggers).find((rule) => rule.matches(id));
+      const blocked = layer[blockedKey].find((rule) => rule.matches(id));
       if (blocked)
         return {
           allowed: false,
@@ -228,7 +224,7 @@ export class ActionPolicySnapshot {
         };
     }
     for (const layer of this.runtimeLayers) {
-      const allowed = kind === "git" ? layer.allowedGit : layer.allowedTriggers;
+      const allowed = layer[allowedKey];
       if (allowed.length === 0) continue;
       const match = allowed.find((rule) => rule.matches(id));
       if (!match)
@@ -243,6 +239,7 @@ export class ActionPolicySnapshot {
     return { allowed: true, checks };
   }
 
+  /** A write grant for acme/demo on "work" also permits reads there, but grants nothing on "personal". */
   evaluateGit(service: string, request: GitGrant): ActionPolicyDecision {
     const id = `${service}.${request.access}`;
     const decision = this.evaluateProtocol(id, "git");
@@ -253,17 +250,18 @@ export class ActionPolicySnapshot {
         grant.repository === request.repository &&
         (grant.access === "write" || grant.access === request.access),
     );
-    if (!grant)
+    const { checks } = decision;
+    if (!grant) {
+      checks.push({ source: "token", outcome: "allow_miss" });
       return {
         allowed: false,
         code: "git_not_allowed",
         message: `${id} is not granted for this repository.`,
-        checks: [...decision.checks, { source: "token", outcome: "allow_miss" }],
+        checks,
       };
-    return {
-      allowed: true,
-      checks: [...decision.checks, { source: "token", outcome: "allow_match", rule: grant.repository }],
-    };
+    }
+    checks.push({ source: "token", outcome: "allow_match", rule: grant.repository });
+    return { allowed: true, checks };
   }
 
   evaluateTrigger(id: string): ActionPolicyDecision {
@@ -323,7 +321,7 @@ export class ActionPolicyService {
   readonly rules: PolicyRules;
 
   constructor(config: ActionPolicyConfig = {}) {
-    this.rules = policyRules(config);
+    this.rules = immutablePolicyRules(config);
   }
 
   createSnapshot(
@@ -336,16 +334,26 @@ export class ActionPolicyService {
 }
 
 export function emptyPolicyRules(): PolicyRules {
+  return copyPolicyRules({});
+}
+
+export function copyPolicyRules(rules: ActionPolicyConfig): Required<PolicyRules> {
   return {
-    allowedActions: [],
-    blockedActions: [],
-    allowedProxies: [],
-    blockedProxies: [],
-    allowedTriggers: [],
-    allowedGit: [],
-    blockedTriggers: [],
-    blockedGit: [],
+    allowedActions: rules.allowedActions?.slice() ?? [],
+    blockedActions: rules.blockedActions?.slice() ?? [],
+    allowedProxies: rules.allowedProxies?.slice() ?? [],
+    blockedProxies: rules.blockedProxies?.slice() ?? [],
+    allowedTriggers: rules.allowedTriggers?.slice() ?? [],
+    blockedTriggers: rules.blockedTriggers?.slice() ?? [],
+    allowedGit: rules.allowedGit?.slice() ?? [],
+    blockedGit: rules.blockedGit?.slice() ?? [],
   };
+}
+
+function immutablePolicyRules(rules: ActionPolicyConfig): Required<PolicyRules> {
+  const copy = copyPolicyRules(rules);
+  for (const list of Object.values(copy)) Object.freeze(list);
+  return Object.freeze(copy);
 }
 
 export function parseActionPolicyList(value: string | undefined): string[] {
@@ -355,52 +363,17 @@ export function parseActionPolicyList(value: string | undefined): string[] {
     .filter(Boolean);
 }
 
-function policyRules(config: ActionPolicyConfig): PolicyRules {
-  return immutablePolicyRules({
-    allowedActions: config.allowedActions ?? [],
-    blockedActions: config.blockedActions ?? [],
-    allowedProxies: config.allowedProxies ?? [],
-    blockedProxies: config.blockedProxies ?? [],
-    allowedTriggers: config.allowedTriggers ?? [],
-    allowedGit: config.allowedGit ?? [],
-    blockedTriggers: config.blockedTriggers ?? [],
-    blockedGit: config.blockedGit ?? [],
-  });
-}
-
-function immutablePolicyRules(rules: PolicyRules): PolicyRules {
-  const immutable = {
-    allowedActions: [...rules.allowedActions],
-    blockedActions: [...rules.blockedActions],
-    allowedProxies: [...rules.allowedProxies],
-    blockedProxies: [...rules.blockedProxies],
-    allowedTriggers: [...(rules.allowedTriggers ?? [])],
-    allowedGit: [...(rules.allowedGit ?? [])],
-    blockedTriggers: [...(rules.blockedTriggers ?? [])],
-    blockedGit: [...(rules.blockedGit ?? [])],
-  };
-  Object.freeze(immutable.allowedActions);
-  Object.freeze(immutable.blockedActions);
-  Object.freeze(immutable.allowedProxies);
-  Object.freeze(immutable.blockedProxies);
-  Object.freeze(immutable.allowedTriggers);
-  Object.freeze(immutable.allowedGit);
-  Object.freeze(immutable.blockedTriggers);
-  Object.freeze(immutable.blockedGit);
-  return Object.freeze(immutable);
-}
-
-function compileLayer(source: PolicySource, rules: PolicyRules): CompiledLayer {
+function compileLayer(source: PolicySource, rules: Required<PolicyRules>): CompiledLayer {
   return {
     source,
     allowedActions: rules.allowedActions.map(compileActionRule),
     blockedActions: rules.blockedActions.map(compileActionRule),
     allowedProxies: rules.allowedProxies.map(compileProxyRule),
     blockedProxies: rules.blockedProxies.map(compileProxyRule),
-    allowedTriggers: (rules.allowedTriggers ?? []).map(compileActionRule),
-    allowedGit: (rules.allowedGit ?? []).map(compileActionRule),
-    blockedTriggers: (rules.blockedTriggers ?? []).map(compileActionRule),
-    blockedGit: (rules.blockedGit ?? []).map(compileActionRule),
+    allowedTriggers: rules.allowedTriggers.map(compileActionRule),
+    blockedTriggers: rules.blockedTriggers.map(compileActionRule),
+    allowedGit: rules.allowedGit.map(compileActionRule),
+    blockedGit: rules.blockedGit.map(compileActionRule),
   };
 }
 

@@ -45,7 +45,9 @@ import {
   readRuntimeTokenRow,
   decodeOAuthClientConfigs,
   readString,
+  insertRuntimeToken,
   runtimeTokenColumns,
+  updateRuntimeTokenPolicy,
 } from "../runtime-sql.ts";
 import { DEFAULT_RUN_LIMIT } from "../runtime-store.ts";
 import { SaasProjectStore } from "../saas-project-store.ts";
@@ -200,30 +202,10 @@ export class D1RuntimeTokenStore implements IRuntimeTokenStore {
   }
 
   async add(record: RuntimeTokenRecord): Promise<void> {
+    const { sql, values } = insertRuntimeToken(record);
     await this.database
-      .prepare(
-        `
-        insert into runtime_tokens (
-          ${runtimeTokenColumns}
-        )
-        values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `,
-      )
-      .bind(
-        record.id,
-        record.name,
-        record.tokenHash,
-        JSON.stringify(record.allowedActions),
-        JSON.stringify(record.blockedActions),
-        JSON.stringify(record.allowedProxies),
-        JSON.stringify(record.allowedConnections ?? []),
-        JSON.stringify(record.allowedTriggers ?? []),
-        JSON.stringify(record.allowedGit ?? []),
-        record.createdAt,
-        record.lastUsedAt ?? null,
-        record.scope ?? null,
-        record.allowConnect ? 1 : 0,
-      )
+      .prepare(sql)
+      .bind(...values)
       .run();
   }
 
@@ -274,24 +256,10 @@ export class D1RuntimeTokenStore implements IRuntimeTokenStore {
   }
 
   async updatePolicy(id: string, policy: TokenPolicy): Promise<RuntimeTokenRecord | undefined> {
+    const { sql, values } = updateRuntimeTokenPolicy(id, policy);
     const row = await this.database
-      .prepare(
-        `
-        update runtime_tokens
-        set allowed_actions = ?, blocked_actions = ?, allowed_proxies = ?, allowed_connections = ?, allowed_triggers = ?, allowed_git = ?
-        where id = ?
-        returning ${runtimeTokenColumns}
-      `,
-      )
-      .bind(
-        JSON.stringify(policy.allowedActions),
-        JSON.stringify(policy.blockedActions),
-        JSON.stringify(policy.allowedProxies),
-        JSON.stringify(policy.allowedConnections ?? []),
-        JSON.stringify(policy.allowedTriggers ?? []),
-        JSON.stringify(policy.allowedGit ?? []),
-        id,
-      )
+      .prepare(sql)
+      .bind(...values)
       .first<RuntimeRow>();
     return row ? readRuntimeTokenRow(row) : undefined;
   }

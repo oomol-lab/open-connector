@@ -25,6 +25,7 @@ import { registerCustomProviders } from "./custom-providers.ts";
 import { KVTransitFileService } from "./files/kv-transit-files.ts";
 import { R2TransitFileService } from "./files/r2-transit-files.ts";
 import { parseMcpOutputMode } from "./mcp-settings.ts";
+import { readPolicyEnvironment } from "./policy-environment.ts";
 import { createWorkerSecretCodec } from "./secrets/worker-secret-codec.ts";
 import { D1RuntimeDatabase } from "./storage/d1/runtime-store.ts";
 import { DEFAULT_RUN_LIMIT } from "./storage/runtime-store.ts";
@@ -134,16 +135,7 @@ export function createCloudflareWorker(options: CloudflareWorkerOptions = {}): C
       eventVerifyToken: env.OOMOL_CONNECT_EVENT_VERIFY_TOKEN,
       mcpOutputMode: parseMcpOutputMode(env.OOMOL_CONNECT_MCP_OUTPUT_MODE),
       requireRuntimeAuth: Boolean(env.OAUTH_KV),
-      actionPolicy: new ActionPolicyService({
-        allowedActions: parseActionPolicyList(env.OOMOL_CONNECT_ALLOWED_ACTIONS),
-        blockedActions: parseActionPolicyList(env.OOMOL_CONNECT_BLOCKED_ACTIONS),
-        allowedProxies: parseActionPolicyList(env.OOMOL_CONNECT_ALLOWED_PROXIES),
-        blockedProxies: parseActionPolicyList(env.OOMOL_CONNECT_BLOCKED_PROXIES),
-        allowedTriggers: parseActionPolicyList(env.OOMOL_CONNECT_ALLOWED_TRIGGERS),
-        allowedGit: parseActionPolicyList(env.OOMOL_CONNECT_ALLOWED_GIT),
-        blockedTriggers: parseActionPolicyList(env.OOMOL_CONNECT_BLOCKED_TRIGGERS),
-        blockedGit: parseActionPolicyList(env.OOMOL_CONNECT_BLOCKED_GIT),
-      }),
+      actionPolicy: new ActionPolicyService(readPolicyEnvironment(env)),
       allowedCustomOAuth: parseActionPolicyList(env.OOMOL_CONNECT_ALLOWED_CUSTOM_OAUTH),
       oauthClientEnvironment: env,
       oauthResultOrigins: parseOAuthResultOrigins(env.OOMOL_CONNECT_OAUTH_RESULT_ORIGINS),
@@ -268,14 +260,7 @@ function createCacheKey(env: CloudflareEnv, publicOrigin: string): string {
     mcpOutputMode: env.OOMOL_CONNECT_MCP_OUTPUT_MODE ?? "",
     requireRuntimeAuth: Boolean(env.OAUTH_KV),
     encryptionKey: env.OOMOL_CONNECT_ENCRYPTION_KEY ?? "",
-    allowedActions: env.OOMOL_CONNECT_ALLOWED_ACTIONS ?? "",
-    blockedActions: env.OOMOL_CONNECT_BLOCKED_ACTIONS ?? "",
-    allowedProxies: env.OOMOL_CONNECT_ALLOWED_PROXIES ?? "",
-    allowedTriggers: env.OOMOL_CONNECT_ALLOWED_TRIGGERS ?? "",
-    allowedGit: env.OOMOL_CONNECT_ALLOWED_GIT ?? "",
-    blockedTriggers: env.OOMOL_CONNECT_BLOCKED_TRIGGERS ?? "",
-    blockedGit: env.OOMOL_CONNECT_BLOCKED_GIT ?? "",
-    blockedProxies: env.OOMOL_CONNECT_BLOCKED_PROXIES ?? "",
+    actionPolicy: readPolicyEnvironment(env),
     allowedCustomOAuth: env.OOMOL_CONNECT_ALLOWED_CUSTOM_OAUTH ?? "",
     oauthClients: listOAuthClientEnvironmentVariables(env),
     oauthResultOrigins: env.OOMOL_CONNECT_OAUTH_RESULT_ORIGINS ?? "",

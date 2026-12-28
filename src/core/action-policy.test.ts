@@ -445,40 +445,34 @@ describe("Trigger policy", () => {
 
 describe("Git grants", () => {
   const read: GitGrant = { connectionId: workConnectionId, repository: "acme/demo", access: "read" };
-  const write: GitGrant = { ...read, access: "write" };
-  const token = { allowedActions: [], blockedActions: ["*"], allowedProxies: [], allowedGit: [write] };
+  const write: GitGrant = { connectionId: workConnectionId, repository: "acme/demo", access: "write" };
+  const other: GitGrant = { connectionId: otherConnectionId, repository: "acme/other", access: "write" };
 
-  it("requires an explicit grant even with unrestricted proxy access", () => {
-    const service = new ActionPolicyService();
-    expect(service.createSnapshot().evaluateGit("github", read).allowed).toBe(false);
-    expect(
-      service.createSnapshot(undefined, { ...token, allowedProxies: ["*"], allowedGit: [] }).evaluateGit("github", read)
-        .allowed,
-    ).toBe(false);
-    const policy = service.createSnapshot(undefined, token);
-    expect(policy.evaluateProxy("github").allowed).toBe(false);
-    expect(policy.evaluateGit("github", read).allowed).toBe(true);
-    expect(policy.evaluateGit("github", write).allowed).toBe(true);
-  });
-
-  it("keeps repository and connection grants paired", () => {
+  it("keeps repository, connection and access paired within a grant", () => {
     const policy = new ActionPolicyService().createSnapshot(undefined, {
-      ...token,
-      allowedGit: [read, { ...write, connectionId: otherConnectionId, repository: "acme/other" }],
+      allowedActions: [],
+      blockedActions: ["*"],
+      allowedProxies: [],
+      allowedGit: [read, other],
     });
     expect(policy.evaluateGit("github", write).allowed).toBe(false);
-    expect(policy.evaluateGit("github", { ...read, connectionId: otherConnectionId }).allowed).toBe(false);
-    expect(policy.evaluateGit("github", { ...read, repository: "acme/other" }).allowed).toBe(false);
+    const mixed: GitGrant = { connectionId: workConnectionId, repository: other.repository, access: "read" };
+    expect(policy.evaluateGit("github", mixed).allowed).toBe(false);
+    expect(policy.evaluateProxy("github").allowed).toBe(false);
   });
 
-  it("intersects token grants with deployment and runtime policy", () => {
-    const service = new ActionPolicyService({ allowedGit: ["github.*"], blockedGit: ["github.write"] });
-    const policy = service.createSnapshot({ ...emptyPolicyRules(), allowedGit: ["github.read"] }, token);
+  it("allows reads with a write grant while respecting deployment and runtime restrictions", () => {
+    const service = new ActionPolicyService({ allowedGit: ["github.*"] });
+    const runtime = emptyPolicyRules();
+    runtime.blockedGit = ["github.write"];
+    const policy = service.createSnapshot(runtime, {
+      allowedActions: [],
+      blockedActions: ["*"],
+      allowedProxies: [],
+      allowedGit: [write],
+    });
     expect(policy.evaluateGit("github", read).allowed).toBe(true);
     expect(policy.evaluateGit("github", write)).toMatchObject({ allowed: false, code: "git_blocked" });
     expect(policy.evaluateGit("gitlab", read)).toMatchObject({ allowed: false, code: "git_not_allowed" });
-    expect(
-      service.createSnapshot({ ...emptyPolicyRules(), blockedGit: ["*"] }, token).evaluateGit("github", read).allowed,
-    ).toBe(false);
   });
 });

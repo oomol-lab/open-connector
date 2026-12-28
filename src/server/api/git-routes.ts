@@ -24,16 +24,19 @@ export function createGitRoutes(options: GitOptions, getPolicy: PolicySnapshotPr
   for (const endpoint of ["info/refs", "git-upload-pack", "git-receive-pack"]) {
     const method = endpoint === "info/refs" ? "GET" : "POST";
     app.on(method, `/git/:service/:connectionId/:repository{.+}/${endpoint}`, async (c) => {
-      const { service, connectionId } = c.req.param();
+      const { service, connectionId, repository: path } = c.req.param();
       const request = c.req.raw;
-      const git = parseGitRequest(request, c.req.param("repository"), endpoint);
+      const git = parseGitRequest(request, path, endpoint);
+      const { repository, access, discovery } = git;
+
       const policy = await getPolicy(c);
-      const access = git.rpc === "git-upload-pack" ? "read" : "write";
-      const decision = policy.evaluateGit(service, { connectionId, repository: git.repository, access });
+      const decision = policy.evaluateGit(service, { connectionId, repository, access });
       if (!decision.allowed) throw new ExecutionPolicyError(decision);
+
       if (!options.catalog.providers.some((provider) => provider.service === service)) return c.body(null, 404);
       const provider = await options.providerLoader.loadGit?.(service);
       if (!provider) return c.body(null, 404);
+
       const operation = "git";
       const signal = request.signal;
       return withRuntimeExecution(options, { operation, service, connectionId }, async () => {
@@ -46,10 +49,20 @@ export function createGitRoutes(options: GitOptions, getPolicy: PolicySnapshotPr
           signal,
         });
         try {
-          const remote = await provider.resolve(git.repository, { getCredential: target.getCredential, signal });
-          return await forwardGit(request, git, remote, (metrics) => {
+          const remote = await provider.resolve(repository, { getCredential: target.getCredential, signal });
+          return await forwardGit(request, git, remote, ({ uploadedBytes, downloadedBytes, elapsedMs, aborted }) => {
             options.logger?.info(
-              { service, connectionId, repository: git.repository, access, discovery: git.discovery, ...metrics },
+              {
+                service,
+                connectionId,
+                repository,
+                access,
+                discovery,
+                uploadedBytes,
+                downloadedBytes,
+                elapsedMs,
+                aborted,
+              },
               "Git transfer ended",
             );
           });

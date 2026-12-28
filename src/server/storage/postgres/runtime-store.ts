@@ -49,7 +49,9 @@ import {
   readRuntimeTokenRow,
   decodeOAuthClientConfigs,
   readString,
+  insertRuntimeToken,
   runtimeTokenColumns,
+  updateRuntimeTokenPolicy,
 } from "../runtime-sql.ts";
 import { DEFAULT_RUN_LIMIT } from "../runtime-store.ts";
 import { SaasProjectStore } from "../saas-project-store.ts";
@@ -63,6 +65,11 @@ interface PostgresRuntimeDatabaseOptions {
   poolMax?: number;
   connectionTimeoutMs?: number;
   migrations?: MigrationSource;
+}
+
+function postgresParameters(sql: string): string {
+  let index = 0;
+  return sql.replaceAll("?", () => `$${++index}`);
 }
 
 export class PostgresRuntimeDatabase implements RuntimeDatabase {
@@ -96,15 +103,8 @@ export class PostgresRuntimeDatabase implements RuntimeDatabase {
         await client.query("select pg_advisory_xact_lock(1326382671, 2)");
         const results: Record<string, unknown>[][] = [];
         for (const { sql, values } of statements) {
-          let index = 0;
-          results.push(
-            (
-              await client.query(
-                sql.replaceAll("?", () => `$${++index}`),
-                values,
-              )
-            ).rows,
-          );
+          const result = await client.query(postgresParameters(sql), values);
+          results.push(result.rows);
         }
         return results;
       });
@@ -412,29 +412,8 @@ class PostgresRuntimeTokenStore implements IRuntimeTokenStore {
   }
 
   async add(record: RuntimeTokenRecord): Promise<void> {
-    await this.pool.query(
-      `
-        insert into runtime_tokens (
-          ${runtimeTokenColumns}
-        )
-        values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-      `,
-      [
-        record.id,
-        record.name,
-        record.tokenHash,
-        JSON.stringify(record.allowedActions),
-        JSON.stringify(record.blockedActions),
-        JSON.stringify(record.allowedProxies),
-        JSON.stringify(record.allowedConnections ?? []),
-        JSON.stringify(record.allowedTriggers ?? []),
-        JSON.stringify(record.allowedGit ?? []),
-        record.createdAt,
-        record.lastUsedAt ?? null,
-        record.scope ?? null,
-        record.allowConnect ? 1 : 0,
-      ],
-    );
+    const { sql, values } = insertRuntimeToken(record);
+    await this.pool.query(postgresParameters(sql), values);
   }
 
   async list(): Promise<RuntimeTokenRecord[]> {
@@ -478,24 +457,10 @@ class PostgresRuntimeTokenStore implements IRuntimeTokenStore {
   }
 
   async updatePolicy(id: string, policy: TokenPolicy): Promise<RuntimeTokenRecord | undefined> {
-    const result = await this.pool.query<RuntimeRow>(
-      `
-        update runtime_tokens
-        set allowed_actions = $1, blocked_actions = $2, allowed_proxies = $3, allowed_connections = $4, allowed_triggers = $5, allowed_git = $6
-        where id = $7
-        returning ${runtimeTokenColumns}
-      `,
-      [
-        JSON.stringify(policy.allowedActions),
-        JSON.stringify(policy.blockedActions),
-        JSON.stringify(policy.allowedProxies),
-        JSON.stringify(policy.allowedConnections ?? []),
-        JSON.stringify(policy.allowedTriggers ?? []),
-        JSON.stringify(policy.allowedGit ?? []),
-        id,
-      ],
-    );
-    const row = result.rows[0];
+    const { sql, values } = updateRuntimeTokenPolicy(id, policy);
+    const {
+      rows: [row],
+    } = await this.pool.query<RuntimeRow>(postgresParameters(sql), values);
     return row ? readRuntimeTokenRow(row) : undefined;
   }
 

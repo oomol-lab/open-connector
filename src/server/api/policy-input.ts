@@ -17,21 +17,19 @@ function readGitGrants(value: unknown): GitGrant[] {
   }
   return value.map((item) => {
     const grant = optionalRecord(item);
-    const connectionId = optionalString(grant?.connectionId);
-    const repository = optionalString(grant?.repository);
-    const access = grant?.access;
-    if (
-      !grant ||
-      Object.keys(grant).some((key) => !["connectionId", "repository", "access"].includes(key)) ||
-      !connectionId ||
-      Buffer.byteLength(connectionId) > policyRuleMaxBytes ||
-      !repository ||
-      repository.length > policyRuleMaxBytes ||
-      !gitRepositoryPattern.test(repository) ||
-      (access !== "read" && access !== "write")
-    ) {
-      throw invalidInput("Each allowedGit grant requires an exact connectionId, repository and read or write access.");
+    if (!grant || Object.keys(grant).some((key) => !["connectionId", "repository", "access"].includes(key))) {
+      throw invalidInput("allowedGit entries must contain only connectionId, repository and access.");
     }
+    const connectionId = optionalString(grant.connectionId);
+    if (!connectionId || Buffer.byteLength(connectionId) > policyRuleMaxBytes) {
+      throw invalidInput("allowedGit requires a valid connectionId.");
+    }
+    const repository = optionalString(grant.repository);
+    if (!repository || repository.length > policyRuleMaxBytes || !gitRepositoryPattern.test(repository)) {
+      throw invalidInput("allowedGit requires an exact repository path.");
+    }
+    const { access } = grant;
+    if (access !== "read" && access !== "write") throw invalidInput("allowedGit access must be read or write.");
     return { connectionId, repository, access };
   });
 }
@@ -43,9 +41,9 @@ export function readRuntimePolicyRules(body: JsonRequestBody): PolicyRules {
     allowedProxies: readRules(body.allowedProxies, "allowedProxies", "proxy"),
     blockedProxies: readRules(body.blockedProxies, "blockedProxies", "proxy"),
     allowedTriggers: readRules(body.allowedTriggers, "allowedTriggers", "action", true),
+    blockedTriggers: readRules(body.blockedTriggers, "blockedTriggers", "action", true),
     allowedGit: readRules(body.allowedGit, "allowedGit", "git", true),
     blockedGit: readRules(body.blockedGit, "blockedGit", "git", true),
-    blockedTriggers: readRules(body.blockedTriggers, "blockedTriggers", "action", true),
   };
 }
 
@@ -61,68 +59,36 @@ export function readTokenPolicy(body: JsonRequestBody, allowOmitted = false): To
     allowedActions: readRules(body.allowedActions, "allowedActions", "action", allowOmitted),
     blockedActions: readRules(body.blockedActions, "blockedActions", "action", allowOmitted),
     allowedProxies: readRules(body.allowedProxies, "allowedProxies", "proxy", allowOmitted),
+    allowedConnections: readRules(body.allowedConnections, "allowedConnections", "connection", allowOmitted),
     allowedTriggers: readRules(body.allowedTriggers, "allowedTriggers", "action", true),
     allowedGit: readGitGrants(body.allowedGit),
-    allowedConnections: readConnectionIds(body.allowedConnections, "allowedConnections", allowOmitted),
   };
 }
 
 function readRules(
   value: unknown,
   fieldName: string,
-  kind: "action" | "proxy" | "git",
+  kind: "action" | "proxy" | "connection" | "git",
   allowOmitted = false,
 ): string[] {
   if (value === undefined && allowOmitted) {
     return [];
   }
   const values = requiredStringArray(value, fieldName, invalidInput);
-  const rules: string[] = [];
-  const seen = new Set<string>();
+  const rules = new Set<string>();
   for (const value of values) {
     const rule = value.trim();
-    if (!rule) {
-      throw invalidInput(`${fieldName} must not contain empty rules.`);
-    }
-    if (Buffer.byteLength(rule, "utf8") > policyRuleMaxBytes) {
+    if (!rule) throw invalidInput(`${fieldName} must not contain empty rules.`);
+    if (Buffer.byteLength(rule) > policyRuleMaxBytes) {
       throw invalidInput(`${fieldName} rules must not exceed ${policyRuleMaxBytes} UTF-8 bytes.`);
     }
-    assertRuleSyntax(rule, fieldName, kind);
-    if (!seen.has(rule)) {
-      seen.add(rule);
-      rules.push(rule);
-    }
+    if (kind !== "connection") assertRuleSyntax(rule, fieldName, kind);
+    rules.add(rule);
   }
-  if (rules.length > policyRuleListMaxItems) {
+  if (rules.size > policyRuleListMaxItems) {
     throw invalidInput(`${fieldName} must not contain more than ${policyRuleListMaxItems} rules.`);
   }
-  return rules;
-}
-
-function readConnectionIds(value: unknown, fieldName: string, allowOmitted = false): string[] {
-  if (value === undefined && allowOmitted) {
-    return [];
-  }
-  const values = requiredStringArray(value, fieldName, invalidInput);
-  const connectionIds: string[] = [];
-  const seen = new Set<string>();
-  for (const item of values) {
-    const connectionId = item.trim();
-    if (!connectionId) {
-      throw invalidInput(`${fieldName} must not contain empty connection IDs.`);
-    }
-    if (Buffer.byteLength(connectionId, "utf8") > policyRuleMaxBytes) {
-      throw invalidInput(`${fieldName} IDs must not exceed ${policyRuleMaxBytes} UTF-8 bytes.`);
-    }
-    if (!seen.has(connectionId)) {
-      seen.add(connectionId);
-      connectionIds.push(connectionId);
-    }
-  }
-  if (connectionIds.length > policyRuleListMaxItems) {
-    throw invalidInput(`${fieldName} must not contain more than ${policyRuleListMaxItems} rules.`);
-  }
-  return connectionIds;
+  return Array.from(rules);
 }
 
 function assertRuleSyntax(rule: string, fieldName: string, kind: "action" | "proxy" | "git"): void {

@@ -2,13 +2,15 @@ import type { GitRemote } from "../../providers/provider-git.ts";
 
 import { ExecutionError } from "../../core/execution-error.ts";
 
+const repositorySuffix = ".git";
 const transferLimit = 1024 ** 3;
 const idleTimeoutMs = 120_000;
 
 // Match the same unescaped path in grants and on the wire. A namespace may contain subgroups.
 export const gitRepositoryPattern: RegExp = /^(?:(?!\.{1,2}\/)[\w.-]+\/)+(?!\.{1,2}$)[\w.-]+$/;
 
-export interface GitRequest {
+interface GitRequest {
+  access: "read" | "write";
   repository: string;
   rpc: "git-upload-pack" | "git-receive-pack";
   discovery: boolean;
@@ -16,9 +18,10 @@ export interface GitRequest {
 
 export function parseGitRequest(request: Request, path: string, endpoint: string): GitRequest {
   const url = new URL(request.url);
-  const repository = path.slice(0, -4);
+  // Hono decodes route parameters. Reject aliases such as team%2Frepo.git before matching grants.
+  const repository = path.slice(0, -repositorySuffix.length);
   if (
-    !path.endsWith(".git") ||
+    !path.endsWith(repositorySuffix) ||
     !gitRepositoryPattern.test(repository) ||
     !url.pathname.endsWith(`/${path}/${endpoint}`)
   ) {
@@ -45,7 +48,10 @@ export function parseGitRequest(request: Request, path: string, endpoint: string
   if (Number(request.headers.get("content-length")) > transferLimit) {
     throw new ExecutionError("request_too_large", "Git request exceeds transfer limit.", "too_large");
   }
-  return { repository, rpc, discovery };
+  // GET info/refs?service=git-receive-pack starts a push. Conversely, a
+  // POST to git-upload-pack fetches objects and only requires read access.
+  const access = rpc === "git-upload-pack" ? "read" : "write";
+  return { repository, rpc, discovery, access };
 }
 
 /** One idle deadline shared by both directions. Each stream has an independent byte budget. */

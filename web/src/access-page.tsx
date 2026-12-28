@@ -1,11 +1,5 @@
-import type {
-  ConnectionRecord,
-  PolicyRules,
-  ProviderDefinition,
-  RuntimePolicyState,
-  RuntimeTokenCreation,
-  RuntimeTokenSummary,
-} from "./model";
+import type { PolicyRules, RuntimePolicyState, TokenPolicy } from "../../src/core/action-policy";
+import type { ConnectionRecord, ProviderDefinition, RuntimeTokenCreation, RuntimeTokenSummary } from "./model";
 import type { PolicyEditorDraft, PolicyEvaluation, PolicyResource } from "./policy";
 import type { ReactNode, SubmitEvent } from "react";
 
@@ -30,6 +24,7 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { emptyPolicyRules } from "../../src/core/action-policy";
 import { apiDelete, apiPost, apiPut } from "./api";
 import { formatDate } from "./model";
 import {
@@ -212,10 +207,8 @@ export function AccessPage(props: AccessPageProps): ReactNode {
     const rules = policyRulesFromEditorDraft(editTokenDraft);
     setTokenStatus(t("access.policy.saving"));
     try {
-      await apiPut(`/api/runtime-tokens/${editingToken.id}`, {
-        ...runtimeTokenPolicyBody(rules, editConnections),
-        allowedGit: editingToken.allowedGit,
-      });
+      const body = runtimeTokenPolicyBody(rules, editConnections, editingToken.allowedGit);
+      await apiPut(`/api/runtime-tokens/${editingToken.id}`, body);
       setEditingToken(null);
       setTokenStatus(t("access.policy.saved"));
       props.onRefresh();
@@ -1018,10 +1011,6 @@ function policyRisk(policy: RuntimePolicyState, providers: ProviderDefinition[])
   return actionsBlocked && proxiesBlocked ? "all" : actionsBlocked ? "actions" : proxiesBlocked ? "proxies" : null;
 }
 
-function emptyPolicyRules(): PolicyRules {
-  return { allowedActions: [], blockedActions: [], allowedProxies: [], blockedProxies: [] };
-}
-
 const defaultConnectionName = "default";
 const connectionListMaxItems = 128;
 
@@ -1039,19 +1028,15 @@ export function allowedConnectionsFromDraft(draft: ConnectionGrantDraft): string
 export function runtimeTokenPolicyBody(
   rules: Pick<PolicyRules, "allowedActions" | "blockedActions" | "allowedProxies" | "allowedTriggers">,
   connections: ConnectionGrantDraft,
-): {
-  allowedActions: string[];
-  blockedActions: string[];
-  allowedProxies: string[];
-  allowedConnections: string[];
-  allowedTriggers: string[];
-} {
+  allowedGit?: RuntimeTokenSummary["allowedGit"],
+): TokenPolicy {
   return {
     allowedActions: rules.allowedActions,
     blockedActions: rules.blockedActions,
     allowedProxies: rules.allowedProxies,
     allowedConnections: allowedConnectionsFromDraft(connections),
     allowedTriggers: rules.allowedTriggers ?? [],
+    allowedGit,
   };
 }
 

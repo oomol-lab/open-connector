@@ -1174,13 +1174,13 @@ export function createOpenApiDocument(options: OpenApiDocumentOptions = {}): Ope
             allowedProxies: policyRuleArraySchema(
               "Provider proxies explicitly granted to this token. An empty list grants no proxy access.",
             ),
-            allowedGit: gitGrantArraySchema(),
-            allowedTriggers: policyRuleArraySchema(
-              "Trigger IDs explicitly granted to this token. Omit or leave empty to deny all Trigger operations.",
-            ),
             allowedConnections: connectionIdArraySchema(
               "Stable connection IDs granted to this stored runtime token. An empty list is unrestricted connection access. IDs are opaque values returned by the connection APIs. Virtual no_auth connections do not require grants.",
             ),
+            allowedTriggers: policyRuleArraySchema(
+              "Trigger IDs explicitly granted to this token. Omit or leave empty to deny all Trigger operations.",
+            ),
+            allowedGit: gitGrantArraySchema(),
             scope: jsonSchema.string({
               description: "Immutable isolation scope; see docs/scopes.md.",
             }),
@@ -1199,8 +1199,8 @@ export function createOpenApiDocument(options: OpenApiDocumentOptions = {}): Ope
               "blockedActions",
               "allowedProxies",
               "allowedConnections",
-              "allowedGit",
               "allowedTriggers",
+              "allowedGit",
               "createdAt",
             ],
             description: "Runtime API token summary. Plaintext tokens and token hashes are not returned.",
@@ -1214,13 +1214,13 @@ export function createOpenApiDocument(options: OpenApiDocumentOptions = {}): Ope
             allowedProxies: policyRuleArraySchema(
               "Optional provider proxy grants for the new token. Omit or leave empty to deny proxy access.",
             ),
-            allowedGit: gitGrantArraySchema(),
-            allowedTriggers: policyRuleArraySchema(
-              "Trigger IDs explicitly granted to this token. Omit or leave empty to deny all Trigger operations.",
-            ),
             allowedConnections: connectionIdArraySchema(
               "Optional stable connection IDs granted to the new token. Omit or leave empty for unrestricted connection access. A non-empty list matches exact opaque IDs returned by the connection APIs. Virtual no_auth connections do not require grants. Every token is limited to its own scope.",
             ),
+            allowedTriggers: policyRuleArraySchema(
+              "Trigger IDs explicitly granted to this token. Omit or leave empty to deny all Trigger operations.",
+            ),
+            allowedGit: gitGrantArraySchema(),
             scope: {
               ...scopeSchema,
               description:
@@ -1243,13 +1243,13 @@ export function createOpenApiDocument(options: OpenApiDocumentOptions = {}): Ope
             allowedProxies: policyRuleArraySchema(
               "Provider proxies explicitly granted to this token. An empty list grants no proxy access.",
             ),
-            allowedGit: gitGrantArraySchema(),
-            allowedTriggers: policyRuleArraySchema(
-              "Trigger IDs explicitly granted to this token. Omit or leave empty to deny all Trigger operations.",
-            ),
             allowedConnections: connectionIdArraySchema(
               "Stable connection IDs granted to this stored token. An empty list is unrestricted connection access. A non-empty list matches exact opaque IDs returned by the connection APIs. Virtual no_auth connections do not require grants.",
             ),
+            allowedTriggers: policyRuleArraySchema(
+              "Trigger IDs explicitly granted to this token. Omit or leave empty to deny all Trigger operations.",
+            ),
+            allowedGit: gitGrantArraySchema(),
           },
           {
             required: ["allowedActions", "blockedActions", "allowedProxies", "allowedConnections"],
@@ -1747,17 +1747,17 @@ function policyRulesSchema(): JsonSchema {
       allowedActions: policyRuleArraySchema("Action allow rules."),
       blockedActions: policyRuleArraySchema("Action block rules."),
       allowedProxies: policyRuleArraySchema("Proxy service allow rules."),
+      blockedProxies: policyRuleArraySchema("Proxy service block rules."),
       allowedTriggers: policyRuleArraySchema(
         "Trigger allow rules. Non-empty allowlists intersect across policy layers.",
       ),
+      blockedTriggers: policyRuleArraySchema("Trigger block rules override all grants."),
       allowedGit: policyRuleArraySchema("Git allow rules such as github.read or github.write."),
       blockedGit: policyRuleArraySchema("Git block rules override grants."),
-      blockedTriggers: policyRuleArraySchema("Trigger block rules override all grants."),
-      blockedProxies: policyRuleArraySchema("Proxy service block rules."),
     },
     {
       required: ["allowedActions", "blockedActions", "allowedProxies", "blockedProxies"],
-      description: "One complete action and proxy policy layer.",
+      description: "One policy layer for Actions, proxies, Triggers and Git.",
     },
   );
 }

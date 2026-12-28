@@ -1,3 +1,6 @@
+import type { TokenPolicy, RuntimePolicyState } from "../../src/core/action-policy";
+
+import { emptyPolicyRules } from "../../src/core/action-policy";
 import { buildCliActionExample, buildSdkActionExample, shellSingleQuote } from "./client-onboarding";
 
 /** The setup projection supplied by Open Connector, without OAuth protocol configuration. */
@@ -177,34 +180,12 @@ export interface OAuthConfig {
   auth?: { sharedAuthorization?: string };
 }
 
-export interface RuntimeTokenSummary {
+export interface RuntimeTokenSummary extends TokenPolicy {
   id: string;
   name: string;
-  allowedActions: string[];
-  blockedActions: string[];
-  allowedProxies: string[];
-  allowedTriggers?: string[];
-  allowedGit?: Array<{ connectionId: string; repository: string; access: "read" | "write" }>;
   allowedConnections: string[];
   createdAt: string;
   lastUsedAt?: string;
-}
-
-export interface PolicyRules {
-  allowedActions: string[];
-  blockedActions: string[];
-  allowedProxies: string[];
-  allowedTriggers?: string[];
-  allowedGit?: string[];
-  blockedProxies: string[];
-  blockedTriggers?: string[];
-  blockedGit?: string[];
-}
-
-export interface RuntimePolicyState {
-  deployment: PolicyRules;
-  runtime: PolicyRules;
-  updatedAt?: string;
 }
 
 export interface PolicyCheck {
@@ -365,15 +346,6 @@ export const emptyData: AppData = {
   runs: [],
   providerPreferences: [],
 };
-
-function emptyPolicyRules(): PolicyRules {
-  return {
-    allowedActions: [],
-    blockedActions: [],
-    allowedProxies: [],
-    blockedProxies: [],
-  };
-}
 
 export function createOverviewSummary(data: AppData): OverviewSummary {
   const actions = data.providers.flatMap((provider) => provider.actions);

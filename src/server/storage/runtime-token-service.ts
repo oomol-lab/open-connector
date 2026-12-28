@@ -3,37 +3,18 @@ import type { RuntimeLogger } from "../../core/types.ts";
 
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 
-export interface RuntimeTokenRecord {
+export interface RuntimeTokenSummary extends TokenPolicy {
   id: string;
   name: string;
-  tokenHash: string;
-  allowedActions: string[];
-  blockedActions: string[];
-  allowedProxies: string[];
   allowedConnections: string[];
-  allowedTriggers?: string[];
-  allowedGit?: TokenPolicy["allowedGit"];
   createdAt: string;
   lastUsedAt?: string;
-  /** Immutable isolation scope. A token without one only sees unscoped connections, or nothing when scopes are required. */
-  scope?: string;
-  /** The token may start and read connections in its own scope through `/v1/connections`. Requires a scope. */
+  /** The token may start and read connections in its own scope through `/v1/connections`. */
   allowConnect?: boolean;
 }
 
-export interface RuntimeTokenSummary {
-  id: string;
-  name: string;
-  allowedActions: string[];
-  blockedActions: string[];
-  allowedProxies: string[];
-  allowedConnections: string[];
-  allowedTriggers?: string[];
-  allowedGit?: TokenPolicy["allowedGit"];
-  createdAt: string;
-  lastUsedAt?: string;
-  scope?: string;
-  allowConnect?: boolean;
+export interface RuntimeTokenRecord extends RuntimeTokenSummary {
+  tokenHash: string;
 }
 
 export interface RuntimeTokenCreation {
@@ -130,17 +111,9 @@ export class RuntimeTokenService {
     }
 
     await this.recordLastUsed(matched.id);
-    return {
-      tokenId: matched.id,
-      allowedActions: matched.allowedActions,
-      blockedActions: matched.blockedActions,
-      allowedProxies: matched.allowedProxies,
-      allowedConnections: matched.allowedConnections ?? [],
-      allowedTriggers: matched.allowedTriggers ?? [],
-      allowedGit: matched.allowedGit ?? [],
-      scope: matched.scope,
-      allowConnect: matched.allowConnect,
-    };
+    const grant = runtimeGrantFromToken(matched);
+    grant.allowConnect = matched.allowConnect;
+    return grant;
   }
 
   async verifyToken(token: string): Promise<boolean> {
@@ -162,6 +135,20 @@ export class RuntimeTokenService {
 
 export function hashRuntimeToken(token: string): string {
   return createHash("sha256").update(token).digest("base64url");
+}
+
+/** OAuth and direct tokens share policy. Only direct tokens carry allowConnect. */
+export function runtimeGrantFromToken(record: RuntimeTokenRecord): RuntimeGrant {
+  return {
+    tokenId: record.id,
+    allowedActions: record.allowedActions,
+    blockedActions: record.blockedActions,
+    allowedProxies: record.allowedProxies,
+    allowedConnections: record.allowedConnections,
+    allowedTriggers: record.allowedTriggers ?? [],
+    allowedGit: record.allowedGit ?? [],
+    scope: record.scope,
+  };
 }
 
 export function summarizeRuntimeToken(record: RuntimeTokenRecord): RuntimeTokenSummary {

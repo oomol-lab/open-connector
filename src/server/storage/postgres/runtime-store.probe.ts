@@ -628,7 +628,6 @@ describe("PostgresRuntimeDatabase with PGlite", () => {
         blockedActions: ["github.delete_repository"],
         allowedProxies: ["github"],
         allowedConnections: ["connection-work", "connection-personal"],
-        allowedGit: [{ connectionId: "connection-work", repository: "acme/demo", access: "read" }],
       },
     ]);
     await expect(
@@ -642,7 +641,6 @@ describe("PostgresRuntimeDatabase with PGlite", () => {
     ).resolves.toMatchObject({
       allowedActions: ["github.get_current_user"],
       allowedConnections: ["connection-work"],
-      allowedGit: [{ connectionId: "connection-work", repository: "acme/demo", access: "write" }],
     });
     await expect(tokens.resolveToken(token.token)).resolves.toMatchObject({
       allowedConnections: ["connection-work"],

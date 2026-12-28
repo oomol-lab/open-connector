@@ -1,4 +1,5 @@
-import type { ProviderDefinition, RuntimePolicyState } from "./model";
+import type { RuntimePolicyState } from "../../src/core/action-policy";
+import type { ProviderDefinition } from "./model";
 
 import { describe, expect, it } from "vitest";
 import {
