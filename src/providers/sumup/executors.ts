@@ -3,7 +3,15 @@ import type { ApiKeyProviderContext, ProviderActionHandlers, ProviderRuntimeHand
 
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
-import { ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
+import {
+  parseProviderJsonBodyText,
+  ProviderRequestError,
+  providerUserAgent,
+  readProviderErrorBody,
+  readProviderErrorTextBody,
+  readProviderTextBody,
+  runProviderRequest,
+} from "../provider-runtime.ts";
 type Context = Parameters<Parameters<typeof defineApiKeyProviderExecutors>[1][string]>[1];
 async function request(
   path: string,
@@ -14,22 +22,28 @@ async function request(
   const url = new URL(path, "https://api.sumup.com");
   if (method === "GET")
     for (const [key, value] of Object.entries(input)) if (value !== undefined) url.searchParams.set(key, String(value));
-  const response = await context.fetcher(url, {
-    method,
-    headers: {
-      "accept": "application/json",
-      "authorization": `Bearer ${context.apiKey}`,
-      "content-type": "application/json",
-      "user-agent": providerUserAgent,
-    },
-    body: method === "GET" ? undefined : JSON.stringify(input),
-    signal: context.signal,
+  return runProviderRequest({ label: "SumUp", signal: context.signal }, async (signal) => {
+    const response = await context.fetcher(url, {
+      method,
+      headers: {
+        "accept": "application/json",
+        "authorization": `Bearer ${context.apiKey}`,
+        "content-type": "application/json",
+        "user-agent": providerUserAgent,
+      },
+      body: method === "GET" ? undefined : JSON.stringify(input),
+      signal,
+    });
+    if (!response.ok) {
+      const payload = await readProviderErrorBody(response, "SumUp", signal);
+      throw new ProviderRequestError(response.status, `SumUp request failed with status ${response.status}`, payload);
+    }
+    const text = await readProviderTextBody(response, "SumUp response", undefined, signal);
+    return parseProviderJsonBodyText(text, {
+      emptyBody: null,
+      invalidJsonMessage: "SumUp returned invalid JSON",
+    });
   });
-  const text = await response.text();
-  const payload = text ? (JSON.parse(text) as unknown) : null;
-  if (!response.ok)
-    throw new ProviderRequestError(response.status, `SumUp request failed with status ${response.status}`, payload);
-  return payload;
 }
 const handlers: ProviderActionHandlers<"sumup", ProviderRuntimeHandler<ApiKeyProviderContext>> = {
   async create_customer(input, context) {
@@ -104,24 +118,30 @@ export const credentialValidators: CredentialValidators = {
     const validationEndpoint = "/v0.1/checkouts";
     const url = new URL(validationEndpoint, "https://api.sumup.com");
     url.searchParams.set("checkout_reference", "open-connector-credential-validation");
-    const response = await fetcher(url, {
-      headers: {
-        "accept": "application/json",
-        "authorization": `Bearer ${input.apiKey}`,
-        "user-agent": providerUserAgent,
-      },
-      signal,
+    return runProviderRequest({ label: "SumUp", signal }, async (requestSignal) => {
+      const response = await fetcher(url, {
+        headers: {
+          "accept": "application/json",
+          "authorization": `Bearer ${input.apiKey}`,
+          "user-agent": providerUserAgent,
+        },
+        signal: requestSignal,
+      });
+      if (!response.ok && response.status !== 403) {
+        const text = await readProviderErrorTextBody(
+          response,
+          "SumUp credential validation error response",
+          requestSignal,
+        );
+        throw new ProviderRequestError(
+          response.status,
+          text || `SumUp credential validation failed with ${response.status}`,
+        );
+      }
+      return {
+        profile: { accountId: "api_key", displayName: "SumUp API Key" },
+        metadata: { apiBaseUrl: "https://api.sumup.com", validationEndpoint },
+      };
     });
-    if (!response.ok && response.status !== 403) {
-      const text = await response.text();
-      throw new ProviderRequestError(
-        response.status,
-        text || `SumUp credential validation failed with ${response.status}`,
-      );
-    }
-    return {
-      profile: { accountId: "api_key", displayName: "SumUp API Key" },
-      metadata: { apiBaseUrl: "https://api.sumup.com", validationEndpoint },
-    };
   },
 };
