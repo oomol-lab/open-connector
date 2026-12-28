@@ -190,15 +190,17 @@ export function optionalString(value: unknown): string | undefined {
   return typeof value === "string" && value.length > 0 ? value : undefined;
 }
 
+/**
+ * Quote a sheet title so it always names the sheet. On its own, an unquoted `Q1` is a cell and an unquoted
+ * `Sales` can be a named range.
+ */
 export function quoteA1SheetTitle(title: string): string {
-  if (/^[A-Za-z0-9_]+$/.test(title)) {
-    return title;
-  }
   return `'${title.replace(/'/g, "''")}'`;
 }
 
 export function buildCellA1(sheetTitle: string, rowIndex: number, columnIndex: number): string {
-  return `${quoteA1SheetTitle(sheetTitle)}!${columnIndexToLetters(columnIndex)}${rowIndex + 1}`;
+  const sheet = /^[A-Za-z0-9_]+$/.test(sheetTitle) ? sheetTitle : quoteA1SheetTitle(sheetTitle);
+  return `${sheet}!${columnIndexToLetters(columnIndex)}${rowIndex + 1}`;
 }
 
 export function compactUnknownObject<T extends Record<string, unknown>>(value: T): Partial<T> {
