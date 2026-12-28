@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { buildCellA1 } from "./runtime-shared.ts";
 import { aggregateColumnData, lookupSpreadsheetRow, upsertRows } from "./runtime-table.ts";
 
 const spreadsheetId = "spreadsheet-1";
@@ -27,6 +28,16 @@ function sheetsApi() {
 }
 
 describe("Google Sheets tabs named like a cell", () => {
+  it.each([
+    ["Q1", "'Q1'!B3"],
+    ["R1C1", "'R1C1'!B3"],
+    ["2024", "'2024'!B3"],
+    ["My Sheet", "'My Sheet'!B3"],
+    ["Sheet1", "Sheet1!B3"],
+  ])("builds a cell range on %s", (title, expected) => {
+    expect(buildCellA1(title, 2, 1)).toBe(expected);
+  });
+
   it("finds a row on the default sheet", async () => {
     const { fetcher } = sheetsApi();
     await expect(lookupSpreadsheetRow({ spreadsheetId, query: "b" }, "token", fetcher)).resolves.toEqual({
@@ -55,6 +66,6 @@ describe("Google Sheets tabs named like a cell", () => {
         fetcher,
       ),
     ).resolves.toMatchObject({ rowsUpdated: 1, rowsInserted: 0 });
-    expect(writes).toEqual([{ range: "Q1!A3:B3", values: [["b", "33"]] }]);
+    expect(writes).toEqual([{ range: "'Q1'!A3:B3", values: [["b", "33"]] }]);
   });
 });

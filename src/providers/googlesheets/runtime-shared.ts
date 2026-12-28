@@ -199,7 +199,9 @@ export function quoteA1SheetTitle(title: string): string {
 }
 
 export function buildCellA1(sheetTitle: string, rowIndex: number, columnIndex: number): string {
-  const sheet = /^[A-Za-z0-9_]+$/.test(sheetTitle) ? sheetTitle : quoteA1SheetTitle(sheetTitle);
+  // Titles such as `Sheet1` stay bare; ones that read as a cell (`Q1`, `R1C1`) or a number are quoted.
+  const isPlainTitle = /^[A-Za-z_]\w*$/.test(sheetTitle) && !/^(?:[A-Za-z]{1,3}\d+|R\d*C\d*)$/i.test(sheetTitle);
+  const sheet = isPlainTitle ? sheetTitle : quoteA1SheetTitle(sheetTitle);
   return `${sheet}!${columnIndexToLetters(columnIndex)}${rowIndex + 1}`;
 }
 
