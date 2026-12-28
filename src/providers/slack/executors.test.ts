@@ -1686,3 +1686,54 @@ it.each([
     expect(result?.grantedScopes).toEqual(expected);
   },
 );
+
+describe("list_channels pagination", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("passes the cursor through and surfaces nextCursor", async () => {
+    const execute = slackExecutors["slack.list_channels"]!;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const target = new URL(input.toString());
+        expect(target.searchParams.get("cursor")).toBe("dGVhbTpDMjIy");
+        return Response.json({
+          ok: true,
+          channels: [{ id: "C222", name: "second-page" }],
+          response_metadata: { next_cursor: "dGVhbTpDMzMz" },
+        });
+      }),
+    );
+    const context: ExecutionContext = { getCredential: async () => oauthCredential("user") };
+
+    await expect(execute({ cursor: "dGVhbTpDMjIy" }, context)).resolves.toMatchObject({
+      ok: true,
+      output: {
+        channels: [{ channelId: "C222", name: "second-page" }],
+        nextCursor: "dGVhbTpDMzMz",
+      },
+    });
+  });
+
+  it("answers a null nextCursor on the last page", async () => {
+    const execute = slackExecutors["slack.list_channels"]!;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json({
+          ok: true,
+          channels: [{ id: "C111", name: "general" }],
+          response_metadata: { next_cursor: "" },
+        }),
+      ),
+    );
+    const context: ExecutionContext = { getCredential: async () => oauthCredential("user") };
+
+    await expect(execute({}, context)).resolves.toMatchObject({
+      ok: true,
+      output: { channels: [{ channelId: "C111", name: "general" }], nextCursor: null },
+    });
+  });
+});

@@ -313,12 +313,16 @@ export const slackActions: ActionDefinition[] = [
     inputSchema: s.object(
       {
         limit: s.integer({ minimum: 1, maximum: 100, description: "The maximum number of channels to return." }),
+        cursor: s.string({ description: "The Slack pagination cursor from a previous page. Omit for the first page." }),
       },
       { description: "Input parameters for listing Slack channels." },
     ),
     outputSchema: s.object(
-      { channels: s.array(channelSummarySchema, { description: "The list of Slack channels." }) },
-      { required: ["channels"], description: "The output payload for this action." },
+      {
+        channels: s.array(channelSummarySchema, { description: "The list of Slack channels." }),
+        nextCursor: s.nullable(s.string({ description: "The cursor for the next page." })),
+      },
+      { required: ["channels", "nextCursor"], description: "The output payload for this action." },
     ),
   }),
   action({

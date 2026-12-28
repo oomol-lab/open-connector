@@ -285,18 +285,21 @@ async function slackListChannels(input: Record<string, unknown>, context: SlackA
   if (input.limit != null) {
     url.searchParams.set("limit", String(input.limit));
   }
+  if (input.cursor != null) {
+    url.searchParams.set("cursor", String(input.cursor));
+  }
 
-  const payload = await slackGetJson<{
-    ok: boolean;
-    channels?: Array<{ id: string; name: string }>;
-    error?: string;
-  }>(url, context);
+  const payload = await slackGetJson<SlackPayloadError & { channels?: Array<{ id: string; name: string }> }>(
+    url,
+    context,
+  );
 
   return {
     channels: (payload.channels ?? []).map((channel) => ({
       channelId: channel.id,
       name: channel.name,
     })),
+    nextCursor: normalizeNextCursor(readSlackNextCursor(payload, "conversations.list")),
   };
 }
 
