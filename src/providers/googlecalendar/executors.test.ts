@@ -48,15 +48,24 @@ describe("Google Calendar list colors", () => {
     expect(body).toEqual(colors);
   });
 
-  it("writes back the current colors when a full update changes something else", async () => {
+  it("asks Google to write RGB colors when a full update changes one", async () => {
     const { url, method, body } = await run(
       "update_calendar_list_entry",
-      { calendarId: "primary", entry: { summaryOverride: "Work" } },
+      { calendarId: "primary", entry: { backgroundColor: "#112233" } },
       [{ id: "primary", ...colors }, {}],
     );
     expect(method).toBe("PUT");
     expect(url.searchParams.get("colorRgbFormat")).toBe("true");
-    expect(body).toEqual({ ...colors, summaryOverride: "Work" });
+    expect(body).toEqual({ ...colors, backgroundColor: "#112233" });
+  });
+
+  it("leaves the query alone when a full update changes something other than a color", async () => {
+    const { url } = await run(
+      "update_calendar_list_entry",
+      { calendarId: "primary", entry: { summaryOverride: "Work" } },
+      [{ id: "primary", ...colors }, {}],
+    );
+    expect(url.searchParams.has("colorRgbFormat")).toBe(false);
   });
 
   it("leaves the query alone when no color is written", async () => {

@@ -254,17 +254,15 @@ async function updateCalendarListEntry(
     fetcher,
   });
 
-  const body = {
-    ...pickWritableFields(current, calendarListEntryWritableKeys),
-    ...entry,
-  };
-
   return googlecalendarJsonRequest(url, {
     accessToken,
     fetcher,
     method: "PUT",
-    query: calendarListColorQuery(body),
-    body,
+    query: calendarListColorQuery(entry),
+    body: {
+      ...pickWritableFields(current, calendarListEntryWritableKeys),
+      ...entry,
+    },
   });
 }
 
