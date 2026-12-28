@@ -2,6 +2,7 @@ import type { ActionExecutor, CredentialValidators, ProviderExecutors, ProviderP
 import type { ProviderOAuthRuntime } from "../oauth/oauth-token.ts";
 import type { IntegrationDefinition } from "../triggers/common/integration.ts";
 import type { PollDefinition } from "../triggers/common/poll.ts";
+import type { ProviderGit } from "./provider-git.ts";
 
 import { withProviderFallbackMessage } from "./provider-executors.ts";
 
@@ -11,6 +12,7 @@ export interface ExecutorModule {
   executors: ProviderExecutors;
   oauth?: ProviderOAuthRuntime;
   proxy?: ProviderProxyExecutor;
+  git?: ProviderGit;
 }
 
 export interface ExecutorModules {
@@ -45,6 +47,8 @@ export interface IProviderLoader {
    */
   loadCredentialValidators(service: string): Promise<CredentialValidators | undefined>;
 
+  loadGit?(service: string): Promise<ProviderGit | undefined>;
+
   loadTriggerDefinitions?(service: string): Promise<readonly (IntegrationDefinition | PollDefinition)[]>;
 
   /** Load provider-specific OAuth operations when the provider defines them. */
@@ -74,6 +78,10 @@ export class ProviderLoader implements IProviderLoader {
     const module = await loadExecutors();
     const executor = this._findActionExecutor(service, actionId, module.executors);
     return executor && providerDisplayName ? withProviderFallbackMessage(executor, providerDisplayName) : executor;
+  }
+
+  async loadGit(service: string): Promise<ProviderGit | undefined> {
+    return (await this.executorModules[service]?.())?.git;
   }
 
   async loadProxyExecutor(service: string, _providerDisplayName?: string): Promise<ProviderProxyExecutor | undefined> {

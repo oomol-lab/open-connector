@@ -49,7 +49,9 @@ import {
   readRuntimeTokenRow,
   decodeOAuthClientConfigs,
   readString,
+  insertRuntimeToken,
   runtimeTokenColumns,
+  updateRuntimeTokenPolicy,
 } from "../runtime-sql.ts";
 import { DEFAULT_RUN_LIMIT } from "../runtime-store.ts";
 import { SaasProjectStore } from "../saas-project-store.ts";
@@ -403,29 +405,8 @@ export class SqliteRuntimeTokenStore implements IRuntimeTokenStore {
   }
 
   async add(record: RuntimeTokenRecord): Promise<void> {
-    this.database
-      .prepare(
-        `
-        insert into runtime_tokens (
-          ${runtimeTokenColumns}
-        )
-        values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `,
-      )
-      .run(
-        record.id,
-        record.name,
-        record.tokenHash,
-        JSON.stringify(record.allowedActions),
-        JSON.stringify(record.blockedActions),
-        JSON.stringify(record.allowedProxies),
-        JSON.stringify(record.allowedConnections ?? []),
-        JSON.stringify(record.allowedTriggers ?? []),
-        record.createdAt,
-        record.lastUsedAt ?? null,
-        record.scope ?? null,
-        record.allowConnect ? 1 : 0,
-      );
+    const { sql, values } = insertRuntimeToken(record);
+    this.database.prepare(sql).run(...values);
   }
 
   async list(): Promise<RuntimeTokenRecord[]> {
@@ -471,23 +452,8 @@ export class SqliteRuntimeTokenStore implements IRuntimeTokenStore {
   }
 
   async updatePolicy(id: string, policy: TokenPolicy): Promise<RuntimeTokenRecord | undefined> {
-    const row = this.database
-      .prepare(
-        `
-        update runtime_tokens
-        set allowed_actions = ?, blocked_actions = ?, allowed_proxies = ?, allowed_connections = ?, allowed_triggers = ?
-        where id = ?
-        returning ${runtimeTokenColumns}
-      `,
-      )
-      .get(
-        JSON.stringify(policy.allowedActions),
-        JSON.stringify(policy.blockedActions),
-        JSON.stringify(policy.allowedProxies),
-        JSON.stringify(policy.allowedConnections ?? []),
-        JSON.stringify(policy.allowedTriggers ?? []),
-        id,
-      );
+    const { sql, values } = updateRuntimeTokenPolicy(id, policy);
+    const row = this.database.prepare(sql).get(...values);
     return row ? readRuntimeTokenRow(row) : undefined;
   }
 

@@ -19,7 +19,7 @@ interface ResolveExecutionTargetInput {
   service: string;
   connectionName?: string;
   connectionId?: string;
-  operation: "action" | "proxy" | "trigger";
+  operation: "action" | "proxy" | "git" | "trigger";
   actionId?: string;
   marketplace?: MarketplaceService;
   policy?: ActionPolicySnapshot;
@@ -28,7 +28,7 @@ interface ResolveExecutionTargetInput {
 
 /** Authorize before credential refresh and recheck the resolved identity before dispatch. */
 export function resolveExecutionTarget(
-  input: ResolveExecutionTargetInput & { operation: "trigger" },
+  input: ResolveExecutionTargetInput & { operation: "trigger" | "git" },
 ): Promise<Extract<ExecutionTarget, { kind: "local" }>>;
 export function resolveExecutionTarget(
   input: ResolveExecutionTargetInput & { operation: "proxy" },
@@ -37,7 +37,10 @@ export function resolveExecutionTarget(input: ResolveExecutionTargetInput): Prom
 export async function resolveExecutionTarget(input: ResolveExecutionTargetInput): Promise<ExecutionTarget> {
   return measureExecutionPhase("credentialMs", async () => {
     const authorize = (summary: ConnectionSummary | undefined): void => {
-      if (input.operation !== "trigger" && summary?.authType === "no_auth") return;
+      if (input.operation === "git" && (!summary || summary.id !== input.connectionId)) {
+        throw new ExecutionError("connection_not_found", "Git connection not found.", "not_found");
+      }
+      if ((input.operation === "action" || input.operation === "proxy") && summary?.authType === "no_auth") return;
       const decision = input.policy?.evaluateConnection(summary);
       if (decision && !decision.allowed) throw new ExecutionPolicyError(decision);
     };
@@ -58,6 +61,9 @@ export async function resolveExecutionTarget(input: ResolveExecutionTargetInput)
       );
       input.signal?.throwIfAborted();
       authorize(connection.summary);
+      if (input.operation === "git" && connection.source !== "local") {
+        throw new ExecutionError("git_source_not_supported", "Git requires a local connection.", "unsupported");
+      }
       if (input.operation === "trigger" && connection.source !== "local") {
         throw new ExecutionError(
           "trigger_source_not_supported",

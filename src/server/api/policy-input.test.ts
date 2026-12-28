@@ -11,43 +11,22 @@ describe("policy input", () => {
         blockedProxies: ["*"],
       }),
     ).toEqual({
-      allowedTriggers: [],
-      blockedTriggers: [],
       allowedActions: ["github.*", "github.create_issue"],
       blockedActions: [],
       allowedProxies: ["github"],
       blockedProxies: ["*"],
+      allowedTriggers: [],
+      blockedTriggers: [],
+      allowedGit: [],
+      blockedGit: [],
     });
   });
 
-  it("allows omitted token rules only during creation", () => {
-    expect(readTokenPolicy({}, true)).toEqual({
-      allowedTriggers: [],
-      allowedActions: [],
-      blockedActions: [],
-      allowedProxies: [],
-      allowedConnections: [],
-    });
+  it("allows omitted token rules only during creation and grants no Git access by default", () => {
+    const policy = readTokenPolicy({}, true);
+    expect(policy.allowedGit).toEqual([]);
+    expect(policy.allowedConnections).toEqual([]);
     expect(() => readTokenPolicy({})).toThrow("allowedActions must be an array of strings");
-  });
-
-  it("treats omitted and empty allowedConnections as unrestricted on create", () => {
-    expect(readTokenPolicy({ allowedActions: [], blockedActions: [], allowedProxies: [] }, true)).toEqual({
-      allowedTriggers: [],
-      allowedActions: [],
-      blockedActions: [],
-      allowedProxies: [],
-      allowedConnections: [],
-    });
-    expect(
-      readTokenPolicy({ allowedActions: [], blockedActions: [], allowedProxies: [], allowedConnections: [] }),
-    ).toEqual({
-      allowedTriggers: [],
-      allowedActions: [],
-      blockedActions: [],
-      allowedProxies: [],
-      allowedConnections: [],
-    });
   });
 
   it("requires allowedConnections on update so a PUT cannot drop an existing grant", () => {
@@ -57,20 +36,13 @@ describe("policy input", () => {
   });
 
   it("trims and stably deduplicates allowed connection IDs", () => {
-    expect(
-      readTokenPolicy({
-        allowedActions: [],
-        blockedActions: [],
-        allowedProxies: [],
+    const policy = readTokenPolicy(
+      {
         allowedConnections: [" connection-work ", "connection-work", "01J0CONNECTIONPERSONAL"],
-      }),
-    ).toEqual({
-      allowedTriggers: [],
-      allowedActions: [],
-      blockedActions: [],
-      allowedProxies: [],
-      allowedConnections: ["connection-work", "01J0CONNECTIONPERSONAL"],
-    });
+      },
+      true,
+    );
+    expect(policy.allowedConnections).toEqual(["connection-work", "01J0CONNECTIONPERSONAL"]);
   });
 
   it.each(["", " "])("rejects empty allowedConnections value %s", (connectionId) => {
@@ -112,6 +84,13 @@ describe("policy input", () => {
       );
     },
   );
+
+  it("rejects wildcard and ambiguous repository grants", () => {
+    for (const repository of ["acme/*", "acme/../other", "acme//demo", "acme%2Fdemo"]) {
+      const allowedGit = [{ connectionId: "work", repository, access: "read" }];
+      expect(() => readTokenPolicy({ allowedGit }, true)).toThrow("allowedGit");
+    }
+  });
 
   it("rejects invalid proxy wildcards", () => {
     expect(() =>

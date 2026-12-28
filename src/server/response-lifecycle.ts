@@ -1,7 +1,11 @@
-/** Release ordinary responses immediately and SSE responses when their body ends or is cancelled. */
+const streamingResponse =
+  /^(?:text\/event-stream\b|application\/x-git-(?:upload|receive)-pack-(?:result|advertisement)$)/i;
+
+/** Release ordinary responses immediately and SSE or Git responses when their body ends or is cancelled. */
 export function releaseAfterResponse(response: Response, controller: AbortController, release: () => void): Response {
   // MCP can return an SSE response before its tool finishes. Preserve ordinary responses, including Content-Length.
-  if (response.body === null || !/^text\/event-stream\b/i.test(response.headers.get("content-type") ?? "")) {
+  const contentType = response.headers.get("content-type") ?? "";
+  if (!response.body || !streamingResponse.test(contentType)) {
     release();
     return response;
   }

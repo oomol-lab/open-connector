@@ -55,6 +55,33 @@ describe("scope isolation", () => {
     }
   });
 
+  it("checks Git discovery against the scoped repository grant before contacting GitHub", async () => {
+    runtime = await createConnectorRuntime(await fixture());
+    const upstream = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({ id: 1, login: "octocat" }));
+    vi.stubGlobal("fetch", upstream);
+    const scope = "tenant-a";
+    const connected = await call("/v1/connections/github/connect/api-key", { apiKey: "key-a", scope });
+    const connectionId = (await connected.json()).data.id;
+    const allowedGit = [{ connectionId, repository: "acme/demo", access: "read" }];
+    const reader = await createToken({ scope, allowedGit, blockedActions: ["*"] });
+    const other = await createToken({ scope: "tenant-b", allowedGit });
+    const proxy = await createToken({ scope, allowedProxies: ["*"] });
+    const refs = `/v1/git/github/${connectionId}/acme/demo.git/info/refs?service=`;
+    upstream.mockClear();
+    expect((await call(refs + "git-upload-pack", undefined, other)).status).toBe(404);
+    expect((await call(refs + "git-upload-pack", undefined, proxy)).status).toBe(403);
+    expect((await call(refs + "git-receive-pack", undefined, reader)).status).toBe(403);
+    expect(upstream).not.toHaveBeenCalled();
+
+    upstream.mockResolvedValueOnce(
+      new Response("0000", { headers: { "content-type": "application/x-git-upload-pack-advertisement" } }),
+    );
+    const response = await call(refs + "git-upload-pack", undefined, reader);
+    expect(await response.text()).toBe("0000");
+    const headers = new Headers(upstream.mock.calls[0]?.[1]?.headers);
+    expect(headers.get("authorization")).toBe("Basic " + Buffer.from("x-access-token:key-a").toString("base64"));
+  });
+
   it("fails closed for an unscoped token: it cannot use scoped connections", async () => {
     const fetcher = stubProvider();
     runtime = await createConnectorRuntime(await fixture());

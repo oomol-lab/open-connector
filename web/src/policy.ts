@@ -1,4 +1,7 @@
-import type { PolicyRules, ProviderDefinition, RuntimePolicyState, RuntimeTokenSummary } from "./model";
+import type { PolicyRules, RuntimePolicyState } from "../../src/core/action-policy";
+import type { ProviderDefinition, RuntimeTokenSummary } from "./model";
+
+import { copyPolicyRules } from "../../src/core/action-policy";
 
 export type PolicySource = "deployment" | "runtime" | "token";
 export type PolicyResource = "action" | "proxy";
@@ -40,21 +43,17 @@ export interface PolicyDraftIssue {
 
 export function createPolicyEditorDraft(rules: PolicyRules): PolicyEditorDraft {
   return {
-    rules: clonePolicyRules(rules),
+    rules: copyPolicyRules(rules),
     actionAllowMode: rules.allowedActions.length > 0 ? "restricted" : "unrestricted",
     proxyAllowMode: rules.allowedProxies.length > 0 ? "restricted" : "unrestricted",
   };
 }
 
 export function policyRulesFromEditorDraft(draft: PolicyEditorDraft): PolicyRules {
-  return {
-    allowedActions: draft.actionAllowMode === "restricted" ? [...draft.rules.allowedActions] : [],
-    blockedActions: [...draft.rules.blockedActions],
-    allowedProxies: draft.proxyAllowMode === "restricted" ? [...draft.rules.allowedProxies] : [],
-    blockedProxies: [...draft.rules.blockedProxies],
-    allowedTriggers: [...(draft.rules.allowedTriggers ?? [])],
-    blockedTriggers: [...(draft.rules.blockedTriggers ?? [])],
-  };
+  const rules = copyPolicyRules(draft.rules);
+  if (draft.actionAllowMode === "unrestricted") rules.allowedActions = [];
+  if (draft.proxyAllowMode === "unrestricted") rules.allowedProxies = [];
+  return rules;
 }
 
 export function policyEditorDraftEquals(left: PolicyEditorDraft, right: PolicyEditorDraft): boolean {
@@ -78,13 +77,8 @@ export function validatePolicyEditorDraft(draft: PolicyEditorDraft, includeProxi
   const fields: Array<[keyof PolicyRules, PolicyResource]> = [
     ["allowedActions", "action"],
     ["blockedActions", "action"],
-    ...(includeProxies
-      ? ([
-          ["allowedProxies", "proxy"],
-          ["blockedProxies", "proxy"],
-        ] as Array<[keyof PolicyRules, PolicyResource]>)
-      : []),
   ];
+  if (includeProxies) fields.push(["allowedProxies", "proxy"], ["blockedProxies", "proxy"]);
   for (const [field, resource] of fields) {
     if ((rules[field] ?? []).length > 128) {
       issues.push({ field, code: "too_many" });
@@ -258,17 +252,6 @@ function matchesActionRule(pattern: string, actionId: string): boolean {
 
 function matchesProxyRule(pattern: string, service: string): boolean {
   return pattern === "*" || pattern === service;
-}
-
-function clonePolicyRules(rules: PolicyRules): PolicyRules {
-  return {
-    allowedActions: [...rules.allowedActions],
-    blockedActions: [...rules.blockedActions],
-    allowedProxies: [...rules.allowedProxies],
-    blockedProxies: [...rules.blockedProxies],
-    allowedTriggers: [...(rules.allowedTriggers ?? [])],
-    blockedTriggers: [...(rules.blockedTriggers ?? [])],
-  };
 }
 
 function policyRulesEqual(left: PolicyRules, right: PolicyRules): boolean {

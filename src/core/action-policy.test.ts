@@ -1,7 +1,8 @@
+import type { GitGrant } from "./action-policy.ts";
 import type { ActionDefinition } from "./types.ts";
 
 import { describe, expect, it } from "vitest";
-import { ActionPolicyService, parseActionPolicyList } from "./action-policy.ts";
+import { ActionPolicyService, emptyPolicyRules, parseActionPolicyList } from "./action-policy.ts";
 
 const action: ActionDefinition = {
   id: "github.create_issue",
@@ -439,5 +440,39 @@ describe("Trigger policy", () => {
         expect(snapshot.evaluateConnection(mine).allowed).toBe(false);
       }
     });
+  });
+});
+
+describe("Git grants", () => {
+  const read: GitGrant = { connectionId: workConnectionId, repository: "acme/demo", access: "read" };
+  const write: GitGrant = { connectionId: workConnectionId, repository: "acme/demo", access: "write" };
+  const other: GitGrant = { connectionId: otherConnectionId, repository: "acme/other", access: "write" };
+
+  it("keeps repository, connection and access paired within a grant", () => {
+    const policy = new ActionPolicyService().createSnapshot(undefined, {
+      allowedActions: [],
+      blockedActions: ["*"],
+      allowedProxies: [],
+      allowedGit: [read, other],
+    });
+    expect(policy.evaluateGit("github", write).allowed).toBe(false);
+    const mixed: GitGrant = { connectionId: workConnectionId, repository: other.repository, access: "read" };
+    expect(policy.evaluateGit("github", mixed).allowed).toBe(false);
+    expect(policy.evaluateProxy("github").allowed).toBe(false);
+  });
+
+  it("allows reads with a write grant while respecting deployment and runtime restrictions", () => {
+    const service = new ActionPolicyService({ allowedGit: ["github.*"] });
+    const runtime = emptyPolicyRules();
+    runtime.blockedGit = ["github.write"];
+    const policy = service.createSnapshot(runtime, {
+      allowedActions: [],
+      blockedActions: ["*"],
+      allowedProxies: [],
+      allowedGit: [write],
+    });
+    expect(policy.evaluateGit("github", read).allowed).toBe(true);
+    expect(policy.evaluateGit("github", write)).toMatchObject({ allowed: false, code: "git_blocked" });
+    expect(policy.evaluateGit("gitlab", read)).toMatchObject({ allowed: false, code: "git_not_allowed" });
   });
 });

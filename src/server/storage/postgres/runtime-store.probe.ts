@@ -176,6 +176,7 @@ describe("PostgreSQL migrations with PGlite", () => {
           { name: "0025_custom_mcp_protocol_version.sql" },
           { name: "0026_provider_oauth_grants.sql" },
           { name: "0027_provider_oauth_clients.sql" },
+          { name: "0028_git_policy.sql" },
         ],
       });
 
@@ -248,6 +249,7 @@ describe("PostgreSQL migrations with a custom migration source", () => {
           { name: "0025_custom_mcp_protocol_version.sql" },
           { name: "0026_provider_oauth_grants.sql" },
           { name: "0027_provider_oauth_clients.sql" },
+          { name: "0028_git_policy.sql" },
           { name: "9998_custom.sql" },
         ],
       });
@@ -611,11 +613,13 @@ describe("PostgresRuntimeDatabase with PGlite", () => {
       blockedActions: ["github.delete_repository"],
       allowedProxies: ["github"],
       allowedConnections: ["connection-work", "connection-personal"],
+      allowedGit: [{ connectionId: "connection-work", repository: "acme/demo", access: "read" }],
     });
     await expect(tokens.verifyToken(token.token)).resolves.toBe(true);
     await expect(database.runtimeTokenStore.hasAny()).resolves.toBe(true);
     await expect(tokens.resolveToken(token.token)).resolves.toMatchObject({
       allowedConnections: ["connection-work", "connection-personal"],
+      allowedGit: [{ connectionId: "connection-work", repository: "acme/demo", access: "read" }],
     });
     await expect(tokens.listTokens()).resolves.toMatchObject([
       {
@@ -632,6 +636,7 @@ describe("PostgresRuntimeDatabase with PGlite", () => {
         blockedActions: [],
         allowedProxies: [],
         allowedConnections: ["connection-work"],
+        allowedGit: [{ connectionId: "connection-work", repository: "acme/demo", access: "write" }],
       }),
     ).resolves.toMatchObject({
       allowedActions: ["github.get_current_user"],
@@ -639,6 +644,7 @@ describe("PostgresRuntimeDatabase with PGlite", () => {
     });
     await expect(tokens.resolveToken(token.token)).resolves.toMatchObject({
       allowedConnections: ["connection-work"],
+      allowedGit: [{ connectionId: "connection-work", repository: "acme/demo", access: "write" }],
     });
 
     const policy = {

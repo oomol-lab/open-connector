@@ -1,4 +1,5 @@
-import type { PolicyRules, ProviderDefinition } from "./model";
+import type { PolicyRules } from "../../src/core/action-policy";
+import type { ProviderDefinition } from "./model";
 import type { AllowMode, PolicyEditorDraft, PolicyResource } from "./policy";
 import type { ReactNode } from "react";
 

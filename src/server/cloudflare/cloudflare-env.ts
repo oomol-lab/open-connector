@@ -1,6 +1,7 @@
+import type { PolicyEnvironment } from "../policy-environment.ts";
 import type { AssetsBinding, D1DatabaseBinding, KVNamespaceBinding, R2BucketBinding } from "./cloudflare-bindings.ts";
 
-export interface CloudflareEnv {
+export interface CloudflareEnv extends PolicyEnvironment {
   DB: D1DatabaseBinding;
   TRANSIT_FILES: R2BucketBinding | KVNamespaceBinding;
   TRANSIT_FILES_BACKEND?: "r2" | "kv"; // New: used to distinguish backend type at runtime
@@ -12,12 +13,6 @@ export interface CloudflareEnv {
   OOMOL_CONNECT_EVENT_VERIFY_TOKEN?: string;
   OOMOL_CONNECT_MCP_OUTPUT_MODE?: string;
   OOMOL_CONNECT_ENCRYPTION_KEY?: string;
-  OOMOL_CONNECT_ALLOWED_ACTIONS?: string;
-  OOMOL_CONNECT_BLOCKED_ACTIONS?: string;
-  OOMOL_CONNECT_ALLOWED_PROXIES?: string;
-  OOMOL_CONNECT_BLOCKED_PROXIES?: string;
-  OOMOL_CONNECT_ALLOWED_TRIGGERS?: string;
-  OOMOL_CONNECT_BLOCKED_TRIGGERS?: string;
   OOMOL_CONNECT_ALLOWED_CUSTOM_OAUTH?: string;
   OOMOL_CONNECT_OAUTH_RESULT_ORIGINS?: string;
   OOMOL_CONNECT_CUSTOM_MCP_CLIENT_NAME?: string;

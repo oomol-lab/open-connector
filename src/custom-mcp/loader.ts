@@ -1,5 +1,6 @@
 import type { ActionExecutor, CredentialValidators, ProviderProxyExecutor } from "../core/types.ts";
 import type { ProviderOAuthRuntime } from "../oauth/oauth-token.ts";
+import type { ProviderGit } from "../providers/provider-git.ts";
 import type { IProviderLoader } from "../providers/provider-loader.ts";
 import type { IntegrationDefinition } from "../triggers/common/integration.ts";
 import type { PollDefinition } from "../triggers/common/poll.ts";
@@ -32,6 +33,10 @@ export class CustomMcpLoader implements IProviderLoader {
     // Discovery happens after saving the connection, so a temporary tools/list failure does not discard OAuth consent.
     return this.catalog.getRecord(service) ? undefined : this.base.loadCredentialValidators(service);
   }
+  async loadGit(service: string): Promise<ProviderGit | undefined> {
+    return this.catalog.getRecord(service) ? undefined : this.base.loadGit?.(service);
+  }
+
   async loadProxyExecutor(service: string, displayName?: string): Promise<ProviderProxyExecutor | undefined> {
     return this.catalog.getRecord(service) ? undefined : this.base.loadProxyExecutor(service, displayName);
   }

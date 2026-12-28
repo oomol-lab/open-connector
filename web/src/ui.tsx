@@ -1,3 +1,4 @@
+import type { RuntimePolicyState } from "../../src/core/action-policy";
 import type { AppLang } from "./i18n";
 import type {
   MarketplaceState,
@@ -7,7 +8,6 @@ import type {
   OAuthConfig,
   ProviderDefinition,
   RunLogPage,
-  RuntimePolicyState,
   RuntimeTokenSummary,
 } from "./model";
 import type { ThemeMode } from "./theme";

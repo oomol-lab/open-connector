@@ -10,6 +10,7 @@ import type { RuntimeGrant, RuntimeTokenService, IRuntimeTokenStore } from "../s
 import type { OAuthServerConfig } from "./config.ts";
 
 import { constantTimeEqual } from "../api/auth-utils.ts";
+import { runtimeGrantFromToken } from "../storage/runtime-token-service.ts";
 import { offlineAccessScope } from "./config.ts";
 import { hashToken, randomToken, signAccessToken, verifyAccessToken } from "./jwks.ts";
 import { verifyPkceS256 } from "./pkce.ts";
@@ -429,16 +430,5 @@ export async function resolveOAuthAccessToken(
     return undefined;
   }
   const backing = await deps.runtimeTokenStore.findById(record.runtimeTokenId);
-  if (!backing) {
-    return undefined;
-  }
-  return {
-    tokenId: backing.id,
-    allowedActions: backing.allowedActions,
-    blockedActions: backing.blockedActions,
-    allowedProxies: backing.allowedProxies,
-    allowedConnections: backing.allowedConnections ?? [],
-    allowedTriggers: backing.allowedTriggers ?? [],
-    scope: backing.scope,
-  };
+  return backing ? runtimeGrantFromToken(backing) : undefined;
 }
