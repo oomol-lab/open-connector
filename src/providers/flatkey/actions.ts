@@ -87,7 +87,7 @@ export const flatkeyActions: ActionDefinition[] = [
           "Image that the video ends with. Needs first_frame_url. Not accepted by Grok models.",
         ),
         reference_image_urls: s.array(
-          "Images of a person, product, or style to keep. Not accepted by Kling models.",
+          "Images of a person, product, or style to keep. Not accepted by Kling models; Grok and MiniMax models take either frames or reference files.",
           httpsFileUrlSchema,
           { minItems: 1, maxItems: 50 },
         ),
@@ -97,7 +97,10 @@ export const flatkeyActions: ActionDefinition[] = [
           { minItems: 1, maxItems: 10 },
         ),
       },
-      { required: ["model", "prompt", "duration", "resolution"] },
+      {
+        required: ["model", "prompt", "duration", "resolution"],
+        dependentRequired: { last_frame_url: ["first_frame_url"] },
+      },
     ),
     outputSchema: videoTaskSchema,
   }),

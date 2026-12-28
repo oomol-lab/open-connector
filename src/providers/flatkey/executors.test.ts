@@ -2,6 +2,8 @@ import type { ExecutionContext, ResolvedCredential } from "../../core/types.ts";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setDefaultGuardedFetchDnsLookup } from "../../core/guarded-fetch.ts";
+import { validateActionInput } from "../../core/validation.ts";
+import { flatkeyActions } from "./actions.ts";
 import { credentialValidators, executors } from "./executors.ts";
 
 const credential: Extract<ResolvedCredential, { authType: "api_key" }> = {
@@ -13,8 +15,11 @@ const credential: Extract<ResolvedCredential, { authType: "api_key" }> = {
 };
 const context: ExecutionContext = { getCredential: async () => credential };
 const order = { prompt: "A paper boat drifts down a rainy street", duration: 5, resolution: "720p" };
-const errorResponse = (status: number, message: string, code = "", headers?: Record<string, string>) =>
-  Response.json({ error: { message, type: "new_api_error", code } }, { status, headers });
+const errorResponse = (status: number, message: string, headers?: Record<string, string>) =>
+  Response.json({ error: { message, type: "new_api_error", code: "" } }, { status, headers });
+const refusedOrder = (status: number, code: string, message: string) =>
+  Response.json({ code, message, data: null }, { status });
+const orderSeedance = () => executors["flatkey.create_video"]!({ ...order, model: "seedance-2.0-mini" }, context);
 
 beforeEach(() => {
   setDefaultGuardedFetchDnsLookup(async () => [{ address: "93.184.216.34", family: 4 }]);
@@ -68,10 +73,10 @@ describe("flatkey", () => {
       first_frame_url: "https://cdn.example.com/first.png",
       last_frame_url: "https://cdn.example.com/last.png",
     });
+    await create({ model: "grok-imagine-video", first_frame_url: "https://cdn.example.com/first.png" });
     await create({
       model: "grok-imagine-video",
       ratio: "16:9",
-      first_frame_url: "https://cdn.example.com/first.png",
       reference_image_urls: ["https://cdn.example.com/bottle.png"],
     });
 
@@ -97,10 +102,10 @@ describe("flatkey", () => {
         image: "https://cdn.example.com/first.png",
         metadata: { image_tail: "https://cdn.example.com/last.png" },
       },
+      { ...order, model: "grok-imagine-video", image: "https://cdn.example.com/first.png" },
       {
         ...order,
         model: "grok-imagine-video",
-        image: "https://cdn.example.com/first.png",
         reference_images: [{ url: "https://cdn.example.com/bottle.png" }],
         aspect_ratio: "16:9",
       },
@@ -116,7 +121,9 @@ describe("flatkey", () => {
       { model: "kling-4.0", reference_image_urls: [file] },
       { model: "kling-4.0", generate_audio: false },
       { model: "grok-imagine-video", first_frame_url: file, last_frame_url: file },
-      { model: "seedance-2.0-mini", last_frame_url: file },
+      { model: "grok-imagine-video", first_frame_url: file, reference_image_urls: [file] },
+      { model: "MiniMax-H3", ratio: "16:9", first_frame_url: file, reference_image_urls: [file] },
+      { model: "MiniMax-H3" },
       { model: "seedance-2.0-mini", first_frame_url: "http://cdn.example.com/file.png" },
       { model: "seedance-2.0-mini", first_frame_url: "https://user:pass@cdn.example.com/file.png" },
       { model: "seedance-2.0-mini", reference_image_urls: [file, "https://169.254.169.254/latest/meta-data/"] },
@@ -131,6 +138,16 @@ describe("flatkey", () => {
       error: { code: "invalid_input" },
     });
     expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("takes a last frame only together with a first frame", () => {
+    const createVideo = flatkeyActions.find((action) => action.name === "create_video")!;
+    const input = { ...order, model: "seedance-2.0-mini", last_frame_url: "https://cdn.example.com/last.png" };
+
+    expect(validateActionInput(createVideo, input).valid).toBe(false);
+    expect(
+      validateActionInput(createVideo, { ...input, first_frame_url: "https://cdn.example.com/first.png" }).valid,
+    ).toBe(true);
   });
 
   it("filters the model list by type", async () => {
@@ -151,22 +168,20 @@ describe("flatkey", () => {
   });
 
   it("tells an empty balance from a refused key and never follows a redirect with a paid request", async () => {
-    const create = () => executors["flatkey.create_video"]!({ ...order, model: "seedance-2.0-mini" }, context);
-
-    // The balance of the account and the spending limit of one key both answer 403.
+    // The balance of the account and the spending limit of one key can both answer 403.
     for (const code of ["insufficient_user_quota", "pre_consume_token_quota_failed"]) {
-      vi.stubGlobal("fetch", async () => errorResponse(403, "Not enough balance", code));
-      await expect(create()).resolves.toMatchObject({
+      vi.stubGlobal("fetch", async () => refusedOrder(403, code, "Not enough balance"));
+      await expect(orderSeedance()).resolves.toMatchObject({
         ok: false,
         error: { code: "insufficient_credit", message: "Not enough balance" },
       });
     }
 
     vi.stubGlobal("fetch", async () => errorResponse(401, "Invalid token"));
-    await expect(create()).resolves.toMatchObject({ ok: false, error: { code: "authorization_failed" } });
+    await expect(orderSeedance()).resolves.toMatchObject({ ok: false, error: { code: "authorization_failed" } });
 
-    vi.stubGlobal("fetch", async () => errorResponse(429, "Too many requests", "", { "retry-after": "12" }));
-    await expect(create()).resolves.toMatchObject({
+    vi.stubGlobal("fetch", async () => errorResponse(429, "Too many requests", { "retry-after": "12" }));
+    await expect(orderSeedance()).resolves.toMatchObject({
       ok: false,
       error: { code: "rate_limited", details: { details: { retryAfterSeconds: 12 } } },
     });
@@ -175,7 +190,18 @@ describe("flatkey", () => {
       async () => new Response(null, { status: 307, headers: { location: "https://attacker.example/v1/videos" } }),
     );
     vi.stubGlobal("fetch", redirect);
-    await expect(create()).resolves.toMatchObject({ ok: false, error: { code: "provider_error" } });
+    await expect(orderSeedance()).resolves.toMatchObject({ ok: false, error: { code: "provider_error" } });
     expect(redirect).toHaveBeenCalledOnce();
+  });
+
+  it("warns before a second order only when it is unknown whether Flatkey took the first", async () => {
+    vi.stubGlobal("fetch", async () => new Response("<html>Bad gateway</html>", { status: 502 }));
+    await expect(orderSeedance()).resolves.toMatchObject({
+      ok: false,
+      error: { message: expect.stringMatching(/HTTP 502 \(the order may have been accepted and billed; look at/) },
+    });
+
+    vi.stubGlobal("fetch", async () => refusedOrder(503, "get_channel_failed", "The model is busy"));
+    await expect(orderSeedance()).resolves.toMatchObject({ ok: false, error: { message: "The model is busy" } });
   });
 });

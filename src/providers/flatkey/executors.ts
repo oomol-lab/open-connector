@@ -60,22 +60,30 @@ function requestFlatkey(context: ApiKeyProviderContext, input: FlatkeyRequest): 
   );
 }
 
+/** A refusal has a message and a code, at the top level for a video order and inside `error` everywhere else. */
+function readRefusal(payload: unknown): { message: string; code?: string } | undefined {
+  const body = optionalRecord(payload);
+  const error = optionalRecord(body?.error) ?? body;
+  const message = optionalString(error?.message);
+  return message ? { message, code: optionalString(error?.code) } : undefined;
+}
+
 async function readFlatkeyError(
   response: Response,
   phase: ProviderRequestPhase,
   signal?: AbortSignal,
 ): Promise<ProviderRequestError> {
   const payload = await readProviderErrorBody(response, providerName, signal);
-  const fallback = createJsonRequestError(providerName, response.status, payload, phase);
-  const error = optionalRecord(optionalRecord(payload)?.error);
-  const message = optionalString(error?.message) ?? fallback.message;
-  const code = optionalString(error?.code);
+  const refusal = readRefusal(payload);
+  const code = refusal?.code;
+  const message = refusal?.message ?? `${providerName} request failed with HTTP ${response.status}`;
 
   // Flatkey answers 403, not 401, when the key is valid but its own spending limit is used up.
   if (response.status === 402 || code === "insufficient_user_quota" || code === "pre_consume_token_quota_failed") {
     return new ProviderRequestError(402, message, payload, "insufficient_credit");
   }
-  return new ProviderRequestError(fallback.status, message, withRetryAfterSeconds(response, payload), fallback.code);
+  const { status } = createJsonRequestError(providerName, response.status, payload, phase);
+  return new ProviderRequestError(status, message, withRetryAfterSeconds(response, payload));
 }
 
 function readFileUrl(value: unknown, fieldName: string): string | undefined {
@@ -114,15 +122,15 @@ function buildVideoRequest(input: Record<string, unknown>): Record<string, unkno
     referenceImages: readFileUrls(input.reference_image_urls, "reference_image_urls"),
     referenceVideos: readFileUrls(input.reference_video_urls, "reference_video_urls"),
   };
-  if (files.lastFrame && !files.firstFrame) {
-    throw providerInputError("last_frame_url needs first_frame_url");
-  }
 
   if (/^kling/i.test(model)) {
     return { ...request, ...klingFields(input, files) };
   }
   if (/^grok/i.test(model)) {
     return { ...request, ...grokFields(input, files) };
+  }
+  if (/^minimax/i.test(model)) {
+    return { ...request, ...minimaxFields(prompt, input, files) };
   }
   return { ...request, ...contentFields(prompt, input, files) };
 }
@@ -138,10 +146,13 @@ function klingFields(input: Record<string, unknown>, files: VideoFiles): Record<
   return { image: files.firstFrame, metadata: files.lastFrame ? { image_tail: files.lastFrame } : undefined };
 }
 
-/** Grok has one field for the first frame and one for all reference images. */
+/** Grok has one field for the first frame and one for all reference images, and takes only one of them. */
 function grokFields(input: Record<string, unknown>, files: VideoFiles): Record<string, unknown> {
   if (files.lastFrame || files.referenceVideos.length > 0) {
     throw providerInputError("Grok models accept neither last_frame_url nor reference_video_urls");
+  }
+  if (files.firstFrame && files.referenceImages.length > 0) {
+    throw providerInputError("Grok models take either first_frame_url or reference_image_urls, not both");
   }
   return {
     image: files.firstFrame,
@@ -149,6 +160,18 @@ function grokFields(input: Record<string, unknown>, files: VideoFiles): Record<s
     aspect_ratio: optionalString(input.ratio),
     generate_audio: optionalBoolean(input.generate_audio),
   };
+}
+
+/** MiniMax takes frames or references, and has no default shape for a video that starts from text alone. */
+function minimaxFields(prompt: string, input: Record<string, unknown>, files: VideoFiles): Record<string, unknown> {
+  const hasReferences = files.referenceImages.length > 0 || files.referenceVideos.length > 0;
+  if (files.firstFrame && hasReferences) {
+    throw providerInputError("MiniMax models take either frames or reference files, not both");
+  }
+  if (!files.firstFrame && !hasReferences && !optionalString(input.ratio)) {
+    throw providerInputError("MiniMax models need ratio when no file is given");
+  }
+  return contentFields(prompt, input, files);
 }
 
 /** Seedance, Wan, HappyWan, MiniMax, and Magi take one list with the prompt and every file. */
@@ -167,6 +190,30 @@ function contentFields(prompt: string, input: Record<string, unknown>, files: Vi
   };
 }
 
+/**
+ * Places a paid order. Flatkey bills an order that it accepts and none that it refuses. A timeout, a lost connection, or
+ * a gateway page leaves open which of the two happened, so the caller learns where to look before ordering again.
+ */
+async function orderVideo(body: Record<string, unknown>, context: ApiKeyProviderContext): Promise<unknown> {
+  try {
+    const task = objectPayload(await requestFlatkey(context, { path: "/v1/videos", body }), "Flatkey video task");
+    if (!optionalString(task.id)) {
+      throw new ProviderRequestError(502, "Flatkey did not return a video task ID", task);
+    }
+    return task;
+  } catch (error) {
+    if (!(error instanceof ProviderRequestError) || error.status < 500 || readRefusal(error.details)) {
+      throw error;
+    }
+    throw new ProviderRequestError(
+      error.status,
+      `${error.message} (the order may have been accepted and billed; look at https://console.flatkey.ai/usage-logs/task before sending it again)`,
+      error.details,
+      error.code,
+    );
+  }
+}
+
 const flatkeyActionHandlers: ProviderActionHandlers<typeof service, FlatkeyActionHandler> = {
   async list_models(input, context) {
     const catalog = objectPayload(await requestFlatkey(context, { path: "/v1/models" }), "Flatkey model list");
@@ -176,14 +223,7 @@ const flatkeyActionHandlers: ProviderActionHandlers<typeof service, FlatkeyActio
   },
 
   async create_video(input, context) {
-    const task = objectPayload(
-      await requestFlatkey(context, { path: "/v1/videos", body: buildVideoRequest(input) }),
-      "Flatkey video task",
-    );
-    if (!optionalString(task.id)) {
-      throw new ProviderRequestError(502, "Flatkey did not return a video task ID", task);
-    }
-    return task;
+    return orderVideo(buildVideoRequest(input), context);
   },
 
   async get_video(input, context) {
