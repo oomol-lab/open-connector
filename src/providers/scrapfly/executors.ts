@@ -18,10 +18,11 @@ import {
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
 import {
+  isAbortLikeError,
+  providerInputError,
   ProviderRequestError,
   providerUserAgent,
   requiredInputString,
-  providerInputError,
 } from "../provider-runtime.ts";
 
 const service = "scrapfly";
@@ -166,7 +167,7 @@ async function requestScrapflyRaw(
     if (error instanceof ProviderRequestError) {
       throw error;
     }
-    if (isAbortError(error)) {
+    if (isAbortLikeError(error)) {
       throw new ProviderRequestError(504, "Scrapfly request timed out");
     }
     throw new ProviderRequestError(
@@ -366,8 +367,4 @@ function mergeAbortSignals(timeoutSignal: AbortSignal, contextSignal: AbortSigna
   timeoutSignal.addEventListener("abort", abort, { once: true });
   contextSignal.addEventListener("abort", abort, { once: true });
   return controller.signal;
-}
-
-function isAbortError(error: unknown): boolean {
-  return error instanceof Error && error.name === "AbortError";
 }

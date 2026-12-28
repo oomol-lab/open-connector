@@ -3,10 +3,11 @@ import type { ProviderActionHandlers } from "../provider-executors.ts";
 
 import { compactObject, optionalRecord, optionalString } from "../../core/cast.ts";
 import {
+  isAbortLikeError,
+  providerInputError,
   ProviderRequestError,
   providerUserAgent,
   requiredInputString,
-  providerInputError,
 } from "../provider-runtime.ts";
 
 export const ambeeApiBaseUrl = "https://api.ambeedata.com";
@@ -235,7 +236,7 @@ function createAmbeeError(status: number, payload: unknown, phase: AmbeePhase) {
 
 function createAmbeeTransportError(error: unknown) {
   return new ProviderRequestError(
-    error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError") ? 504 : 502,
+    isAbortLikeError(error) ? 504 : 502,
     error instanceof Error ? `Ambee request failed: ${error.message}` : "Ambee request failed",
   );
 }

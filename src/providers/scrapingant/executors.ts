@@ -19,11 +19,12 @@ import {
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
 import {
+  defaultProviderRequestTimeoutMs,
+  isAbortLikeError,
+  providerInputError,
   ProviderRequestError,
   providerUserAgent,
   requiredInputString,
-  providerInputError,
-  defaultProviderRequestTimeoutMs,
 } from "../provider-runtime.ts";
 
 const service = "scrapingant";
@@ -237,7 +238,7 @@ async function requestScrapingantJson(input: ScrapingantRequestInput): Promise<u
     if (error instanceof ProviderRequestError) {
       throw error;
     }
-    if (isAbortError(error)) {
+    if (isAbortLikeError(error)) {
       throw new ProviderRequestError(504, "ScrapingAnt request timed out");
     }
     throw new ProviderRequestError(
@@ -455,8 +456,4 @@ function mergeAbortSignals(timeoutSignal: AbortSignal, contextSignal: AbortSigna
   timeoutSignal.addEventListener("abort", abort, { once: true });
   contextSignal.addEventListener("abort", abort, { once: true });
   return controller.signal;
-}
-
-function isAbortError(error: unknown): boolean {
-  return error instanceof Error && error.name === "AbortError";
 }

@@ -3,7 +3,7 @@ import type { ProviderActionHandlers, ApiKeyProviderContext, ProviderRuntimeHand
 import type { ProviderFetch } from "../provider-runtime.ts";
 
 import { compactObject, optionalRecord, optionalString } from "../../core/cast.ts";
-import { ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
+import { isAbortLikeError, ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
 
 export const blocknativeApiBaseUrl = "https://api.blocknative.com";
 
@@ -131,7 +131,7 @@ async function blocknativeFetch(
     if (error instanceof ProviderRequestError) {
       throw error;
     }
-    if (isBlocknativeAbortLikeError(error)) {
+    if (isAbortLikeError(error)) {
       throw new ProviderRequestError(504, "Blocknative request timed out", error);
     }
     throw new ProviderRequestError(
@@ -407,8 +407,4 @@ function readOptionalIntegerArray(value: unknown): number[] | undefined {
 
   const numbers = value.filter((item): item is number => typeof item === "number");
   return numbers.length === value.length ? numbers : undefined;
-}
-
-function isBlocknativeAbortLikeError(error: unknown): boolean {
-  return error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError");
 }

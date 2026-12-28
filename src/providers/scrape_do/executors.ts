@@ -17,7 +17,7 @@ import {
 } from "../../core/cast.ts";
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
-import { ProviderRequestError, providerUserAgent, providerInputError } from "../provider-runtime.ts";
+import { isAbortLikeError, providerInputError, ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
 
 const service = "scrape_do";
 const scrapeDoApiBaseUrl = "https://api.scrape.do";
@@ -223,7 +223,7 @@ async function requestScrapeDoRaw(
     if (error instanceof ProviderRequestError) {
       throw error;
     }
-    if (isAbortError(error)) {
+    if (isAbortLikeError(error)) {
       throw new ProviderRequestError(504, "Scrape.do request timed out");
     }
     throw new ProviderRequestError(
@@ -364,8 +364,4 @@ function mergeAbortSignals(timeoutSignal: AbortSignal, contextSignal: AbortSigna
   timeoutSignal.addEventListener("abort", abort, { once: true });
   contextSignal.addEventListener("abort", abort, { once: true });
   return controller.signal;
-}
-
-function isAbortError(error: unknown): boolean {
-  return error instanceof Error && error.name === "AbortError";
 }

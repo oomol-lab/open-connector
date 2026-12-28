@@ -3,7 +3,7 @@ import type { ProviderActionHandlers } from "../provider-executors.ts";
 import type { ApiKeyProviderContext } from "../provider-executors.ts";
 
 import { compactObject, optionalRecord, optionalString, requiredString } from "../../core/cast.ts";
-import { ProviderRequestError, providerUserAgent, providerInputError } from "../provider-runtime.ts";
+import { isAbortLikeError, providerInputError, ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
 
 const shortMenuApiBaseUrl = "https://api.shortmenu.com";
 const shortMenuValidationPath = "/links";
@@ -164,9 +164,7 @@ async function shortMenuFetch(input: ShortMenuRequestOptions) {
     const message = error instanceof Error ? error.message : "Unknown transport error";
     const normalizedMessage = message.toLowerCase();
     const isTimeout =
-      (error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError")) ||
-      normalizedMessage.includes("timeout") ||
-      normalizedMessage.includes("timed out");
+      isAbortLikeError(error) || normalizedMessage.includes("timeout") || normalizedMessage.includes("timed out");
 
     throw new ProviderRequestError(isTimeout ? 504 : 502, `Short Menu request failed: ${message}`);
   }

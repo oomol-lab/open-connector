@@ -3,7 +3,12 @@ import type { ProviderActionHandlers } from "../provider-executors.ts";
 import type { ApiKeyProviderContext } from "../provider-executors.ts";
 
 import { optionalInteger, optionalRecord, optionalString } from "../../core/cast.ts";
-import { ProviderRequestError, providerUserAgent, defaultProviderRequestTimeoutMs } from "../provider-runtime.ts";
+import {
+  defaultProviderRequestTimeoutMs,
+  isAbortLikeError,
+  ProviderRequestError,
+  providerUserAgent,
+} from "../provider-runtime.ts";
 
 export const slickdealsApiBaseUrl = "https://api-syn.slickdeals.net/sdapi/syndication/1";
 
@@ -198,7 +203,7 @@ async function requestSlickdealsJson(input: {
     if (error instanceof ProviderRequestError) {
       throw error;
     }
-    if (timeoutSignal.aborted || isAbortError(error)) {
+    if (timeoutSignal.aborted || isAbortLikeError(error)) {
       throw new ProviderRequestError(504, "Slickdeals request timed out");
     }
     throw new ProviderRequestError(
@@ -326,8 +331,4 @@ function requireRecord(value: unknown, label: string) {
     throw new ProviderRequestError(502, `Slickdeals ${label} is not an object`);
   }
   return record;
-}
-
-function isAbortError(error: unknown) {
-  return error instanceof Error && error.name === "AbortError";
 }

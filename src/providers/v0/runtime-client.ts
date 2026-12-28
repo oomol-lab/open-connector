@@ -6,7 +6,7 @@ import {
   optionalRecord,
   optionalString,
 } from "../../core/cast.ts";
-import { ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
+import { isAbortLikeError, ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
 
 export const v0ApiBaseUrl = "https://api.v0.dev";
 
@@ -64,7 +64,7 @@ export async function requestV0Json<T>({
     });
   } catch (error) {
     throw new ProviderRequestError(
-      error instanceof Error && error.name === "AbortError" ? 504 : 502,
+      isAbortLikeError(error) ? 504 : 502,
       error instanceof Error ? `v0 request failed: ${error.message}` : "v0 request failed",
     );
   }

@@ -1,5 +1,10 @@
 import { optionalRecord, optionalString } from "../../core/cast.ts";
-import { createProviderTimeout, ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
+import {
+  createProviderTimeout,
+  isAbortLikeError,
+  ProviderRequestError,
+  providerUserAgent,
+} from "../provider-runtime.ts";
 
 const snipcartApiBaseUrl = "https://app.snipcart.com/api";
 
@@ -133,7 +138,7 @@ async function requestSnipcartJson(input: {
     if (error instanceof ProviderRequestError) {
       throw error;
     }
-    if (timeoutHandle.didTimeout() || isAbortError(error)) {
+    if (timeoutHandle.didTimeout() || isAbortLikeError(error)) {
       throw new ProviderRequestError(504, "Snipcart request timed out");
     }
     throw new ProviderRequestError(
@@ -177,8 +182,4 @@ function createSnipcartError(response: Response, payload: unknown, phase: Reques
     return new ProviderRequestError(response.status, message);
   }
   return new ProviderRequestError(response.status, message);
-}
-
-function isAbortError(error: unknown) {
-  return error instanceof DOMException && error.name === "AbortError";
 }

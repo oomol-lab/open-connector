@@ -14,9 +14,10 @@ import { defineProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
 import {
   createProviderFetch,
+  defaultProviderRequestTimeoutMs,
+  isAbortLikeError,
   ProviderRequestError,
   providerUserAgent,
-  defaultProviderRequestTimeoutMs,
 } from "../provider-runtime.ts";
 
 const service = "rocket_chat";
@@ -278,7 +279,7 @@ async function requestRocketChat(options: {
     rawText = await response.text();
     payload = parseJsonResponse(rawText);
   } catch (error) {
-    if (error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError")) {
+    if (isAbortLikeError(error)) {
       throw new ProviderRequestError(504, "rocket_chat request timed out", error);
     }
     throw new ProviderRequestError(502, "rocket_chat request failed", error);

@@ -5,7 +5,12 @@ import type { ApiKeyProviderContext } from "../provider-executors.ts";
 import { compactObject, optionalInteger, optionalRecord, optionalString } from "../../core/cast.ts";
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
-import { providerUserAgent, ProviderRequestError, defaultProviderRequestTimeoutMs } from "../provider-runtime.ts";
+import {
+  defaultProviderRequestTimeoutMs,
+  isAbortLikeError,
+  ProviderRequestError,
+  providerUserAgent,
+} from "../provider-runtime.ts";
 
 const service = "football_data";
 const footballDataBaseUrl = "https://api.football-data.org/v4";
@@ -214,7 +219,7 @@ async function footballDataRequestJson(
     if (error instanceof ProviderRequestError) {
       throw error;
     }
-    if (timeoutSignal.aborted && isAbortError(error)) {
+    if (timeoutSignal.aborted && isAbortLikeError(error)) {
       throw new ProviderRequestError(504, "football-data.org request timed out", error);
     }
     throw new ProviderRequestError(
@@ -301,8 +306,4 @@ function readRequiredInteger(value: unknown, fieldName: string): number {
 
 function readCount(record: Record<string, unknown>, items: unknown[]): number {
   return optionalInteger(record.count) ?? optionalInteger(optionalRecord(record.resultSet)?.count) ?? items.length;
-}
-
-function isAbortError(error: unknown): boolean {
-  return error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError");
 }

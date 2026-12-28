@@ -6,7 +6,7 @@ import { ProtocolError, SdkError, SdkErrorCode, SdkHttpError, UnauthorizedError 
 import { createHash } from "node:crypto";
 import { optionalRecord, requiredString } from "../../core/cast.ts";
 import { withMcpClient } from "../mcp-client.ts";
-import { providerInputError, providerUserAgent, ProviderRequestError } from "../provider-runtime.ts";
+import { isAbortLikeError, providerInputError, ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
 
 export const mcdonaldsCnMcpEndpoint = "https://mcp.mcd.cn";
 const requestTimeoutMs = 60_000;
@@ -169,7 +169,7 @@ function mapMcdonaldsCnMcpError(error: unknown): ProviderRequestError {
   if (error instanceof ProtocolError) {
     return new ProviderRequestError(502, `McDonald's China MCP request failed: ${error.message}`, error);
   }
-  if (isAbortError(error)) {
+  if (isAbortLikeError(error)) {
     return new ProviderRequestError(504, "McDonald's China MCP request timed out", error);
   }
   return new ProviderRequestError(
@@ -183,8 +183,4 @@ function mapMcdonaldsCnMcpError(error: unknown): ProviderRequestError {
 
 function hashMcdonaldsCnMcpToken(token: string): string {
   return createHash("sha256").update(token).digest("hex").slice(0, 16);
-}
-
-function isAbortError(error: unknown): boolean {
-  return error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError");
 }

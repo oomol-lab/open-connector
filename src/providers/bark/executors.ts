@@ -21,9 +21,10 @@ import {
 } from "../provider-proxy.ts";
 import {
   createProviderFetch,
+  isAbortLikeError,
+  providerInputError,
   ProviderRequestError,
   providerUserAgent,
-  providerInputError,
 } from "../provider-runtime.ts";
 
 const service = "bark";
@@ -258,7 +259,7 @@ async function requestBarkRaw(input: {
     });
   } catch (error) {
     throw new ProviderRequestError(
-      isAbortError(error) ? 504 : 502,
+      isAbortLikeError(error) ? 504 : 502,
       error instanceof Error
         ? `Bark ${input.path} request failed: ${error.message}`
         : `Bark ${input.path} request failed`,
@@ -467,8 +468,4 @@ function mapBarkHttpError(status: number, message: string, phase: BarkRequestPha
 
 function hashBarkDeviceKey(deviceKey: string): string {
   return createHash("sha256").update(deviceKey).digest("hex");
-}
-
-function isAbortError(error: unknown): boolean {
-  return error instanceof Error && error.name === "AbortError";
 }

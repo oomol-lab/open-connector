@@ -3,9 +3,10 @@ import type { ProviderActionHandlers } from "../provider-executors.ts";
 import { compactObject, optionalBoolean, optionalInteger, optionalRecord, optionalString } from "../../core/cast.ts";
 import {
   createProviderTimeout,
+  isAbortLikeError,
+  providerInputError,
   ProviderRequestError,
   providerUserAgent,
-  providerInputError,
 } from "../provider-runtime.ts";
 
 export const qingflowApiBaseUrl = "https://api.qingflow.com";
@@ -390,7 +391,7 @@ async function requestQingflowEnvelope(input: QingflowRequestInput) {
     return envelope;
   } catch (error) {
     if (error instanceof ProviderRequestError) throw error;
-    if (timeout.didTimeout() || isAbortError(error)) {
+    if (timeout.didTimeout() || isAbortLikeError(error)) {
       throw new ProviderRequestError(504, "Qingflow request timed out");
     }
     throw new ProviderRequestError(
@@ -568,7 +569,3 @@ const qingflowErrorMessageByCode: Record<number, string> = {
   49304: "Qingflow record not found",
   49308: "Qingflow request ID not found",
 };
-
-function isAbortError(error: unknown) {
-  return error instanceof Error && error.name === "AbortError";
-}

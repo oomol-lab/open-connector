@@ -2,7 +2,7 @@ import type { CredentialValidationResult } from "../../core/types.ts";
 import type { ProviderActionHandlers, ApiKeyProviderContext } from "../provider-executors.ts";
 
 import { compactObject, optionalInteger, optionalRecord, optionalString } from "../../core/cast.ts";
-import { providerUserAgent, ProviderRequestError, requiredInputString } from "../provider-runtime.ts";
+import { isAbortLikeError, ProviderRequestError, providerUserAgent, requiredInputString } from "../provider-runtime.ts";
 
 export const zigpollApiBaseUrl = "https://v1.zigpoll.com";
 
@@ -237,7 +237,7 @@ function createZigpollError(status: number, payload: unknown, phase: ZigpollPhas
 
 function createZigpollTransportError(error: unknown): ProviderRequestError {
   return new ProviderRequestError(
-    error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError") ? 504 : 502,
+    isAbortLikeError(error) ? 504 : 502,
     error instanceof Error ? `Zigpoll request failed: ${error.message}` : "Zigpoll request failed",
   );
 }

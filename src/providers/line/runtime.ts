@@ -1,7 +1,12 @@
 import type { LineActionName } from "./actions.ts";
 
 import { optionalRecord, optionalString } from "../../core/cast.ts";
-import { createProviderTimeout, ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
+import {
+  createProviderTimeout,
+  isAbortLikeError,
+  ProviderRequestError,
+  providerUserAgent,
+} from "../provider-runtime.ts";
 
 interface LineCredentialCheck {
   providerAccountId?: string;
@@ -165,7 +170,7 @@ async function requestLineObject(input: {
     if (error instanceof ProviderRequestError) {
       throw error;
     }
-    if (timeoutHandle.didTimeout() || isAbortError(error)) {
+    if (timeoutHandle.didTimeout() || isAbortLikeError(error)) {
       throw new ProviderRequestError(504, "LINE API request timed out");
     }
     throw new ProviderRequestError(
@@ -212,8 +217,4 @@ function extractLineErrorMessage(payload: unknown) {
   }
   const record = optionalRecord(payload);
   return optionalString(record?.message) ?? optionalString(record?.error);
-}
-
-function isAbortError(error: unknown) {
-  return error instanceof Error && error.name === "AbortError";
 }

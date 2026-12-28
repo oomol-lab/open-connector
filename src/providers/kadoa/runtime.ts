@@ -1,7 +1,12 @@
 import type { KadoaActionName } from "./actions.ts";
 
 import { optionalRecord, optionalString } from "../../core/cast.ts";
-import { createProviderTimeout, ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
+import {
+  createProviderTimeout,
+  isAbortLikeError,
+  ProviderRequestError,
+  providerUserAgent,
+} from "../provider-runtime.ts";
 
 interface KadoaCredentialCheck {
   providerAccountId?: string;
@@ -167,7 +172,7 @@ async function requestKadoaObject(input: {
       throw error;
     }
 
-    if (timeoutHandle.didTimeout() || isAbortError(error)) {
+    if (timeoutHandle.didTimeout() || isAbortLikeError(error)) {
       throw new ProviderRequestError(504, "Kadoa API request timed out");
     }
 
@@ -236,8 +241,4 @@ function extractKadoaErrorMessage(payload: unknown) {
     optionalString(record?.error) ??
     optionalString(optionalRecord(record?.error)?.message)
   );
-}
-
-function isAbortError(error: unknown) {
-  return error instanceof Error && error.name === "AbortError";
 }

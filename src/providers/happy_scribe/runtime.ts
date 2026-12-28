@@ -3,7 +3,12 @@ import type { ProviderActionHandlers } from "../provider-executors.ts";
 import { optionalBoolean, optionalInteger, optionalRecord, optionalString, recordOrEmpty } from "../../core/cast.ts";
 import { jsonObject } from "../../core/request.ts";
 import { getProviderActionHandler } from "../provider-executors.ts";
-import { createProviderTimeout, ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
+import {
+  createProviderTimeout,
+  isAbortLikeError,
+  ProviderRequestError,
+  providerUserAgent,
+} from "../provider-runtime.ts";
 
 interface ApiKeyProviderActionInput {
   apiKey: string;
@@ -246,7 +251,7 @@ async function requestHappyScribe(input: {
     return payload;
   } catch (error) {
     if (error instanceof ProviderRequestError) throw error;
-    if (timeout.didTimeout() || isAbortError(error)) {
+    if (timeout.didTimeout() || isAbortLikeError(error)) {
       throw new ProviderRequestError(504, "Happy Scribe request timed out");
     }
     throw new ProviderRequestError(
@@ -349,8 +354,4 @@ function readRequiredStringArray(value: unknown, fieldName: string) {
     throw new ProviderRequestError(400, `${fieldName} must be a non-empty string array`);
   }
   return value.map((entry) => readRequiredString(entry, fieldName));
-}
-
-function isAbortError(error: unknown) {
-  return error instanceof DOMException && error.name === "AbortError";
 }

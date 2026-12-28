@@ -4,7 +4,12 @@ import type { ProviderActionHandlers } from "../provider-executors.ts";
 import { compactObject, optionalRecord, optionalString, recordOrEmpty, stringArray } from "../../core/cast.ts";
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
-import { providerUserAgent, ProviderRequestError, defaultProviderRequestTimeoutMs } from "../provider-runtime.ts";
+import {
+  defaultProviderRequestTimeoutMs,
+  isAbortLikeError,
+  ProviderRequestError,
+  providerUserAgent,
+} from "../provider-runtime.ts";
 
 const service = "feathery";
 const featheryApiBaseUrl = "https://api.feathery.io";
@@ -338,7 +343,7 @@ async function requestFeatheryJson(input: FeatheryRequestInput, fetcher: typeof 
     assertFeatheryResponse(response, payload, input.mode);
     return payload;
   } catch (error) {
-    if (timeoutSignal.aborted && isAbortError(error)) {
+    if (timeoutSignal.aborted && isAbortLikeError(error)) {
       throw new ProviderRequestError(504, "Feathery request timed out");
     }
     if (error instanceof ProviderRequestError) {
@@ -460,11 +465,4 @@ function readRequiredTrimmedString(value: unknown, field: string): string {
   }
 
   return trimmed;
-}
-
-function isAbortError(error: unknown): boolean {
-  return (
-    (error instanceof DOMException && (error.name === "AbortError" || error.name === "TimeoutError")) ||
-    (error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError"))
-  );
 }

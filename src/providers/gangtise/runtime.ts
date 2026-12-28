@@ -1,9 +1,10 @@
 import { compactObject, optionalInteger, optionalRecord, optionalString } from "../../core/cast.ts";
 import {
+  defaultProviderRequestTimeoutMs,
+  isAbortLikeError,
+  providerInputError,
   ProviderRequestError,
   providerUserAgent,
-  providerInputError,
-  defaultProviderRequestTimeoutMs,
 } from "../provider-runtime.ts";
 
 export const gangtiseApiBaseUrl = "https://openapi.gangtise.com";
@@ -1009,7 +1010,7 @@ async function postGangtiseJson(input: {
     });
     payload = await readGangtisePayload(response);
   } catch (error) {
-    if (timeout.didTimeout || (error instanceof Error && error.name === "AbortError")) {
+    if (timeout.didTimeout || isAbortLikeError(error)) {
       throw new ProviderRequestError(504, "Gangtise request timed out", error);
     }
     throw new ProviderRequestError(

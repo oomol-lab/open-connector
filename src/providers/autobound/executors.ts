@@ -5,7 +5,7 @@ import { compactObject, optionalBoolean, optionalInteger, optionalRecord, option
 import { requireApiKeyCredential } from "../provider-credentials.ts";
 import { defineProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
-import { ProviderRequestError, providerUserAgent, setSearchParams } from "../provider-runtime.ts";
+import { isAbortLikeError, ProviderRequestError, providerUserAgent, setSearchParams } from "../provider-runtime.ts";
 
 const service = "autobound";
 const autoboundApiBaseUrl = "https://signals.autobound.ai";
@@ -221,7 +221,7 @@ async function requestAutoboundJson(input: AutoboundRequestInput): Promise<Recor
     });
   } catch (error) {
     throw new ProviderRequestError(
-      isAbortError(error) ? 504 : 502,
+      isAbortLikeError(error) ? 504 : 502,
       error instanceof Error ? `Autobound request failed: ${error.message}` : "Autobound request failed",
     );
   }
@@ -515,10 +515,6 @@ function stringifyQuery(input: Record<string, QueryValue>): Record<string, strin
   return Object.fromEntries(
     Object.entries(input).map(([key, value]) => [key, value === undefined ? undefined : String(value)]),
   );
-}
-
-function isAbortError(error: unknown): boolean {
-  return error instanceof DOMException && error.name === "AbortError";
 }
 
 export const proxy: ProviderProxyExecutor = defineProviderProxy({

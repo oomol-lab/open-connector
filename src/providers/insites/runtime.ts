@@ -1,7 +1,12 @@
 import type { InsitesActionName } from "./actions.ts";
 
 import { compactObject, requiredString } from "../../core/cast.ts";
-import { createProviderTimeout, ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
+import {
+  createProviderTimeout,
+  isAbortLikeError,
+  ProviderRequestError,
+  providerUserAgent,
+} from "../provider-runtime.ts";
 
 interface InsitesCredentialCheck {
   providerAccountId?: string;
@@ -176,7 +181,7 @@ async function requestInsites(input: {
     if (error instanceof ProviderRequestError) {
       throw error;
     }
-    if (timeout.didTimeout() || (error instanceof Error && error.name === "AbortError")) {
+    if (timeout.didTimeout() || isAbortLikeError(error)) {
       throw new ProviderRequestError(504, "Insites request timed out");
     }
     throw new ProviderRequestError(

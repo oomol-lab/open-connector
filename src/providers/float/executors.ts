@@ -5,7 +5,12 @@ import type { ApiKeyProviderContext } from "../provider-executors.ts";
 import { compactObject, optionalInteger, optionalNumber, optionalRecord, optionalString } from "../../core/cast.ts";
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
-import { providerUserAgent, ProviderRequestError, defaultProviderRequestTimeoutMs } from "../provider-runtime.ts";
+import {
+  defaultProviderRequestTimeoutMs,
+  isAbortLikeError,
+  ProviderRequestError,
+  providerUserAgent,
+} from "../provider-runtime.ts";
 
 const service = "float";
 const floatApiBaseUrl = "https://api.float.com/v3";
@@ -221,7 +226,7 @@ async function requestFloatJson(context: FloatActionContext, input: FloatRequest
     if (error instanceof ProviderRequestError) {
       throw error;
     }
-    if (timeoutSignal.aborted && isAbortError(error)) {
+    if (timeoutSignal.aborted && isAbortLikeError(error)) {
       throw new ProviderRequestError(504, "Float request timed out", error);
     }
 
@@ -432,8 +437,4 @@ function readOptionalNumber(value: unknown): number | null {
   }
 
   return optionalNumber(value) ?? null;
-}
-
-function isAbortError(error: unknown): boolean {
-  return error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError");
 }

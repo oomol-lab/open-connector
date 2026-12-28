@@ -20,10 +20,11 @@ import {
 } from "../provider-proxy.ts";
 import {
   createProviderFetch,
+  defaultProviderRequestTimeoutMs,
+  isAbortLikeError,
   ProviderRequestError,
   providerUserAgent,
   requiredInputString,
-  defaultProviderRequestTimeoutMs,
 } from "../provider-runtime.ts";
 
 const service = "feishu_custom_bot";
@@ -211,7 +212,7 @@ export const proxy: ProviderProxyExecutor = async (input, context) => {
       requestSignal.cleanup();
     }
   } catch (error) {
-    if (isAbortError(error)) {
+    if (isAbortLikeError(error)) {
       return toProviderProxyError(
         new ProviderRequestError(504, "Feishu custom bot request timed out"),
         "provider request failed",
@@ -336,7 +337,7 @@ async function requestFeishuCustomBot(input: {
     if (error instanceof ProviderRequestError) {
       throw error;
     }
-    if (isAbortError(error)) {
+    if (isAbortLikeError(error)) {
       throw new ProviderRequestError(504, "Feishu custom bot request timed out");
     }
     const message = error instanceof Error && error.message ? error.message : "unknown error";
@@ -538,8 +539,4 @@ function createFeishuCustomBotRequestSignal(parent?: AbortSignal): FeishuCustomB
       parent?.removeEventListener("abort", abortFromParent);
     },
   };
-}
-
-function isAbortError(error: unknown): boolean {
-  return error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError");
 }

@@ -5,8 +5,9 @@ import { Buffer } from "node:buffer";
 import { compactObject, optionalRecord, optionalString } from "../../core/cast.ts";
 import {
   createProviderTimeout,
-  providerUserAgent,
+  isAbortLikeError,
   ProviderRequestError,
+  providerUserAgent,
   requiredInputString,
 } from "../provider-runtime.ts";
 
@@ -189,7 +190,7 @@ async function request(options: {
     return payload;
   } catch (error) {
     if (error instanceof ProviderRequestError) throw error;
-    if (timeout.didTimeout() || (error instanceof DOMException && error.name === "AbortError")) {
+    if (timeout.didTimeout() || isAbortLikeError(error)) {
       throw new ProviderRequestError(504, `Formstack Documents ${options.operation} request timed out.`);
     }
     throw new ProviderRequestError(

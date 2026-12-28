@@ -11,10 +11,11 @@ import { compactObject, optionalBoolean, optionalInteger, optionalRecord, option
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
 import {
-  providerUserAgent,
-  ProviderRequestError,
-  providerInputError,
   defaultProviderRequestTimeoutMs,
+  isAbortLikeError,
+  providerInputError,
+  ProviderRequestError,
+  providerUserAgent,
 } from "../provider-runtime.ts";
 
 const service = "screenshot_fyi";
@@ -114,8 +115,8 @@ async function requestScreenshotFyiJson(input: {
       throw error;
     }
     throw new ProviderRequestError(
-      timeout.didTimeout || isAbortError(error) ? 504 : 502,
-      timeout.didTimeout || isAbortError(error)
+      timeout.didTimeout || isAbortLikeError(error) ? 504 : 502,
+      timeout.didTimeout || isAbortLikeError(error)
         ? "screenshot.fyi request timed out"
         : error instanceof Error
           ? `screenshot.fyi request failed: ${error.message}`
@@ -231,8 +232,4 @@ function createTimeoutSignal(
     },
   };
   return state;
-}
-
-function isAbortError(error: unknown): boolean {
-  return error instanceof Error && error.name === "AbortError";
 }

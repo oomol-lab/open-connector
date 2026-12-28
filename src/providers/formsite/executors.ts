@@ -11,10 +11,11 @@ import { requireApiKeyCredential } from "../provider-credentials.ts";
 import { defineProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
 import {
-  providerUserAgent,
-  ProviderRequestError,
-  providerInputError,
   defaultProviderRequestTimeoutMs,
+  isAbortLikeError,
+  providerInputError,
+  ProviderRequestError,
+  providerUserAgent,
 } from "../provider-runtime.ts";
 
 const service = "formsite";
@@ -321,7 +322,7 @@ async function formsiteFetch(context: FormsiteActionContext, input: FormsiteRequ
       signal,
     });
   } catch (error) {
-    if (timeoutSignal.aborted && isAbortError(error)) {
+    if (timeoutSignal.aborted && isAbortLikeError(error)) {
       throw new ProviderRequestError(504, `Formsite ${input.path} request timed out after 30 seconds`, error);
     }
     const message = error instanceof Error ? error.message : "Formsite request failed";
@@ -588,8 +589,4 @@ function requireResponseInteger(value: unknown, fieldName: string): number {
     return value;
   }
   throw new ProviderRequestError(502, `Formsite returned invalid ${fieldName}`, value);
-}
-
-function isAbortError(error: unknown): boolean {
-  return error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError");
 }

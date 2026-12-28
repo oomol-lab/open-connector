@@ -19,9 +19,10 @@ import {
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
 import {
+  defaultProviderRequestTimeoutMs,
+  isAbortLikeError,
   ProviderRequestError,
   providerUserAgent,
-  defaultProviderRequestTimeoutMs,
   withRetryAfterSeconds,
 } from "../provider-runtime.ts";
 
@@ -407,7 +408,7 @@ async function requestRocketReachJson(input: {
     }
     return payload;
   } catch (error) {
-    if (timedOut && error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError")) {
+    if (timedOut && isAbortLikeError(error)) {
       throw new ProviderRequestError(
         502,
         `rocket_reach ${input.path} request timed out after ${Math.ceil(defaultProviderRequestTimeoutMs / 1000)} seconds`,

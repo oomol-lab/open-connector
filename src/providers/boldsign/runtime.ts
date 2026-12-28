@@ -10,9 +10,10 @@ import {
   requiredString,
 } from "../../core/cast.ts";
 import {
+  createProviderTimeout,
+  isAbortLikeError,
   providerInputError,
   ProviderRequestError,
-  createProviderTimeout,
   providerUserAgent,
 } from "../provider-runtime.ts";
 
@@ -247,7 +248,7 @@ async function requestBoldSignJson(input: BoldSignRequestInput) {
     if (error instanceof ProviderRequestError) {
       throw error;
     }
-    if (timeout.didTimeout() || isAbortError(error)) {
+    if (timeout.didTimeout() || isAbortLikeError(error)) {
       throw boldSignError("provider_error", "BoldSign request timed out", 504);
     }
     throw boldSignError(
@@ -502,10 +503,6 @@ function readOptionalInputStringArray(value: unknown, fieldName: string) {
     throw boldSignError("invalid_input", `${fieldName} must contain strings`, 400);
   }
   return value.map(String);
-}
-
-function isAbortError(error: unknown) {
-  return error instanceof DOMException && error.name === "AbortError";
 }
 
 function boldSignError(code: string, message: string, status: number): ProviderRequestError {

@@ -12,7 +12,13 @@ import {
 import { requireApiKeyCredential } from "../provider-credentials.ts";
 import { defineProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
-import { providerInputError, ProviderRequestError, providerUserAgent, setSearchParams } from "../provider-runtime.ts";
+import {
+  isAbortLikeError,
+  providerInputError,
+  ProviderRequestError,
+  providerUserAgent,
+  setSearchParams,
+} from "../provider-runtime.ts";
 
 const service = "asin_data_api";
 const asinDataApiBaseUrl = "https://api.asindataapi.com";
@@ -238,7 +244,7 @@ async function requestAsinDataApiJson(input: {
     }
 
     throw new ProviderRequestError(
-      isAbortError(error) ? 504 : 502,
+      isAbortLikeError(error) ? 504 : 502,
       error instanceof Error ? `ASIN Data API request failed: ${error.message}` : "ASIN Data API request failed",
     );
   }
@@ -372,8 +378,4 @@ function compactStringObject(input: Record<string, string | undefined>): Record<
 
 function compactHeaders(input: Record<string, string | undefined>): Headers {
   return new Headers(compactObject(input) as Record<string, string>);
-}
-
-function isAbortError(error: unknown): boolean {
-  return error instanceof DOMException && error.name === "AbortError";
 }
