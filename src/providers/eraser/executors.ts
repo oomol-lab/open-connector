@@ -3,7 +3,12 @@ import type { CredentialValidators, ProviderExecutors, ProviderProxyExecutor } f
 import { compactObject } from "../../core/cast.ts";
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
-import { createProviderTimeout, ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
+import {
+  createProviderTimeout,
+  isAbortLikeError,
+  ProviderRequestError,
+  providerUserAgent,
+} from "../provider-runtime.ts";
 
 const service = "eraser";
 const eraserApiBaseUrl = "https://app.eraser.io/api";
@@ -194,7 +199,7 @@ async function requestEraser(input: EraserRequestInput) {
     if (error instanceof ProviderRequestError) {
       throw error;
     }
-    if (timeout.didTimeout() || (error instanceof Error && error.name === "AbortError")) {
+    if (timeout.didTimeout() || isAbortLikeError(error)) {
       throw new ProviderRequestError(504, "Eraser request timed out");
     }
     throw new ProviderRequestError(

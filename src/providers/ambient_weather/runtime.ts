@@ -2,7 +2,7 @@ import type { CredentialValidationResult } from "../../core/types.ts";
 import type { ProviderActionHandlers } from "../provider-executors.ts";
 
 import { compactObject, optionalInteger, optionalRecord, optionalString, requiredString } from "../../core/cast.ts";
-import { providerInputError, ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
+import { isAbortLikeError, providerInputError, ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
 
 export const ambientWeatherApiBaseUrl = "https://rt.ambientweather.net";
 
@@ -222,7 +222,7 @@ function createAmbientWeatherError(response: Response, payload: unknown, phase: 
 
 function createAmbientWeatherTransportError(error: unknown) {
   return new ProviderRequestError(
-    error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError") ? 504 : 502,
+    isAbortLikeError(error) ? 504 : 502,
     error instanceof Error ? `Ambient Weather request failed: ${error.message}` : "Ambient Weather request failed",
   );
 }

@@ -5,7 +5,7 @@ import { compactObject, optionalRawString, optionalRecord, optionalString } from
 import { requireApiKeyCredential } from "../provider-credentials.ts";
 import { defineProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
-import { ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
+import { isAbortLikeError, ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
 
 const service = "balldontlie_worldcup";
 const balldontlieWorldcupBaseUrl = "https://api.balldontlie.io/fifa/worldcup/v1";
@@ -210,7 +210,7 @@ async function balldontlieRequestJson(input: {
     });
   } catch (error) {
     throw new ProviderRequestError(
-      isAbortError(error) ? 504 : 502,
+      isAbortLikeError(error) ? 504 : 502,
       error instanceof Error ? `BALLDONTLIE request failed: ${error.message}` : "BALLDONTLIE request failed",
     );
   }
@@ -311,8 +311,4 @@ function readRequiredInteger(value: unknown, fieldName: string): number {
     throw new ProviderRequestError(400, `${fieldName} is required`);
   }
   return value;
-}
-
-function isAbortError(error: unknown): boolean {
-  return error instanceof Error && error.name === "AbortError";
 }

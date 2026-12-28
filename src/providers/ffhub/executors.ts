@@ -12,7 +12,12 @@ import {
 } from "../../core/cast.ts";
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
-import { providerUserAgent, ProviderRequestError, defaultProviderRequestTimeoutMs } from "../provider-runtime.ts";
+import {
+  defaultProviderRequestTimeoutMs,
+  isAbortLikeError,
+  ProviderRequestError,
+  providerUserAgent,
+} from "../provider-runtime.ts";
 
 const service = "ffhub";
 const ffhubApiBaseUrl = "https://api.ffhub.io/v1/";
@@ -160,7 +165,7 @@ async function requestFfhub(input: {
     if (error instanceof ProviderRequestError) {
       throw error;
     }
-    if (isAbortError(error)) {
+    if (isAbortLikeError(error)) {
       throw new ProviderRequestError(504, `ffhub ${input.path} request timed out after 30 seconds`);
     }
     throw new ProviderRequestError(
@@ -307,8 +312,4 @@ function createFfhubRequestSignal(parent?: AbortSignal): FfhubRequestSignal {
       parent?.removeEventListener("abort", abortFromParent);
     },
   };
-}
-
-function isAbortError(error: unknown): boolean {
-  return error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError");
 }

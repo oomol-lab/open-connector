@@ -12,10 +12,11 @@ import { optionalRecord, requiredString } from "../../core/cast.ts";
 import { assertPublicHttpUrl } from "../../core/request.ts";
 import { withMcpClient } from "../mcp-client.ts";
 import {
-  providerUserAgent,
-  ProviderRequestError,
-  toProviderExecutionError,
   defaultProviderRequestTimeoutMs,
+  isAbortLikeError,
+  ProviderRequestError,
+  providerUserAgent,
+  toProviderExecutionError,
 } from "../provider-runtime.ts";
 
 const wecomMcpHost = "qyapi.weixin.qq.com";
@@ -350,7 +351,7 @@ function mapWeComMcpError(error: unknown): ProviderRequestError {
   if (error instanceof ProtocolError) {
     return new ProviderRequestError(502, `WeCom MCP request failed: ${error.message}`, error);
   }
-  if (isAbortError(error)) {
+  if (isAbortLikeError(error)) {
     return new ProviderRequestError(504, "WeCom MCP request timed out", error);
   }
   return new ProviderRequestError(
@@ -381,8 +382,4 @@ function hashWeComRateLimitKey(credential: WeComCredential): string {
 
 export function toWeComExecutionError(error: unknown): ExecutionResult {
   return toProviderExecutionError(error, "WeCom MCP request failed");
-}
-
-function isAbortError(error: unknown): boolean {
-  return error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError");
 }

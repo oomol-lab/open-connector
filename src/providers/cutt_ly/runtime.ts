@@ -4,10 +4,11 @@ import type { ApiKeyProviderContext } from "../provider-executors.ts";
 
 import { compactObject, optionalBoolean, optionalRecord, optionalString } from "../../core/cast.ts";
 import {
-  providerUserAgent,
-  ProviderRequestError,
+  isAbortLikeError,
   providerInputError,
+  ProviderRequestError,
   providerResponseError,
+  providerUserAgent,
 } from "../provider-runtime.ts";
 
 export const cuttlyApiBaseUrl = "https://cutt.ly";
@@ -189,9 +190,7 @@ async function requestCuttlyJson(input: {
     const errorMessage = error instanceof Error ? error.message : "Unknown transport error";
     const normalizedMessage = errorMessage.toLowerCase();
     const isTimeout =
-      (error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError")) ||
-      normalizedMessage.includes("timeout") ||
-      normalizedMessage.includes("timed out");
+      isAbortLikeError(error) || normalizedMessage.includes("timeout") || normalizedMessage.includes("timed out");
     throw new ProviderRequestError(isTimeout ? 504 : 502, `Cuttly request failed: ${errorMessage}`);
   }
 

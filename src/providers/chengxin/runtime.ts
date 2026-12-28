@@ -6,7 +6,7 @@ import {
   optionalRecord as asOptionalObject,
   optionalString as asOptionalString,
 } from "../../core/cast.ts";
-import { ProviderRequestError, providerUserAgent, providerInputError } from "../provider-runtime.ts";
+import { isAbortLikeError, providerInputError, ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
 
 function requiredApiKey(input: { apiKey?: string }): string {
   if (input.apiKey?.trim()) return input.apiKey.trim();
@@ -182,7 +182,7 @@ async function requestChengxin(
       throw error;
     }
 
-    if (timeoutSignal.aborted || isAbortError(error)) {
+    if (timeoutSignal.aborted || isAbortLikeError(error)) {
       throw new ProviderRequestError(504, "Tongcheng Chengxin request timed out");
     }
 
@@ -830,10 +830,6 @@ function readMessage(value: unknown) {
 function numericStatus(code: string) {
   const status = Number(code);
   return Number.isInteger(status) && status >= 100 && status <= 599 ? status : 502;
-}
-
-function isAbortError(error: unknown) {
-  return error instanceof Error && error.name === "AbortError";
 }
 
 function hasControlCharacters(value: string) {

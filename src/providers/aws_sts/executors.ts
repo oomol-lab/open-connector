@@ -22,7 +22,7 @@ import {
   readProviderProxyResponse,
   toProviderProxyError,
 } from "../provider-proxy.ts";
-import { createProviderFetch, ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
+import { createProviderFetch, isAbortLikeError, ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
 
 const service = "aws_sts";
 const stsApiVersion = "2011-06-15";
@@ -257,7 +257,7 @@ async function assumeAwsRole(
     text = await response.text();
   } catch (error) {
     throw new ProviderRequestError(
-      isAbortError(error) ? 504 : 502,
+      isAbortLikeError(error) ? 504 : 502,
       error instanceof Error ? `aws_sts request failed: ${error.message}` : "aws_sts request failed",
     );
   }
@@ -587,8 +587,4 @@ function readStringArray(value: unknown): string[] | undefined {
   }
   const result = value.map((item) => optionalString(item)).filter((item): item is string => !!item);
   return result.length > 0 ? result : undefined;
-}
-
-function isAbortError(error: unknown): boolean {
-  return error instanceof DOMException && error.name === "AbortError";
 }

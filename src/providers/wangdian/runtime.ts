@@ -13,10 +13,11 @@ import { compactObject, optionalBoolean, optionalInteger, optionalRecord, option
 import { mapProviderActionSources } from "../provider-executors.ts";
 import {
   createProviderTimeout,
+  isAbortLikeError,
+  providerInputError,
   ProviderRequestError,
   providerUserAgent,
   toProviderExecutionError,
-  providerInputError,
 } from "../provider-runtime.ts";
 
 export const wangdianApiBaseUrl = "https://api.wangdian.cn/openapi2";
@@ -442,7 +443,7 @@ async function requestWangdian(input: WangdianRequest): Promise<Record<string, u
     return root;
   } catch (error) {
     if (error instanceof ProviderRequestError) throw error;
-    if (timeout.didTimeout() || (error instanceof Error && error.name === "AbortError")) {
+    if (timeout.didTimeout() || isAbortLikeError(error)) {
       throw new ProviderRequestError(504, "Wangdian request timed out", undefined, "provider_error");
     }
     throw new ProviderRequestError(

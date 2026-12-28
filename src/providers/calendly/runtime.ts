@@ -9,7 +9,12 @@ import {
   optionalRecord,
   optionalString,
 } from "../../core/cast.ts";
-import { providerUserAgent, ProviderRequestError, providerResponseError } from "../provider-runtime.ts";
+import {
+  isAbortLikeError,
+  ProviderRequestError,
+  providerResponseError,
+  providerUserAgent,
+} from "../provider-runtime.ts";
 
 type CalendlyActionContext = BearerProviderContext;
 
@@ -1045,15 +1050,11 @@ function createCalendlyTransportError(error: unknown, phase: "request" | "respon
   const message =
     error instanceof Error && error.message ? `Calendly ${phase} failed: ${error.message}` : `Calendly ${phase} failed`;
 
-  if (isAbortError(error)) {
+  if (isAbortLikeError(error)) {
     return new ProviderRequestError(504, message);
   }
 
   return providerResponseError(message);
-}
-
-function isAbortError(error: unknown) {
-  return error instanceof DOMException && error.name === "AbortError";
 }
 
 function readResourceObject(payload: Record<string, unknown>, label: string) {

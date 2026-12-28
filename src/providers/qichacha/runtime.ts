@@ -2,9 +2,10 @@ import { createHash } from "node:crypto";
 import { optionalInteger, optionalRecord, optionalString } from "../../core/cast.ts";
 import {
   createProviderTimeout,
-  providerUserAgent,
+  isAbortLikeError,
   ProviderRequestError,
   providerResponseError,
+  providerUserAgent,
 } from "../provider-runtime.ts";
 
 export const qichachaApiBaseUrl = "https://api.qichacha.com";
@@ -108,7 +109,7 @@ async function requestQichacha(input: QichachaRequestInput) {
     return record;
   } catch (error) {
     if (error instanceof ProviderRequestError) throw error;
-    if (timeoutHandle.didTimeout() || isAbortError(error)) {
+    if (timeoutHandle.didTimeout() || isAbortLikeError(error)) {
       throw new ProviderRequestError(504, "qichacha request timed out");
     }
     throw new ProviderRequestError(
@@ -218,8 +219,4 @@ function isRecord(value: Record<string, unknown> | undefined): value is Record<s
 
 function stringOrNull(value: unknown) {
   return optionalString(value) ?? null;
-}
-
-function isAbortError(error: unknown) {
-  return error instanceof DOMException && error.name == "AbortError";
 }

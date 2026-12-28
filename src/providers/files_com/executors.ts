@@ -20,13 +20,14 @@ import { requireApiKeyCredential } from "../provider-credentials.ts";
 import { defineProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
 import {
+  defaultProviderRequestTimeoutMs,
+  isAbortLikeError,
   providerFetch,
-  providerUserAgent,
   ProviderRequestError,
+  providerUserAgent,
   readProviderErrorTextBody,
   readProviderTextBody,
   requiredInputString,
-  defaultProviderRequestTimeoutMs,
 } from "../provider-runtime.ts";
 
 const service = "files_com";
@@ -248,7 +249,7 @@ async function downloadFilesComFile(
     if (error instanceof ProviderRequestError) {
       throw error;
     }
-    if (isAbortError(error)) {
+    if (isAbortLikeError(error)) {
       throw new ProviderRequestError(504, "Files.com request timed out");
     }
     throw error;
@@ -335,7 +336,7 @@ async function requestFilesComJson(input: FilesComRequestInput): Promise<unknown
     if (error instanceof ProviderRequestError) {
       throw error;
     }
-    if (isAbortError(error)) {
+    if (isAbortLikeError(error)) {
       throw new ProviderRequestError(504, "Files.com request timed out");
     }
     throw new ProviderRequestError(
@@ -454,8 +455,4 @@ function pickAccountLabel(payload: unknown): string | undefined {
 function composeFilesComRequestSignal(parent?: AbortSignal): AbortSignal {
   const timeout = AbortSignal.timeout(defaultProviderRequestTimeoutMs);
   return parent ? AbortSignal.any([parent, timeout]) : timeout;
-}
-
-function isAbortError(error: unknown): boolean {
-  return error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError");
 }

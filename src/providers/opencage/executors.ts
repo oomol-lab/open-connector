@@ -13,6 +13,7 @@ import { queryFlag } from "../../core/request.ts";
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
 import {
+  isAbortLikeError,
   ProviderRequestError,
   providerResponseError,
   providerUserAgent,
@@ -100,7 +101,7 @@ async function opencageRequest(
     });
   } catch (error) {
     throw new ProviderRequestError(
-      isAbortError(error) ? 504 : 502,
+      isAbortLikeError(error) ? 504 : 502,
       error instanceof Error ? `OpenCage request failed: ${error.message}` : "OpenCage request failed",
     );
   }
@@ -209,8 +210,4 @@ function readRequiredString(value: unknown, fieldName: string): string {
 function integerParam(value: unknown): string | undefined {
   const parsed = optionalInteger(value);
   return parsed === undefined ? undefined : String(parsed);
-}
-
-function isAbortError(error: unknown): boolean {
-  return error instanceof Error && error.name === "AbortError";
 }

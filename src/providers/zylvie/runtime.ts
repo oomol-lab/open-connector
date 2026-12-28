@@ -4,10 +4,11 @@ import { optionalRecord, optionalString, requiredString } from "../../core/cast.
 import { getProviderActionHandler } from "../provider-executors.ts";
 import {
   createProviderTimeout,
+  isAbortLikeError,
+  providerInputError,
   ProviderRequestError,
   providerUserAgent,
   requiredResponseRecord,
-  providerInputError,
 } from "../provider-runtime.ts";
 
 interface ZylvieCredentialCheck {
@@ -235,7 +236,7 @@ async function requestZylvieJson(input: {
     if (error instanceof ProviderRequestError) {
       throw error;
     }
-    if (timeoutHandle.didTimeout() || (error instanceof DOMException && error.name === "AbortError")) {
+    if (timeoutHandle.didTimeout() || isAbortLikeError(error)) {
       throw new ProviderRequestError(504, "Zylvie request timed out");
     }
     throw new ProviderRequestError(

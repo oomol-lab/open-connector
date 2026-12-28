@@ -23,11 +23,12 @@ import {
   toProviderProxyError,
 } from "../provider-proxy.ts";
 import {
+  defaultProviderRequestTimeoutMs,
+  isAbortLikeError,
   providerFetch,
   providerInputError,
   ProviderRequestError,
   providerUserAgent,
-  defaultProviderRequestTimeoutMs,
 } from "../provider-runtime.ts";
 
 const service = "flomo";
@@ -268,7 +269,7 @@ async function createFlomoMemo(input: {
     if (error instanceof ProviderRequestError) {
       throw error;
     }
-    if (timeoutSignal.aborted && isAbortError(error)) {
+    if (timeoutSignal.aborted && isAbortLikeError(error)) {
       throw new ProviderRequestError(504, "flomo webhook request timed out", error);
     }
 
@@ -322,7 +323,7 @@ async function requestFlomoProxy(
     if (error instanceof ProviderRequestError) {
       throw error;
     }
-    if (timeoutSignal.aborted && isAbortError(error)) {
+    if (timeoutSignal.aborted && isAbortLikeError(error)) {
       throw new ProviderRequestError(504, "flomo request timed out", error);
     }
     throw new ProviderRequestError(
@@ -529,8 +530,4 @@ function buildFlomoHttpErrorMessage(status: number, text: string): string {
   }
 
   return `flomo webhook request failed with HTTP ${status}: ${trimmed.slice(0, 200)}`;
-}
-
-function isAbortError(error: unknown): boolean {
-  return error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError");
 }

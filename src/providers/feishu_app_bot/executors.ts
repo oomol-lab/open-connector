@@ -48,11 +48,12 @@ import {
   toProviderProxyError,
 } from "../provider-proxy.ts";
 import {
+  defaultProviderRequestTimeoutMs,
+  isAbortLikeError,
   providerFetch,
   ProviderRequestError,
   providerUserAgent,
   requiredInputString,
-  defaultProviderRequestTimeoutMs,
 } from "../provider-runtime.ts";
 import { feishuAppBotActions } from "./actions.ts";
 import { feishuEvents } from "./trigger-on-event.ts";
@@ -334,7 +335,7 @@ export const proxy: ProviderProxyExecutor = async (input, context) => {
       requestSignal.cleanup();
     }
   } catch (error) {
-    if (isAbortError(error)) {
+    if (isAbortLikeError(error)) {
       return toProviderProxyError(
         new ProviderRequestError(504, "timed out while requesting Feishu"),
         "Feishu request failed",
@@ -1054,7 +1055,7 @@ async function feishuRequest<TData = Record<string, unknown>>(input: {
     if (error instanceof ProviderRequestError) {
       throw error;
     }
-    if (isAbortError(error)) {
+    if (isAbortLikeError(error)) {
       throw new ProviderRequestError(504, "timed out while requesting Feishu");
     }
     throw new ProviderRequestError(502, error instanceof Error ? error.message : "Feishu request failed");
@@ -1115,7 +1116,7 @@ async function feishuRawRequest(input: {
     if (error instanceof ProviderRequestError) {
       throw error;
     }
-    if (isAbortError(error)) {
+    if (isAbortLikeError(error)) {
       throw new ProviderRequestError(504, "timed out while downloading Feishu media");
     }
     throw new ProviderRequestError(502, error instanceof Error ? error.message : "Feishu media download failed", error);
@@ -1204,7 +1205,7 @@ async function uploadFeishuMediaTransitFile(input: {
     if (error instanceof ProviderRequestError) {
       throw error;
     }
-    if (isAbortError(error)) {
+    if (isAbortLikeError(error)) {
       throw new ProviderRequestError(504, "timed out while storing Feishu media");
     }
     throw new ProviderRequestError(
@@ -1355,7 +1356,7 @@ async function resolveFeishuUploadSource(input: {
     if (error instanceof ProviderRequestError) {
       throw error;
     }
-    if (isAbortError(error)) {
+    if (isAbortLikeError(error)) {
       throw new ProviderRequestError(504, `timed out while fetching Feishu ${input.sourceKind} source`);
     }
     throw new ProviderRequestError(
@@ -1450,10 +1451,6 @@ function createFeishuRequestSignal(parent?: AbortSignal): FeishuRequestSignal {
       parent?.removeEventListener("abort", abortFromParent);
     },
   };
-}
-
-function isAbortError(error: unknown): boolean {
-  return error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError");
 }
 
 export const triggers: readonly (IntegrationDefinition | PollDefinition)[] = [...feishuEvents];

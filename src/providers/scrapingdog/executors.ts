@@ -17,7 +17,7 @@ import {
 } from "../../core/cast.ts";
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
-import { providerInputError, providerUserAgent, ProviderRequestError } from "../provider-runtime.ts";
+import { isAbortLikeError, providerInputError, ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
 
 const service = "scrapingdog";
 const scrapingdogBaseUrl = "https://api.scrapingdog.com";
@@ -228,7 +228,7 @@ async function requestScrapingdogRaw(
     });
   } catch (error) {
     throw new ProviderRequestError(
-      isTimeoutNetworkError(error) ? 504 : 502,
+      isAbortLikeError(error) ? 504 : 502,
       error instanceof Error ? `Scrapingdog request failed: ${error.message}` : "Scrapingdog request failed",
     );
   }
@@ -291,8 +291,4 @@ function optionalBooleanAsInteger(value: unknown): number | undefined {
 
 function ensureTrailingSlash(url: string): string {
   return url.endsWith("/") ? url : `${url}/`;
-}
-
-function isTimeoutNetworkError(error: unknown): boolean {
-  return error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError");
 }

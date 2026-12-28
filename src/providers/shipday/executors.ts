@@ -4,7 +4,7 @@ import type { ProviderActionHandlers } from "../provider-executors.ts";
 import { optionalRecord, optionalString } from "../../core/cast.ts";
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
-import { providerUserAgent, ProviderRequestError } from "../provider-runtime.ts";
+import { isAbortLikeError, ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
 
 const service = "shipday";
 const shipdayBaseUrl = "https://api.shipday.com";
@@ -199,7 +199,7 @@ async function shipdayRequest(
     });
   } catch (error) {
     throw new ProviderRequestError(
-      isAbortError(error) ? 504 : 502,
+      isAbortLikeError(error) ? 504 : 502,
       error instanceof Error ? error.message : "shipday request failed",
     );
   }
@@ -314,10 +314,6 @@ function readFirstCarrierName(payload: unknown): string | undefined {
     return undefined;
   }
   return optionalString(optionalRecord(payload[0])?.name);
-}
-
-function isAbortError(error: unknown): boolean {
-  return error instanceof Error && error.name === "AbortError";
 }
 
 function compactDefined(input: Record<string, unknown>): Record<string, unknown> {

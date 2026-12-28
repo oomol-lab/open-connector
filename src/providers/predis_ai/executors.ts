@@ -7,11 +7,12 @@ import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
 import {
   createProviderTimeout,
-  providerUserAgent,
-  ProviderRequestError,
-  readProviderTextBody,
+  isAbortLikeError,
   providerInputError,
+  ProviderRequestError,
   providerResponseError,
+  providerUserAgent,
+  readProviderTextBody,
 } from "../provider-runtime.ts";
 
 const service = "predis_ai";
@@ -169,7 +170,7 @@ async function requestPredisAi(input: PredisAiRequest): Promise<{ payload: unkno
     if (error instanceof ProviderRequestError) {
       throw error;
     }
-    if (timeout.didTimeout() || isAbortError(error)) {
+    if (timeout.didTimeout() || isAbortLikeError(error)) {
       throw new ProviderRequestError(504, "Predis.ai request timed out");
     }
     throw new ProviderRequestError(
@@ -355,10 +356,6 @@ function countWords(value: string): number {
     }
   }
   return count;
-}
-
-function isAbortError(error: unknown): boolean {
-  return error instanceof DOMException && error.name === "AbortError";
 }
 
 function requiredPredisAiString(value: unknown, fieldName: string): string {

@@ -4,10 +4,11 @@ import type { ApiKeyProviderContext } from "../provider-executors.ts";
 import { optionalBoolean, optionalInteger, optionalNumber, optionalRecord, optionalString } from "../../core/cast.ts";
 import {
   createProviderTimeout,
+  isAbortLikeError,
+  providerInputError,
   ProviderRequestError,
   providerUserAgent,
   requiredResponseRecord,
-  providerInputError,
 } from "../provider-runtime.ts";
 
 export const screenshotbaseApiBaseUrl = "https://api.screenshotbase.com";
@@ -134,7 +135,7 @@ async function requestScreenshotbaseJson(input: ScreenshotbaseRequestInput) {
     if (error instanceof ProviderRequestError) {
       throw error;
     }
-    if (timeoutHandle.didTimeout() || isAbortError(error)) {
+    if (timeoutHandle.didTimeout() || isAbortLikeError(error)) {
       throw new ProviderRequestError(504, "screenshotbase request timed out");
     }
     throw new ProviderRequestError(
@@ -222,8 +223,4 @@ function extractErrorMessage(payload: unknown) {
   const object = optionalRecord(payload);
   const error = optionalRecord(object?.error);
   return optionalString(object?.message) ?? optionalString(error?.message);
-}
-
-function isAbortError(error: unknown) {
-  return error instanceof DOMException && error.name === "AbortError";
 }

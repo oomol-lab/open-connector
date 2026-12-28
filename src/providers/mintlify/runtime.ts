@@ -1,10 +1,11 @@
 import { optionalRecord, optionalString } from "../../core/cast.ts";
 import {
   createProviderTimeout,
-  ProviderRequestError,
-  providerUserAgent,
+  isAbortLikeError,
   providerInputError,
+  ProviderRequestError,
   providerResponseError,
+  providerUserAgent,
 } from "../provider-runtime.ts";
 
 const mintlifyApiBaseUrl = "https://api.mintlify.com/v1";
@@ -96,7 +97,7 @@ async function requestMintlifyJson(input: {
     if (error instanceof ProviderRequestError) {
       throw error;
     }
-    if (timeoutHandle.didTimeout() || isAbortError(error)) {
+    if (timeoutHandle.didTimeout() || isAbortLikeError(error)) {
       throw new ProviderRequestError(504, "Mintlify request timed out");
     }
     throw new ProviderRequestError(
@@ -139,8 +140,4 @@ function createMintlifyError(response: Response, payload: unknown, phase: Mintli
     return providerInputError(message);
   }
   return providerResponseError(message);
-}
-
-function isAbortError(error: unknown) {
-  return error instanceof Error && error.name === "AbortError";
 }

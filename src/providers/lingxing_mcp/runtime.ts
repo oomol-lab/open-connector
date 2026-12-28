@@ -12,10 +12,11 @@ import { optionalNumber, optionalRecord, optionalString, requiredString } from "
 import { assertPublicHttpUrl } from "../../core/request.ts";
 import { withMcpClient } from "../mcp-client.ts";
 import {
-  providerUserAgent,
-  ProviderRequestError,
-  toProviderExecutionError,
   defaultProviderRequestTimeoutMs,
+  isAbortLikeError,
+  ProviderRequestError,
+  providerUserAgent,
+  toProviderExecutionError,
 } from "../provider-runtime.ts";
 
 const lingxingMcpHost = "openmcp.lingxing.com";
@@ -385,7 +386,7 @@ function mapLingxingMcpError(error: unknown): ProviderRequestError {
   if (error instanceof ProtocolError) {
     return new ProviderRequestError(502, `Lingxing MCP request failed: ${error.message}`, error);
   }
-  if (isAbortError(error)) {
+  if (isAbortLikeError(error)) {
     return new ProviderRequestError(504, "Lingxing MCP request timed out", error);
   }
   return new ProviderRequestError(
@@ -409,8 +410,4 @@ function hashLingxingRateLimitKey(credential: LingxingCredential): string {
 
 export function toLingxingExecutionError(error: unknown): ExecutionResult {
   return toProviderExecutionError(error, "Lingxing MCP request failed");
-}
-
-function isAbortError(error: unknown): boolean {
-  return error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError");
 }

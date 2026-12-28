@@ -6,7 +6,7 @@ import { compactObject, objectArray, optionalRecord, optionalString, requiredRec
 import { requireApiKeyCredential } from "../provider-credentials.ts";
 import { defineProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
-import { ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
+import { isAbortLikeError, ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
 
 const service = "ashby";
 const ashbyApiBaseUrl = "https://api.ashbyhq.com";
@@ -156,7 +156,7 @@ async function requestAshbyJson(input: {
     });
   } catch (error) {
     throw new ProviderRequestError(
-      isAbortError(error) ? 504 : 502,
+      isAbortLikeError(error) ? 504 : 502,
       error instanceof Error ? `Ashby request failed: ${error.message}` : "Ashby request failed",
     );
   }
@@ -298,8 +298,4 @@ function normalizeStringList(value: unknown): string[] {
 
 function createAshbyAuthorization(apiKey: string): string {
   return `Basic ${Buffer.from(`${apiKey}:`, "utf8").toString("base64")}`;
-}
-
-function isAbortError(error: unknown): boolean {
-  return error instanceof DOMException && error.name === "AbortError";
 }

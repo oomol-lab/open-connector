@@ -4,7 +4,7 @@ import type { ProviderActionHandlers } from "../provider-executors.ts";
 import { optionalInteger, optionalRecord, optionalString } from "../../core/cast.ts";
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
-import { ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
+import { isAbortLikeError, ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
 
 const service = "ship_station";
 const shipStationBaseUrl = "https://api.shipstation.com";
@@ -158,7 +158,7 @@ async function shipStationRequest(
     });
   } catch (error) {
     throw new ProviderRequestError(
-      isAbortError(error) ? 504 : 502,
+      isAbortLikeError(error) ? 504 : 502,
       error instanceof Error ? error.message : "ship_station request failed",
     );
   }
@@ -335,10 +335,6 @@ function readObject(value: unknown, message = "ship_station response item was no
     throw new ProviderRequestError(502, message);
   }
   return object;
-}
-
-function isAbortError(error: unknown): boolean {
-  return error instanceof Error && error.name === "AbortError";
 }
 
 export const proxy: ProviderProxyExecutor = defineProviderProxy({

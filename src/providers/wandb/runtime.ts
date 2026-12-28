@@ -11,7 +11,7 @@ import { optionalRecord, optionalString } from "../../core/cast.ts";
 import { assertPublicHttpUrl, isPrivateNetworkAccessAllowed } from "../../core/request.ts";
 import { withMcpClient } from "../mcp-client.ts";
 import { mapProviderActionSources } from "../provider-executors.ts";
-import { providerUserAgent, ProviderRequestError } from "../provider-runtime.ts";
+import { isAbortLikeError, ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
 
 interface WandbMcpContext {
   endpoint: URL;
@@ -281,7 +281,7 @@ function mapWandbMcpError(error: unknown): ProviderRequestError {
   if (error instanceof ProtocolError) {
     return new ProviderRequestError(502, `W&B MCP request failed: ${error.message}`, error);
   }
-  if (isAbortError(error)) {
+  if (isAbortLikeError(error)) {
     return new ProviderRequestError(504, "W&B MCP request timed out", error);
   }
   return new ProviderRequestError(
@@ -289,8 +289,4 @@ function mapWandbMcpError(error: unknown): ProviderRequestError {
     error instanceof Error ? `W&B MCP request failed: ${error.message}` : "W&B MCP request failed",
     error,
   );
-}
-
-function isAbortError(error: unknown): boolean {
-  return error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError");
 }

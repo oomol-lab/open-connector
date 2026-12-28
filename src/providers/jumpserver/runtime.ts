@@ -10,7 +10,7 @@ import { requiredString } from "../../core/cast.ts";
 import { assertPublicHttpUrl, isPrivateNetworkAccessAllowed } from "../../core/request.ts";
 import { withMcpClient } from "../mcp-client.ts";
 import { mapProviderActionNames } from "../provider-executors.ts";
-import { providerInputError, providerUserAgent, ProviderRequestError } from "../provider-runtime.ts";
+import { isAbortLikeError, providerInputError, ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
 import { jumpServerMcpToolNames } from "./actions.ts";
 
 type JumpServerActionHandler = (input: Record<string, unknown>, context: JumpServerMcpContext) => Promise<unknown>;
@@ -195,7 +195,7 @@ function mapJumpServerMcpError(error: unknown): ProviderRequestError {
   if (error instanceof ProtocolError) {
     return new ProviderRequestError(502, `JumpServer MCP request failed: ${error.message}`, error);
   }
-  if (isAbortError(error)) {
+  if (isAbortLikeError(error)) {
     return new ProviderRequestError(504, "JumpServer MCP request timed out", error);
   }
   return new ProviderRequestError(
@@ -203,8 +203,4 @@ function mapJumpServerMcpError(error: unknown): ProviderRequestError {
     error instanceof Error ? `JumpServer MCP request failed: ${error.message}` : "JumpServer MCP request failed",
     error,
   );
-}
-
-function isAbortError(error: unknown): boolean {
-  return error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError");
 }
