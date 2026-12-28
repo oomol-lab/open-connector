@@ -6,8 +6,13 @@ import { optionalRecord, optionalString } from "../../core/cast.ts";
 import { requireApiKeyCredential } from "../provider-credentials.ts";
 import { defineProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
-import { providerInputError } from "../provider-runtime.ts";
-import { ProviderRequestError, requiredResponseRecord, runProviderRequest } from "../provider-runtime.ts";
+import {
+  ProviderRequestError,
+  providerInputError,
+  readProviderErrorBody,
+  requiredResponseRecord,
+  runProviderRequest,
+} from "../provider-runtime.ts";
 import actions from "./actions.ts";
 const baseUrl = "https://www.planyo.com/rest/";
 function authenticate(url: URL, apiKey: string, hashKey: string | undefined) {
@@ -47,11 +52,22 @@ async function request(
     url.searchParams.set("method", method);
     authenticate(url, apiKey, hashKey);
     const response = await fetcher(url, { headers: { accept: "application/json" }, signal });
+    if (!response.ok) {
+      const body = await readProviderErrorBody(response, "Planyo", signal);
+      const payload = optionalRecord(body);
+      const message = optionalString(payload?.response_message) ?? optionalString(body) ?? "Invalid API response";
+      throw new ProviderRequestError(
+        response.status,
+        `Planyo ${String(payload?.response_code ?? response.status)}: ${message}`,
+        undefined,
+        "provider_error",
+      );
+    }
     const payload = optionalRecord(await response.json());
-    if (!response.ok || payload?.response_code !== 0) {
+    if (payload?.response_code !== 0) {
       const message = optionalString(payload?.response_message) ?? "Invalid API response";
       throw new ProviderRequestError(
-        response.ok ? 502 : response.status,
+        502,
         `Planyo ${String(payload?.response_code ?? response.status)}: ${message}`,
         undefined,
         "provider_error",
@@ -105,13 +121,14 @@ export const executors: ProviderExecutors = defineProviderExecutors({
   },
 });
 export const credentialValidators: CredentialValidators = {
-  async apiKey(input, { fetcher }) {
+  async apiKey(input, { fetcher, signal }) {
     const data = await request(
       "get_site_info",
       { site_id: input.values.siteId || undefined },
       input.apiKey,
       input.values.hashKey,
       fetcher,
+      signal,
     );
     return { profile: { displayName: optionalString(data.name) ?? "Planyo API Key" }, metadata: {} };
   },
