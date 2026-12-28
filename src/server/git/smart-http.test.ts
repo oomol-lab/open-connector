@@ -30,7 +30,9 @@ describe("Git Smart HTTP", () => {
         expect(headers.has("cookie")).toBe(false);
         expect(headers.get("authorization")).toBe("Basic upstream");
         expect(headers.get("git-protocol")).toBe("version=2");
-        return new Response("0000", { headers: { "content-type": advertisement, "set-cookie": "secret" } });
+        return new Response("0000", {
+          headers: { "content-type": advertisement.toUpperCase(), "set-cookie": "secret" },
+        });
       }),
     );
     expect(response.headers.get("set-cookie")).toBeNull();
@@ -74,6 +76,36 @@ describe("Git Smart HTTP", () => {
     expect(response.headers.has("location")).toBe(false);
     expect(response.headers.has("www-authenticate")).toBe(false);
     expect(response.body).toBeNull();
+  });
+
+  it.each(["forbidden", "throw"])("cancels an unread push when the upstream fails (%s)", async (failure) => {
+    const cancel = vi.fn();
+    const init: RequestInit & { duplex: "half" } = {
+      method: "POST",
+      headers: { "content-type": "Application/X-Git-Receive-Pack-Request" },
+      duplex: "half",
+      body: new ReadableStream({
+        start(controller) {
+          controller.enqueue(new Uint8Array(1));
+        },
+        cancel,
+      }),
+    };
+    const request = new Request(base + "/git-receive-pack", init);
+    const git = parseGitRequest(request, repository + ".git", "git-receive-pack");
+    const error = new Error("Upstream unavailable");
+    const result = forwardGit(
+      request,
+      git,
+      remote(async () => {
+        if (failure === "throw") throw error;
+        return new Response(null, { status: 403 });
+      }),
+    );
+    if (failure === "throw") await expect(result).rejects.toBe(error);
+    else expect((await result).status).toBe(403);
+    await vi.waitFor(() => expect(request.body?.locked).toBe(false));
+    expect(cancel).toHaveBeenCalledOnce();
   });
 
   it.each(["disconnect", "idle", "cancel"])("cancels an open upstream stream on %s", async (reason) => {

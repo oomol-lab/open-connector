@@ -50,7 +50,7 @@ export function createGitRoutes(options: GitOptions, getPolicy: PolicySnapshotPr
         });
         try {
           const remote = await provider.resolve(repository, { getCredential: target.getCredential, signal });
-          return await forwardGit(request, git, remote, ({ uploadedBytes, downloadedBytes, elapsedMs, aborted }) => {
+          return await forwardGit(request, git, remote, (metrics) => {
             options.logger?.info(
               {
                 service,
@@ -58,17 +58,25 @@ export function createGitRoutes(options: GitOptions, getPolicy: PolicySnapshotPr
                 repository,
                 access,
                 discovery,
-                uploadedBytes,
-                downloadedBytes,
-                elapsedMs,
-                aborted,
+                upstreamStatus: metrics.upstreamStatus,
+                upstreamContentType: metrics.upstreamContentType,
+                uploadedBytes: metrics.uploadedBytes,
+                downloadedBytes: metrics.downloadedBytes,
+                elapsedMs: metrics.elapsedMs,
+                aborted: metrics.aborted,
               },
               "Git transfer ended",
             );
           });
         } catch (error) {
           if (error instanceof ProviderDispatchRequestError) throw error;
-          if (error instanceof ProviderRequestError) return new Response(null, { status: error.status });
+          if (error instanceof ProviderRequestError) {
+            options.logger?.warn(
+              { service, connectionId, repository, status: error.status },
+              "Git provider request failed",
+            );
+            return new Response(null, { status: error.status });
+          }
           throw error;
         }
       });
