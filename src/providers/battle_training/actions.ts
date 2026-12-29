@@ -464,9 +464,9 @@ export const battleTrainingActions: ActionDefinition[] = [
           description: "Maximum match sets to return (the API default is 12).",
         }),
         min: s.integer({
-          minimum: 0,
+          minimum: 1,
           maximum: 100,
-          description: "Minimum cool score, 0-100 (the API default is 25).",
+          description: "Minimum cool score, 1-100 (the API default is 25; 0 is treated as unset).",
         }),
       },
       { optional: ["ladder", "days", "limit", "min"], additionalProperties: false },

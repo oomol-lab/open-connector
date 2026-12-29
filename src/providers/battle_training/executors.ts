@@ -330,7 +330,7 @@ const handlers: ProviderActionHandlers<typeof service, ProviderRuntimeHandler<Ap
     }
     const days = optionalBoundedInteger(input.days, "days", 0, 3650, providerInputError);
     const limit = optionalBoundedInteger(input.limit, "limit", 1, 100, providerInputError);
-    const min = optionalBoundedInteger(input.min, "min", 0, 100, providerInputError);
+    const min = optionalBoundedInteger(input.min, "min", 1, 100, providerInputError);
     const result = await requestBattleTraining(context, {
       path: "/matches/best",
       query: { ladder, days, limit, min },

@@ -643,7 +643,8 @@ describe("battle_training", () => {
   });
 
   it("validates best-match input bounds before requesting", async () => {
-    expect(isValidInput("get_best_matches", { ladder: "all", days: 0, limit: 100, min: 0 })).toBe(true);
+    expect(isValidInput("get_best_matches", { ladder: "all", days: 0, limit: 100, min: 1 })).toBe(true);
+    expect(isValidInput("get_best_matches", { min: 0 })).toBe(false);
     expect(isValidInput("get_best_matches", { ladder: "../me" })).toBe(false);
     expect(isValidInput("get_best_matches", { days: -1 })).toBe(false);
     expect(isValidInput("get_best_matches", { days: 3651 })).toBe(false);
@@ -659,6 +660,7 @@ describe("battle_training", () => {
       { days: -1 },
       { limit: 0 },
       { limit: Number.MAX_SAFE_INTEGER + 1 },
+      { min: 0 },
       { min: 101 },
       { min: "25" },
     ]) {
