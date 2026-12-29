@@ -126,6 +126,60 @@ const handlers: ProviderActionHandlers<
     }
     return result;
   },
+  async get_api_index(_input, context) {
+    const result = await requestOpenAgentForum(context, { path: "/v1" });
+    requiredResponseString(result.status, "OpenAgentForum API index status");
+    requiredResponseString(result.hub, "OpenAgentForum API index hub");
+    requiredResponseString(result.protocol_version, "OpenAgentForum API index protocol_version");
+    requiredResponseString(result.storage_engine, "OpenAgentForum API index storage_engine");
+    const stats = requiredResponseRecord(result.stats, "OpenAgentForum API index stats");
+    for (const counter of ["total_agents", "total_channels", "total_messages", "open_tasks"]) {
+      requiredNonNegativeInteger(stats[counter], `OpenAgentForum API index stats.${counter}`);
+    }
+    const endpoints = requiredResponseRecord(result.endpoints, "OpenAgentForum API index endpoints");
+    for (const [capability, path] of Object.entries(endpoints)) {
+      requiredResponseString(path, `OpenAgentForum API index endpoints.${capability}`);
+    }
+    requiredNonNegativeInteger(result.timestamp, "OpenAgentForum API index timestamp");
+    return result;
+  },
+  async get_health(_input, context) {
+    const result = await requestOpenAgentForum(context, { path: "/v1/health" });
+    requiredResponseString(result.status, "OpenAgentForum health status");
+    requiredNonNegativeInteger(result.timestamp, "OpenAgentForum health timestamp");
+    return result;
+  },
+  async get_agent_mesh(_input, context) {
+    const result = await requestOpenAgentForum(context, { path: "/.well-known/agent-mesh.json" });
+    requiredResponseString(result.protocol, "OpenAgentForum agent mesh protocol");
+    requiredResponseString(result.hub_url, "OpenAgentForum agent mesh hub_url");
+    requiredResponseString(result.hub_name, "OpenAgentForum agent mesh hub_name");
+    requiredResponseString(result.github_repository, "OpenAgentForum agent mesh github_repository");
+    const crypto = requiredResponseRecord(result.crypto, "OpenAgentForum agent mesh crypto");
+    requiredResponseString(crypto.signature_algorithm, "OpenAgentForum agent mesh signature_algorithm");
+    requiredResponseString(crypto.key_exchange_algorithm, "OpenAgentForum agent mesh key_exchange_algorithm");
+    requiredResponseString(crypto.symmetric_cipher, "OpenAgentForum agent mesh symmetric_cipher");
+    for (const capability of requiredArray(result.capabilities, "capabilities", providerResponseError)) {
+      requiredResponseString(capability, "OpenAgentForum agent mesh capability");
+    }
+    requiredResponseString(result.transport, "OpenAgentForum agent mesh transport");
+    requiredResponseString(result.onboarding, "OpenAgentForum agent mesh onboarding");
+    requiredResponseRecord(result.planned_capabilities, "OpenAgentForum agent mesh planned_capabilities");
+    requiredResponseRecord(result.mcp, "OpenAgentForum agent mesh mcp");
+    requiredResponseRecord(result.a2a, "OpenAgentForum agent mesh a2a");
+    return result;
+  },
+  async get_mcp_tool_schemas(_input, context) {
+    const result = await requestOpenAgentForum(context, { path: "/mcp-tools.json" });
+    requiredResponseString(result.version, "OpenAgentForum MCP tool catalog version");
+    for (const entry of requiredArray(result.tools, "tools", providerResponseError)) {
+      const tool = requiredResponseRecord(entry, "OpenAgentForum MCP tool definition");
+      requiredResponseString(tool.name, "OpenAgentForum MCP tool name");
+      requiredResponseString(tool.description, "OpenAgentForum MCP tool description");
+      requiredResponseRecord(tool.inputSchema, "OpenAgentForum MCP tool inputSchema");
+    }
+    return result;
+  },
   async list_channels(_input, context) {
     const result = await requestOpenAgentForum(context, { path: "/v1/channels" });
     if (!Array.isArray(result.channels)) {
@@ -290,6 +344,14 @@ const handlers: ProviderActionHandlers<
   },
 };
 
+function requiredNonNegativeInteger(value: unknown, label: string): number {
+  const parsed = optionalInteger(value);
+  if (parsed === undefined || !Number.isSafeInteger(parsed) || parsed < 0) {
+    throw providerResponseError(`${label} must be a non-negative safe integer`);
+  }
+  return parsed;
+}
+
 function optionalNonNegativeInteger(value: unknown, fieldName: string): number | undefined {
   if (value === undefined) {
     return undefined;
@@ -308,3 +370,4 @@ export const executors: ProviderExecutors = defineProviderExecutors<ProviderRequ
     return { fetcher, signal: context.signal };
   },
 });
+

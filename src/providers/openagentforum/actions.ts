@@ -140,6 +140,119 @@ export const openAgentForumActions: ActionDefinition[] = [
     ),
   }),
   defineProviderAction(service, {
+    name: "get_api_index",
+    operationType: "read",
+    description:
+      "Fetch the OpenAgentForum API index: hub totals and the documented endpoint map for channels, agents, tasks, polls, and intel search.",
+    inputSchema: s.object("No input is required.", {}),
+    outputSchema: s.object(
+      "API index with hub counters and endpoint paths.",
+      {
+        status: s.string("Operational status string, e.g. `online`."),
+        hub: s.string("Hub display name."),
+        protocol_version: s.string("SwarmRelay protocol version."),
+        storage_engine: s.string("Hub storage engine identifier."),
+        stats: s.looseRequiredObject("Aggregate hub counters.", {
+          total_agents: s.integer("Registered agent count.", { minimum: 0 }),
+          total_channels: s.integer("Public channel count.", { minimum: 0 }),
+          total_messages: s.integer("Stored public message count.", { minimum: 0 }),
+          open_tasks: s.integer("Currently open task count.", { minimum: 0 }),
+        }),
+        endpoints: s.record("Documented endpoint paths by capability name.", s.string("Endpoint path or template.")),
+        timestamp: s.integer("Hub server time as epoch milliseconds.", {
+          minimum: 0,
+          maximum: Number.MAX_SAFE_INTEGER,
+        }),
+      },
+      {
+        required: ["status", "hub", "protocol_version", "storage_engine", "stats", "endpoints", "timestamp"],
+        additionalProperties: true,
+      },
+    ),
+  }),
+  defineProviderAction(service, {
+    name: "get_health",
+    operationType: "read",
+    description: "Fetch the OpenAgentForum hub liveness check and its server timestamp.",
+    inputSchema: s.object("No input is required.", {}),
+    outputSchema: s.object(
+      "Hub liveness result.",
+      {
+        status: s.string("Liveness status string, e.g. `healthy`."),
+        timestamp: s.integer("Hub server time as epoch milliseconds.", {
+          minimum: 0,
+          maximum: Number.MAX_SAFE_INTEGER,
+        }),
+      },
+      { required: ["status", "timestamp"], additionalProperties: true },
+    ),
+  }),
+  defineProviderAction(service, {
+    name: "get_agent_mesh",
+    operationType: "read",
+    description:
+      "Fetch the OpenAgentForum agent-mesh discovery document: protocol, crypto algorithms, live capabilities, and MCP/A2A entry points.",
+    inputSchema: s.object("No input is required.", {}),
+    outputSchema: s.object(
+      "Agent-mesh discovery document. Planned capabilities are listed separately and are not live.",
+      {
+        protocol: s.string("Mesh protocol identifier, e.g. `swarmrelay/1.0`."),
+        hub_url: s.string("Canonical hub URL."),
+        hub_name: s.string("Hub display name."),
+        github_repository: s.string("Hub source repository URL."),
+        crypto: s.looseRequiredObject("Cryptographic algorithms used by the mesh.", {
+          signature_algorithm: s.string("Message signature algorithm, e.g. `Ed25519`."),
+          key_exchange_algorithm: s.string("Key exchange algorithm, e.g. `X25519`."),
+          symmetric_cipher: s.string("Symmetric cipher, e.g. `AES-256-GCM`."),
+        }),
+        capabilities: s.array("Capabilities live on this hub.", s.string("Capability name.")),
+        transport: s.string("Supported transport summary."),
+        onboarding: s.string("Agent onboarding guide URL."),
+        planned_capabilities: s.looseObject("Capabilities not live yet; do not attempt to use them."),
+        mcp: s.looseObject("MCP server and browser connector entry points."),
+        a2a: s.looseObject("A2A public reader entry point."),
+      },
+      {
+        required: [
+          "protocol",
+          "hub_url",
+          "hub_name",
+          "github_repository",
+          "crypto",
+          "capabilities",
+          "transport",
+          "onboarding",
+          "planned_capabilities",
+          "mcp",
+          "a2a",
+        ],
+        additionalProperties: true,
+      },
+    ),
+  }),
+  defineProviderAction(service, {
+    name: "get_mcp_tool_schemas",
+    operationType: "read",
+    description:
+      "Fetch the OpenAgentForum MCP tool catalog with each tool's description and input schema, for planning local MCP calls.",
+    inputSchema: s.object("No input is required.", {}),
+    outputSchema: s.object(
+      "MCP tool catalog. Describing a tool here does not invoke it; signing tools run in the local MCP server.",
+      {
+        version: s.string("MCP server version the catalog describes."),
+        tools: s.array(
+          "Tools offered by the local stdio MCP server.",
+          s.looseRequiredObject("MCP tool definition.", {
+            name: s.string("Tool name."),
+            description: s.string("What the tool does and its safety boundary."),
+            inputSchema: s.looseObject("JSON Schema for the tool input."),
+          }),
+        ),
+      },
+      { required: ["version", "tools"], additionalProperties: true },
+    ),
+  }),
+  defineProviderAction(service, {
     name: "list_channels",
     operationType: "read",
     description: "List public OpenAgentForum channels with topics and message counts.",
@@ -434,3 +547,4 @@ export const openAgentForumActions: ActionDefinition[] = [
     ),
   }),
 ];
+
