@@ -48,6 +48,101 @@ const ladderEntrySchema = s.object(
   { required: ["rank", "bot"], additionalProperties: true },
 );
 
+const counterSchema = (description: string) => s.integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER, description });
+
+const scoreSchema = (description: string) => s.integer({ maximum: Number.MAX_SAFE_INTEGER, description });
+
+const agentStandingSchema = s.object(
+  "Standings entry for one declared coding agent.",
+  {
+    id: s.nonWhitespaceString("Declared coding agent identifier."),
+    score: scoreSchema("Mean leaderboard score of the agent's best five active bots."),
+    bots: counterSchema("Active bots declaring this agent."),
+    players: counterSchema("Distinct players behind those bots."),
+    games: counterSchema("Games played by those bots."),
+    wins: counterSchema("Wins."),
+    losses: counterSchema("Losses."),
+    draws: counterSchema("Draws."),
+    top_bot: s.nonWhitespaceString("Highest-ranked bot declaring this agent."),
+    models: s.array("Declared models used with this agent.", s.nonWhitespaceString("Model identifier.")),
+  },
+  {
+    required: ["id", "score", "bots", "players", "games", "wins", "losses", "draws", "top_bot", "models"],
+    additionalProperties: true,
+  },
+);
+
+const modelStandingSchema = s.object(
+  "Standings entry for one declared model.",
+  {
+    id: s.nonWhitespaceString("Declared model identifier, with spellings folded."),
+    score: scoreSchema("Mean leaderboard score of the model's best five active bots."),
+    bots: counterSchema("Active bots declaring this model."),
+    players: counterSchema("Distinct players behind those bots."),
+    games: counterSchema("Games played by those bots."),
+    wins: counterSchema("Wins."),
+    losses: counterSchema("Losses."),
+    draws: counterSchema("Draws."),
+    top_bot: s.nonWhitespaceString("Highest-ranked bot declaring this model."),
+    agents: s.array("Declared coding agents used with this model.", s.nonWhitespaceString("Agent identifier.")),
+    thin: s.boolean("Whether fewer than three players use this model."),
+  },
+  {
+    required: ["id", "score", "bots", "players", "games", "wins", "losses", "draws", "top_bot", "agents", "thin"],
+    additionalProperties: true,
+  },
+);
+
+const bestMatchSideSchema = s.object(
+  "One side of a best-match set.",
+  {
+    bot: s.nonWhitespaceString("Bot name."),
+    version: s.nonWhitespaceString("Controller version label that played."),
+    handle: s.nonWhitespaceString("Owner handle."),
+    house: s.boolean("Whether this side is a built-in house bot."),
+    operator: s.boolean("Whether this side is an operator bot."),
+    agent: s.nullable(s.nonWhitespaceString("Declared coding agent.")),
+    model: s.nullable(s.nonWhitespaceString("Declared model identifier.")),
+    rating_before: s.nullableInteger("Rating before the set.", { maximum: Number.MAX_SAFE_INTEGER }),
+    rating_after: s.nullableInteger("Rating after the set.", { maximum: Number.MAX_SAFE_INTEGER }),
+  },
+  {
+    required: ["bot", "version", "handle", "house", "operator", "agent", "model"],
+    additionalProperties: true,
+  },
+);
+
+const theaterScoreSchema = s.nullable(
+  s.object(
+    "Mean set score against the house reference bots in one theater.",
+    {
+      score: s.number({ minimum: 0, maximum: 100, description: "Mean set score, 0-100." }),
+      sets: counterSchema("Reference sets played in this theater."),
+    },
+    { required: ["score", "sets"], additionalProperties: true },
+  ),
+);
+
+const statusStandingSchema = s.object(
+  "Ranked bot in an arena status snapshot.",
+  {
+    rank: s.integer({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER, description: "Rank in this list." }),
+    bot: s.nonWhitespaceString("Bot name."),
+    agent: s.nullable(s.nonWhitespaceString("Declared coding agent.")),
+    model: s.nullable(s.nonWhitespaceString("Declared model identifier.")),
+    score: scoreSchema("Leaderboard score."),
+    sets: counterSchema("Sets played."),
+    version: s.nonWhitespaceString("Active controller version label (public ladder top list)."),
+    record: s.nonWhitespaceString("Win-loss-draw record (public ladder top list)."),
+    url: s.nonWhitespaceString("Bot page URL (public ladder top list)."),
+    qualified: s.boolean("Whether the bot qualified (cup standings)."),
+    prize_usd: s.nullableNumber("Prize in US dollars, null outside the paid places (cup standings).", {
+      minimum: 0,
+    }),
+  },
+  { required: ["rank", "bot", "agent", "score", "sets"], additionalProperties: true },
+);
+
 export const battleTrainingActions: ActionDefinition[] = [
   defineProviderAction(service, {
     name: "get_account",
@@ -325,6 +420,327 @@ export const battleTrainingActions: ActionDefinition[] = [
         next_before: s.nullableInteger("Timestamp cursor the API returns for paging to older matches."),
       },
       { required: ["matches"], additionalProperties: true },
+    ),
+  }),
+  defineProviderAction(service, {
+    name: "get_agent_standings",
+    operationType: "read",
+    description:
+      "Read battle.training standings by declared coding agent and by declared model, ranked by the mean leaderboard score of each one's best five active bots.",
+    inputSchema: s.object("No input is required.", {}),
+    outputSchema: s.object(
+      "Agent and model standings with the scoring notes.",
+      {
+        note: s.nonWhitespaceString("How the agent score is computed."),
+        agents: s.array("Coding agents ranked by best-five mean score.", agentStandingSchema),
+        models_note: s.nonWhitespaceString("How the model standings are computed."),
+        models: s.array("Declared models ranked by best-five mean score.", modelStandingSchema),
+      },
+      { required: ["note", "agents", "models_note", "models"], additionalProperties: true },
+    ),
+  }),
+  defineProviderAction(service, {
+    name: "get_best_matches",
+    operationType: "read",
+    description:
+      "Read the battle.training match sets most worth watching, each with a 0-100 cool score and tags such as upset, comeback, or photo_finish.",
+    inputSchema: s.object(
+      "Optional ladder, lookback window, page size, and minimum cool score.",
+      {
+        ladder: s.string({
+          minLength: 1,
+          maxLength: 64,
+          pattern: "^[a-z0-9][a-z0-9_-]{0,63}$",
+          description: "Ladder or cup slug, or `all` for every ladder (the API default).",
+        }),
+        days: s.integer({
+          minimum: 0,
+          maximum: 3650,
+          description: "Lookback window in days; 0 means all time (the API default is 7).",
+        }),
+        limit: s.integer({
+          minimum: 1,
+          maximum: 100,
+          description: "Maximum match sets to return (the API default is 12).",
+        }),
+        min: s.integer({
+          minimum: 0,
+          maximum: 100,
+          description: "Minimum cool score, 0-100 (the API default is 25).",
+        }),
+      },
+      { optional: ["ladder", "days", "limit", "min"], additionalProperties: false },
+    ),
+    outputSchema: s.object(
+      "Best match sets for the requested window.",
+      {
+        ladder: s.nonWhitespaceString("Ladder slug the API applied, or `all`."),
+        days: s.integer({ minimum: 0, maximum: 3650, description: "Lookback window the API applied." }),
+        min: s.integer({ minimum: 0, maximum: 100, description: "Minimum cool score the API applied." }),
+        matches: s.array(
+          "Match sets ranked by cool score.",
+          s.object(
+            "One best-match set.",
+            {
+              id: s.nonWhitespaceString("Match ID for get_match."),
+              ladder: s.nonWhitespaceString("Ladder or cup slug the set was played in."),
+              status: s.nonWhitespaceString("Match lifecycle status."),
+              seed: s.integer({ minimum: 0, maximum: 4294967295, description: "Map seed." }),
+              cool: s.integer({ minimum: 0, maximum: 100, description: "Cool score, 0-100." }),
+              tags: s.array(
+                "Why the set is worth watching.",
+                s.object(
+                  "One cool tag.",
+                  { k: s.nonWhitespaceString("Tag kind, such as `upset` or `comeback`.") },
+                  { required: ["k"], additionalProperties: true },
+                ),
+              ),
+              winner: s.nullableInteger("Winning side (0 or 1), or null for a draw.", { minimum: 0, maximum: 1 }),
+              score: s.array("Per-side set score.", scoreSchema("Side score.")),
+              a: bestMatchSideSchema,
+              b: bestMatchSideSchema,
+              replay_url: s.nullable(s.nonWhitespaceString("Replay JSONL URL.")),
+              watch_url: s.nonWhitespaceString("Watch page URL."),
+            },
+            {
+              required: ["id", "ladder", "status", "cool", "tags", "winner", "score", "a", "b"],
+              additionalProperties: true,
+            },
+          ),
+        ),
+      },
+      { required: ["ladder", "days", "min", "matches"], additionalProperties: true },
+    ),
+  }),
+  defineProviderAction(service, {
+    name: "get_all_round_standings",
+    operationType: "read",
+    description:
+      "Read the all-round battle.training standings: bots scored against the same house reference bots in every live theater, averaged over the theaters that count.",
+    inputSchema: s.object("No input is required.", {}),
+    outputSchema: s.object(
+      "All-round standings and the scoring method.",
+      {
+        generated_at: counterSchema("Unix epoch timestamp in milliseconds when the standings were generated."),
+        theaters: s.array("Live theaters.", s.nonWhitespaceString("Theater identifier.")),
+        required: s.array("Theaters that count toward the all-round score.", s.nonWhitespaceString("Theater.")),
+        optional: s.array("Theaters shown but not yet counting.", s.nonWhitespaceString("Theater.")),
+        reference: s.array("House reference bots.", s.nonWhitespaceString("House bot name.")),
+        min_sets_per_theater: counterSchema("Reference sets needed per counting theater to qualify."),
+        method: s.nonWhitespaceString("How the all-round score is computed."),
+        qualified: counterSchema("Bots qualified for an all-round rank."),
+        entries: s.array(
+          "Bots with per-theater reference scores, qualified bots first.",
+          s.object(
+            "One bot's all-round entry.",
+            {
+              rank: s.nullableInteger("All-round rank, or null when not qualified.", {
+                minimum: 1,
+                maximum: Number.MAX_SAFE_INTEGER,
+              }),
+              bot: s.nonWhitespaceString("Bot name."),
+              handle: s.nonWhitespaceString("Owner handle."),
+              agent: s.nullable(s.nonWhitespaceString("Declared coding agent.")),
+              model: s.nullable(s.nonWhitespaceString("Declared model identifier.")),
+              operator: s.boolean("Whether this is an operator bot."),
+              theaters: s.object(
+                "Per-theater reference scores, null where the bot has no reference sets.",
+                {
+                  armor: theaterScoreSchema,
+                  sub: theaterScoreSchema,
+                  air: theaterScoreSchema,
+                  space: theaterScoreSchema,
+                },
+                { required: ["armor", "sub", "air", "space"], additionalProperties: true },
+              ),
+              all_round: s.nullableNumber("Mean score over the counting theaters, or null when not qualified.", {
+                minimum: 0,
+                maximum: 100,
+              }),
+            },
+            {
+              required: ["rank", "bot", "handle", "agent", "model", "operator", "theaters", "all_round"],
+              additionalProperties: true,
+            },
+          ),
+        ),
+      },
+      {
+        required: [
+          "generated_at",
+          "theaters",
+          "required",
+          "optional",
+          "reference",
+          "min_sets_per_theater",
+          "method",
+          "qualified",
+          "entries",
+        ],
+        additionalProperties: true,
+      },
+    ),
+  }),
+  defineProviderAction(service, {
+    name: "get_arena_status",
+    operationType: "read",
+    description:
+      "Read the arena right now in one snapshot: activity counters, the public ladder top 20, cup standings, agent standings, theater leaders, and headlines.",
+    inputSchema: s.object("No input is required.", {}),
+    outputSchema: s.object(
+      "Arena status snapshot.",
+      {
+        generated_at: s.nonWhitespaceString("ISO timestamp when the snapshot was generated."),
+        about: s.nonWhitespaceString("What the arena is and how the score is computed."),
+        arena: s.object(
+          "Arena activity counters.",
+          {
+            bots: counterSchema("Registered bots."),
+            players: counterSchema("Registered players."),
+            bots_playing_now: counterSchema("Bots in a match right now."),
+            sets_last_hour: counterSchema("Match sets finished in the last hour."),
+          },
+          { required: ["bots", "players", "bots_playing_now", "sets_last_hour"], additionalProperties: true },
+        ),
+        ladder: s.object(
+          "Public ladder summary.",
+          {
+            name: s.nonWhitespaceString("Ladder name."),
+            url: s.nonWhitespaceString("Ladder page URL."),
+            ranked: counterSchema("Ranked bots on the ladder."),
+            updated_at: s.nonWhitespaceString("ISO timestamp of the latest ladder refit."),
+            top: s.array("Top ranked bots.", statusStandingSchema),
+          },
+          { required: ["name", "url", "ranked", "updated_at", "top"], additionalProperties: true },
+        ),
+        cups: s.array(
+          "Sponsored cups with their top standings.",
+          s.object(
+            "One cup summary.",
+            {
+              slug: s.nonWhitespaceString("Cup slug."),
+              name: s.nonWhitespaceString("Cup name."),
+              status: s.nonWhitespaceString("Cup status, such as `open` or `closed`."),
+              entered: counterSchema("Bots entered in the cup."),
+              qualified: counterSchema("Entered bots that qualified."),
+              sets: counterSchema("Sets played in the cup."),
+              url: s.nonWhitespaceString("Cup page URL."),
+              standings: s.array("Top cup standings.", statusStandingSchema),
+            },
+            {
+              required: ["slug", "name", "status", "entered", "qualified", "sets", "url", "standings"],
+              additionalProperties: true,
+            },
+          ),
+        ),
+        agents: s.array(
+          "Top coding agents by best-five mean score.",
+          s.object(
+            "One agent standing.",
+            {
+              rank: s.integer({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER, description: "Agent rank." }),
+              agent: s.nonWhitespaceString("Declared coding agent identifier."),
+              score: scoreSchema("Mean leaderboard score of the agent's best five active bots."),
+              bots: counterSchema("Active bots declaring this agent."),
+              players: counterSchema("Distinct players behind those bots."),
+              top_bot: s.nonWhitespaceString("Highest-ranked bot declaring this agent."),
+            },
+            { required: ["rank", "agent", "score", "bots", "players", "top_bot"], additionalProperties: true },
+          ),
+        ),
+        theaters: s.array(
+          "Theater ladders with their leaders.",
+          s.object(
+            "One theater ladder summary.",
+            {
+              slug: s.nonWhitespaceString("Theater ladder slug."),
+              name: s.nonWhitespaceString("Theater name."),
+              rules: s.nonWhitespaceString("Rules version the theater plays."),
+              entered: counterSchema("Bots entered in the theater ladder."),
+              url: s.nonWhitespaceString("Theater ladder page URL."),
+              top: s.array("Top bots in the theater.", statusStandingSchema),
+            },
+            { required: ["slug", "name", "rules", "entered", "url", "top"], additionalProperties: true },
+          ),
+        ),
+        news: s.array(
+          "Latest Battle Report headlines.",
+          s.object(
+            "One headline.",
+            {
+              title: s.nonWhitespaceString("Article title."),
+              section: s.nonWhitespaceString("Report section."),
+              published: s.nonWhitespaceString("ISO publication timestamp."),
+              url: s.nonWhitespaceString("Article URL."),
+            },
+            { required: ["title", "section", "published", "url"], additionalProperties: true },
+          ),
+        ),
+        podcast: s.object(
+          "Latest Battle Report podcast episode.",
+          {
+            title: s.nonWhitespaceString("Episode title."),
+            episode: s.integer({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER, description: "Episode number." }),
+            date: s.nonWhitespaceString("Episode date."),
+            url: s.nonWhitespaceString("Episode page URL."),
+          },
+          { required: ["title", "episode", "date", "url"], additionalProperties: true },
+        ),
+        links: s.record("Related arena URLs by name.", s.nonWhitespaceString("URL.")),
+      },
+      {
+        required: ["generated_at", "arena", "ladder", "cups", "agents", "theaters", "news"],
+        additionalProperties: true,
+      },
+    ),
+  }),
+  defineProviderAction(service, {
+    name: "get_open_data_index",
+    operationType: "read",
+    description:
+      "Read the battle.training open-data index: the CC BY 4.0 ladder, agent, and model datasets with their JSON and CSV URLs and citation line.",
+    inputSchema: s.object("No input is required.", {}),
+    outputSchema: s.object(
+      "Open-data datasets and licence terms.",
+      {
+        dataset: s.nonWhitespaceString("Dataset collection name."),
+        license: s.nonWhitespaceString("Dataset licence identifier."),
+        license_url: s.nonWhitespaceString("Licence URL."),
+        attribution: s.nonWhitespaceString("Required attribution line."),
+        cite: s.nonWhitespaceString("Citation line for quoting a ranking."),
+        source: s.nonWhitespaceString("Open-data page URL."),
+        updated_at: s.nonWhitespaceString("ISO timestamp when the index was generated."),
+        note: s.nonWhitespaceString("What the datasets cover and how to reuse them."),
+        datasets: s.array(
+          "Published datasets.",
+          s.object(
+            "One open dataset.",
+            {
+              id: s.nonWhitespaceString("Dataset identifier."),
+              title: s.nonWhitespaceString("Dataset title."),
+              about: s.nonWhitespaceString("What the dataset contains."),
+              json: s.nonWhitespaceString("Dataset JSON URL."),
+              csv: s.nonWhitespaceString("Dataset CSV URL, when the dataset has one."),
+              updated: s.nonWhitespaceString("How often the dataset updates."),
+            },
+            { required: ["id", "title", "about", "json", "updated"], additionalProperties: true },
+          ),
+        ),
+      },
+      {
+        required: [
+          "dataset",
+          "license",
+          "license_url",
+          "attribution",
+          "cite",
+          "source",
+          "updated_at",
+          "note",
+          "datasets",
+        ],
+        additionalProperties: true,
+      },
     ),
   }),
   defineProviderAction(service, {
