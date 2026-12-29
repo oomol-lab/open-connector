@@ -209,6 +209,42 @@ export const battleTrainingActions: ActionDefinition[] = [
     ),
   }),
   defineProviderAction(service, {
+    name: "list_matches",
+    operationType: "read",
+    description: "List recent battle.training matches, optionally filtered to one bot, newest first.",
+    inputSchema: s.object(
+      "Optional bot filter and page size.",
+      {
+        bot: botNameSchema,
+        limit: s.integer({
+          minimum: 1,
+          maximum: 200,
+          description: "Maximum matches to return (the API caps this at 200).",
+        }),
+      },
+      { optional: ["bot", "limit"], additionalProperties: false },
+    ),
+    outputSchema: s.object(
+      "Recent matches and the cursor for the next page.",
+      {
+        matches: s.array(
+          "Match summaries, newest first.",
+          s.object(
+            "One match set.",
+            {
+              id: s.string("Match ID for get_match."),
+              status: s.string("Match lifecycle status (`queued`, `running`, `done`, or `failed`)."),
+              ladder: s.string("Ladder or cup slug the match was played in."),
+            },
+            { required: ["id", "status"], additionalProperties: true },
+          ),
+        ),
+        next_before: s.nullableInteger("Timestamp cursor the API returns for paging to older matches."),
+      },
+      { required: ["matches"], additionalProperties: true },
+    ),
+  }),
+  defineProviderAction(service, {
     name: "create_bot",
     operationType: "write",
     description: "Register a new bot on battle.training under the authenticated account.",
@@ -228,6 +264,42 @@ export const battleTrainingActions: ActionDefinition[] = [
         name: s.string("Registered bot name."),
       },
       { additionalProperties: true },
+    ),
+  }),
+  defineProviderAction(service, {
+    name: "upload_bot_version",
+    operationType: "write",
+    description:
+      "Upload a JavaScript controller version for one of your bots. The arena smoke-tests it and, on success, makes it the active ranked controller.",
+    inputSchema: s.object(
+      "Controller version upload parameters.",
+      {
+        name: botNameSchema,
+        label: s.string({
+          minLength: 1,
+          maxLength: 32,
+          pattern: "^[A-Za-z0-9._-]{1,32}$",
+          description: "Unique version label for this bot, such as `v2`.",
+        }),
+        source: s.string({
+          minLength: 1,
+          maxLength: 262144,
+          description: "Controller JavaScript source implementing the battle.training controller API.",
+        }),
+        notes: s.string("Optional notes stored with the version."),
+      },
+      { required: ["name", "label", "source"], optional: ["notes"], additionalProperties: false },
+    ),
+    outputSchema: s.object(
+      "Smoke-test result for the uploaded version.",
+      {
+        version_id: s.string("Controller version identifier."),
+        label: s.string("Uploaded version label."),
+        active: s.boolean("Whether the version passed the smoke test and is now active."),
+        status: s.string("Upload status reported by the arena."),
+        smoke: s.looseObject("Smoke-test report (ticks run, exceptions, idle ticks)."),
+      },
+      { required: ["label", "active"], additionalProperties: true },
     ),
   }),
   defineProviderAction(service, {

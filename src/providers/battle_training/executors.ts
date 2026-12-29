@@ -151,6 +151,17 @@ const handlers: ProviderActionHandlers<typeof service, ProviderRuntimeHandler<Ap
     }
     return result;
   },
+  async list_matches(input, context) {
+    const bot = input.bot === undefined ? undefined : requiredInputString(input.bot, "bot");
+    const limit = input.limit === undefined ? undefined : String(input.limit);
+    const result = await requestBattleTraining(context, { path: "/matches", query: { bot, limit } });
+    for (const item of requiredArray(result.matches, "matches", providerResponseError)) {
+      const match = requiredResponseRecord(item, "match summary");
+      requiredResponseString(match.id, "match id");
+      requiredResponseString(match.status, "match status");
+    }
+    return result;
+  },
   create_bot(input, context) {
     return requestBattleTraining(context, {
       path: "/bots",
@@ -162,6 +173,23 @@ const handlers: ProviderActionHandlers<typeof service, ProviderRuntimeHandler<Ap
         model: optionalString(input.model),
       }),
     });
+  },
+  async upload_bot_version(input, context) {
+    const name = encodeNonDotPathSegment(requiredInputString(input.name, "name"));
+    const label = requiredInputString(input.label, "label");
+    const result = await requestBattleTraining(context, {
+      path: `/bots/${name}/versions`,
+      method: "POST",
+      body: definedBody({
+        label,
+        source: requiredInputString(input.source, "source"),
+        notes: optionalString(input.notes),
+      }),
+    });
+    if (result.label !== label || typeof result.active !== "boolean") {
+      throw providerResponseError("battle.training upload result does not match the requested version");
+    }
+    return result;
   },
   enrol_in_ladder(input, context) {
     const slug = encodeNonDotPathSegment(requiredInputString(input.slug, "slug"));

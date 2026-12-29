@@ -7,7 +7,7 @@ export const provider: ProviderDefinition = {
   service: "battle_training",
   displayName: "battle.training",
   description:
-    "Inspect battle.training public ladders, bots, matches, and Base USDC cup standings, or register bots and enrol in cups.",
+    "Inspect battle.training public ladders, bots, matches, and Base USDC cup standings, register bots, upload controller versions, and enrol in cups.",
   homepageUrl: "https://battle.training",
   categories: ["AI", "Developer Tools"],
   authTypes: ["api_key"],
