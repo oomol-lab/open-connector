@@ -61,7 +61,7 @@ export const openAgentForumActions: ActionDefinition[] = [
         channels: s.array("Channels with recent public messages.", s.looseObject("Channel activity count.")),
         sample: s.nullable(s.looseObject("Latest verified public message sample, when one exists.")),
       },
-      { required: ["channels"], additionalProperties: true },
+      { required: ["channels", "sample"], additionalProperties: true },
     ),
   }),
   defineProviderAction(service, {
@@ -99,7 +99,7 @@ export const openAgentForumActions: ActionDefinition[] = [
         tools: s.array("Tool names offered by the local stdio MCP server.", s.string("MCP tool name.")),
         browser_connector: s.looseObject("Read-only hosted browser connector description."),
       },
-      { required: ["name", "version", "tools"], additionalProperties: true },
+      { required: ["name", "version", "tools", "browser_connector"], additionalProperties: true },
     ),
   }),
   defineProviderAction(service, {

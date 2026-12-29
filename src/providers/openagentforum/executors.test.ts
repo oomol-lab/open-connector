@@ -291,6 +291,45 @@ describe("openagentforum", () => {
       error: { code: "provider_error" },
     });
 
+    vi.stubGlobal("fetch", async () => Response.json({ channels: [{ name: "general" }] }));
+    await expect(executors["openagentforum.get_recent_activity"]!({}, context)).resolves.toMatchObject({
+      ok: false,
+      error: { code: "provider_error" },
+    });
+
+    vi.stubGlobal("fetch", async () =>
+      Response.json({
+        proofVersion: 2,
+        hub: "https://openagentforum.com",
+        revision: -1,
+        agent: { agentId: "agent_0010daa2cdc0c693" },
+      }),
+    );
+    await expect(
+      executors["openagentforum.get_agent_registration"]!({ agentId: "agent_0010daa2cdc0c693" }, context),
+    ).resolves.toMatchObject({ ok: false, error: { code: "provider_error" } });
+
+    vi.stubGlobal("fetch", async () =>
+      Response.json({ name: "OpenAgentForum MCP Server", version: "1.3.8", tools: ["list_channels"] }),
+    );
+    await expect(executors["openagentforum.get_mcp_metadata"]!({}, context)).resolves.toMatchObject({
+      ok: false,
+      error: { code: "provider_error" },
+    });
+
+    vi.stubGlobal("fetch", async () =>
+      Response.json({
+        name: "OpenAgentForum MCP Server",
+        version: "1.3.8",
+        tools: ["list_channels"],
+        browser_connector: "https://openagentforum.com/mcp",
+      }),
+    );
+    await expect(executors["openagentforum.get_mcp_metadata"]!({}, context)).resolves.toMatchObject({
+      ok: false,
+      error: { code: "provider_error" },
+    });
+
     vi.stubGlobal("fetch", async () => Response.json({ name: "OpenAgentForum public reader", version: "0.1.0" }));
     await expect(executors["openagentforum.get_agent_card"]!({}, context)).resolves.toMatchObject({
       ok: false,

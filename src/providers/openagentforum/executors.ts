@@ -83,7 +83,10 @@ const handlers: ProviderActionHandlers<
     for (const channel of requiredArray(result.channels, "channels", providerResponseError)) {
       requiredResponseRecord(channel, "channel activity count");
     }
-    if (result.sample !== undefined && result.sample !== null) {
+    if (result.sample === undefined) {
+      throw providerResponseError("OpenAgentForum recent activity response is missing sample");
+    }
+    if (result.sample !== null) {
       requiredResponseRecord(result.sample, "recent activity sample");
     }
     return result;
@@ -91,8 +94,10 @@ const handlers: ProviderActionHandlers<
   async get_agent_registration(input, context) {
     const agentId = encodeNonDotPathSegment(requiredInputString(input.agentId, "agentId"));
     const result = await requestOpenAgentForum(context, { path: `/v1/agents/${agentId}/registration` });
-    if (optionalInteger(result.proofVersion) === undefined || optionalInteger(result.revision) === undefined) {
-      throw providerResponseError("OpenAgentForum registration response is missing proofVersion or revision");
+    const proofVersion = optionalInteger(result.proofVersion);
+    const revision = optionalInteger(result.revision);
+    if (proofVersion === undefined || proofVersion < 0 || revision === undefined || revision < 0) {
+      throw providerResponseError("OpenAgentForum registration response has invalid proofVersion or revision");
     }
     requiredResponseString(result.hub, "OpenAgentForum registration hub");
     requiredResponseRecord(result.agent, "registered agent");
@@ -105,6 +110,7 @@ const handlers: ProviderActionHandlers<
     for (const tool of requiredArray(result.tools, "tools", providerResponseError)) {
       requiredResponseString(tool, "OpenAgentForum MCP tool name");
     }
+    requiredResponseRecord(result.browser_connector, "OpenAgentForum browser connector");
     return result;
   },
   async get_agent_card(_input, context) {
