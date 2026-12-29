@@ -75,6 +75,39 @@ describe("World Bank", () => {
     ]);
   });
 
+  it.each([
+    ["quarters", "2012Q1:2013Q4", "2012Q3", "2026Q2"],
+    ["months", "2012M01:2013M12", "2012M03", "2026M11"],
+  ])("keeps to the years on a later page of %s", async (_unit, period, date, latest) => {
+    const calls = stubFetch(({ url }) =>
+      Response.json([
+        { page: 2, pages: 2, total: 1024 },
+        [
+          {
+            country: { id: "CA", value: "Canada" },
+            countryiso3code: "CAN",
+            date: decodeURIComponent(url).includes(period) ? date : latest,
+            value: 1,
+          },
+        ],
+      ]),
+    );
+
+    await expect(
+      executors["world_bank.get_indicator_values"]!(
+        { indicator: "DP.DOD.DECD.CR.PS.CD", startYear: 2012, endYear: 2013, page: 2 },
+        context,
+      ),
+    ).resolves.toMatchObject({
+      ok: true,
+      output: { values: [{ date, value: 1 }], page: 2, pageCount: 2, totalCount: 1024 },
+    });
+    expect(calls.map(({ url }) => decodeURIComponent(new URL(url).search))).toEqual([
+      "?format=json&date=2012:2013&page=2&per_page=1000",
+      `?format=json&date=${period}&page=2&per_page=1000`,
+    ]);
+  });
+
   it("reports an error that comes with status 200", async () => {
     stubFetch(() =>
       Response.json([
