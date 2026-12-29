@@ -160,8 +160,8 @@ const handlers: ProviderActionHandlers<typeof service, ProviderRuntimeHandler<Ap
     for (const match of requiredArray(result.recent, "recent", providerResponseError)) {
       requiredResponseRecord(match, "recent match");
     }
-    if (optionalInteger(result.active) === undefined) {
-      throw providerResponseError("battle.training live response is missing integer active count");
+    for (const bot of requiredArray(result.active, "active", providerResponseError)) {
+      requiredResponseRecord(bot, "active bot");
     }
     requiredResponseRecord(result.stats, "arena stats");
     return result;

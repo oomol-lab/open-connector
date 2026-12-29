@@ -174,8 +174,8 @@ describe("battle_training", () => {
       {
         live: [{ id: "m_live_1", status: "running" }],
         recent: [{ id: "m_done_1", status: "done" }],
-        active: 1,
-        stats: {},
+        active: [{ bot: "nord-vanguard", version: "v1", house: false, score: 1498 }],
+        stats: { active_bots: 1, sets_last_hour: 10 },
       },
     ],
     [
@@ -299,7 +299,7 @@ describe("battle_training", () => {
       error: { code: "invalid_input" },
     });
 
-    vi.stubGlobal("fetch", async () => Response.json({ live: [], recent: [], stats: {} }));
+    vi.stubGlobal("fetch", async () => Response.json({ live: [], recent: [], active: 1, stats: {} }));
     await expect(executors["battle_training.get_live_matches"]!({}, context)).resolves.toMatchObject({
       ok: false,
       error: { code: "provider_error" },

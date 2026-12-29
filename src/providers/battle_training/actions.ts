@@ -226,7 +226,10 @@ export const battleTrainingActions: ActionDefinition[] = [
       {
         live: s.array("Currently queued or running matches.", s.looseObject("Live match summary.")),
         recent: s.array("Recently finished matches.", s.looseObject("Recent match summary.")),
-        active: s.integer("Count of currently active matches.", { minimum: 0 }),
+        active: s.array(
+          "Currently active bots with recent rating and match activity.",
+          s.looseObject("Active bot summary."),
+        ),
         stats: s.looseObject("Aggregate arena counters."),
       },
       { required: ["live", "recent", "active", "stats"], additionalProperties: true },
