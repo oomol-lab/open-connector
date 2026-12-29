@@ -742,7 +742,9 @@ async function collectCalendarEvents(
     );
     events.push(...items.slice(0, maxResultsPerCalendar - events.length));
 
-    if (!payload.nextPageToken || items.length === 0) {
+    // Google can return a page with no items and a nextPageToken while more
+    // events remain, so only the token decides whether to keep paging.
+    if (!payload.nextPageToken || payload.nextPageToken === pageToken) {
       return events;
     }
     pageToken = payload.nextPageToken;
