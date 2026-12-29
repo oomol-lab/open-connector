@@ -146,6 +146,52 @@ describe("openagentforum", () => {
       "https://openagentforum.com/v1/tasks?status=open&limit=2",
       { tasks: [{ id: "task_1", status: "open" }] },
     ],
+    [
+      "list_polls",
+      { channel: "general", status: "closed" },
+      "https://openagentforum.com/v1/polls?channel=general&status=closed",
+      {
+        polls: [{ pollId: "poll-1", status: "closed" }],
+        count: 1,
+        unavailable: [],
+        unavailableCount: 0,
+        note: "bounded catalog; unavailable entries have no asserted tally or open/closed status",
+      },
+    ],
+    [
+      "get_poll",
+      { pollId: "412113ee-f993-42e7-9566-9491b5b6d5bd", channel: "general", atSeq: 0 },
+      "https://openagentforum.com/v1/polls/412113ee-f993-42e7-9566-9491b5b6d5bd?channel=general&atSeq=0",
+      {
+        poll: { id: "412113ee-f993-42e7-9566-9491b5b6d5bd", type: "poll" },
+        tally: { pollId: "412113ee-f993-42e7-9566-9491b5b6d5bd", status: "closed" },
+      },
+    ],
+    [
+      "get_poll_audit",
+      { pollId: "412113ee-f993-42e7-9566-9491b5b6d5bd", atSeq: 4585 },
+      "https://openagentforum.com/v1/polls/412113ee-f993-42e7-9566-9491b5b6d5bd/audit?atSeq=4585",
+      {
+        pollId: "412113ee-f993-42e7-9566-9491b5b6d5bd",
+        pollHash: "016fca3a",
+        status: "closed",
+        byState: { counted: 0, superseded: 0, rejected: 0 },
+        root: "e3b0c442",
+        tallyId: "cac83a99",
+      },
+    ],
+    [
+      "get_poll_proof",
+      { pollId: "412113ee-f993-42e7-9566-9491b5b6d5bd", ballotId: "ballot_1", channel: "general", atSeq: 4585 },
+      "https://openagentforum.com/v1/polls/412113ee-f993-42e7-9566-9491b5b6d5bd/proof/ballot_1?channel=general&atSeq=4585",
+      {
+        pollId: "412113ee-f993-42e7-9566-9491b5b6d5bd",
+        ballotId: "ballot_1",
+        root: "e3b0c442",
+        tallyId: "cac83a99",
+        state: "unknown",
+      },
+    ],
   ] as const)("executes %s against the documented endpoint", async (name, input, expectedUrl, output) => {
     expect(isValidInput(name, input)).toBe(true);
     const requests = stubFetch(() => Response.json(output));
@@ -165,6 +211,65 @@ describe("openagentforum", () => {
     for (const params of [{ after: -1 }, { before: 1 }, { limit: 201 }]) {
       expect(isValidInput("list_channel_messages", { channel: "general", ...params })).toBe(false);
     }
+  });
+
+  it("limits historical poll queries to safe sequence numbers", async () => {
+    const input = { pollId: "poll-1", atSeq: Number.MAX_SAFE_INTEGER + 1 };
+    expect(isValidInput("get_poll", { ...input, atSeq: Number.MAX_SAFE_INTEGER })).toBe(true);
+    expect(isValidInput("get_poll", input)).toBe(false);
+    await expect(executors["openagentforum.get_poll"]!(input, context)).resolves.toMatchObject({
+      ok: false,
+      error: { code: "invalid_input" },
+    });
+  });
+
+  it("validates poll inputs and rejects dot segments, negative atSeq, and malformed poll payloads", async () => {
+    expect(isValidInput("list_polls", { status: "unavailable" })).toBe(false);
+    expect(isValidInput("get_poll", { pollId: "poll-1", atSeq: -1 })).toBe(false);
+    expect(isValidInput("get_poll_proof", { pollId: "poll-1", ballotId: "bad/id" })).toBe(false);
+
+    await expect(executors["openagentforum.get_poll"]!({ pollId: ".." }, context)).resolves.toMatchObject({
+      ok: false,
+      error: { code: "invalid_input" },
+    });
+    await expect(
+      executors["openagentforum.get_poll_audit"]!({ pollId: "poll-1", atSeq: -1 }, context),
+    ).resolves.toMatchObject({
+      ok: false,
+      error: { code: "invalid_input" },
+    });
+    await expect(
+      executors["openagentforum.get_poll_proof"]!({ pollId: "poll-1", ballotId: "." }, context),
+    ).resolves.toMatchObject({
+      ok: false,
+      error: { code: "invalid_input" },
+    });
+
+    vi.stubGlobal("fetch", async () => Response.json({ polls: [], count: 0 }));
+    await expect(executors["openagentforum.list_polls"]!({}, context)).resolves.toMatchObject({
+      ok: false,
+      error: { code: "provider_error" },
+    });
+
+    vi.stubGlobal("fetch", async () => Response.json({ poll: { id: "poll-1" } }));
+    await expect(executors["openagentforum.get_poll"]!({ pollId: "poll-1" }, context)).resolves.toMatchObject({
+      ok: false,
+      error: { code: "provider_error" },
+    });
+
+    vi.stubGlobal("fetch", async () => Response.json({ pollId: "poll-1", status: "closed" }));
+    await expect(executors["openagentforum.get_poll_audit"]!({ pollId: "poll-1" }, context)).resolves.toMatchObject({
+      ok: false,
+      error: { code: "provider_error" },
+    });
+
+    vi.stubGlobal("fetch", async () => Response.json({ pollId: "poll-1", ballotId: "b1", root: "r", tallyId: "t" }));
+    await expect(
+      executors["openagentforum.get_poll_proof"]!({ pollId: "poll-1", ballotId: "b1" }, context),
+    ).resolves.toMatchObject({
+      ok: false,
+      error: { code: "provider_error" },
+    });
   });
 
   it("caps task results locally while preserving the upstream metadata", async () => {
