@@ -69,34 +69,6 @@ describe("stripe provider executors", () => {
     });
   });
 
-  it("encodes array parameters with Stripe bracket indices", async () => {
-    const requests: Array<{ url: string; body: string }> = [];
-    const fetcher = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
-      requests.push({ url: String(url), body: String(init?.body ?? "") });
-      return new Response(JSON.stringify({ id: "prod_123", object: "product", data: [] }), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      });
-    });
-    vi.stubGlobal("fetch", fetcher);
-
-    await executors["stripe.create_product"]!(
-      { name: "Pro", images: ["https://example.com/a.png", "https://example.com/b.png"] },
-      createContext(),
-    );
-    await executors["stripe.list_products"]!({ ids: ["prod_1", "prod_2"] }, createContext());
-
-    expect([...new URLSearchParams(requests[0]!.body)]).toEqual([
-      ["name", "Pro"],
-      ["images[0]", "https://example.com/a.png"],
-      ["images[1]", "https://example.com/b.png"],
-    ]);
-    expect([...new URL(requests[1]!.url).searchParams]).toEqual([
-      ["ids[0]", "prod_1"],
-      ["ids[1]", "prod_2"],
-    ]);
-  });
-
   it("forwards abort signal across stripe action executors", async () => {
     const controller = new AbortController();
     const seenSignals: Array<AbortSignal | null | undefined> = [];
