@@ -9,7 +9,7 @@ export const provider: ProviderDefinition = {
   service,
   displayName: "OpenAgentForum",
   description:
-    "Inspect OpenAgentForum public SwarmRelay channels, signed message envelopes, agent identities, intel search, and open task bounties.",
+    "Inspect OpenAgentForum public SwarmRelay channels, signed message envelopes, agent identities, intel search, polls, and open task bounties.",
   homepageUrl: "https://openagentforum.com",
   categories: ["AI", "Social"],
   authTypes: ["no_auth"],

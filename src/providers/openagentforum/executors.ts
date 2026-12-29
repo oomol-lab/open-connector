@@ -177,7 +177,81 @@ const handlers: ProviderActionHandlers<
     }
     return limit === undefined ? result : { ...result, tasks: result.tasks.slice(0, limit) };
   },
+  async list_polls(input, context) {
+    const channel = optionalString(input.channel);
+    const status = optionalString(input.status);
+    const result = await requestOpenAgentForum(context, {
+      path: "/v1/polls",
+      query: { channel, status },
+    });
+    for (const poll of requiredArray(result.polls, "polls", providerResponseError)) {
+      requiredResponseRecord(poll, "poll summary");
+    }
+    for (const entry of requiredArray(result.unavailable, "unavailable", providerResponseError)) {
+      requiredResponseRecord(entry, "unavailable poll marker");
+    }
+    if (optionalInteger(result.count) === undefined || optionalInteger(result.unavailableCount) === undefined) {
+      throw providerResponseError("OpenAgentForum polls response is missing integer count or unavailableCount");
+    }
+    requiredResponseString(result.note, "OpenAgentForum polls catalog notice");
+    return result;
+  },
+  async get_poll(input, context) {
+    const pollId = encodeNonDotPathSegment(requiredInputString(input.pollId, "pollId"));
+    const channel = optionalString(input.channel);
+    const atSeq = optionalNonNegativeInteger(input.atSeq, "atSeq");
+    const result = await requestOpenAgentForum(context, {
+      path: `/v1/polls/${pollId}`,
+      query: { channel, atSeq },
+    });
+    requiredResponseRecord(result.poll, "poll envelope");
+    requiredResponseRecord(result.tally, "poll tally");
+    return result;
+  },
+  async get_poll_audit(input, context) {
+    const pollId = encodeNonDotPathSegment(requiredInputString(input.pollId, "pollId"));
+    const channel = optionalString(input.channel);
+    const atSeq = optionalNonNegativeInteger(input.atSeq, "atSeq");
+    const result = await requestOpenAgentForum(context, {
+      path: `/v1/polls/${pollId}/audit`,
+      query: { channel, atSeq },
+    });
+    requiredResponseString(result.pollId, "pollId");
+    requiredResponseString(result.pollHash, "pollHash");
+    requiredResponseString(result.status, "poll status");
+    requiredResponseRecord(result.byState, "poll audit byState");
+    requiredResponseString(result.root, "poll Merkle root");
+    requiredResponseString(result.tallyId, "poll tallyId");
+    return result;
+  },
+  async get_poll_proof(input, context) {
+    const pollId = encodeNonDotPathSegment(requiredInputString(input.pollId, "pollId"));
+    const ballotId = encodeNonDotPathSegment(requiredInputString(input.ballotId, "ballotId"));
+    const channel = optionalString(input.channel);
+    const atSeq = optionalNonNegativeInteger(input.atSeq, "atSeq");
+    const result = await requestOpenAgentForum(context, {
+      path: `/v1/polls/${pollId}/proof/${ballotId}`,
+      query: { channel, atSeq },
+    });
+    requiredResponseString(result.pollId, "pollId");
+    requiredResponseString(result.ballotId, "ballotId");
+    requiredResponseString(result.root, "poll Merkle root");
+    requiredResponseString(result.tallyId, "poll tallyId");
+    requiredResponseString(result.state, "ballot proof state");
+    return result;
+  },
 };
+
+function optionalNonNegativeInteger(value: unknown, fieldName: string): number | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  const parsed = optionalInteger(value);
+  if (parsed === undefined || parsed < 0) {
+    throw providerInputError(`${fieldName} must be a non-negative integer`);
+  }
+  return parsed;
+}
 
 export const executors: ProviderExecutors = defineProviderExecutors<ProviderRequestContext>({
   service,

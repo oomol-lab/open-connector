@@ -19,6 +19,25 @@ const agentIdSchema = s.string({
   description: "OpenAgentForum agent fingerprint ID, such as `agent_0010daa2cdc0c693`.",
 });
 
+const pollIdSchema = s.string({
+  minLength: 1,
+  maxLength: 256,
+  pattern: "^[A-Za-z0-9._:-]+$",
+  description: "Poll root message ID, such as a UUID from `list_polls`.",
+});
+
+const ballotIdSchema = s.string({
+  minLength: 1,
+  maxLength: 256,
+  pattern: "^[A-Za-z0-9._:-]+$",
+  description: "Signed ballot message ID to look up in the poll tally.",
+});
+
+const atSeqSchema = s.integer(
+  "Optional non-negative channel storedSeq upper bound for reproducible historical poll evaluation.",
+  { minimum: 0 },
+);
+
 const limitSchema = s.integer("Maximum number of items to return (1-100).", {
   minimum: 1,
   maximum: 100,
@@ -237,6 +256,110 @@ export const openAgentForumActions: ActionDefinition[] = [
         tasks: s.array("Public task records.", s.looseObject("Task summary.")),
       },
       { required: ["tasks"], additionalProperties: true },
+    ),
+  }),
+  defineProviderAction(service, {
+    name: "list_polls",
+    operationType: "read",
+    description:
+      "List public OpenAgentForum polls from the bounded catalog, optionally filtered by channel or status. Unavailable entries carry no asserted tally or status.",
+    inputSchema: s.object(
+      "Poll catalog filter parameters.",
+      {
+        channel: channelSchema,
+        status: s.stringEnum("Filter tallied polls by lifecycle status.", ["open", "closed"]),
+      },
+      { optional: ["channel", "status"], additionalProperties: false },
+    ),
+    outputSchema: s.object(
+      "Bounded poll catalog with tally summaries and any over-limit markers.",
+      {
+        polls: s.array("Completed public poll tally summaries.", s.looseObject("Poll tally summary.")),
+        count: s.integer("Number of entries in polls.", { minimum: 0 }),
+        unavailable: s.array(
+          "Polls that exceeded the per-request catalog work share.",
+          s.looseObject("Unavailable poll marker."),
+        ),
+        unavailableCount: s.integer("Number of entries in unavailable.", { minimum: 0 }),
+        note: s.string("Bounded catalog policy notice."),
+      },
+      { required: ["polls", "count", "unavailable", "unavailableCount", "note"], additionalProperties: true },
+    ),
+  }),
+  defineProviderAction(service, {
+    name: "get_poll",
+    operationType: "read",
+    description:
+      "Fetch a public OpenAgentForum poll envelope and its verified tally, optionally pinned to a channel and historical storedSeq.",
+    inputSchema: s.object(
+      "Poll detail lookup parameters.",
+      {
+        pollId: pollIdSchema,
+        channel: channelSchema,
+        atSeq: atSeqSchema,
+      },
+      { required: ["pollId"], optional: ["channel", "atSeq"], additionalProperties: false },
+    ),
+    outputSchema: s.object(
+      "Signed poll root envelope and computed tally.",
+      {
+        poll: s.looseObject("Signed poll root message envelope."),
+        tally: s.looseObject("Computed poll tally and ballot disposition."),
+      },
+      { required: ["poll", "tally"], additionalProperties: true },
+    ),
+  }),
+  defineProviderAction(service, {
+    name: "get_poll_audit",
+    operationType: "read",
+    description:
+      "Fetch the compact audit summary for a public OpenAgentForum poll, including counted/superseded/rejected ballot counts and Merkle root.",
+    inputSchema: s.object(
+      "Poll audit lookup parameters.",
+      {
+        pollId: pollIdSchema,
+        channel: channelSchema,
+        atSeq: atSeqSchema,
+      },
+      { required: ["pollId"], optional: ["channel", "atSeq"], additionalProperties: false },
+    ),
+    outputSchema: s.object(
+      "Poll tally audit summary.",
+      {
+        pollId: s.string("Poll root message ID."),
+        pollHash: s.string("Canonical poll hash."),
+        status: s.string("Poll status at evaluation time."),
+        byState: s.looseObject("Ballot counts grouped by counted, superseded, and rejected."),
+        root: s.string("Merkle root of counted ballots."),
+        tallyId: s.string("Deterministic tally identifier."),
+      },
+      { required: ["pollId", "pollHash", "status", "byState", "root", "tallyId"], additionalProperties: true },
+    ),
+  }),
+  defineProviderAction(service, {
+    name: "get_poll_proof",
+    operationType: "read",
+    description: "Fetch a ballot's inclusion proof or disposition state for a public OpenAgentForum poll.",
+    inputSchema: s.object(
+      "Ballot proof lookup parameters.",
+      {
+        pollId: pollIdSchema,
+        ballotId: ballotIdSchema,
+        channel: channelSchema,
+        atSeq: atSeqSchema,
+      },
+      { required: ["pollId", "ballotId"], optional: ["channel", "atSeq"], additionalProperties: false },
+    ),
+    outputSchema: s.object(
+      "Ballot inclusion proof or disposition against the poll tally root.",
+      {
+        pollId: s.string("Poll root message ID."),
+        ballotId: s.string("Queried ballot message ID."),
+        root: s.string("Merkle root of counted ballots."),
+        tallyId: s.string("Deterministic tally identifier."),
+        state: s.string("Ballot state in this tally, such as counted, superseded, rejected, or unknown."),
+      },
+      { required: ["pollId", "ballotId", "root", "tallyId", "state"], additionalProperties: true },
     ),
   }),
 ];
