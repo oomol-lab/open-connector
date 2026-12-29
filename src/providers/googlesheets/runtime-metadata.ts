@@ -1,3 +1,4 @@
+import { driveQueryExpression } from "../googledrive/runtime-shared.ts";
 import { ProviderRequestError } from "../provider-runtime.ts";
 import {
   asObject,
@@ -24,33 +25,6 @@ import {
 const driveApiBaseUrl = "https://www.googleapis.com/drive/v3";
 const sheetsApiBaseUrl = "https://sheets.googleapis.com/v4";
 const spreadsheetMimeType = "application/vnd.google-apps.spreadsheet";
-const driveQueryFieldNames = [
-  "mimeType",
-  "name",
-  "fullText",
-  "modifiedTime",
-  "createdTime",
-  "viewedByMeTime",
-  "trashed",
-  "starred",
-  "sharedWithMe",
-  "visibility",
-  "parents",
-  "owners",
-  "writers",
-  "readers",
-  "appProperties",
-  "properties",
-  "shortcutDetails.targetId",
-] as const;
-const driveQueryFieldPattern = driveQueryFieldNames.map((field) => field.replace(/\./g, "\\.")).join("|");
-const driveBinaryClausePattern = new RegExp(
-  `\\b(?:${driveQueryFieldPattern})\\b\\s*(?:=|!=|<=|>=|<|>)\\s*(?:'[^']*'|"[^"]*"|[^\\s)]+)`,
-  "i",
-);
-const driveContainsClausePattern = new RegExp(`\\b(?:${driveQueryFieldPattern})\\b\\s+contains\\s+'[^']*'`, "i");
-const driveHasClausePattern = /\b(?:appProperties|properties)\b\s+has\s+\{/i;
-const driveInClausePattern = /(?:'[^']*'|"[^"]*"|[A-Za-z0-9_.-]+)\s+in\s+\b(?:parents|owners|writers|readers)\b/i;
 const spreadsheetSummaryFields = [
   "id",
   "name",
@@ -341,8 +315,9 @@ function buildSpreadsheetInfoFields(includeGridData: boolean) {
 
 function buildSpreadsheetSearchQuery(query: string, searchType: string) {
   const trimmed = query.trim();
-  if (isDriveQueryExpression(trimmed)) {
-    return wrapDriveQuery(trimmed);
+  const expression = driveQueryExpression(trimmed);
+  if (expression) {
+    return expression;
   }
 
   const escaped = trimmed.replace(/'/g, "\\'");
@@ -353,19 +328,6 @@ function buildSpreadsheetSearchQuery(query: string, searchType: string) {
     return `(name contains '${escaped}' or fullText contains '${escaped}')`;
   }
   return `name contains '${escaped}'`;
-}
-
-function isDriveQueryExpression(query: string) {
-  return (
-    driveBinaryClausePattern.test(query) ||
-    driveContainsClausePattern.test(query) ||
-    driveHasClausePattern.test(query) ||
-    driveInClausePattern.test(query)
-  );
-}
-
-function wrapDriveQuery(query: string) {
-  return query.startsWith("(") && query.endsWith(")") ? query : `(${query})`;
 }
 
 function resolveMaxResults(input: Record<string, unknown>) {

@@ -19,6 +19,7 @@ import {
   asOptionalObject,
   asStringArray,
   compactObject,
+  driveQueryExpression,
   optionalBoolean,
 } from "../googledrive/runtime-shared.ts";
 import { requireOAuthCredential } from "../provider-credentials.ts";
@@ -1082,8 +1083,9 @@ function extractIdFromGoogleUrl(value: string, pattern: RegExp) {
 }
 
 function buildDriveSearchQuery(query: string) {
-  if (/[=<>]/.test(query) || /\b(and|or|not)\b/i.test(query)) {
-    return query;
+  const expression = driveQueryExpression(query.trim());
+  if (expression) {
+    return expression;
   }
   const escaped = query.replace(/'/g, "\\'");
   return `fullText contains '${escaped}'`;

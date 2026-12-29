@@ -106,3 +106,42 @@ function extractIdFromGoogleUrl(value: string): string | undefined {
     return undefined;
   }
 }
+
+const driveQueryFieldNames = [
+  "mimeType",
+  "name",
+  "fullText",
+  "modifiedTime",
+  "createdTime",
+  "viewedByMeTime",
+  "trashed",
+  "starred",
+  "sharedWithMe",
+  "visibility",
+  "parents",
+  "owners",
+  "writers",
+  "readers",
+  "appProperties",
+  "properties",
+  "shortcutDetails.targetId",
+] as const;
+const driveQueryFieldPattern = driveQueryFieldNames.map((field) => field.replace(/\./g, "\\.")).join("|");
+const driveBinaryClausePattern = new RegExp(
+  `\\b(?:${driveQueryFieldPattern})\\b\\s*(?:=|!=|<=|>=|<|>)\\s*(?:'[^']*'|"[^"]*"|[^\\s)]+)`,
+  "i",
+);
+const driveContainsClausePattern = new RegExp(`\\b(?:${driveQueryFieldPattern})\\b\\s+contains\\s+'[^']*'`, "i");
+const driveHasClausePattern = /\b(?:appProperties|properties)\b\s+has\s+\{/i;
+const driveInClausePattern = /(?:'[^']*'|"[^"]*"|[A-Za-z0-9_.-]+)\s+in\s+\b(?:parents|owners|writers|readers)\b/i;
+
+// Returns a raw Drive `q` expression wrapped in parentheses so callers can join it to their own
+// filters with `and`, or undefined when the text is a plain search phrase.
+export function driveQueryExpression(query: string): string | undefined {
+  const isExpression =
+    driveBinaryClausePattern.test(query) ||
+    driveContainsClausePattern.test(query) ||
+    driveHasClausePattern.test(query) ||
+    driveInClausePattern.test(query);
+  return isExpression ? `(${query})` : undefined;
+}

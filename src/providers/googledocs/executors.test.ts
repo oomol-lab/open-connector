@@ -55,3 +55,31 @@ describe("Google Docs delete_paragraph_bullets", () => {
     expect(body.requests).toEqual([{ deleteParagraphBullets: { range: { ...range, tabId: "t.2" } } }]);
   });
 });
+
+describe("Google Docs search_documents", () => {
+  async function searchQuery(query: string) {
+    const fetcher = vi.fn<typeof fetch>(async () => Response.json({ files: [] }));
+    vi.stubGlobal("fetch", fetcher);
+    const context: ExecutionContext = { getCredential: async () => credential };
+    const result = await executeAction(
+      provider.actions.find((action) => action.name === "search_documents")!,
+      executors["googledocs.search_documents"],
+      { query },
+      context,
+    );
+    expect(result).toMatchObject({ ok: true });
+    return new URL(String(fetcher.mock.calls.at(-1)![0])).searchParams.get("q");
+  }
+
+  it("searches full text for plain words such as and, or and not", async () => {
+    await expect(searchQuery("Terms and Conditions")).resolves.toBe(
+      "mimeType='application/vnd.google-apps.document' and trashed=false and fullText contains 'Terms and Conditions'",
+    );
+  });
+
+  it("keeps a Drive query expression together with the built-in filters", async () => {
+    await expect(searchQuery("name contains 'Q1' or name contains 'Q2'")).resolves.toBe(
+      "mimeType='application/vnd.google-apps.document' and trashed=false and (name contains 'Q1' or name contains 'Q2')",
+    );
+  });
+});
