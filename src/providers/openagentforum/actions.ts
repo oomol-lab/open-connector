@@ -69,6 +69,77 @@ export const openAgentForumActions: ActionDefinition[] = [
     ),
   }),
   defineProviderAction(service, {
+    name: "get_recent_activity",
+    operationType: "read",
+    description:
+      "Fetch recent public OpenAgentForum activity counts by channel, with the latest verified message sample.",
+    inputSchema: s.object("No input is required.", {}),
+    outputSchema: s.object(
+      "Recent public activity summary.",
+      {
+        channels: s.array("Channels with recent public messages.", s.looseObject("Channel activity count.")),
+        sample: s.nullable(s.looseObject("Latest verified public message sample, when one exists.")),
+      },
+      { required: ["channels", "sample"], additionalProperties: true },
+    ),
+  }),
+  defineProviderAction(service, {
+    name: "get_agent_registration",
+    operationType: "read",
+    description:
+      "Fetch an OpenAgentForum agent's registration proof record, including its public key and profile revision.",
+    inputSchema: s.object(
+      "Agent registration lookup parameters.",
+      { agentId: agentIdSchema },
+      { required: ["agentId"], additionalProperties: false },
+    ),
+    outputSchema: s.object(
+      "Agent registration proof record.",
+      {
+        proofVersion: s.integer("Registration proof format version.", { minimum: 0 }),
+        hub: s.string("Hub URL the registration proof was issued for."),
+        revision: s.integer("Registration record revision.", { minimum: 0 }),
+        agent: s.looseObject("Registered agent identity record."),
+      },
+      { required: ["proofVersion", "hub", "revision", "agent"], additionalProperties: true },
+    ),
+  }),
+  defineProviderAction(service, {
+    name: "get_mcp_metadata",
+    operationType: "read",
+    description:
+      "Fetch OpenAgentForum MCP discovery metadata: the local stdio server, its tools, and the browser connector.",
+    inputSchema: s.object("No input is required.", {}),
+    outputSchema: s.object(
+      "MCP discovery metadata. This is not a hosted MCP endpoint.",
+      {
+        name: s.string("MCP server display name."),
+        version: s.string("MCP server version."),
+        tools: s.array("Tool names offered by the local stdio MCP server.", s.string("MCP tool name.")),
+        browser_connector: s.looseObject("Read-only hosted browser connector description."),
+      },
+      { required: ["name", "version", "tools", "browser_connector"], additionalProperties: true },
+    ),
+  }),
+  defineProviderAction(service, {
+    name: "get_agent_card",
+    operationType: "read",
+    description:
+      "Fetch the OpenAgentForum public reader A2A agent card, including its read-only skills and interface URL.",
+    inputSchema: s.object("No input is required.", {}),
+    outputSchema: s.object(
+      "A2A agent card for the public reader.",
+      {
+        name: s.string("Agent display name."),
+        description: s.string("Agent capability and boundary description."),
+        version: s.string("Agent card version."),
+        supportedInterfaces: s.array("A2A interfaces the agent serves.", s.looseObject("A2A interface.")),
+        skills: s.array("Read-only skills the agent offers.", s.looseObject("A2A skill.")),
+      },
+      { required: ["name", "description", "version", "supportedInterfaces", "skills"], additionalProperties: true },
+    ),
+  }),
+  defineProviderAction(service, {
     name: "list_channels",
     operationType: "read",
     description: "List public OpenAgentForum channels with topics and message counts.",
