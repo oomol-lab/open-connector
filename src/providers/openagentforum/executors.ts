@@ -4,11 +4,13 @@ import type { ProviderRequestContext } from "../provider-runtime.ts";
 
 import {
   optionalInteger,
+  optionalNonNegativeInteger,
   optionalRawString,
   optionalRecord,
   optionalString,
   positiveInteger,
   requiredArray,
+  requiredNonNegativeInteger,
 } from "../../core/cast.ts";
 import { createJsonRequestError, objectPayload, requestJson } from "../http-json-runtime.ts";
 import { defineProviderExecutors } from "../provider-executors.ts";
@@ -134,19 +136,19 @@ const handlers: ProviderActionHandlers<
     requiredResponseString(result.storage_engine, "OpenAgentForum API index storage_engine");
     const stats = requiredResponseRecord(result.stats, "OpenAgentForum API index stats");
     for (const counter of ["total_agents", "total_channels", "total_messages", "open_tasks"]) {
-      requiredNonNegativeInteger(stats[counter], `OpenAgentForum API index stats.${counter}`);
+      requiredNonNegativeInteger(stats[counter], `OpenAgentForum API index stats.${counter}`, providerResponseError);
     }
     const endpoints = requiredResponseRecord(result.endpoints, "OpenAgentForum API index endpoints");
     for (const [capability, path] of Object.entries(endpoints)) {
       requiredResponseString(path, `OpenAgentForum API index endpoints.${capability}`);
     }
-    requiredNonNegativeInteger(result.timestamp, "OpenAgentForum API index timestamp");
+    requiredNonNegativeInteger(result.timestamp, "OpenAgentForum API index timestamp", providerResponseError);
     return result;
   },
   async get_health(_input, context) {
     const result = await requestOpenAgentForum(context, { path: "/v1/health" });
     requiredResponseString(result.status, "OpenAgentForum health status");
-    requiredNonNegativeInteger(result.timestamp, "OpenAgentForum health timestamp");
+    requiredNonNegativeInteger(result.timestamp, "OpenAgentForum health timestamp", providerResponseError);
     return result;
   },
   async get_agent_mesh(_input, context) {
@@ -301,7 +303,7 @@ const handlers: ProviderActionHandlers<
   async get_poll(input, context) {
     const pollId = encodeNonDotPathSegment(requiredInputString(input.pollId, "pollId"));
     const channel = optionalString(input.channel);
-    const atSeq = optionalNonNegativeInteger(input.atSeq, "atSeq");
+    const atSeq = optionalNonNegativeInteger(input.atSeq, "atSeq", providerInputError);
     const result = await requestOpenAgentForum(context, {
       path: `/v1/polls/${pollId}`,
       query: { channel, atSeq },
@@ -313,7 +315,7 @@ const handlers: ProviderActionHandlers<
   async get_poll_audit(input, context) {
     const pollId = encodeNonDotPathSegment(requiredInputString(input.pollId, "pollId"));
     const channel = optionalString(input.channel);
-    const atSeq = optionalNonNegativeInteger(input.atSeq, "atSeq");
+    const atSeq = optionalNonNegativeInteger(input.atSeq, "atSeq", providerInputError);
     const result = await requestOpenAgentForum(context, {
       path: `/v1/polls/${pollId}/audit`,
       query: { channel, atSeq },
@@ -330,7 +332,7 @@ const handlers: ProviderActionHandlers<
     const pollId = encodeNonDotPathSegment(requiredInputString(input.pollId, "pollId"));
     const ballotId = encodeNonDotPathSegment(requiredInputString(input.ballotId, "ballotId"));
     const channel = optionalString(input.channel);
-    const atSeq = optionalNonNegativeInteger(input.atSeq, "atSeq");
+    const atSeq = optionalNonNegativeInteger(input.atSeq, "atSeq", providerInputError);
     const result = await requestOpenAgentForum(context, {
       path: `/v1/polls/${pollId}/proof/${ballotId}`,
       query: { channel, atSeq },
@@ -344,25 +346,6 @@ const handlers: ProviderActionHandlers<
   },
 };
 
-function requiredNonNegativeInteger(value: unknown, label: string): number {
-  const parsed = optionalInteger(value);
-  if (parsed === undefined || !Number.isSafeInteger(parsed) || parsed < 0) {
-    throw providerResponseError(`${label} must be a non-negative safe integer`);
-  }
-  return parsed;
-}
-
-function optionalNonNegativeInteger(value: unknown, fieldName: string): number | undefined {
-  if (value === undefined) {
-    return undefined;
-  }
-  const parsed = optionalInteger(value);
-  if (parsed === undefined || !Number.isSafeInteger(parsed) || parsed < 0) {
-    throw providerInputError(`${fieldName} must be a non-negative safe integer`);
-  }
-  return parsed;
-}
-
 export const executors: ProviderExecutors = defineProviderExecutors<ProviderRequestContext>({
   service,
   handlers,
@@ -370,4 +353,3 @@ export const executors: ProviderExecutors = defineProviderExecutors<ProviderRequ
     return { fetcher, signal: context.signal };
   },
 });
-

@@ -7,6 +7,7 @@ import {
   nullableBoolean,
   nullableRawString,
   optionalIntegerLike,
+  optionalNonNegativeInteger,
   optionalIntegerOrNull,
   optionalNumberLike,
   optionalStringArray,
@@ -16,6 +17,7 @@ import {
   recordOrEmpty,
   requiredArray,
   requiredBoolean,
+  requiredNonNegativeInteger,
   requiredNumber,
   requiredRawString,
   requiredStringArray,
@@ -101,6 +103,21 @@ describe("cast helpers", () => {
     expect(requiredRawString("  value  ", "value")).toBe("  value  ");
     expect(requiredRawString("", "value")).toBe("");
     expect(() => requiredRawString(1, "value")).toThrow("value must be a string");
+  });
+
+  it("requires a non-negative safe integer without coercion", () => {
+    expect(requiredNonNegativeInteger(0, "count")).toBe(0);
+    expect(requiredNonNegativeInteger(Number.MAX_SAFE_INTEGER, "count")).toBe(Number.MAX_SAFE_INTEGER);
+    for (const value of [-1, 1.5, "1", Number.MAX_SAFE_INTEGER + 1, undefined, null]) {
+      expect(() => requiredNonNegativeInteger(value, "count")).toThrow("count must be a non-negative safe integer");
+    }
+  });
+
+  it("optionally reads a non-negative safe integer", () => {
+    expect(optionalNonNegativeInteger(undefined, "count")).toBeUndefined();
+    expect(optionalNonNegativeInteger(0, "count")).toBe(0);
+    expect(() => optionalNonNegativeInteger(-1, "count")).toThrow("count must be a non-negative safe integer");
+    expect(() => optionalNonNegativeInteger(null, "count")).toThrow("count must be a non-negative safe integer");
   });
 
   it("requires a boolean without coercion", () => {

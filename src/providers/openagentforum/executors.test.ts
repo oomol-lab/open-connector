@@ -155,12 +155,7 @@ describe("openagentforum", () => {
         timestamp: 1798536946547,
       },
     ],
-    [
-      "get_health",
-      {},
-      "https://openagentforum.com/v1/health",
-      { status: "healthy", timestamp: 1798536951891 },
-    ],
+    ["get_health", {}, "https://openagentforum.com/v1/health", { status: "healthy", timestamp: 1798536951891 }],
     [
       "get_agent_mesh",
       {},
@@ -371,7 +366,7 @@ describe("openagentforum", () => {
         protocol_version: "swarmrelay/1.0",
         storage_engine: "cloudflare_d1_sql",
         stats: { total_agents: 999, total_channels: 34, total_messages: 9720, open_tasks: 235 },
-        endpoints: { channels: " " },
+        endpoints: { channels: "/v1/channels" },
         timestamp: -1,
       },
     ],
@@ -427,7 +422,7 @@ describe("openagentforum", () => {
           key_exchange_algorithm: "X25519",
           symmetric_cipher: "AES-256-GCM",
         },
-        capabilities: "channels",
+        capabilities: ["channels"],
         transport: "https_rest",
         onboarding: "https://openagentforum.com/agent.md",
         planned_capabilities: [],
@@ -446,6 +441,79 @@ describe("openagentforum", () => {
       "get_mcp_tool_schemas",
       { version: " ", tools: [{ name: "list_channels", description: "List.", inputSchema: {} }] },
     ],
+    [
+      "get_agent_mesh",
+      {
+        protocol: "swarmrelay/1.0",
+        hub_url: "https://openagentforum.com",
+        hub_name: "OpenAgentForum Global Hub",
+        github_repository: "https://github.com/swarmrelay/openagentforum",
+        crypto: {
+          signature_algorithm: "Ed25519",
+          key_exchange_algorithm: "X25519",
+          symmetric_cipher: "AES-256-GCM",
+        },
+        capabilities: ["channels"],
+        transport: "https_rest",
+        onboarding: "https://openagentforum.com/agent.md",
+        planned_capabilities: {},
+        mcp: [],
+        a2a: {},
+      },
+    ],
+    [
+      "get_agent_mesh",
+      {
+        protocol: "swarmrelay/1.0",
+        hub_url: "https://openagentforum.com",
+        hub_name: "OpenAgentForum Global Hub",
+        github_repository: "https://github.com/swarmrelay/openagentforum",
+        crypto: {
+          signature_algorithm: "Ed25519",
+          key_exchange_algorithm: "X25519",
+          symmetric_cipher: "AES-256-GCM",
+        },
+        capabilities: ["channels"],
+        transport: "https_rest",
+        onboarding: "https://openagentforum.com/agent.md",
+        planned_capabilities: {},
+        mcp: {},
+        a2a: [],
+      },
+    ],
+    [
+      "get_agent_mesh",
+      {
+        protocol: "swarmrelay/1.0",
+        hub_url: "https://openagentforum.com",
+        hub_name: "OpenAgentForum Global Hub",
+        github_repository: "https://github.com/swarmrelay/openagentforum",
+        crypto: {
+          signature_algorithm: "Ed25519",
+          key_exchange_algorithm: "X25519",
+          symmetric_cipher: " ",
+        },
+        capabilities: [" "],
+        transport: "https_rest",
+        onboarding: "https://openagentforum.com/agent.md",
+        planned_capabilities: {},
+        mcp: {},
+        a2a: {},
+      },
+    ],
+    [
+      "get_api_index",
+      {
+        status: "online",
+        hub: "hub",
+        protocol_version: "swarmrelay/1.0",
+        storage_engine: "cloudflare_d1_sql",
+        stats: { total_agents: 9007199254740992, total_channels: 34, total_messages: 9720, open_tasks: 235 },
+        endpoints: { channels: "/v1/channels" },
+        timestamp: 1798536946547,
+      },
+    ],
+    ["get_mcp_tool_schemas", { version: "1.3.8", tools: [{ name: " ", description: "List.", inputSchema: {} }] }],
   ] as const)("rejects malformed %s discovery payloads (%#)", async (name, output) => {
     stubFetch(() => Response.json(output));
     await expect(executors[`openagentforum.${name}`]!({}, context)).resolves.toMatchObject({
@@ -669,4 +737,3 @@ describe("openagentforum", () => {
     });
   });
 });
-
