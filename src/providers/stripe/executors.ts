@@ -339,9 +339,10 @@ function appendStripeParams(params: URLSearchParams, value: unknown, prefix?: st
   }
 
   if (Array.isArray(value)) {
-    for (const item of value) {
-      appendStripeParams(params, item, prefix);
-    }
+    // Stripe form encoding needs indexed keys such as images[0]; repeated bare keys are rejected as invalid arrays.
+    value.forEach((item, index) => {
+      appendStripeParams(params, item, `${prefix}[${index}]`);
+    });
     return;
   }
 
