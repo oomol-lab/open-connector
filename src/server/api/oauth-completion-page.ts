@@ -175,6 +175,31 @@ export const oauthCompletionStrings = {
     refusedTitle: "인증이 완료되지 않았습니다",
     refusedBody: "계정이 연결되지 않았습니다. 이 창을 닫고 원래 앱으로 돌아가 주세요.",
   },
+  "tr": {
+    badge: "Bağlandı",
+    title: "Bağlantı tamamlandı",
+    body: "Başladığınız yerden devam etmek için bu pencereyi kapatın.",
+    closeButton: "Pencereyi kapat",
+    autoClose: "%N% saniye içinde otomatik olarak kapanacak.",
+    manualClose: "Artık bu pencereyi kapatabilirsiniz.",
+    checkingTitle: "Bağlantı tamamlanıyor",
+    checking: "Konsol oturumunuz kontrol ediliyor…",
+    signIn: "Oturum açmak için Konsolu aç",
+    login:
+      "Konsolda oturum açın, ardından tekrar kontrol edin. Yetkilendirmeyi başlattığınız aynı tarayıcıyı ve Konsol adresini kullanın.",
+    retry: "Tekrar kontrol et",
+    missing: "Yetkilendirme isteği eksik. İsteği başlatan istemciye dönün.",
+    retrying: "Bağlantı henüz kontrol edilemedi. Yeniden deneniyor…",
+    waiting: "Yetkilendirmenin onaylanması bekleniyor…",
+    failed: "Yetkilendirme tamamlanamadı. İsteği başlatan istemciye dönün.",
+    network: "Connect sunucusuna ulaşılamadı. Bağlantınızı kontrol edip tekrar deneyin.",
+    notFound: "Bu istek bulunamadı veya süresi doldu. İsteği başlatan istemciye dönün.",
+    forbidden: "Eşitleme reddedildi. OOMOL_CONNECT_ORIGIN değerinin Konsol adresinizle eşleştiğini kontrol edin.",
+    refusedBadge: "Bağlı değil",
+    cancelledTitle: "Yetkilendirme iptal edildi",
+    refusedTitle: "Yetkilendirme tamamlanmadı",
+    refusedBody: "Hiçbir bağlantı kurulmadı. Başladığınız yere dönmek için bu pencereyi kapatın.",
+  },
 };
 
 export const oauthCompletionStyles = `

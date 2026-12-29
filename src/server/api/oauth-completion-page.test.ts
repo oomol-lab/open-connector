@@ -30,6 +30,7 @@ describe("renderOAuthCompletionPage", () => {
     expect(html).toContain("连接完成");
     expect(html).toContain("接続が完了しました");
     expect(html).toContain("연결이 완료되었습니다");
+    expect(html).toContain("Bağlantı tamamlandı");
     // Honest close handling: a manual-close hint replaces the countdown when
     // window.close() is blocked on a user-navigated tab.
     expect(html).toContain("现在可以手动关闭此窗口。");
