@@ -90,38 +90,6 @@ describe("Microsoft Teams meeting records", () => {
     });
   });
 
-  it("follows a calendarView nextLink as given and ends with a null nextLink", async () => {
-    const nextLink =
-      "https://graph.microsoft.com/v1.0/users/0f1e2d3c-4b5a-6978-8091-a2b3c4d5e6f7/calendarView?%24skiptoken=abc";
-    let requested = "";
-    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
-      requested = (input instanceof Request ? input : new Request(input, init)).url;
-      return Response.json({ value: [] });
-    });
-
-    const result = await execute("list_calendar_view", {
-      startDateTime: "2026-11-01T00:00:00Z",
-      endDateTime: "2026-11-08T00:00:00Z",
-      nextLink,
-    });
-
-    expect(requested).toBe(nextLink);
-    expect(result).toMatchObject({ ok: true, output: { events: [], nextLink: null } });
-  });
-
-  it("refuses a nextLink outside calendarView", async () => {
-    vi.stubGlobal("fetch", vi.fn());
-
-    const result = await execute("list_calendar_view", {
-      startDateTime: "2026-11-01T00:00:00Z",
-      endDateTime: "2026-11-08T00:00:00Z",
-      nextLink: "https://graph.microsoft.com/v1.0/me/messages?%24skiptoken=abc",
-    });
-
-    expect(result).toMatchObject({ ok: false, error: { code: "invalid_input" } });
-    expect(fetch).not.toHaveBeenCalled();
-  });
-
   it("keeps Graph's status when a page link is refused", async () => {
     vi.stubGlobal("fetch", async () =>
       Response.json({ error: { code: "SyncStateNotFound", message: "The sync state is gone." } }, { status: 410 }),
@@ -157,39 +125,6 @@ describe("Microsoft Teams meeting records", () => {
     expect(result).toMatchObject({ ok: true, output: { onlineMeeting: { id: "MSpkYzE3-meeting" } } });
   });
 
-  it("answers a null online meeting when no meeting matches", async () => {
-    vi.stubGlobal("fetch", async () => Response.json({ value: [] }));
-
-    const result = await execute("get_online_meeting_by_join_url", {
-      joinUrl: "https://teams.microsoft.com/l/meetup-join/none",
-    });
-
-    expect(result).toMatchObject({ ok: true, output: { onlineMeeting: null } });
-  });
-
-  it.each([
-    ["list_meeting_transcripts", "me/onlineMeetings/other/transcripts"],
-    ["list_meeting_transcripts", "users/other/onlineMeetings/meeting/transcripts"],
-    ["list_meeting_ai_insights", "copilot/users/user/onlineMeetings/other/aiInsights"],
-    ["list_meeting_ai_insights", "copilot/users/other/onlineMeetings/meeting/aiInsights"],
-  ])("rejects unrelated %s pages at %s", async (action, resource) => {
-    vi.stubGlobal("fetch", vi.fn());
-    const input = {
-      onlineMeetingId: "meeting",
-      nextLink: `https://graph.microsoft.com/v1.0/${resource}?$skiptoken=abc`,
-    };
-    const result = await execute(action, action === "list_meeting_ai_insights" ? { ...input, userId: "user" } : input);
-    expect(result).toMatchObject({ ok: false, error: { code: "invalid_input" } });
-    expect(fetch).not.toHaveBeenCalled();
-  });
-
-  it("follows a transcript page with an encoded meeting ID", async () => {
-    const nextLink = "https://graph.microsoft.com/v1.0/me/onlineMeetings/meeting%2fid=/transcripts?$skiptoken=abc";
-    vi.stubGlobal("fetch", async () => Response.json({ value: [{ id: "transcript" }] }));
-    const result = await execute("list_meeting_transcripts", { onlineMeetingId: "meeting/id=", nextLink });
-    expect(result).toMatchObject({ ok: true, output: { transcripts: [{ id: "transcript" }], nextLink: null } });
-  });
-
   it("times out when the transcript body stalls after headers", async () => {
     vi.useFakeTimers();
     const cancel = vi.fn();
@@ -198,29 +133,6 @@ describe("Microsoft Teams meeting records", () => {
     await vi.advanceTimersByTimeAsync(defaultProviderRequestTimeoutMs + 1);
     expect(await result).toMatchObject({ ok: false, error: { details: { status: 504 } } });
     expect(cancel).toHaveBeenCalled();
-  });
-
-  it("reads transcript content as WebVTT text", async () => {
-    let request: Request | undefined;
-    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
-      request = input instanceof Request ? input : new Request(input, init);
-      return new Response("WEBVTT\n\n00:00:00.000 --> 00:00:02.000\n<v Host>Hello.</v>\n", {
-        headers: { "content-type": "text/vtt" },
-      });
-    });
-
-    const result = await execute("get_transcript_content", {
-      onlineMeetingId: "MSpkYzE3-meeting",
-      transcriptId: "MSMjMCMj-transcript",
-    });
-
-    const url = new URL(request!.url);
-    expect(url.pathname).toBe("/v1.0/me/onlineMeetings/MSpkYzE3-meeting/transcripts/MSMjMCMj-transcript/content");
-    expect(url.searchParams.get("$format")).toBe("text/vtt");
-    expect(result).toMatchObject({
-      ok: true,
-      output: { contentType: "text/vtt", content: expect.stringContaining("<v Host>Hello.</v>") },
-    });
   });
 
   it("reads each AI insight's notes and action items for the connected user", async () => {

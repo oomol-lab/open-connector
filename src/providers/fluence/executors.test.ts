@@ -1,7 +1,7 @@
 import type { ExecutionContext, ResolvedCredential } from "../../core/types.ts";
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setDefaultGuardedFetchDnsLookup } from "../../core/guarded-fetch.ts";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { setupProviderFetchTest } from "../provider-test-fetch.ts";
 import { credentialValidators, executors } from "./executors.ts";
 
 const credential: Extract<ResolvedCredential, { authType: "api_key" }> = {
@@ -16,14 +16,7 @@ const chatInput = { model: "deepseek/deepseek-v4.1-flash", messages: [{ role: "u
 const errorResponse = (status: number, message: string) =>
   Response.json({ error: { message, type: "api_error", code: "" } }, { status });
 
-beforeEach(() => {
-  setDefaultGuardedFetchDnsLookup(async () => [{ address: "93.184.216.34", family: 4 }]);
-});
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-  setDefaultGuardedFetchDnsLookup(null);
-});
+beforeEach(setupProviderFetchTest);
 
 describe("fluence", () => {
   it("validates the API key with a model-list request", async () => {

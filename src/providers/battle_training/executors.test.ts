@@ -1,8 +1,8 @@
 import type { ExecutionContext, ResolvedCredential } from "../../core/types.ts";
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setDefaultGuardedFetchDnsLookup } from "../../core/guarded-fetch.ts";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { validateActionInput } from "../../core/validation.ts";
+import { setupProviderFetchTest } from "../provider-test-fetch.ts";
 import { battleTrainingActions } from "./actions.ts";
 import { credentialValidators, executors } from "./executors.ts";
 
@@ -49,14 +49,7 @@ function isValidInput(name: string, input: Record<string, unknown>): boolean {
   ).valid;
 }
 
-beforeEach(() => {
-  setDefaultGuardedFetchDnsLookup(async () => [{ address: "93.184.216.34", family: 4 }]);
-});
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-  setDefaultGuardedFetchDnsLookup(null);
-});
+beforeEach(setupProviderFetchTest);
 
 describe("battle_training", () => {
   it.each([

@@ -3,7 +3,6 @@ import type { ConnectorProxy } from "./proxy.ts";
 import type { JsonValue, TriggerKeySnapshot } from "./types.ts";
 
 export const maximumPollCheckpointBytes: number = 64 * 1024;
-export const maximumPollDedupeKeyBytes = 1024;
 export const maximumPollEventsPerPage = 100;
 
 export interface PollEvent {

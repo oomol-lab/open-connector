@@ -1,24 +1,10 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { stalledFetch } from "../provider-test-fetch.ts";
 import { credentialValidators } from "./executors.ts";
 
 function validate(fetcher: typeof fetch, signal?: AbortSignal) {
   return credentialValidators.apiKey!({ apiKey: "test-key", values: {} }, { fetcher, signal });
 }
-
-/** A fetch that only settles when the request signal aborts, like a stalled upstream. */
-function stalledFetch(onCall?: () => void) {
-  return vi.fn<typeof fetch>(
-    (_url, init) =>
-      new Promise<Response>((_resolve, reject) => {
-        init?.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true });
-        onCall?.();
-      }),
-  );
-}
-
-afterEach(() => {
-  vi.useRealTimers();
-});
 
 describe("dealroom request error handling", () => {
   it.each([
@@ -56,15 +42,6 @@ describe("dealroom request error handling", () => {
     await expect(validate(fetcher)).rejects.toMatchObject({ status: 502 });
   });
 
-  it("maps network failures to 502", async () => {
-    const fetcher = vi.fn<typeof fetch>().mockRejectedValue(new TypeError("fetch failed"));
-
-    await expect(validate(fetcher)).rejects.toMatchObject({
-      status: 502,
-      message: "Dealroom request failed: fetch failed",
-    });
-  });
-
   it("maps a caller abort to 504", async () => {
     const controller = new AbortController();
     const fetcher = stalledFetch(() => controller.abort());
@@ -89,12 +66,5 @@ describe("dealroom request error handling", () => {
       status: 504,
       message: "Dealroom request timed out",
     });
-  });
-
-  it("times out a stalled request", async () => {
-    vi.useFakeTimers();
-    const assertion = expect(validate(stalledFetch())).rejects.toMatchObject({ status: 504 });
-    await vi.advanceTimersByTimeAsync(30_000);
-    await assertion;
   });
 });

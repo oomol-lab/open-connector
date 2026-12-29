@@ -13,10 +13,7 @@ const apiKeyCredential: ResolvedCredential = {
 };
 
 function createContext(signal?: AbortSignal): ExecutionContext {
-  return {
-    signal,
-    getCredential: async () => apiKeyCredential,
-  } as unknown as ExecutionContext;
+  return { signal, getCredential: async () => apiKeyCredential };
 }
 
 afterEach(() => {

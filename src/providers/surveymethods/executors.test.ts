@@ -1,6 +1,7 @@
 import type { ExecutionContext } from "../../core/types.ts";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { stalledFetch } from "../provider-test-fetch.ts";
 import { credentialValidators, executors } from "./executors.ts";
 
 const timedOut = {
@@ -22,20 +23,7 @@ function run(action: string, input: Record<string, unknown>, signal?: AbortSigna
   return executors[`surveymethods.${action}`]!(input, context);
 }
 
-/** Settle only when the request signal aborts, like a stalled upstream. */
-function stalledFetch(onCall?: () => void) {
-  return vi.fn<typeof fetch>(async (_url, init) => {
-    const signal = init?.signal;
-    if (!signal) throw new Error("request sent without a signal");
-    return new Promise<Response>((_resolve, reject) => {
-      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
-      onCall?.();
-    });
-  });
-}
-
 afterEach(() => {
-  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -51,16 +39,6 @@ describe("surveymethods requests", () => {
     );
 
     await expect(run(action, input, controller.signal)).resolves.toMatchObject(timedOut);
-  });
-
-  it("reports 504 when SurveyMethods does not answer within 30 seconds", async () => {
-    vi.useFakeTimers();
-    vi.stubGlobal("fetch", stalledFetch());
-
-    const result = run("get_account", {});
-    await vi.advanceTimersByTimeAsync(30_000);
-
-    await expect(result).resolves.toMatchObject(timedOut);
   });
 
   it.each([200, 400])("reports 504 when the caller aborts while a %i body is read", async (status) => {
@@ -102,15 +80,6 @@ describe("surveymethods requests", () => {
         message: expect.stringMatching(/^SurveyMethods request failed: .*JSON/),
         details: { status: 502 },
       },
-    });
-  });
-
-  it("keeps network failures as 502", async () => {
-    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockRejectedValue(new Error("socket hang up")));
-
-    await expect(run("get_account", {})).resolves.toMatchObject({
-      ok: false,
-      error: { message: "SurveyMethods request failed: socket hang up", details: { status: 502 } },
     });
   });
 

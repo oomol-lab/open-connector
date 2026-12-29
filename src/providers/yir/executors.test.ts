@@ -1,7 +1,7 @@
 import type { ExecutionContext, ResolvedCredential } from "../../core/types.ts";
 
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { setDefaultGuardedFetchDnsLookup } from "../../core/guarded-fetch.ts";
+import { beforeEach, describe, expect, it } from "vitest";
+import { setupProviderFetchTest, stubFetch } from "../provider-test-fetch.ts";
 import { credentialValidators, executors } from "./executors.ts";
 
 const credential: Extract<ResolvedCredential, { authType: "api_key" }> = {
@@ -25,21 +25,7 @@ const queuedJob = {
   created_at: 1765000000,
 };
 
-afterEach(() => {
-  setDefaultGuardedFetchDnsLookup(undefined);
-  vi.unstubAllGlobals();
-});
-
-function stubFetch(handler: (request: Request) => Response | Promise<Response>) {
-  const calls: Request[] = [];
-  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
-    const request = input instanceof Request ? input : new Request(input, init);
-    calls.push(request);
-    return handler(request);
-  });
-  setDefaultGuardedFetchDnsLookup(async () => [{ address: "93.184.216.34", family: 4 }]);
-  return calls;
-}
+beforeEach(setupProviderFetchTest);
 
 function yirError(status: number, code: string, message: string): Response {
   return Response.json({ error: { code, message, retryable: false }, request_id: "req_1" }, { status });

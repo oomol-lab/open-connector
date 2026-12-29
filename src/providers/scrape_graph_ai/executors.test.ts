@@ -1,7 +1,7 @@
 import type { ExecutionContext, ResolvedCredential } from "../../core/types.ts";
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setDefaultGuardedFetchDnsLookup } from "../../core/guarded-fetch.ts";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { setupProviderFetchTest } from "../provider-test-fetch.ts";
 import { credentialValidators, executors } from "./executors.ts";
 
 const apiKeyCredential: ResolvedCredential = {
@@ -12,21 +12,9 @@ const apiKeyCredential: ResolvedCredential = {
   profile: { accountId: "scrapegraphai-api-key", displayName: "ScrapeGraphAI API Key", grantedScopes: [] },
 };
 
-function createContext(signal?: AbortSignal): ExecutionContext {
-  return {
-    signal,
-    getCredential: async () => apiKeyCredential,
-  } as unknown as ExecutionContext;
-}
+const context: ExecutionContext = { getCredential: async () => apiKeyCredential };
 
-beforeEach(() => {
-  setDefaultGuardedFetchDnsLookup(async () => [{ address: "93.184.216.34", family: 4 }]);
-});
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-  setDefaultGuardedFetchDnsLookup(null);
-});
+beforeEach(setupProviderFetchTest);
 
 describe("scrape_graph_ai provider executors", () => {
   it("preserves HTTP status and non-JSON error body instead of failing with invalid JSON", async () => {
@@ -39,7 +27,7 @@ describe("scrape_graph_ai provider executors", () => {
     );
     vi.stubGlobal("fetch", fetcher);
 
-    const result = await executors["scrape_graph_ai.get_credits"]!({}, createContext());
+    const result = await executors["scrape_graph_ai.get_credits"]!({}, context);
 
     expect(result).toMatchObject({
       ok: false,
@@ -76,7 +64,7 @@ describe("scrape_graph_ai provider executors", () => {
     });
     vi.stubGlobal("fetch", fetcher);
 
-    const result = await executors["scrape_graph_ai.get_credits"]!({}, createContext());
+    const result = await executors["scrape_graph_ai.get_credits"]!({}, context);
 
     expect(result).toMatchObject({
       ok: false,
@@ -97,7 +85,7 @@ describe("scrape_graph_ai provider executors", () => {
           }),
       ),
     );
-    const structured = await executors["scrape_graph_ai.get_credits"]!({}, createContext());
+    const structured = await executors["scrape_graph_ai.get_credits"]!({}, context);
     expect(structured).toMatchObject({
       ok: false,
       error: {
@@ -109,7 +97,7 @@ describe("scrape_graph_ai provider executors", () => {
       "fetch",
       vi.fn(async () => new Response("", { status: 503 })),
     );
-    const empty = await executors["scrape_graph_ai.get_credits"]!({}, createContext());
+    const empty = await executors["scrape_graph_ai.get_credits"]!({}, context);
     expect(empty).toMatchObject({
       ok: false,
       error: {
@@ -121,7 +109,7 @@ describe("scrape_graph_ai provider executors", () => {
       "fetch",
       vi.fn(async () => new Response("not json", { status: 200, headers: { "content-type": "text/plain" } })),
     );
-    const invalidOk = await executors["scrape_graph_ai.get_credits"]!({}, createContext());
+    const invalidOk = await executors["scrape_graph_ai.get_credits"]!({}, context);
     expect(invalidOk).toMatchObject({
       ok: false,
       error: {

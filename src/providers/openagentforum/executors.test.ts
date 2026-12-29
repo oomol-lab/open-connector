@@ -1,8 +1,8 @@
 import type { ExecutionContext } from "../../core/types.ts";
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setDefaultGuardedFetchDnsLookup } from "../../core/guarded-fetch.ts";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { validateActionInput } from "../../core/validation.ts";
+import { setupProviderFetchTest } from "../provider-test-fetch.ts";
 import { openAgentForumActions } from "./actions.ts";
 import { executors } from "./executors.ts";
 
@@ -38,14 +38,7 @@ function isValidInput(name: string, input: Record<string, unknown>): boolean {
   ).valid;
 }
 
-beforeEach(() => {
-  setDefaultGuardedFetchDnsLookup(async () => [{ address: "93.184.216.34", family: 4 }]);
-});
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-  setDefaultGuardedFetchDnsLookup(null);
-});
+beforeEach(setupProviderFetchTest);
 
 describe("openagentforum", () => {
   it("preserves an empty page's continuation and the caller's filters across requests", async () => {

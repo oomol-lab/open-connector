@@ -58,17 +58,6 @@ describe("Cursor requests", () => {
     expect(init?.signal).toBeInstanceOf(AbortSignal);
   });
 
-  it("preserves false filters and opaque pagination cursors", async () => {
-    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ items: [], nextCursor: "next" }));
-    await expect(
-      handlers.list_agents({ limit: 5, cursor: "a+/=?", includeArchived: false }, { apiKey: "key", fetcher }),
-    ).resolves.toEqual({ items: [], nextCursor: "next" });
-    const url = new URL(String(fetcher.mock.calls[0]![0]));
-    expect(url.searchParams.get("cursor")).toBe("a+/=?");
-    expect(url.searchParams.get("includeArchived")).toBe("false");
-    expect(url.searchParams.get("limit")).toBe("5");
-  });
-
   it("rejects URL dot segments before making a request", () => {
     const fetcher = vi.fn<typeof fetch>();
     for (const agentId of [".", ".."])

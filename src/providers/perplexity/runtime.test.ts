@@ -1,7 +1,7 @@
 import type { ExecutionContext, ResolvedCredential } from "../../core/types.ts";
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setDefaultGuardedFetchDnsLookup } from "../../core/guarded-fetch.ts";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { setupProviderFetchTest } from "../provider-test-fetch.ts";
 import { credentialValidators, executors } from "./executors.ts";
 
 const apiKeyCredential: ResolvedCredential = {
@@ -13,20 +13,10 @@ const apiKeyCredential: ResolvedCredential = {
 };
 
 function createContext(signal?: AbortSignal): ExecutionContext {
-  return {
-    signal,
-    getCredential: async () => apiKeyCredential,
-  } as unknown as ExecutionContext;
+  return { signal, getCredential: async () => apiKeyCredential };
 }
 
-beforeEach(() => {
-  setDefaultGuardedFetchDnsLookup(async () => [{ address: "93.184.216.34", family: 4 }]);
-});
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-  setDefaultGuardedFetchDnsLookup(null);
-});
+beforeEach(setupProviderFetchTest);
 
 describe("perplexity provider runtime", () => {
   it("preserves non-JSON error response bodies", async () => {

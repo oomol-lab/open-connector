@@ -2,6 +2,7 @@ import type { ExecutionContext, ResolvedCredential } from "../../core/types.ts";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setDefaultGuardedFetchDnsLookup } from "../../core/guarded-fetch.ts";
+import { stalledFetch } from "../provider-test-fetch.ts";
 import { credentialValidators, executors } from "./executors.ts";
 import { validateTikTokBusinessCredential } from "./runtime.ts";
 
@@ -73,19 +74,7 @@ describe("TikTok Business request cancellation", () => {
   };
 
   function createContext(signal?: AbortSignal): ExecutionContext {
-    return { signal, getCredential: async () => credential } as unknown as ExecutionContext;
-  }
-
-  /** A fetch that only settles when the request signal aborts, like a stalled upstream. */
-  function stalledFetch(onCall: () => void): typeof fetch {
-    return async (_url, init) => {
-      const signal = init?.signal;
-      if (!signal) return Response.json({ code: 0, data: { core_user_id: "user-1" } });
-      return new Promise<Response>((_resolve, reject) => {
-        signal.addEventListener("abort", () => reject(signal.reason), { once: true });
-        onCall();
-      });
-    };
+    return { signal, getCredential: async () => credential };
   }
 
   /** A response whose body fails because the caller aborts while it is being read. */
@@ -129,10 +118,7 @@ describe("TikTok Business request cancellation", () => {
 
   it("times out a stalled request without a caller signal", async () => {
     vi.useFakeTimers();
-    vi.stubGlobal(
-      "fetch",
-      stalledFetch(() => {}),
-    );
+    vi.stubGlobal("fetch", stalledFetch());
 
     const pending = executors["tiktok_business.list_advertisers"]!({}, createContext());
     await vi.advanceTimersByTimeAsync(30_000);

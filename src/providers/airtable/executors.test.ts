@@ -1,8 +1,8 @@
 import type { ExecutionContext, ResolvedCredential } from "../../core/types.ts";
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setDefaultGuardedFetchDnsLookup } from "../../core/guarded-fetch.ts";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ProviderRequestError } from "../provider-runtime.ts";
+import { setupProviderFetchTest } from "../provider-test-fetch.ts";
 import { credentialValidators, executors } from "./executors.ts";
 
 const oauthCredential: ResolvedCredential = {
@@ -14,20 +14,10 @@ const oauthCredential: ResolvedCredential = {
 };
 
 function createContext(signal?: AbortSignal): ExecutionContext {
-  return {
-    signal,
-    getCredential: async () => oauthCredential,
-  } as unknown as ExecutionContext;
+  return { signal, getCredential: async () => oauthCredential };
 }
 
-beforeEach(() => {
-  setDefaultGuardedFetchDnsLookup(async () => [{ address: "93.184.216.34", family: 4 }]);
-});
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-  setDefaultGuardedFetchDnsLookup(null);
-});
+beforeEach(setupProviderFetchTest);
 
 describe("Airtable credentials", () => {
   it("validates OAuth credentials and records the granted scopes", async () => {

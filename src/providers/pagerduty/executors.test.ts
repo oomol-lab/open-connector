@@ -1,7 +1,7 @@
 import type { ExecutionContext } from "../../core/types.ts";
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setDefaultGuardedFetchDnsLookup } from "../../core/guarded-fetch.ts";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { setupProviderFetchTest } from "../provider-test-fetch.ts";
 import { credentialValidators, executors } from "./executors.ts";
 
 function contextFor(signal?: AbortSignal): ExecutionContext {
@@ -14,7 +14,7 @@ function contextFor(signal?: AbortSignal): ExecutionContext {
       profile: { accountId: "a", displayName: "a", grantedScopes: [] },
       metadata: {},
     }),
-  } as unknown as ExecutionContext;
+  };
 }
 
 const run = (fetcher: typeof fetch, signal?: AbortSignal) => {
@@ -22,14 +22,7 @@ const run = (fetcher: typeof fetch, signal?: AbortSignal) => {
   return executors["pagerduty.get_current_user"]!({}, contextFor(signal));
 };
 
-beforeEach(() => {
-  setDefaultGuardedFetchDnsLookup(async () => [{ address: "93.184.216.34", family: 4 }]);
-});
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-  setDefaultGuardedFetchDnsLookup(null);
-});
+beforeEach(setupProviderFetchTest);
 
 describe("pagerduty provider executors", () => {
   it("keeps the upstream status for non-JSON error bodies", async () => {

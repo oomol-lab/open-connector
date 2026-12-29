@@ -1,7 +1,7 @@
 import type { ExecutionContext, ResolvedCredential } from "../../core/types.ts";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setDefaultGuardedFetchDnsLookup } from "../../core/guarded-fetch.ts";
+import { setupProviderFetchTest, stalledFetch } from "../provider-test-fetch.ts";
 import { credentialValidators, executors } from "./executors.ts";
 
 const apiKeyCredential: ResolvedCredential = {
@@ -13,32 +13,13 @@ const apiKeyCredential: ResolvedCredential = {
 };
 
 function createContext(signal?: AbortSignal): ExecutionContext {
-  return {
-    signal,
-    getCredential: async () => apiKeyCredential,
-  } as unknown as ExecutionContext;
+  return { signal, getCredential: async () => apiKeyCredential };
 }
 
-/** A fetch that only settles when the request signal aborts, like a stalled upstream. */
-function stalledFetch(onCall: () => void) {
-  return vi.fn(async (_url: unknown, init?: RequestInit) => {
-    const signal = init?.signal;
-    if (!signal) return Response.json({});
-    return new Promise<Response>((_resolve, reject) => {
-      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
-      onCall();
-    });
-  });
-}
-
-beforeEach(() => {
-  setDefaultGuardedFetchDnsLookup(async () => [{ address: "93.184.216.34", family: 4 }]);
-});
+beforeEach(setupProviderFetchTest);
 
 afterEach(() => {
   vi.useRealTimers();
-  vi.unstubAllGlobals();
-  setDefaultGuardedFetchDnsLookup(null);
 });
 
 describe("posthog provider executors", () => {

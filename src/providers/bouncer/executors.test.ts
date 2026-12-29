@@ -15,7 +15,7 @@ function createContext(signal?: AbortSignal): ExecutionContext {
   return {
     getCredential: async () => apiKeyCredential,
     signal,
-  } as unknown as ExecutionContext;
+  };
 }
 
 afterEach(() => {

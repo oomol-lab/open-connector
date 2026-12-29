@@ -1,6 +1,5 @@
-import type { ExecutionContext } from "../../core/types.ts";
-
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { stalledFetch } from "../provider-test-fetch.ts";
 import { executors, proxy } from "./executors.ts";
 
 const emptyFeed =
@@ -13,16 +12,7 @@ const timedOut = {
 let now = Date.now();
 
 function search(query: string, signal?: AbortSignal) {
-  return executors["arxiv.search_papers"]!({ query }, { signal } as unknown as ExecutionContext);
-}
-
-/** Settle only when the request signal aborts, like a stalled upstream. */
-function stalledFetch() {
-  return vi.fn(async (_url: unknown, init?: RequestInit) => {
-    return new Promise<Response>((_resolve, reject) => {
-      init?.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true });
-    });
-  });
+  return executors["arxiv.search_papers"]!({ query }, { signal, getCredential: async () => undefined });
 }
 
 beforeEach(() => {

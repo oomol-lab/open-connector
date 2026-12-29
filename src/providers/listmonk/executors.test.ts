@@ -1,9 +1,9 @@
 import type { ExecutionContext, ResolvedCredential } from "../../core/types.ts";
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setDefaultGuardedFetchDnsLookup } from "../../core/guarded-fetch.ts";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { withProviderNetworkPolicy } from "../../core/provider-network-policy.ts";
 import { createProviderFetch } from "../provider-runtime.ts";
+import { setupProviderFetchTest } from "../provider-test-fetch.ts";
 import { credentialValidators, executors, proxy } from "./executors.ts";
 
 const baseUrl = "https://listmonk.example.org";
@@ -70,15 +70,7 @@ const draftCampaign = {
   media: [{ id: 11, filename: "flyer.png" }],
 };
 
-beforeEach(() => {
-  setDefaultGuardedFetchDnsLookup(async () => [{ address: "93.184.216.34", family: 4 }]);
-});
-
-afterEach(() => {
-  setDefaultGuardedFetchDnsLookup(null);
-
-  vi.unstubAllGlobals();
-});
+beforeEach(setupProviderFetchTest);
 
 describe("Listmonk executors", () => {
   it("sends the API-user token header and unwraps the data envelope", async () => {

@@ -1,7 +1,7 @@
 import type { ExecutionContext, ResolvedCredential } from "../../core/types.ts";
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setDefaultGuardedFetchDnsLookup } from "../../core/guarded-fetch.ts";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { setupProviderFetchTest } from "../provider-test-fetch.ts";
 import { imagineartActions } from "./actions.ts";
 import { credentialValidators, executors } from "./executors.ts";
 
@@ -17,14 +17,7 @@ const imageInput = { model: "imagineart-2.0", input: { prompt: "A red convertibl
 const errorResponse = (status: number, message: string) =>
   Response.json({ status: "error", code: 1000, message }, { status });
 
-beforeEach(() => {
-  setDefaultGuardedFetchDnsLookup(async () => [{ address: "93.184.216.34", family: 4 }]);
-});
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-  setDefaultGuardedFetchDnsLookup(null);
-});
+beforeEach(setupProviderFetchTest);
 
 describe("imagineart", () => {
   it("links generation actions to the polling action", () => {

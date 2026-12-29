@@ -1,7 +1,7 @@
 import type { ExecutionContext, ResolvedCredential } from "../../core/types.ts";
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setDefaultGuardedFetchDnsLookup } from "../../core/guarded-fetch.ts";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { setupProviderFetchTest } from "../provider-test-fetch.ts";
 import { credentialValidators, executors } from "./executors.ts";
 
 const apiKeyCredential: ResolvedCredential = {
@@ -12,21 +12,9 @@ const apiKeyCredential: ResolvedCredential = {
   profile: { accountId: "acct_123", displayName: "Mistral AI API Key", grantedScopes: [] },
 };
 
-function createContext(signal?: AbortSignal): ExecutionContext {
-  return {
-    signal,
-    getCredential: async () => apiKeyCredential,
-  } as unknown as ExecutionContext;
-}
+const context: ExecutionContext = { getCredential: async () => apiKeyCredential };
 
-beforeEach(() => {
-  setDefaultGuardedFetchDnsLookup(async () => [{ address: "93.184.216.34", family: 4 }]);
-});
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-  setDefaultGuardedFetchDnsLookup(null);
-});
+beforeEach(setupProviderFetchTest);
 
 describe("mistral_ai provider executors", () => {
   it("preserves non-JSON error response bodies instead of failing on a consumed stream", async () => {
@@ -39,7 +27,7 @@ describe("mistral_ai provider executors", () => {
     );
     vi.stubGlobal("fetch", fetcher);
 
-    const result = await executors["mistral_ai.list_models"]!({}, createContext());
+    const result = await executors["mistral_ai.list_models"]!({}, context);
 
     expect(result).toMatchObject({
       ok: false,
@@ -76,7 +64,7 @@ describe("mistral_ai provider executors", () => {
     );
     vi.stubGlobal("fetch", detailFetcher);
 
-    const detailResult = await executors["mistral_ai.list_models"]!({}, createContext());
+    const detailResult = await executors["mistral_ai.list_models"]!({}, context);
     expect(detailResult).toMatchObject({
       ok: false,
       error: {
@@ -87,7 +75,7 @@ describe("mistral_ai provider executors", () => {
     const emptyFetcher = vi.fn(async () => new Response("", { status: 500 }));
     vi.stubGlobal("fetch", emptyFetcher);
 
-    const emptyResult = await executors["mistral_ai.list_models"]!({}, createContext());
+    const emptyResult = await executors["mistral_ai.list_models"]!({}, context);
     expect(emptyResult).toMatchObject({
       ok: false,
       error: {
@@ -101,7 +89,7 @@ describe("mistral_ai provider executors", () => {
         Response.json({ error: { message: "Nested error message", type: "auth_error" } }, { status: 401 }),
       ),
     );
-    const nestedResult = await executors["mistral_ai.list_models"]!({}, createContext());
+    const nestedResult = await executors["mistral_ai.list_models"]!({}, context);
     expect(nestedResult).toMatchObject({
       ok: false,
       error: {
@@ -113,7 +101,7 @@ describe("mistral_ai provider executors", () => {
       "fetch",
       vi.fn(async () => Response.json({ detail: [{ msg: "Invalid model name" }] }, { status: 422 })),
     );
-    const validationResult = await executors["mistral_ai.list_models"]!({}, createContext());
+    const validationResult = await executors["mistral_ai.list_models"]!({}, context);
     expect(validationResult).toMatchObject({
       ok: false,
       error: {
@@ -135,7 +123,7 @@ describe("mistral_ai provider executors", () => {
       }),
     );
 
-    const result = await executors["mistral_ai.list_models"]!({}, createContext());
+    const result = await executors["mistral_ai.list_models"]!({}, context);
 
     expect(result).toMatchObject({
       ok: false,
@@ -156,7 +144,7 @@ describe("mistral_ai provider executors", () => {
       }),
     );
 
-    const result = await executors[`mistral_ai.${actionName}`]!(input, createContext());
+    const result = await executors[`mistral_ai.${actionName}`]!(input, context);
 
     expect(result).toMatchObject({ ok: false, error: { message: "Mistral AI request timed out" } });
   });
@@ -191,7 +179,7 @@ describe("mistral_ai provider executors", () => {
 
       const pending = executors["mistral_ai.create_chat_completion"]!(
         { model: "mistral-small-latest", messages: [] },
-        createContext(),
+        context,
       );
       await vi.advanceTimersByTimeAsync(299_000);
       expect(requestSignal?.aborted).toBe(false);

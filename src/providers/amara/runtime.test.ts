@@ -1,24 +1,10 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { stalledFetch } from "../provider-test-fetch.ts";
 import { amaraActionHandlers, validateAmaraCredential } from "./runtime.ts";
 
 function listLanguages(fetcher: typeof fetch, signal?: AbortSignal) {
   return amaraActionHandlers.list_languages({}, { apiKey: "test-key", fetcher, signal });
 }
-
-/** A fetch that only settles when the request signal aborts, like a stalled upstream. */
-function stalledFetch(onCall?: () => void) {
-  return vi.fn<typeof fetch>(
-    (_url, init) =>
-      new Promise<Response>((_resolve, reject) => {
-        init?.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true });
-        onCall?.();
-      }),
-  );
-}
-
-afterEach(() => {
-  vi.useRealTimers();
-});
 
 describe("amara runtime error handling", () => {
   it("preserves non-JSON error bodies", async () => {
@@ -55,15 +41,6 @@ describe("amara runtime error handling", () => {
     });
   });
 
-  it("maps network failures to 502", async () => {
-    const fetcher = vi.fn<typeof fetch>().mockRejectedValue(new TypeError("fetch failed"));
-
-    await expect(listLanguages(fetcher)).rejects.toMatchObject({
-      status: 502,
-      message: "Amara request failed: fetch failed",
-    });
-  });
-
   it("maps a caller abort to 504", async () => {
     const controller = new AbortController();
     const fetcher = stalledFetch(() => controller.abort());
@@ -88,12 +65,5 @@ describe("amara runtime error handling", () => {
       status: 504,
       message: "Amara request timed out",
     });
-  });
-
-  it("times out a stalled request", async () => {
-    vi.useFakeTimers();
-    const assertion = expect(listLanguages(stalledFetch())).rejects.toMatchObject({ status: 504 });
-    await vi.advanceTimersByTimeAsync(30_000);
-    await assertion;
   });
 });

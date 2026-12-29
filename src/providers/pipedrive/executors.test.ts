@@ -15,7 +15,7 @@ function oauthCredential(metadata: Record<string, unknown>): Extract<ResolvedCre
 }
 
 function contextWith(credential: ResolvedCredential | undefined): ExecutionContext {
-  return { getCredential: async () => credential } as unknown as ExecutionContext;
+  return { getCredential: async () => credential };
 }
 
 describe("Pipedrive OAuth", () => {

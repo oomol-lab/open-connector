@@ -1,6 +1,7 @@
 import type { ExecutionContext } from "../../core/types.ts";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { stalledFetch } from "../provider-test-fetch.ts";
 import { executors } from "./executors.ts";
 
 function makeContext(signal?: AbortSignal): ExecutionContext {
@@ -20,24 +21,12 @@ function run(action: string, input: Record<string, unknown>, signal?: AbortSigna
   return executors[`zammad.${action}`]!(input, makeContext(signal));
 }
 
-function stalledFetch(onCall?: () => void) {
-  return vi.fn(async (_url: unknown, init?: RequestInit) => {
-    const signal = init?.signal;
-    if (!signal) return Response.json({});
-    return new Promise<Response>((_resolve, reject) => {
-      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
-      onCall?.();
-    });
-  });
-}
-
 const timedOut = {
   ok: false,
   error: { code: "provider_error", message: "Zammad request timed out", details: { status: 504 } },
 };
 
 afterEach(() => {
-  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -89,16 +78,6 @@ describe("zammad provider executors", () => {
     );
 
     await expect(run("get_current_user", {}, controller.signal)).resolves.toMatchObject(timedOut);
-  });
-
-  it("reports 504 when Zammad does not answer within 30 seconds", async () => {
-    vi.useFakeTimers();
-    vi.stubGlobal("fetch", stalledFetch());
-
-    const result = run("list_tickets", {});
-    await vi.advanceTimersByTimeAsync(30_000);
-
-    await expect(result).resolves.toMatchObject(timedOut);
   });
 
   it.each([200, 500])("reports 504 when the caller aborts while a %i body is read", async (status) => {

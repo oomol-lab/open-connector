@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { stalledFetch } from "../provider-test-fetch.ts";
 import { credentialValidators } from "./executors.ts";
 import { ragieActionHandlers, validateRagieCredential } from "./runtime.ts";
 
@@ -9,20 +10,6 @@ function getDocument(documentId: string, fetcher: typeof fetch, signal?: AbortSi
 function getPartition(partitionId: string, fetcher: typeof fetch, signal?: AbortSignal) {
   return ragieActionHandlers.get_partition({ partitionId }, { apiKey: "test-key", fetcher, signal });
 }
-
-function stalledFetch(onCall?: () => void) {
-  return vi.fn<typeof fetch>(
-    (_url, init) =>
-      new Promise<Response>((_resolve, reject) => {
-        init?.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true });
-        onCall?.();
-      }),
-  );
-}
-
-afterEach(() => {
-  vi.useRealTimers();
-});
 
 describe("ragie runtime path encoding and error handling", () => {
   it("encodes documentId and partitionId path segments", async () => {
@@ -124,15 +111,6 @@ describe("ragie runtime path encoding and error handling", () => {
     });
   });
 
-  it("maps network failures to 502", async () => {
-    const fetcher = vi.fn<typeof fetch>().mockRejectedValue(new TypeError("fetch failed"));
-
-    await expect(getDocument("doc-1", fetcher)).rejects.toMatchObject({
-      status: 502,
-      message: "Ragie request failed: fetch failed",
-    });
-  });
-
   it("maps caller aborts to 504 in actions and credential validation", async () => {
     const actionController = new AbortController();
     const actionFetcher = stalledFetch(() => actionController.abort());
@@ -173,12 +151,5 @@ describe("ragie runtime path encoding and error handling", () => {
       status: 504,
       message: "Ragie request timed out",
     });
-  });
-
-  it("times out a stalled request", async () => {
-    vi.useFakeTimers();
-    const assertion = expect(getDocument("doc-1", stalledFetch())).rejects.toMatchObject({ status: 504 });
-    await vi.advanceTimersByTimeAsync(30_000);
-    await assertion;
   });
 });

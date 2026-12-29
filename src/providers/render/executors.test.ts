@@ -1,7 +1,7 @@
 import type { ExecutionContext, ResolvedCredential } from "../../core/types.ts";
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setDefaultGuardedFetchDnsLookup } from "../../core/guarded-fetch.ts";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { setupProviderFetchTest } from "../provider-test-fetch.ts";
 import { executors } from "./executors.ts";
 
 const apiKeyCredential: ResolvedCredential = {
@@ -12,20 +12,9 @@ const apiKeyCredential: ResolvedCredential = {
   profile: { accountId: "usr_123", displayName: "Render API Key", grantedScopes: [] },
 };
 
-function createContext(): ExecutionContext {
-  return {
-    getCredential: async () => apiKeyCredential,
-  } as unknown as ExecutionContext;
-}
+const context: ExecutionContext = { getCredential: async () => apiKeyCredential };
 
-beforeEach(() => {
-  setDefaultGuardedFetchDnsLookup(async () => [{ address: "93.184.216.34", family: 4 }]);
-});
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-  setDefaultGuardedFetchDnsLookup(null);
-});
+beforeEach(setupProviderFetchTest);
 
 describe("render provider executors", () => {
   it("preserves non-JSON error response bodies instead of failing on a consumed stream", async () => {
@@ -38,7 +27,7 @@ describe("render provider executors", () => {
     );
     vi.stubGlobal("fetch", fetcher);
 
-    const result = await executors["render.get_current_user"]!({}, createContext());
+    const result = await executors["render.get_current_user"]!({}, context);
 
     expect(result).toMatchObject({
       ok: false,
@@ -60,7 +49,7 @@ describe("render provider executors", () => {
       ),
     );
 
-    const jsonResult = await executors["render.get_current_user"]!({}, createContext());
+    const jsonResult = await executors["render.get_current_user"]!({}, context);
     expect(jsonResult).toMatchObject({
       ok: false,
       error: {
@@ -79,7 +68,7 @@ describe("render provider executors", () => {
       ),
     );
 
-    const emptyJsonResult = await executors["render.get_current_user"]!({}, createContext());
+    const emptyJsonResult = await executors["render.get_current_user"]!({}, context);
     expect(emptyJsonResult).toMatchObject({
       ok: false,
       error: {
@@ -92,7 +81,7 @@ describe("render provider executors", () => {
       vi.fn(async () => new Response("", { status: 500 })),
     );
 
-    const emptyResult = await executors["render.get_current_user"]!({}, createContext());
+    const emptyResult = await executors["render.get_current_user"]!({}, context);
     expect(emptyResult).toMatchObject({
       ok: false,
       error: {

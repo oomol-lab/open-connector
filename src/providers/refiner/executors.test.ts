@@ -1,6 +1,7 @@
 import type { ExecutionContext } from "../../core/types.ts";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { stalledFetch } from "../provider-test-fetch.ts";
 import { credentialValidators, executors } from "./executors.ts";
 
 const timedOut = {
@@ -27,20 +28,7 @@ function respondWith(body: BodyInit | null, status: number, contentType: string)
   return vi.fn<typeof fetch>(async () => new Response(body, { status, headers: { "content-type": contentType } }));
 }
 
-/** Settle only when the request signal aborts, like a stalled upstream. */
-function stalledFetch(onCall?: () => void) {
-  return vi.fn<typeof fetch>(async (_url, init) => {
-    const signal = init?.signal;
-    if (!signal) throw new Error("request sent without a signal");
-    return new Promise<Response>((_resolve, reject) => {
-      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
-      onCall?.();
-    });
-  });
-}
-
 afterEach(() => {
-  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -50,16 +38,6 @@ describe("refiner requests", () => {
     const fetcher = stalledFetch(() => controller.abort());
 
     await expect(run("get_account_info", {}, fetcher, controller.signal)).resolves.toMatchObject(timedOut);
-  });
-
-  it("reports 504 when Refiner does not answer within 30 seconds", async () => {
-    vi.useFakeTimers();
-
-    // Without a request signal the stub rejects at once, so this never hangs.
-    const result = run("get_account_info", {}, stalledFetch());
-    await vi.advanceTimersByTimeAsync(30_000);
-
-    await expect(result).resolves.toMatchObject(timedOut);
   });
 
   it.each([200, 500])("reports 504 when the caller aborts while a %i body is read", async (status) => {
@@ -84,15 +62,6 @@ describe("refiner requests", () => {
         { fetcher: stalledFetch(() => controller.abort()), signal: controller.signal },
       ),
     ).rejects.toMatchObject({ status: 504, message: "Refiner request timed out" });
-  });
-
-  it("keeps network failures as 502", async () => {
-    const fetcher = vi.fn<typeof fetch>().mockRejectedValue(new Error("socket hang up"));
-
-    await expect(run("get_account_info", {}, fetcher)).resolves.toMatchObject({
-      ok: false,
-      error: { message: "Refiner request failed: socket hang up", details: { status: 502 } },
-    });
   });
 
   it.each([

@@ -21,24 +21,6 @@ export function randomToken(bytes = 32): string {
   return Buffer.from(crypto.getRandomValues(new Uint8Array(bytes))).toString("base64url");
 }
 
-/**
- * ES256 (P-256) signing keys, generated on first use and persisted so access
- * tokens survive process restarts. Rotation retires the old `kid` only after
- * every access token it signed has expired, so verification never needs a key
- * that is gone.
- */
-export async function ensureSigningKey(store: IOAuthSigningKeyStore): Promise<OAuthSigningKeyRecord> {
-  return store.active();
-}
-
-export interface JsonWebKeySet {
-  keys: Array<JsonWebKey & { kid: string; alg: string; use: string }>;
-}
-
-export function toJwks(keys: OAuthSigningKeyRecord[]): JsonWebKeySet {
-  return { keys: keys.map((key) => ({ ...key.publicKeyJwk, kid: key.kid, alg: "ES256", use: "sig" })) };
-}
-
 export interface AccessTokenClaims {
   iss: string;
   sub: string;

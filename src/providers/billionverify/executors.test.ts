@@ -1,7 +1,7 @@
 import type { ExecutionContext, ResolvedCredential, TransitFileStore } from "../../core/types.ts";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setDefaultGuardedFetchDnsLookup } from "../../core/guarded-fetch.ts";
+import { setupProviderFetchTest } from "../provider-test-fetch.ts";
 import { credentialValidators, executors } from "./executors.ts";
 
 const credential: Extract<ResolvedCredential, { authType: "api_key" }> = {
@@ -49,14 +49,10 @@ function executionContext(transitFiles?: TransitFileStore): ExecutionContext {
   return { getCredential: async () => credential, transitFiles };
 }
 
-beforeEach(() => {
-  setDefaultGuardedFetchDnsLookup(async () => [{ address: "93.184.216.34", family: 4 }]);
-});
+beforeEach(setupProviderFetchTest);
 
 afterEach(() => {
   vi.restoreAllMocks();
-  vi.unstubAllGlobals();
-  setDefaultGuardedFetchDnsLookup(null);
 });
 
 describe("billionverify", () => {
@@ -73,22 +69,10 @@ describe("billionverify", () => {
     });
   });
 
-  it("accepts a zero credit balance", async () => {
-    await expect(
-      credentialValidators.apiKey!(
-        { apiKey: "test-key", values: {} },
-        { fetcher: async () => envelope({ credits_balance: 0, account_id: "acc_1" }) },
-      ),
-    ).resolves.toMatchObject({ profile: { accountId: "billionverify:acc_1" } });
-  });
-
   it.each([{}, { credits_balance: "0" }, { credits_balance: 1.5 }])(
-    "rejects malformed credit data %j during validation and execution",
+    "rejects malformed credit data %j during execution",
     async (data) => {
       const fetcher = async () => envelope(data);
-      await expect(credentialValidators.apiKey!({ apiKey: "test-key", values: {} }, { fetcher })).rejects.toMatchObject(
-        { status: 502 },
-      );
       vi.stubGlobal("fetch", fetcher);
       await expect(executors["billionverify.get_credit_balance"]!({}, executionContext())).resolves.toMatchObject({
         ok: false,

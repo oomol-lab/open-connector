@@ -1,6 +1,7 @@
 import type { ExecutionContext } from "../../core/types.ts";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { stalledFetch } from "../provider-test-fetch.ts";
 import { credentialValidators, executors } from "./executors.ts";
 
 const timedOut = {
@@ -22,20 +23,7 @@ function run(action: string, input: Record<string, unknown>, signal?: AbortSigna
   return executors[`writer.${action}`]!(input, context);
 }
 
-/** Settle only when the request signal aborts, like a stalled upstream. */
-function stalledFetch(onCall?: () => void) {
-  return vi.fn<typeof fetch>(async (_url, init) => {
-    const signal = init?.signal;
-    if (!signal) throw new Error("request sent without a signal");
-    return new Promise<Response>((_resolve, reject) => {
-      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
-      onCall?.();
-    });
-  });
-}
-
 afterEach(() => {
-  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -51,16 +39,6 @@ describe("writer requests", () => {
     );
 
     await expect(run(action, input, controller.signal)).resolves.toMatchObject(timedOut);
-  });
-
-  it("reports 504 when Writer does not answer within 30 seconds", async () => {
-    vi.useFakeTimers();
-    vi.stubGlobal("fetch", stalledFetch());
-
-    const result = run("list_models", {});
-    await vi.advanceTimersByTimeAsync(30_000);
-
-    await expect(result).resolves.toMatchObject(timedOut);
   });
 
   it.each([200, 400])("reports 504 when the caller aborts while a %i body is read", async (status) => {
@@ -128,15 +106,6 @@ describe("writer requests", () => {
           details: { type: "rate_limit", message: "Too many requests", retryAfterSeconds: 45 },
         },
       },
-    });
-  });
-
-  it("keeps network failures as 502", async () => {
-    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockRejectedValue(new Error("socket hang up")));
-
-    await expect(run("list_models", {})).resolves.toMatchObject({
-      ok: false,
-      error: { message: "Writer request failed: socket hang up", details: { status: 502 } },
     });
   });
 

@@ -1,6 +1,7 @@
 import type { ExecutionContext, ResolvedCredential } from "../../core/types.ts";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { stalledFetch } from "../provider-test-fetch.ts";
 import { credentialValidators, executors } from "./executors.ts";
 import { oauth } from "./oauth.ts";
 
@@ -15,22 +16,7 @@ const oauthCredential: ResolvedCredential = {
 };
 
 function createContext(signal?: AbortSignal): ExecutionContext {
-  return {
-    signal,
-    getCredential: async () => oauthCredential,
-  } as unknown as ExecutionContext;
-}
-
-/** A fetch that only settles when the request signal aborts, like a stalled upstream. */
-function stalledFetch(onCall: () => void) {
-  return vi.fn(async (_url: unknown, init?: RequestInit) => {
-    const signal = init?.signal;
-    if (!signal) return Response.json({});
-    return new Promise<Response>((_resolve, reject) => {
-      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
-      onCall();
-    });
-  });
+  return { signal, getCredential: async () => oauthCredential };
 }
 
 afterEach(() => {

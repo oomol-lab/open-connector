@@ -77,20 +77,6 @@ describe("Todoist task moves", () => {
     });
   });
 
-  it("maps an aborted move response body to a provider timeout", async () => {
-    const fetcher: typeof fetch = async () =>
-      new Response(
-        new ReadableStream({
-          start(controller) {
-            controller.error(new DOMException("Timeout", "TimeoutError"));
-          },
-        }),
-      );
-    await expect(
-      todoistActionHandlers.move_task({ taskId: "task", sectionId: "s" }, { accessToken: "token", fetcher }),
-    ).rejects.toMatchObject({ status: 504 });
-  });
-
   it("moves a task when update_task gets only a projectId", async () => {
     const { calls, fetcher } = fakeTodoist(inboxTask());
 

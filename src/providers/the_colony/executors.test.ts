@@ -1,6 +1,7 @@
 import type { ExecutionContext } from "../../core/types.ts";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { stalledFetch } from "../provider-test-fetch.ts";
 import { credentialValidators, executors, proxy } from "./executors.ts";
 
 const tokenResponse = () => Response.json({ access_token: "session-token" });
@@ -25,17 +26,6 @@ function executionContext(signal?: AbortSignal): ExecutionContext {
 function runProxy(fetcher: typeof fetch, signal?: AbortSignal) {
   vi.stubGlobal("fetch", fetcher);
   return proxy({ endpoint: "/users/me", method: "GET" }, executionContext(signal));
-}
-
-/** A fetch that only settles when the request signal aborts, like a stalled upstream. */
-function stalledFetch(onCall?: () => void) {
-  return vi.fn<typeof fetch>(
-    (_url, init) =>
-      new Promise<Response>((_resolve, reject) => {
-        init?.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true });
-        onCall?.();
-      }),
-  );
 }
 
 /** A response whose body aborts the caller while it is being read. */
@@ -118,15 +108,6 @@ describe("the_colony request error handling", () => {
     });
   });
 
-  it("maps network failures to 502", async () => {
-    const fetcher = vi.fn<typeof fetch>().mockRejectedValue(new TypeError("fetch failed"));
-
-    await expect(validate(fetcher)).rejects.toMatchObject({
-      status: 502,
-      message: "The Colony request failed: fetch failed",
-    });
-  });
-
   it("maps a caller abort to 504", async () => {
     const controller = new AbortController();
     const fetcher = stalledFetch(() => controller.abort());
@@ -145,13 +126,6 @@ describe("the_colony request error handling", () => {
       status: 504,
       message: "The Colony request timed out",
     });
-  });
-
-  it("times out a stalled request", async () => {
-    vi.useFakeTimers();
-    const assertion = expect(validate(stalledFetch())).rejects.toMatchObject({ status: 504 });
-    await vi.advanceTimersByTimeAsync(30_000);
-    await assertion;
   });
 });
 

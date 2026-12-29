@@ -11,9 +11,9 @@ const apiKeyCredential: ResolvedCredential = {
   metadata: {},
 };
 
-const context = {
+const context: ExecutionContext = {
   getCredential: async () => apiKeyCredential,
-} as unknown as ExecutionContext;
+};
 
 function stubJsonOnce(payload: unknown) {
   const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json(payload));

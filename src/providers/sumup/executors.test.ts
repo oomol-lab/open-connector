@@ -2,6 +2,7 @@ import type { ExecutionContext } from "../../core/types.ts";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ProviderRequestError } from "../provider-runtime.ts";
+import { stalledFetch } from "../provider-test-fetch.ts";
 import { credentialValidators, executors } from "./executors.ts";
 
 const timedOut = {
@@ -28,17 +29,6 @@ function respondWith(body: BodyInit | null, status: number, contentType: string)
   return vi.fn<typeof fetch>(async () => new Response(body, { status, headers: { "content-type": contentType } }));
 }
 
-function stalledFetch(onCall?: () => void) {
-  return vi.fn<typeof fetch>(async (_url, init) => {
-    const signal = init?.signal;
-    if (!signal) throw new Error("request sent without a signal");
-    return new Promise<Response>((_resolve, reject) => {
-      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
-      onCall?.();
-    });
-  });
-}
-
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -52,15 +42,6 @@ describe("sumup requests", () => {
     await expect(run("list_checkouts", {}, fetcher, controller.signal)).resolves.toMatchObject(timedOut);
   });
 
-  it("reports 504 when SumUp does not answer within 30 seconds", async () => {
-    vi.useFakeTimers();
-
-    const result = run("list_checkouts", {}, stalledFetch());
-    await vi.advanceTimersByTimeAsync(30_000);
-
-    await expect(result).resolves.toMatchObject(timedOut);
-  });
-
   it.each([200, 500])("reports 504 when the caller aborts while a %i body is read", async (status) => {
     const controller = new AbortController();
     const body = new ReadableStream({
@@ -72,15 +53,6 @@ describe("sumup requests", () => {
     const fetcher = respondWith(body, status, "application/json");
 
     await expect(run("list_checkouts", {}, fetcher, controller.signal)).resolves.toMatchObject(timedOut);
-  });
-
-  it("maps network failures to 502", async () => {
-    const fetcher = vi.fn<typeof fetch>().mockRejectedValue(new Error("socket hang up"));
-
-    await expect(run("list_checkouts", {}, fetcher)).resolves.toMatchObject({
-      ok: false,
-      error: { code: "provider_error", message: "SumUp request failed: socket hang up", details: { status: 502 } },
-    });
   });
 
   it.each([

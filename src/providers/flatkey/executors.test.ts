@@ -1,8 +1,8 @@
 import type { ExecutionContext, ResolvedCredential } from "../../core/types.ts";
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setDefaultGuardedFetchDnsLookup } from "../../core/guarded-fetch.ts";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { validateActionInput } from "../../core/validation.ts";
+import { setupProviderFetchTest } from "../provider-test-fetch.ts";
 import { flatkeyActions } from "./actions.ts";
 import { credentialValidators, executors } from "./executors.ts";
 
@@ -21,14 +21,7 @@ const refusedOrder = (status: number, code: string, message: string) =>
   Response.json({ code, message, data: null }, { status });
 const orderSeedance = () => executors["flatkey.create_video"]!({ ...order, model: "seedance-2.0-mini" }, context);
 
-beforeEach(() => {
-  setDefaultGuardedFetchDnsLookup(async () => [{ address: "93.184.216.34", family: 4 }]);
-});
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-  setDefaultGuardedFetchDnsLookup(null);
-});
+beforeEach(setupProviderFetchTest);
 
 describe("flatkey", () => {
   it("validates the API key against the model list and reports a refused key as a connection error", async () => {

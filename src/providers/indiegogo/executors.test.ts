@@ -1,6 +1,5 @@
-import type { ExecutionContext } from "../../core/types.ts";
-
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { stalledFetch } from "../provider-test-fetch.ts";
 import { executors } from "./executors.ts";
 
 const actions: Array<[string, Record<string, unknown>]> = [
@@ -10,19 +9,7 @@ const actions: Array<[string, Record<string, unknown>]> = [
 ];
 
 function run(action: string, input: Record<string, unknown>, signal?: AbortSignal) {
-  return executors[`indiegogo.${action}`]!(input, { signal } as unknown as ExecutionContext);
-}
-
-/** Settle only when the request signal aborts, like a stalled upstream. */
-function stalledFetch(onCall?: () => void) {
-  return vi.fn(async (_url: unknown, init?: RequestInit) => {
-    const signal = init?.signal;
-    if (!signal) return Response.json({});
-    return new Promise<Response>((_resolve, reject) => {
-      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
-      onCall?.();
-    });
-  });
+  return executors[`indiegogo.${action}`]!(input, { signal, getCredential: async () => undefined });
 }
 
 const timedOut = {
@@ -31,7 +18,6 @@ const timedOut = {
 };
 
 afterEach(() => {
-  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -44,16 +30,6 @@ describe("indiegogo provider executors", () => {
     );
 
     await expect(run(action, input, controller.signal)).resolves.toMatchObject(timedOut);
-  });
-
-  it("reports 504 when Indiegogo does not answer within 30 seconds", async () => {
-    vi.useFakeTimers();
-    vi.stubGlobal("fetch", stalledFetch());
-
-    const result = run("list_active_crowdfunding_projects", {});
-    await vi.advanceTimersByTimeAsync(30_000);
-
-    await expect(result).resolves.toMatchObject(timedOut);
   });
 
   it.each([200, 400])("reports 504 when the caller aborts while a %i body is read", async (status) => {

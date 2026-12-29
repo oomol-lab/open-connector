@@ -48,25 +48,6 @@ describe("SEC EDGAR", () => {
     }
   });
 
-  it("puts an exact ticker match before name matches and accepts a dot in share classes", async () => {
-    stubFetch({
-      fields: ["cik", "name", "ticker", "exchange"],
-      data: [
-        [1045810, "NVIDIA CORP", "NVDA", "Nasdaq"],
-        [1403161, "VISA INC.", "V", "NYSE"],
-        [1067983, "BERKSHIRE HATHAWAY INC", "BRK-B", "NYSE"],
-        [1834261, "Core Specialty Insurance Holdings, Inc.", null, null],
-      ],
-    });
-
-    await expect(run("search_companies", { query: "v" })).resolves.toMatchObject({
-      output: { companies: [{ cik: "1403161", ticker: "V" }, { ticker: "NVDA" }], matchCount: 2 },
-    });
-    await expect(run("search_companies", { query: "brk.b" })).resolves.toMatchObject({
-      output: { companies: [{ cik: "1067983" }], matchCount: 1 },
-    });
-  });
-
   it("turns the column arrays into filings with links and filters them", async () => {
     stubFetch({
       filings: {

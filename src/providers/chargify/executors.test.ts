@@ -1,7 +1,7 @@
 import type { ExecutionContext, ResolvedCredential } from "../../core/types.ts";
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setDefaultGuardedFetchDnsLookup } from "../../core/guarded-fetch.ts";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { setupProviderFetchTest } from "../provider-test-fetch.ts";
 import { credentialValidators, executors } from "./executors.ts";
 
 function createContext(siteUrl = "https://acme.chargify.com"): ExecutionContext {
@@ -12,17 +12,10 @@ function createContext(siteUrl = "https://acme.chargify.com"): ExecutionContext 
     metadata: {},
     profile: { accountId: "chargify:1", displayName: "Maxio", grantedScopes: [] },
   };
-  return { getCredential: async () => credential } as unknown as ExecutionContext;
+  return { getCredential: async () => credential };
 }
 
-beforeEach(() => {
-  setDefaultGuardedFetchDnsLookup(async () => [{ address: "93.184.216.34", family: 4 }]);
-});
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-  setDefaultGuardedFetchDnsLookup(null);
-});
+beforeEach(setupProviderFetchTest);
 
 describe("chargify provider executors", () => {
   it("rejects a site URL without a scheme as invalid input", async () => {

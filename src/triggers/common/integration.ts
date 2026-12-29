@@ -7,7 +7,6 @@ import type { IntegrationEndpointMethod, JsonValue, TriggerKeySnapshot } from ".
 import { isJsonObject, isJsonValue } from "./json.ts";
 
 export const maximumIntegrationBodyBytes: number = 64 * 1024;
-export const maximumIntegrationDeliveryPages = 5;
 
 const encoder = new TextEncoder();
 

@@ -1,6 +1,7 @@
 import type { ExecutionContext } from "../../core/types.ts";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { stalledFetch } from "../provider-test-fetch.ts";
 import { credentialValidators, executors } from "./executors.ts";
 
 // The reason @hono/node-server aborts a request with when the client disconnects.
@@ -22,17 +23,6 @@ function createContext(signal?: AbortSignal): ExecutionContext {
     }),
     signal,
   };
-}
-
-/** A fetch that only settles when the request signal aborts, like a stalled upstream. */
-function stalledFetch(onCall?: () => void) {
-  return vi.fn<typeof fetch>(
-    (_url, init) =>
-      new Promise<Response>((_resolve, reject) => {
-        init?.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true });
-        onCall?.();
-      }),
-  );
 }
 
 afterEach(() => {
