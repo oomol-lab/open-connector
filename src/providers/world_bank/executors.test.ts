@@ -43,6 +43,38 @@ describe("World Bank", () => {
     ]);
   });
 
+  it("limits quarterly values to the years and returns nothing for years without values", async () => {
+    const quarter = (date: string) => ({
+      country: { id: "CA", value: "Canada" },
+      countryiso3code: "CAN",
+      date,
+      value: 1,
+    });
+    const calls = stubFetch(({ url }) => {
+      const limited = url.includes("2012Q1");
+      const rows = (limited ? ["2013Q4", "2012Q1"] : ["2026Q2", "1995Q1"]).map(quarter);
+      return Response.json([{ page: 1, pages: 1, total: rows.length }, rows]);
+    });
+    const run = (years: Record<string, number>) =>
+      executors["world_bank.get_indicator_values"]!({ indicator: "DP.DOD.DECD.CR.PS.CD", ...years }, context);
+
+    await expect(run({ startYear: 2012, endYear: 2013 })).resolves.toMatchObject({
+      ok: true,
+      output: { values: [{ date: "2013Q4" }, { date: "2012Q1" }], totalCount: 2 },
+    });
+    await expect(run({ startYear: 2050 })).resolves.toMatchObject({ ok: true, output: { values: [], totalCount: 0 } });
+    await expect(run({ startYear: 2013, endYear: 2012 })).resolves.toMatchObject({
+      ok: false,
+      error: { code: "invalid_input" },
+    });
+    expect(calls.map(({ url }) => new URL(url).searchParams.get("date"))).toEqual([
+      "2012:2013",
+      "2012Q1:2013Q4",
+      "2050:2200",
+      "2050Q1:2200Q4",
+    ]);
+  });
+
   it("reports an error that comes with status 200", async () => {
     stubFetch(() =>
       Response.json([

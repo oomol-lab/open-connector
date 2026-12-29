@@ -13,6 +13,7 @@ import {
 import { encodePathSegment } from "../../core/request.ts";
 import {
   ProviderRequestError,
+  providerInputError,
   providerResponseError,
   providerUserAgent,
   readProviderJsonBody,
@@ -26,12 +27,13 @@ const worldBankUrl = "https://api.worldbank.org/v2";
 /** The World Development Indicators. All collections together have more than 20,000 indicators. */
 const mainSource = "2";
 const valuesPerPage = "1000";
-/** Earlier than any value, for a period without a first year. */
+/** The years of a period without a start or an end. */
 const firstYear = 1900;
+const lastYear = 2200;
 /** Enough for one page with every indicator of the main collection or with every country. */
 const listPerPage = "5000";
 /** Values of these groups come without the code of three letters that every other entry has. */
-const incomeGroupCodes: Record<string, string> = { XD: "HIC", XM: "LIC", XN: "LMC", XT: "UMC" };
+const incomeGroupCodes: Record<string, string> = { XD: "HIC", XM: "LIC", XN: "LMC", XT: "UMC", XY: "INX" };
 
 interface WorldBankPage {
   meta: Record<string, unknown>;
@@ -63,11 +65,7 @@ export const worldBankActionHandlers: ProviderActionHandlers<
   async get_indicator_values(input, context) {
     const indicator = encodePathSegment(requiredInputString(input.indicator, "indicator"));
     const countries = optionalStringArray(input.countries)?.map(encodePathSegment).join(";") ?? "all";
-    const { meta, rows } = await requestPage(context, `/country/${countries}/indicator/${indicator}`, {
-      ...readPeriod(input),
-      page: String(optionalInteger(input.page) ?? 1),
-      per_page: valuesPerPage,
-    });
+    const { meta, rows } = await requestValues(context, `/country/${countries}/indicator/${indicator}`, input);
     return {
       values: rows.map((row) => {
         const country = recordOrEmpty(row.country);
@@ -81,7 +79,7 @@ export const worldBankActionHandlers: ProviderActionHandlers<
       }),
       page: optionalInteger(meta.page) ?? 1,
       pageCount: optionalInteger(meta.pages) ?? 1,
-      totalCount: optionalInteger(meta.total) ?? rows.length,
+      totalCount: optionalInteger(meta.total) ?? 0,
       lastUpdated: optionalStringOrNull(meta.lastupdated),
     };
   },
@@ -105,12 +103,35 @@ export const worldBankActionHandlers: ProviderActionHandlers<
   },
 };
 
-function readPeriod(input: Record<string, unknown>): Record<string, string> {
-  const startYear = optionalInteger(input.startYear);
-  const endYear = optionalInteger(input.endYear);
-  return startYear === undefined && endYear === undefined
-    ? { mrnev: String(optionalInteger(input.latest) ?? 1) }
-    : { date: `${startYear ?? firstYear}:${endYear ?? new Date().getUTCFullYear()}` };
+async function requestValues(
+  context: ProviderRequestContext,
+  path: string,
+  input: Record<string, unknown>,
+): Promise<WorldBankPage> {
+  const paging = { page: String(optionalInteger(input.page) ?? 1), per_page: valuesPerPage };
+  if (input.startYear === undefined && input.endYear === undefined) {
+    return requestPage(context, path, { mrnev: String(optionalInteger(input.latest) ?? 1), ...paging });
+  }
+
+  const start = optionalInteger(input.startYear) ?? firstYear;
+  const end = optionalInteger(input.endYear) ?? lastYear;
+  if (start > end) {
+    throw providerInputError("startYear must not be after endYear");
+  }
+  let page = await requestPage(context, path, { date: `${start}:${end}`, ...paging });
+  // Years do not limit an indicator that only has quarters or months.
+  const unit = /^\d{4}([MQ])/.exec(firstDate(page))?.[1];
+  if (unit) {
+    const date = unit === "Q" ? `${start}Q1:${end}Q4` : `${start}M01:${end}M12`;
+    page = await requestPage(context, path, { date, ...paging });
+  }
+  // Without any value in the period the API returns all the others.
+  const year = Number.parseInt(firstDate(page), 10);
+  return year < start || year > end ? { meta: { ...page.meta, page: 1, pages: 1, total: 0 }, rows: [] } : page;
+}
+
+function firstDate({ rows }: WorldBankPage): string {
+  return optionalString(rows[0]?.date) ?? "";
 }
 
 function readIndicator(row: Record<string, unknown>): {
@@ -178,8 +199,8 @@ async function requestPage(
         payload,
       );
     }
-    if (!Array.isArray(payload)) {
-      throw providerResponseError("World Bank did not return a list");
+    if (optionalInteger(recordOrEmpty(meta).total) === undefined) {
+      throw providerResponseError("World Bank did not return a page of results");
     }
     return { meta: recordOrEmpty(meta), rows: looseArray(rows).map(recordOrEmpty) };
   });
