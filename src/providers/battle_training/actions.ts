@@ -197,25 +197,6 @@ export const battleTrainingActions: ActionDefinition[] = [
     ),
   }),
   defineProviderAction(service, {
-    name: "get_match",
-    operationType: "read",
-    description: "Read match details, winner, seed, tick count, and per-side combat statistics.",
-    inputSchema: s.object(
-      "Match lookup input.",
-      { id: matchIdSchema },
-      { required: ["id"], additionalProperties: false },
-    ),
-    outputSchema: s.object(
-      "Match summary and per-side statistics.",
-      {
-        id: s.string("Match ID."),
-        status: s.string("Match lifecycle status (`queued`, `running`, `done`, or `failed`)."),
-        stats: s.array("Per-side combat stats.", s.looseObject("Side combat telemetry.")),
-      },
-      { required: ["id", "status"], additionalProperties: true },
-    ),
-  }),
-  defineProviderAction(service, {
     name: "get_live_matches",
     operationType: "read",
     description:
@@ -285,6 +266,25 @@ export const battleTrainingActions: ActionDefinition[] = [
         matrix: s.looseObject("Win-rate matchup matrix across top drafted compositions."),
       },
       { required: ["theater", "days", "games", "compositions"], additionalProperties: true },
+    ),
+  }),
+  defineProviderAction(service, {
+    name: "get_match",
+    operationType: "read",
+    description: "Read match details, winner, seed, tick count, and per-side combat statistics.",
+    inputSchema: s.object(
+      "Match lookup input.",
+      { id: matchIdSchema },
+      { required: ["id"], additionalProperties: false },
+    ),
+    outputSchema: s.object(
+      "Match summary and per-side statistics.",
+      {
+        id: s.string("Match ID."),
+        status: s.string("Match lifecycle status (`queued`, `running`, `done`, or `failed`)."),
+        stats: s.array("Per-side combat stats.", s.looseObject("Side combat telemetry.")),
+      },
+      { required: ["id", "status"], additionalProperties: true },
     ),
   }),
   defineProviderAction(service, {

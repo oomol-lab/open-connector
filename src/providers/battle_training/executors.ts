@@ -144,14 +144,6 @@ const handlers: ProviderActionHandlers<typeof service, ProviderRuntimeHandler<Ap
     }
     return result;
   },
-  async get_match(input, context) {
-    const id = encodeNonDotPathSegment(requiredInputString(input.id, "id"));
-    const result = await requestBattleTraining(context, { path: `/matches/${id}` });
-    if (!optionalString(result.id) || !optionalString(result.status)) {
-      throw providerResponseError("battle.training match detail is missing required id or status");
-    }
-    return result;
-  },
   async get_live_matches(_input, context) {
     const result = await requestBattleTraining(context, { path: "/live" });
     for (const match of requiredArray(result.live, "live", providerResponseError)) {
@@ -174,6 +166,9 @@ const handlers: ProviderActionHandlers<typeof service, ProviderRuntimeHandler<Ap
     });
     requiredResponseRecord(result.rules, "rules table");
     requiredResponseString(result.rules_hash, "rules_hash");
+    if (result.engine !== undefined) {
+      requiredResponseString(result.engine, "engine");
+    }
     requiredResponseString(result.theater, "theater");
     for (const entry of requiredArray(result.available, "available", providerResponseError)) {
       requiredResponseString(entry, "available rules version");
@@ -195,8 +190,19 @@ const handlers: ProviderActionHandlers<typeof service, ProviderRuntimeHandler<Ap
     if (optionalInteger(result.days) === undefined || optionalInteger(result.games) === undefined) {
       throw providerResponseError("battle.training meta response is missing integer days or games");
     }
+    if (result.matrix !== undefined) {
+      requiredResponseRecord(result.matrix, "matrix");
+    }
     for (const composition of requiredArray(result.compositions, "compositions", providerResponseError)) {
       requiredResponseRecord(composition, "composition entry");
+    }
+    return result;
+  },
+  async get_match(input, context) {
+    const id = encodeNonDotPathSegment(requiredInputString(input.id, "id"));
+    const result = await requestBattleTraining(context, { path: `/matches/${id}` });
+    if (!optionalString(result.id) || !optionalString(result.status)) {
+      throw providerResponseError("battle.training match detail is missing required id or status");
     }
     return result;
   },

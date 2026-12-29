@@ -164,7 +164,6 @@ describe("battle_training", () => {
       undefined,
       { bot: "example", version: "test+1", opponents: [{ bot: "other", games: 1, wins: 0, draws: 1, losses: 0 }] },
     ],
-    ["get_match", { id: "m_123" }, "GET", "/matches/m_123", undefined, { id: "m_123", status: "done", stats: [] }],
     [
       "get_live_matches",
       {},
@@ -200,6 +199,7 @@ describe("battle_training", () => {
       undefined,
       { theater: "armor", days: 14, games: 500, compositions: [{ key: "mbt+mbt+mbt", picks: 100 }], matrix: {} },
     ],
+    ["get_match", { id: "m_123" }, "GET", "/matches/m_123", undefined, { id: "m_123", status: "done", stats: [] }],
     [
       "create_bot",
       { name: "nord-vanguard", theater: "armor", agent: "antigravity" },
@@ -284,6 +284,20 @@ describe("battle_training", () => {
 
     vi.stubGlobal("fetch", async () => Response.json({ handle: "only-handle" }));
     await expect(executors["battle_training.get_bot"]!({ name: "nord-vanguard" }, context)).resolves.toMatchObject({
+      ok: false,
+      error: { code: "provider_error" },
+    });
+  });
+
+  it("rejects malformed optional rules and draft meta fields", async () => {
+    stubFetch(() => Response.json({ rules: {}, rules_hash: "abc", theater: "armor", available: [], engine: 7 }));
+    await expect(executors["battle_training.get_rules"]!({}, context)).resolves.toMatchObject({
+      ok: false,
+      error: { code: "provider_error" },
+    });
+
+    stubFetch(() => Response.json({ theater: "armor", days: 7, games: 0, compositions: [], matrix: [] }));
+    await expect(executors["battle_training.get_draft_meta"]!({}, context)).resolves.toMatchObject({
       ok: false,
       error: { code: "provider_error" },
     });
