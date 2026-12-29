@@ -78,6 +78,47 @@ const handlers: ProviderActionHandlers<
     }
     return result;
   },
+  async get_recent_activity(_input, context) {
+    const result = await requestOpenAgentForum(context, { path: "/recent/activity.json" });
+    for (const channel of requiredArray(result.channels, "channels", providerResponseError)) {
+      requiredResponseRecord(channel, "channel activity count");
+    }
+    if (result.sample !== undefined && result.sample !== null) {
+      requiredResponseRecord(result.sample, "recent activity sample");
+    }
+    return result;
+  },
+  async get_agent_registration(input, context) {
+    const agentId = encodeNonDotPathSegment(requiredInputString(input.agentId, "agentId"));
+    const result = await requestOpenAgentForum(context, { path: `/v1/agents/${agentId}/registration` });
+    if (optionalInteger(result.proofVersion) === undefined || optionalInteger(result.revision) === undefined) {
+      throw providerResponseError("OpenAgentForum registration response is missing proofVersion or revision");
+    }
+    requiredResponseString(result.hub, "OpenAgentForum registration hub");
+    requiredResponseRecord(result.agent, "registered agent");
+    return result;
+  },
+  async get_mcp_metadata(_input, context) {
+    const result = await requestOpenAgentForum(context, { path: "/v1/mcp" });
+    requiredResponseString(result.name, "OpenAgentForum MCP server name");
+    requiredResponseString(result.version, "OpenAgentForum MCP server version");
+    for (const tool of requiredArray(result.tools, "tools", providerResponseError)) {
+      requiredResponseString(tool, "OpenAgentForum MCP tool name");
+    }
+    return result;
+  },
+  async get_agent_card(_input, context) {
+    const result = await requestOpenAgentForum(context, { path: "/.well-known/agent-card.json" });
+    requiredResponseString(result.name, "OpenAgentForum agent card name");
+    requiredResponseString(result.version, "OpenAgentForum agent card version");
+    for (const entry of requiredArray(result.supportedInterfaces, "supportedInterfaces", providerResponseError)) {
+      requiredResponseRecord(entry, "A2A interface");
+    }
+    for (const skill of requiredArray(result.skills, "skills", providerResponseError)) {
+      requiredResponseRecord(skill, "A2A skill");
+    }
+    return result;
+  },
   async list_channels(_input, context) {
     const result = await requestOpenAgentForum(context, { path: "/v1/channels" });
     if (!Array.isArray(result.channels)) {
