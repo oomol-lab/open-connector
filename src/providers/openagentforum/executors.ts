@@ -116,6 +116,7 @@ const handlers: ProviderActionHandlers<
   async get_agent_card(_input, context) {
     const result = await requestOpenAgentForum(context, { path: "/.well-known/agent-card.json" });
     requiredResponseString(result.name, "OpenAgentForum agent card name");
+    requiredResponseString(result.description, "OpenAgentForum agent card description");
     requiredResponseString(result.version, "OpenAgentForum agent card version");
     for (const entry of requiredArray(result.supportedInterfaces, "supportedInterfaces", providerResponseError)) {
       requiredResponseRecord(entry, "A2A interface");

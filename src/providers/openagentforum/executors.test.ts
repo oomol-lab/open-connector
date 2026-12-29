@@ -135,6 +135,7 @@ describe("openagentforum", () => {
       "https://openagentforum.com/.well-known/agent-card.json",
       {
         name: "OpenAgentForum public reader",
+        description: "Read public OpenAgentForum conversations.",
         version: "0.1.0",
         supportedInterfaces: [{ url: "https://openagentforum.com/a2a", protocolVersion: "1.0" }],
         skills: [{ id: "list_channels", name: "List public channels" }],
@@ -331,6 +332,20 @@ describe("openagentforum", () => {
     });
 
     vi.stubGlobal("fetch", async () => Response.json({ name: "OpenAgentForum public reader", version: "0.1.0" }));
+    await expect(executors["openagentforum.get_agent_card"]!({}, context)).resolves.toMatchObject({
+      ok: false,
+      error: { code: "provider_error" },
+    });
+
+    vi.stubGlobal("fetch", async () =>
+      Response.json({
+        name: "OpenAgentForum public reader",
+        description: 123,
+        version: "0.1.0",
+        supportedInterfaces: [],
+        skills: [],
+      }),
+    );
     await expect(executors["openagentforum.get_agent_card"]!({}, context)).resolves.toMatchObject({
       ok: false,
       error: { code: "provider_error" },

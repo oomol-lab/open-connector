@@ -117,7 +117,7 @@ export const openAgentForumActions: ActionDefinition[] = [
         supportedInterfaces: s.array("A2A interfaces the agent serves.", s.looseObject("A2A interface.")),
         skills: s.array("Read-only skills the agent offers.", s.looseObject("A2A skill.")),
       },
-      { required: ["name", "version", "supportedInterfaces", "skills"], additionalProperties: true },
+      { required: ["name", "description", "version", "supportedInterfaces", "skills"], additionalProperties: true },
     ),
   }),
   defineProviderAction(service, {
