@@ -40,22 +40,36 @@ describe("GLEIF", () => {
     expect(calls).toHaveLength(3);
   });
 
-  it("does not let the punctuation of a name change the filter", async () => {
+  it("returns neither for a branch, which reports no parent", async () => {
+    const calls = stubFetch(() => Response.json({ data: record(childLei, "Example Bank, Toronto Branch") }));
+
+    await expect(executors["gleif.get_parents"]!({ lei: childLei }, context)).resolves.toEqual({
+      ok: true,
+      output: { directParent: { entity: null, reason: null }, ultimateParent: { entity: null, reason: null } },
+    });
+    expect(calls).toHaveLength(1);
+  });
+
+  it("does not let punctuation change the filter", async () => {
     const calls = stubFetch(() =>
       Response.json({ data: [], meta: { pagination: { currentPage: 1, lastPage: 1, total: 0 } } }),
     );
 
-    await expect(executors["gleif.search_entities"]!({ name: "Rakuten Mobile, Inc." }, context)).resolves.toMatchObject(
-      { ok: true, output: { entities: [], page: 1, pageCount: 1, totalCount: 0 } },
-    );
-    expect(new URL(calls[0]!.url).searchParams.get("filter[entity.names]")).toBe("Rakuten Mobile  Inc.");
+    await expect(
+      executors["gleif.search_entities"]!({ name: "!Rakuten Mobile, Inc." }, context),
+    ).resolves.toMatchObject({ ok: true, output: { entities: [], page: 1, pageCount: 1, totalCount: 0 } });
+    expect(new URL(calls[0]!.url).searchParams.get("filter[entity.names]")).toBe(" Rakuten Mobile  Inc.");
   });
 
   it("looks up a BIC of eight characters as the head office", async () => {
     const calls = stubFetch(() => Response.json({ data: [record(parentLei, "Apple Inc.")] }));
 
-    await executors["gleif.find_by_identifier"]!({ type: "bic", value: "ROYCCAT2" }, context);
-    await executors["gleif.find_by_identifier"]!({ type: "bic", value: "ROYCGB2LCLS" }, context);
+    for (const value of ["ROYCCAT2", "!ROYCGB2LCLS"]) {
+      await expect(executors["gleif.find_by_identifier"]!({ type: "bic", value }, context)).resolves.toMatchObject({
+        ok: true,
+        output: { entities: [{ lei: parentLei }] },
+      });
+    }
     expect(calls.map((request) => new URL(request.url).searchParams.get("filter[bic]"))).toEqual([
       "ROYCCAT2XXX",
       "ROYCGB2LCLS",

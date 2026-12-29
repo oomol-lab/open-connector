@@ -95,7 +95,7 @@ export const gleifActions: ActionDefinition[] = [
       {
         type: s.stringEnum("What the identifier is.", ["bic", "isin", "registration_number"]),
         value: s.nonEmptyString(
-          "The identifier, such as ROYCCAT2 for a BIC or US0378331005 for an ISIN. Several registers can use the same registration number.",
+          "The identifier, such as ROYCCAT2 for a BIC or US0378331005 for an ISIN. Several registers can use the same registration number and a part such as 30000 also finds HRB 30000.",
         ),
         ...pageInputFields,
       },
@@ -107,7 +107,7 @@ export const gleifActions: ActionDefinition[] = [
     name: "get_entity",
     operationType: "read",
     description: "Get one entity by its LEI.",
-    inputSchema: s.object("The entity.", { lei: leiSchema }),
+    inputSchema: s.requiredObject("The entity.", { lei: leiSchema }),
     outputSchema: s.requiredObject("The entity.", { entity: entitySchema }),
   }),
   defineProviderAction(service, {
@@ -115,7 +115,7 @@ export const gleifActions: ActionDefinition[] = [
     operationType: "read",
     description:
       "Get the direct and the ultimate parent company of an entity, or the reason it gave for not having one.",
-    inputSchema: s.object("The entity.", { lei: leiSchema }),
+    inputSchema: s.requiredObject("The entity.", { lei: leiSchema }),
     outputSchema: s.requiredObject("The parent companies.", {
       directParent: parentSchema,
       ultimateParent: parentSchema,

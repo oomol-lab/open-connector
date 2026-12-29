@@ -26,8 +26,7 @@ const gleifUrl = "https://api.gleif.org/api/v1";
 export const gleifActionHandlers: ProviderActionHandlers<"gleif", ProviderRuntimeHandler<ProviderRequestContext>> = {
   async search_entities(input, context) {
     const payload = await requestJson(context, "/lei-records", {
-      // In a filter a comma means "or" and an exclamation mark at the start means "not".
-      "filter[entity.names]": requiredInputString(input.name, "name").replace(/[,!]/g, " "),
+      "filter[entity.names]": literalFilter(requiredInputString(input.name, "name")),
       "filter[entity.legalAddress.country]": optionalString(input.country),
       ...pageQuery(input),
     });
@@ -36,7 +35,10 @@ export const gleifActionHandlers: ProviderActionHandlers<"gleif", ProviderRuntim
 
   async find_by_identifier(input, context) {
     const payload = await requestJson(context, "/lei-records", {
-      ...identifierQuery(requiredInputString(input.type, "type"), requiredInputString(input.value, "value")),
+      ...identifierQuery(
+        requiredInputString(input.type, "type"),
+        literalFilter(requiredInputString(input.value, "value")).trim(),
+      ),
       ...pageQuery(input),
     });
     return { entities: looseArray(payload.data).map(readEntity), ...readPage(payload) };
@@ -84,6 +86,11 @@ function pageQuery(input: Record<string, unknown>): Record<string, string> {
     "page[number]": String(optionalInteger(input.page) ?? 1),
     "page[size]": String(optionalInteger(input.limit) ?? 10),
   };
+}
+
+/** In a filter the API reads a comma as "or" and an exclamation mark at the start as "not". */
+function literalFilter(value: string): string {
+  return value.replace(/[,!]/g, " ");
 }
 
 function identifierQuery(type: string, value: string): Record<string, string> {
