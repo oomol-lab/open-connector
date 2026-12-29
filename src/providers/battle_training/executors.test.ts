@@ -192,10 +192,10 @@ describe("battle_training", () => {
     ],
     [
       "upload_bot_version",
-      { name: "nord-vanguard", label: "v2", source: "export default {};", notes: "faster scout" },
+      { name: "nord-vanguard", label: "v2", source: "\n  export default {};\n", notes: "faster scout" },
       "POST",
       "/bots/nord-vanguard/versions",
-      { label: "v2", source: "export default {};", notes: "faster scout" },
+      { label: "v2", source: "\n  export default {};\n", notes: "faster scout" },
       { version_id: "ver_1", label: "v2", active: true, status: "active", smoke: { ticks: 400 } },
     ],
     [
@@ -220,6 +220,14 @@ describe("battle_training", () => {
         body,
       },
     ]);
+  });
+
+  it("rejects blank controller source before uploading", async () => {
+    const requests = stubFetch(() => Response.json({}));
+    await expect(
+      executors["battle_training.upload_bot_version"]!({ name: "example", label: "v2", source: " \n " }, context),
+    ).resolves.toMatchObject({ ok: false, error: { code: "invalid_input" } });
+    expect(requests).toHaveLength(0);
   });
 
   it("rejects malformed match lists and mismatched upload results", async () => {

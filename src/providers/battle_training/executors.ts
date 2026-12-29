@@ -186,16 +186,14 @@ const handlers: ProviderActionHandlers<typeof service, ProviderRuntimeHandler<Ap
   async upload_bot_version(input, context) {
     const name = encodeNonDotPathSegment(requiredInputString(input.name, "name"));
     const label = requiredInputString(input.label, "label");
+    // Validate non-blank input but send the original source, including whitespace.
+    requiredInputString(input.source, "source");
     const result = await requestBattleTraining(context, {
       path: `/bots/${name}/versions`,
       method: "POST",
       body: definedBody({
         label,
-        // Preserve the controller source verbatim; only reject blank input.
-        source:
-          typeof input.source === "string" && input.source.trim()
-            ? input.source
-            : requiredInputString(input.source, "source"),
+        source: input.source,
         notes: optionalString(input.notes),
       }),
     });
