@@ -166,12 +166,37 @@ describe("battle_training", () => {
     ],
     ["get_match", { id: "m_123" }, "GET", "/matches/m_123", undefined, { id: "m_123", status: "done", stats: [] }],
     [
+      "list_matches",
+      { bot: "nord-vanguard", limit: 2 },
+      "GET",
+      "/matches?bot=nord-vanguard&limit=2",
+      undefined,
+      { matches: [{ id: "m_123", status: "done", ladder: "armor" }], next_before: 1798000000000 },
+    ],
+    ["list_matches", {}, "GET", "/matches", undefined, { matches: [], next_before: null }],
+    [
+      "list_matches",
+      { limit: 2, before: 1798000000000 },
+      "GET",
+      "/matches?limit=2&before=1798000000000",
+      undefined,
+      { matches: [{ id: "m_122", status: "done", ladder: "armor" }], next_before: null },
+    ],
+    [
       "create_bot",
       { name: "nord-vanguard", theater: "armor", agent: "antigravity" },
       "POST",
       "/bots",
       { name: "nord-vanguard", theater: "armor", agent: "antigravity" },
       { name: "nord-vanguard" },
+    ],
+    [
+      "upload_bot_version",
+      { name: "nord-vanguard", label: "v2", source: "\n  export default {};\n", notes: "faster scout" },
+      "POST",
+      "/bots/nord-vanguard/versions",
+      { label: "v2", source: "\n  export default {};\n", notes: "faster scout" },
+      { version_id: "ver_1", label: "v2", active: true, status: "active", smoke: { ticks: 400 } },
     ],
     [
       "enrol_in_ladder",
@@ -195,6 +220,33 @@ describe("battle_training", () => {
         body,
       },
     ]);
+  });
+
+  it("rejects blank controller source before uploading", async () => {
+    const requests = stubFetch(() => Response.json({}));
+    await expect(
+      executors["battle_training.upload_bot_version"]!({ name: "example", label: "v2", source: " \n " }, context),
+    ).resolves.toMatchObject({ ok: false, error: { code: "invalid_input" } });
+    expect(requests).toHaveLength(0);
+  });
+
+  it("rejects malformed match lists and mismatched upload results", async () => {
+    expect(isValidInput("list_matches", { limit: 0 })).toBe(false);
+    expect(isValidInput("list_matches", { limit: 201 })).toBe(false);
+    expect(isValidInput("list_matches", { before: -1 })).toBe(false);
+    expect(isValidInput("list_matches", { before: 1798000000000 })).toBe(true);
+    expect(isValidInput("upload_bot_version", { name: "example", label: "bad label!", source: "x" })).toBe(false);
+
+    stubFetch(() => Response.json({ matches: [{ id: "m_1" }] }));
+    await expect(executors["battle_training.list_matches"]!({}, context)).resolves.toMatchObject({
+      ok: false,
+      error: { code: "provider_error" },
+    });
+
+    stubFetch(() => Response.json({ label: "v9", active: true }));
+    await expect(
+      executors["battle_training.upload_bot_version"]!({ name: "example", label: "v2", source: "x" }, context),
+    ).resolves.toMatchObject({ ok: false, error: { code: "provider_error" } });
   });
 
   it("maps 403, 404, 409, and 429 Retry-After errors cleanly", async () => {
