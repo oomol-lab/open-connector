@@ -6,6 +6,7 @@ import {
   looseArray,
   nullableBoolean,
   nullableRawString,
+  optionalBoundedInteger,
   optionalIntegerLike,
   optionalIntegerOrNull,
   optionalNumberLike,
@@ -16,8 +17,11 @@ import {
   recordOrEmpty,
   requiredArray,
   requiredBoolean,
+  requiredBoundedInteger,
+  requiredNonNegativeInteger,
   requiredNumber,
   requiredRawString,
+  requiredSafeInteger,
   requiredStringArray,
 } from "./cast.ts";
 
@@ -172,4 +176,18 @@ it("requires arrays without filtering provider-defined elements", () => {
   expect(requiredArray([], "data")).toEqual([]);
   for (const value of [null, undefined, {}, "[]"])
     expect(() => requiredArray(value, "data", (message) => new Error(message))).toThrow("data must be an array");
+
+  it("reads safe, non-negative, and bounded integers without accepting numeric strings", () => {
+    expect(requiredSafeInteger(-2, "score")).toBe(-2);
+    expect(() => requiredSafeInteger(2.5, "score")).toThrow("score must be an integer");
+    expect(() => requiredSafeInteger("2", "score")).toThrow("score must be an integer");
+    expect(() => requiredSafeInteger(Number.MAX_SAFE_INTEGER + 1, "score")).toThrow("score must be an integer");
+    expect(requiredNonNegativeInteger(0, "games")).toBe(0);
+    expect(() => requiredNonNegativeInteger(-1, "games")).toThrow("games must be a non-negative integer");
+    expect(requiredBoundedInteger(7, "days", 0, 30)).toBe(7);
+    expect(() => requiredBoundedInteger(31, "days", 0, 30)).toThrow("days must be an integer between 0 and 30");
+    expect(optionalBoundedInteger(undefined, "days", 0, 30)).toBeUndefined();
+    expect(optionalBoundedInteger(0, "days", 0, 30)).toBe(0);
+    expect(() => optionalBoundedInteger(null, "days", 0, 30)).toThrow("days must be an integer between 0 and 30");
+  });
 });

@@ -2,7 +2,17 @@ import type { CredentialValidators, ProviderExecutors } from "../../core/types.t
 import type { ProviderRequestPhase } from "../http-json-runtime.ts";
 import type { ApiKeyProviderContext, ProviderActionHandlers, ProviderRuntimeHandler } from "../provider-executors.ts";
 
-import { optionalInteger, optionalRecord, optionalString, positiveInteger, requiredArray } from "../../core/cast.ts";
+import {
+  optionalBoundedInteger,
+  optionalInteger,
+  optionalRecord,
+  optionalString,
+  positiveInteger,
+  requiredArray,
+  requiredBoundedInteger,
+  requiredNonNegativeInteger,
+  requiredSafeInteger,
+} from "../../core/cast.ts";
 import { createJsonRequestError, definedBody, objectPayload, requestJson } from "../http-json-runtime.ts";
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import {
@@ -75,24 +85,6 @@ async function readBattleTrainingError(
   return new ProviderRequestError(status, message, withRetryAfterSeconds(response, payload), fallback.code);
 }
 
-function requiredCounter(value: unknown, label: string): void {
-  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
-    throw providerResponseError(`battle.training ${label} must be a non-negative integer`);
-  }
-}
-
-function requiredScore(value: unknown, label: string): void {
-  if (typeof value !== "number" || !Number.isSafeInteger(value)) {
-    throw providerResponseError(`battle.training ${label} must be an integer`);
-  }
-}
-
-function requiredBoundedInteger(value: unknown, label: string, minimum: number, maximum: number): void {
-  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < minimum || value > maximum) {
-    throw providerResponseError(`battle.training ${label} must be an integer between ${minimum} and ${maximum}`);
-  }
-}
-
 function requiredNullableString(value: unknown, label: string): void {
   if (value !== null) {
     requiredResponseString(value, label);
@@ -108,9 +100,9 @@ function requiredStringList(value: unknown, label: string): void {
 function validateStandingEntry(value: unknown, label: string, listField: "models" | "agents"): void {
   const entry = requiredResponseRecord(value, label);
   requiredResponseString(entry.id, `${label} id`);
-  requiredScore(entry.score, `${label} score`);
+  requiredSafeInteger(entry.score, `battle.training ${label} score`, providerResponseError);
   for (const field of ["bots", "players", "games", "wins", "losses", "draws"]) {
-    requiredCounter(entry[field], `${label} ${field}`);
+    requiredNonNegativeInteger(entry[field], `battle.training ${label} ${field}`, providerResponseError);
   }
   requiredResponseString(entry.top_bot, `${label} top_bot`);
   requiredStringList(entry[listField], `${label} ${listField}`);
@@ -121,14 +113,20 @@ function validateStandingEntry(value: unknown, label: string, listField: "models
 
 function validateStatusStanding(value: unknown, label: string): void {
   const entry = requiredResponseRecord(value, label);
-  requiredBoundedInteger(entry.rank, `${label} rank`, 1, Number.MAX_SAFE_INTEGER);
+  requiredBoundedInteger(
+    entry.rank,
+    `battle.training ${label} rank`,
+    1,
+    Number.MAX_SAFE_INTEGER,
+    providerResponseError,
+  );
   requiredResponseString(entry.bot, `${label} bot`);
   requiredNullableString(entry.agent, `${label} agent`);
   if (entry.model !== undefined) {
     requiredNullableString(entry.model, `${label} model`);
   }
-  requiredScore(entry.score, `${label} score`);
-  requiredCounter(entry.sets, `${label} sets`);
+  requiredSafeInteger(entry.score, `battle.training ${label} score`, providerResponseError);
+  requiredNonNegativeInteger(entry.sets, `battle.training ${label} sets`, providerResponseError);
   for (const field of ["version", "record", "url"]) {
     if (entry[field] !== undefined) {
       requiredResponseString(entry[field], `${label} ${field}`);
@@ -158,7 +156,7 @@ function validateBestMatchSide(value: unknown, label: string): void {
   requiredNullableString(side.model, `${label} model`);
   for (const field of ["rating_before", "rating_after"]) {
     if (side[field] !== undefined && side[field] !== null) {
-      requiredScore(side[field], `${label} ${field}`);
+      requiredSafeInteger(side[field], `battle.training ${label} ${field}`, providerResponseError);
     }
   }
 }
@@ -330,26 +328,16 @@ const handlers: ProviderActionHandlers<typeof service, ProviderRuntimeHandler<Ap
     if (ladder !== undefined && !/^[a-z0-9][a-z0-9_-]{0,63}$/.test(ladder)) {
       throw providerInputError("ladder must be a ladder slug or `all`");
     }
-    const boundedInput = (value: unknown, field: string, minimum: number, maximum: number) => {
-      if (value === undefined) {
-        return undefined;
-      }
-      const parsed = optionalInteger(value);
-      if (parsed === undefined || !Number.isSafeInteger(parsed) || parsed < minimum || parsed > maximum) {
-        throw providerInputError(`${field} must be an integer between ${minimum} and ${maximum}`);
-      }
-      return parsed;
-    };
-    const days = boundedInput(input.days, "days", 0, 3650);
-    const limit = boundedInput(input.limit, "limit", 1, 100);
-    const min = boundedInput(input.min, "min", 0, 100);
+    const days = optionalBoundedInteger(input.days, "days", 0, 3650, providerInputError);
+    const limit = optionalBoundedInteger(input.limit, "limit", 1, 100, providerInputError);
+    const min = optionalBoundedInteger(input.min, "min", 0, 100, providerInputError);
     const result = await requestBattleTraining(context, {
       path: "/matches/best",
       query: { ladder, days, limit, min },
     });
     requiredResponseString(result.ladder, "best matches ladder");
-    requiredBoundedInteger(result.days, "best matches days", 0, 3650);
-    requiredBoundedInteger(result.min, "best matches min", 0, 100);
+    requiredBoundedInteger(result.days, "battle.training best matches days", 0, 3650, providerResponseError);
+    requiredBoundedInteger(result.min, "battle.training best matches min", 0, 100, providerResponseError);
     if (
       (ladder !== undefined && result.ladder !== ladder) ||
       (days !== undefined && result.days !== days) ||
@@ -363,17 +351,17 @@ const handlers: ProviderActionHandlers<typeof service, ProviderRuntimeHandler<Ap
       requiredResponseString(match.ladder, "best match ladder");
       requiredResponseString(match.status, "best match status");
       if (match.seed !== undefined) {
-        requiredBoundedInteger(match.seed, "best match seed", 0, 4294967295);
+        requiredBoundedInteger(match.seed, "battle.training best match seed", 0, 4294967295, providerResponseError);
       }
-      requiredBoundedInteger(match.cool, "best match cool", 0, 100);
+      requiredBoundedInteger(match.cool, "battle.training best match cool", 0, 100, providerResponseError);
       for (const tag of requiredArray(match.tags, "tags", providerResponseError)) {
         requiredResponseString(requiredResponseRecord(tag, "best match tag").k, "best match tag kind");
       }
       if (match.winner !== null) {
-        requiredBoundedInteger(match.winner, "best match winner", 0, 1);
+        requiredBoundedInteger(match.winner, "battle.training best match winner", 0, 1, providerResponseError);
       }
       for (const sideScore of requiredArray(match.score, "score", providerResponseError)) {
-        requiredScore(sideScore, "best match score");
+        requiredSafeInteger(sideScore, "battle.training best match score", providerResponseError);
       }
       validateBestMatchSide(match.a, "best match side a");
       validateBestMatchSide(match.b, "best match side b");
@@ -388,18 +376,28 @@ const handlers: ProviderActionHandlers<typeof service, ProviderRuntimeHandler<Ap
   },
   async get_all_round_standings(_input, context) {
     const result = await requestBattleTraining(context, { path: "/all-round" });
-    requiredCounter(result.generated_at, "all-round generated_at");
+    requiredNonNegativeInteger(result.generated_at, "battle.training all-round generated_at", providerResponseError);
     requiredStringList(result.theaters, "all-round theaters");
     requiredStringList(result.required, "all-round required theaters");
     requiredStringList(result.optional, "all-round optional theaters");
     requiredStringList(result.reference, "all-round reference bots");
-    requiredCounter(result.min_sets_per_theater, "all-round min_sets_per_theater");
+    requiredNonNegativeInteger(
+      result.min_sets_per_theater,
+      "battle.training all-round min_sets_per_theater",
+      providerResponseError,
+    );
     requiredResponseString(result.method, "all-round method");
-    requiredCounter(result.qualified, "all-round qualified");
+    requiredNonNegativeInteger(result.qualified, "battle.training all-round qualified", providerResponseError);
     for (const item of requiredArray(result.entries, "entries", providerResponseError)) {
       const entry = requiredResponseRecord(item, "all-round entry");
       if (entry.rank !== null) {
-        requiredBoundedInteger(entry.rank, "all-round rank", 1, Number.MAX_SAFE_INTEGER);
+        requiredBoundedInteger(
+          entry.rank,
+          "battle.training all-round rank",
+          1,
+          Number.MAX_SAFE_INTEGER,
+          providerResponseError,
+        );
       }
       requiredResponseString(entry.bot, "all-round bot");
       requiredResponseString(entry.handle, "all-round handle");
@@ -424,7 +422,7 @@ const handlers: ProviderActionHandlers<typeof service, ProviderRuntimeHandler<Ap
           ) {
             throw providerResponseError(`battle.training all-round ${theater} score must be between 0 and 100`);
           }
-          requiredCounter(record.sets, `all-round ${theater} sets`);
+          requiredNonNegativeInteger(record.sets, `battle.training all-round ${theater} sets`, providerResponseError);
         }
       }
       if (
@@ -447,12 +445,12 @@ const handlers: ProviderActionHandlers<typeof service, ProviderRuntimeHandler<Ap
     }
     const arena = requiredResponseRecord(result.arena, "status arena");
     for (const field of ["bots", "players", "bots_playing_now", "sets_last_hour"]) {
-      requiredCounter(arena[field], `status arena ${field}`);
+      requiredNonNegativeInteger(arena[field], `battle.training status arena ${field}`, providerResponseError);
     }
     const ladder = requiredResponseRecord(result.ladder, "status ladder");
     requiredResponseString(ladder.name, "status ladder name");
     requiredResponseString(ladder.url, "status ladder url");
-    requiredCounter(ladder.ranked, "status ladder ranked");
+    requiredNonNegativeInteger(ladder.ranked, "battle.training status ladder ranked", providerResponseError);
     requiredResponseString(ladder.updated_at, "status ladder updated_at");
     for (const entry of requiredArray(ladder.top, "ladder top", providerResponseError)) {
       validateStatusStanding(entry, "status ladder entry");
@@ -463,7 +461,7 @@ const handlers: ProviderActionHandlers<typeof service, ProviderRuntimeHandler<Ap
       requiredResponseString(cup.name, "status cup name");
       requiredResponseString(cup.status, "status cup status");
       for (const field of ["entered", "qualified", "sets"]) {
-        requiredCounter(cup[field], `status cup ${field}`);
+        requiredNonNegativeInteger(cup[field], `battle.training status cup ${field}`, providerResponseError);
       }
       requiredResponseString(cup.url, "status cup url");
       for (const entry of requiredArray(cup.standings, "cup standings", providerResponseError)) {
@@ -472,11 +470,17 @@ const handlers: ProviderActionHandlers<typeof service, ProviderRuntimeHandler<Ap
     }
     for (const item of requiredArray(result.agents, "agents", providerResponseError)) {
       const agent = requiredResponseRecord(item, "status agent");
-      requiredBoundedInteger(agent.rank, "status agent rank", 1, Number.MAX_SAFE_INTEGER);
+      requiredBoundedInteger(
+        agent.rank,
+        "battle.training status agent rank",
+        1,
+        Number.MAX_SAFE_INTEGER,
+        providerResponseError,
+      );
       requiredResponseString(agent.agent, "status agent name");
-      requiredScore(agent.score, "status agent score");
-      requiredCounter(agent.bots, "status agent bots");
-      requiredCounter(agent.players, "status agent players");
+      requiredSafeInteger(agent.score, "battle.training status agent score", providerResponseError);
+      requiredNonNegativeInteger(agent.bots, "battle.training status agent bots", providerResponseError);
+      requiredNonNegativeInteger(agent.players, "battle.training status agent players", providerResponseError);
       requiredResponseString(agent.top_bot, "status agent top_bot");
     }
     for (const item of requiredArray(result.theaters, "theaters", providerResponseError)) {
@@ -484,7 +488,7 @@ const handlers: ProviderActionHandlers<typeof service, ProviderRuntimeHandler<Ap
       requiredResponseString(theater.slug, "status theater slug");
       requiredResponseString(theater.name, "status theater name");
       requiredResponseString(theater.rules, "status theater rules");
-      requiredCounter(theater.entered, "status theater entered");
+      requiredNonNegativeInteger(theater.entered, "battle.training status theater entered", providerResponseError);
       requiredResponseString(theater.url, "status theater url");
       for (const entry of requiredArray(theater.top, "theater top", providerResponseError)) {
         validateStatusStanding(entry, "status theater entry");
@@ -499,7 +503,13 @@ const handlers: ProviderActionHandlers<typeof service, ProviderRuntimeHandler<Ap
     if (result.podcast !== undefined) {
       const podcast = requiredResponseRecord(result.podcast, "status podcast");
       requiredResponseString(podcast.title, "status podcast title");
-      requiredBoundedInteger(podcast.episode, "status podcast episode", 1, Number.MAX_SAFE_INTEGER);
+      requiredBoundedInteger(
+        podcast.episode,
+        "battle.training status podcast episode",
+        1,
+        Number.MAX_SAFE_INTEGER,
+        providerResponseError,
+      );
       requiredResponseString(podcast.date, "status podcast date");
       requiredResponseString(podcast.url, "status podcast url");
     }

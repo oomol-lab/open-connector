@@ -483,6 +483,76 @@ export function positiveInteger(
 }
 
 /**
+ * Return a safe integer or throw a caller-provided error. Examples:
+ * `requiredSafeInteger(2, "score") => 2`; `requiredSafeInteger(2.5, "score")` throws.
+ * Unlike `integer`, numeric strings are not accepted.
+ */
+export function requiredSafeInteger(
+  value: unknown,
+  fieldName: string,
+  createError: CastErrorFactory = (message) => new CastError(message),
+): number {
+  if (typeof value === "number" && Number.isSafeInteger(value)) {
+    return value;
+  }
+
+  throw createError(`${fieldName} must be an integer`);
+}
+
+/**
+ * Return a non-negative safe integer or throw a caller-provided error. Examples:
+ * `requiredNonNegativeInteger(0, "games") => 0`; `requiredNonNegativeInteger(-1, "games")` throws.
+ */
+export function requiredNonNegativeInteger(
+  value: unknown,
+  fieldName: string,
+  createError: CastErrorFactory = (message) => new CastError(message),
+): number {
+  if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) {
+    return value;
+  }
+
+  throw createError(`${fieldName} must be a non-negative integer`);
+}
+
+/**
+ * Return a safe integer within inclusive bounds or throw a caller-provided error. Examples:
+ * `requiredBoundedInteger(7, "days", 0, 30) => 7`; `requiredBoundedInteger(31, "days", 0, 30)` throws.
+ */
+export function requiredBoundedInteger(
+  value: unknown,
+  fieldName: string,
+  minimum: number,
+  maximum: number,
+  createError: CastErrorFactory = (message) => new CastError(message),
+): number {
+  if (typeof value === "number" && Number.isSafeInteger(value) && value >= minimum && value <= maximum) {
+    return value;
+  }
+
+  throw createError(`${fieldName} must be an integer between ${minimum} and ${maximum}`);
+}
+
+/**
+ * Return a bounded safe integer when present, or undefined when absent. Examples:
+ * `optionalBoundedInteger(undefined, "days", 0, 30) => undefined`;
+ * `optionalBoundedInteger(31, "days", 0, 30)` throws.
+ */
+export function optionalBoundedInteger(
+  value: unknown,
+  fieldName: string,
+  minimum: number,
+  maximum: number,
+  createError: CastErrorFactory = (message) => new CastError(message),
+): number | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+
+  return requiredBoundedInteger(value, fieldName, minimum, maximum, createError);
+}
+
+/**
  * Return the value when it is an array, otherwise an empty array. Example:
  * `looseArray([1]) => [1]`, `looseArray("x") => []`.
  */
