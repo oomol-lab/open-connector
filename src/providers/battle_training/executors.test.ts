@@ -166,6 +166,41 @@ describe("battle_training", () => {
     ],
     ["get_match", { id: "m_123" }, "GET", "/matches/m_123", undefined, { id: "m_123", status: "done", stats: [] }],
     [
+      "get_live_matches",
+      {},
+      "GET",
+      "/live",
+      undefined,
+      {
+        live: [{ id: "m_live_1", status: "running" }],
+        recent: [{ id: "m_done_1", status: "done" }],
+        active: 1,
+        stats: {},
+      },
+    ],
+    [
+      "get_rules",
+      { version: "sub-s2.1.0" },
+      "GET",
+      "/rules?version=sub-s2.1.0",
+      undefined,
+      {
+        rules: { version: "sub-s2.1.0" },
+        rules_hash: "abc123",
+        engine: "0.1.0",
+        theater: "sub",
+        available: ["s3.0.1", "sub-s2.1.0"],
+      },
+    ],
+    [
+      "get_draft_meta",
+      { theater: "armor", days: 14, includeHouse: true },
+      "GET",
+      "/meta?theater=armor&days=14&house=1",
+      undefined,
+      { theater: "armor", days: 14, games: 500, compositions: [{ key: "mbt+mbt+mbt", picks: 100 }], matrix: {} },
+    ],
+    [
       "create_bot",
       { name: "nord-vanguard", theater: "armor", agent: "antigravity" },
       "POST",
@@ -249,6 +284,37 @@ describe("battle_training", () => {
 
     vi.stubGlobal("fetch", async () => Response.json({ handle: "only-handle" }));
     await expect(executors["battle_training.get_bot"]!({ name: "nord-vanguard" }, context)).resolves.toMatchObject({
+      ok: false,
+      error: { code: "provider_error" },
+    });
+  });
+
+  it("validates draft meta bounds and rejects malformed live, rules, and meta payloads", async () => {
+    expect(isValidInput("get_draft_meta", { theater: "space" })).toBe(false);
+    expect(isValidInput("get_draft_meta", { days: 31 })).toBe(false);
+    expect(isValidInput("get_rules", { version: "s3.0.1" })).toBe(true);
+
+    await expect(executors["battle_training.get_draft_meta"]!({ days: 31 }, context)).resolves.toMatchObject({
+      ok: false,
+      error: { code: "invalid_input" },
+    });
+
+    vi.stubGlobal("fetch", async () => Response.json({ live: [], recent: [], stats: {} }));
+    await expect(executors["battle_training.get_live_matches"]!({}, context)).resolves.toMatchObject({
+      ok: false,
+      error: { code: "provider_error" },
+    });
+
+    vi.stubGlobal("fetch", async () =>
+      Response.json({ rules: {}, rules_hash: "abc", theater: "armor", available: [1] }),
+    );
+    await expect(executors["battle_training.get_rules"]!({}, context)).resolves.toMatchObject({
+      ok: false,
+      error: { code: "provider_error" },
+    });
+
+    vi.stubGlobal("fetch", async () => Response.json({ theater: "armor", days: 7, compositions: [] }));
+    await expect(executors["battle_training.get_draft_meta"]!({}, context)).resolves.toMatchObject({
       ok: false,
       error: { code: "provider_error" },
     });
