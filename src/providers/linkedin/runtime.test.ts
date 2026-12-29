@@ -37,7 +37,12 @@ describe("LinkedIn commentary", () => {
 
   it.each([
     ["word hashtags", "Read this #opensource (#dev)", "Read this #opensource \\(#dev\\)"],
+    ["comma-separated hashtags", "#AI,#ML", "#AI,#ML"],
+    ["a hashtag after Unicode punctuation", "标签：#开源", "标签：#开源"],
+    ["a hashtag after an emoji", "🚀#Launch", "🚀#Launch"],
+    ["a hash inside a word", "abc#def", "abc\\#def"],
     ["a hash inside a URL", "https://example.com/a#b", "https://example.com/a\\#b"],
+    ["a URL fragment after a slash", "https://example.com/#intro #news", "https://example.com/\\#intro #news"],
     ["mentions", "Thanks @[Dev Co](urn:li:organization:24)", "Thanks @[Dev Co](urn:li:organization:24)"],
     ["a mention name", "@[Dev (Co)](urn:li:organization:24)", "@[Dev \\(Co\\)](urn:li:organization:24)"],
     ["an escaped mention name", "@[Dev \\(Co\\)](urn:li:person:a-1)", "@[Dev \\(Co\\)](urn:li:person:a-1)"],

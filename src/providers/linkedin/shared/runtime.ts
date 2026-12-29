@@ -8,7 +8,7 @@ export const linkedinApiVersion = "202605";
  * All but the last are markup LinkedIn should parse. The first two also carry text, which is escaped.
  */
 const littleTextToken =
-  /(@\[)((?:\\.|[^\]\\])*)(\]\(urn:li:(?:person|organization):[\w-]+\))|(\{hashtag\|\\?[#\uFF03]\|)((?:\\.|[^{}|\\])+)(\})|@\(urn:li:(?:person|organization):[\w-]+\)|(?<=^|[\s([{"'\u201C\u2018])#[\p{L}\p{M}\p{N}_]+|[|{}@[\]()<>#\\*_~]/gu;
+  /(@\[)((?:\\.|[^\]\\])*)(\]\(urn:li:(?:person|organization):[\w-]+\))|(\{hashtag\|\\?[#\uFF03]\|)((?:\\.|[^{}|\\])+)(\})|@\(urn:li:(?:person|organization):[\w-]+\)|(?<![\p{L}\p{M}\p{N}_])#[\p{L}\p{M}\p{N}_]+|[|{}@[\]()<>#\\*_~]/gu;
 
 /** Escape the text inside markup, leaving characters the caller already escaped. */
 function escapeMarkupText(text: string): string {
@@ -23,9 +23,13 @@ function escapeMarkupText(text: string): string {
  * https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/little-text-format
  */
 export function escapeLinkedinCommentary(text: string): string {
-  return text.replace(littleTextToken, (token, mention, name, urn, template, tag, end) => {
+  return text.replace(littleTextToken, (token, mention, name, urn, template, tag, end, offset) => {
     if (mention) return `${mention}${escapeMarkupText(name)}${urn}`;
     if (template) return `${template}${escapeMarkupText(tag)}${end}`;
+    // URL fragments can also start after punctuation, as in https://example.com/#intro.
+    if (token.startsWith("#") && /(?:https?:\/\/|www\.)\S*$/i.test(text.slice(0, offset))) {
+      return escapeMarkupText(token);
+    }
     return token.length > 1 ? token : `\\${token}`;
   });
 }
