@@ -70,3 +70,51 @@ describe("linear.list_linear_issues incremental inputs", () => {
     expect(validateActionInput(action, { order_by: "priority" }).valid).toBe(false);
   });
 });
+
+describe("linear team connections", () => {
+  function stubTeamPages(field: string) {
+    const pages = [
+      { nodes: [{ id: `${field}-1` }], pageInfo: { hasNextPage: true, endCursor: "cursor-1" } },
+      { nodes: [{ id: `${field}-2` }], pageInfo: { hasNextPage: false, endCursor: "cursor-2" } },
+    ];
+    const fetcher = vi.fn(async () =>
+      Response.json({ data: { team: { [field]: pages[fetcher.mock.calls.length - 1] } } }),
+    );
+    vi.stubGlobal("fetch", fetcher);
+    return fetcher;
+  }
+
+  function sentCursors(fetcher: ReturnType<typeof vi.fn>) {
+    return fetcher.mock.calls.map(([, init]) => JSON.parse(String((init as RequestInit).body)).variables);
+  }
+
+  it("reads every page of a team's cycles", async () => {
+    const fetcher = stubTeamPages("cycles");
+    const result = await executors["linear.get_cycles_by_team_id"]!({ team_id: "t1" }, context);
+    expect(result).toMatchObject({ ok: true, output: { cycles: [{ id: "cycles-1" }, { id: "cycles-2" }] } });
+    expect(sentCursors(fetcher)).toEqual([{ id: "t1" }, { id: "t1", after: "cursor-1" }]);
+  });
+
+  it("reads every page of a team's labels", async () => {
+    const fetcher = stubTeamPages("labels");
+    const result = await executors["linear.list_linear_labels"]!({ team_id: "t1" }, context);
+    expect(result).toMatchObject({ ok: true, output: { labels: [{ id: "labels-1" }, { id: "labels-2" }] } });
+    expect(sentCursors(fetcher)).toEqual([{ id: "t1" }, { id: "t1", after: "cursor-1" }]);
+  });
+
+  it("reads every page of a team's workflow states", async () => {
+    const fetcher = stubTeamPages("states");
+    const result = await executors["linear.list_linear_states"]!({ team_id: "t1" }, context);
+    expect(result).toMatchObject({ ok: true, output: { states: [{ id: "states-1" }, { id: "states-2" }] } });
+    expect(sentCursors(fetcher)).toEqual([{ id: "t1" }, { id: "t1", after: "cursor-1" }]);
+  });
+
+  it("still reports a team that does not exist", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ data: { team: null } })),
+    );
+    const result = await executors["linear.get_cycles_by_team_id"]!({ team_id: "missing" }, context);
+    expect(result).toMatchObject({ ok: false });
+  });
+});
