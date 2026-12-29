@@ -27,6 +27,13 @@ const matchIdSchema = s.string({
   description: "Match identifier returned by a bot profile or ladder standings.",
 });
 
+const rulesVersionSchema = s.string({
+  minLength: 1,
+  maxLength: 64,
+  pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+  description: "Rules version identifier from `get_rules` `available`, such as `s3.0.1` or `sub-s2.1.0`.",
+});
+
 const ladderEntrySchema = s.object(
   "Ranked bot entry on the public Bradley-Terry ladder.",
   {
@@ -187,6 +194,78 @@ export const battleTrainingActions: ActionDefinition[] = [
         ),
       },
       { required: ["bot", "version", "opponents"], additionalProperties: true },
+    ),
+  }),
+  defineProviderAction(service, {
+    name: "get_live_matches",
+    operationType: "read",
+    description:
+      "Read currently queued or running battle.training matches, recent completions, and active arena stats.",
+    inputSchema: s.object("No input is required.", {}),
+    outputSchema: s.object(
+      "Live and recent arena matches with aggregate stats.",
+      {
+        live: s.array("Currently queued or running matches.", s.looseObject("Live match summary.")),
+        recent: s.array("Recently finished matches.", s.looseObject("Recent match summary.")),
+        active: s.array(
+          "Currently active bots with recent rating and match activity.",
+          s.looseObject("Active bot summary."),
+        ),
+        stats: s.looseObject("Aggregate arena counters."),
+      },
+      { required: ["live", "recent", "active", "stats"], additionalProperties: true },
+    ),
+  }),
+  defineProviderAction(service, {
+    name: "get_rules",
+    operationType: "read",
+    description:
+      "Fetch a battle.training theater rules table (unit specs, terrain speeds, map limits) and list available rules versions.",
+    inputSchema: s.object(
+      "Optional rules version selector.",
+      {
+        version: rulesVersionSchema,
+      },
+      { optional: ["version"], additionalProperties: false },
+    ),
+    outputSchema: s.object(
+      "Rules definition, hash, theater name, and available versions.",
+      {
+        rules: s.looseObject("Complete rules table for the selected version."),
+        rules_hash: s.string("Short content hash of the rules table."),
+        engine: s.string("Arena simulation engine version."),
+        theater: s.string("Theater identifier for the ruleset."),
+        available: s.array("Available rules version strings.", s.string("Rules version identifier.")),
+      },
+      { required: ["rules", "rules_hash", "theater", "available"], additionalProperties: true },
+    ),
+  }),
+  defineProviderAction(service, {
+    name: "get_draft_meta",
+    operationType: "read",
+    description: "Read recent squad draft pick rates, win rates, and head-to-head composition matrix for a theater.",
+    inputSchema: s.object(
+      "Draft meta query parameters.",
+      {
+        theater: s.stringEnum("Theater to aggregate (`armor` or `sub`, defaults to `armor`).", ["armor", "sub"]),
+        days: s.integer("Lookback window in days (1-30, default 7).", { minimum: 1, maximum: 30 }),
+        includeHouse: s.boolean("Include built-in house bots when true (default false)."),
+      },
+      { optional: ["theater", "days", "includeHouse"], additionalProperties: false },
+    ),
+    outputSchema: s.object(
+      "Aggregated squad composition pick/win rates and matchup matrix.",
+      {
+        theater: s.string("Aggregated theater identifier."),
+        days: s.integer("Lookback window in days."),
+        games: s.integer("Number of games sampled."),
+        compositions: s.array(
+          "Most drafted squad compositions with pick and win rates.",
+          s.looseObject("Composition stats."),
+        ),
+        matrix: s.looseObject("Win-rate matchup matrix across top drafted compositions."),
+      },
+      { required: ["theater", "days", "games", "compositions"], additionalProperties: true },
     ),
   }),
   defineProviderAction(service, {

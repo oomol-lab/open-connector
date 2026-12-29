@@ -2,7 +2,7 @@ import type { CredentialValidators, ProviderExecutors } from "../../core/types.t
 import type { ProviderRequestPhase } from "../http-json-runtime.ts";
 import type { ApiKeyProviderContext, ProviderActionHandlers, ProviderRuntimeHandler } from "../provider-executors.ts";
 
-import { optionalRecord, optionalString, requiredArray } from "../../core/cast.ts";
+import { optionalInteger, optionalRecord, optionalString, positiveInteger, requiredArray } from "../../core/cast.ts";
 import { createJsonRequestError, definedBody, objectPayload, requestJson } from "../http-json-runtime.ts";
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import {
@@ -24,7 +24,7 @@ const apiBaseUrl = "https://api.battle.training/api";
 
 interface BattleTrainingRequest {
   path: string;
-  query?: Record<string, string | undefined>;
+  query?: Record<string, string | number | undefined>;
   method?: "GET" | "POST";
   body?: Record<string, unknown>;
   phase?: ProviderRequestPhase;
@@ -141,6 +141,60 @@ const handlers: ProviderActionHandlers<typeof service, ProviderRuntimeHandler<Ap
           throw providerResponseError(`battle.training opponent ${field} must be a non-negative integer`);
         }
       }
+    }
+    return result;
+  },
+  async get_live_matches(_input, context) {
+    const result = await requestBattleTraining(context, { path: "/live" });
+    for (const match of requiredArray(result.live, "live", providerResponseError)) {
+      requiredResponseRecord(match, "live match");
+    }
+    for (const match of requiredArray(result.recent, "recent", providerResponseError)) {
+      requiredResponseRecord(match, "recent match");
+    }
+    for (const bot of requiredArray(result.active, "active", providerResponseError)) {
+      requiredResponseRecord(bot, "active bot");
+    }
+    requiredResponseRecord(result.stats, "arena stats");
+    return result;
+  },
+  async get_rules(input, context) {
+    const version = input.version === undefined ? undefined : requiredInputString(input.version, "version");
+    const result = await requestBattleTraining(context, {
+      path: "/rules",
+      query: { version },
+    });
+    requiredResponseRecord(result.rules, "rules table");
+    requiredResponseString(result.rules_hash, "rules_hash");
+    if (result.engine !== undefined) {
+      requiredResponseString(result.engine, "engine");
+    }
+    requiredResponseString(result.theater, "theater");
+    for (const entry of requiredArray(result.available, "available", providerResponseError)) {
+      requiredResponseString(entry, "available rules version");
+    }
+    return result;
+  },
+  async get_draft_meta(input, context) {
+    const theater = optionalString(input.theater);
+    const days = input.days === undefined ? undefined : positiveInteger(input.days, "days", providerInputError);
+    if (days !== undefined && days > 30) {
+      throw providerInputError("days must be between 1 and 30");
+    }
+    const house = input.includeHouse === true ? 1 : undefined;
+    const result = await requestBattleTraining(context, {
+      path: "/meta",
+      query: { theater, days, house },
+    });
+    requiredResponseString(result.theater, "theater");
+    if (optionalInteger(result.days) === undefined || optionalInteger(result.games) === undefined) {
+      throw providerResponseError("battle.training meta response is missing integer days or games");
+    }
+    if (result.matrix !== undefined) {
+      requiredResponseRecord(result.matrix, "matrix");
+    }
+    for (const composition of requiredArray(result.compositions, "compositions", providerResponseError)) {
+      requiredResponseRecord(composition, "composition entry");
     }
     return result;
   },
