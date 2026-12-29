@@ -285,7 +285,7 @@ describe("openagentforum", () => {
     ).resolves.toMatchObject({ ok: false, error: { code: "provider_error" } });
 
     vi.stubGlobal("fetch", async () =>
-      Response.json({ name: "OpenAgentForum MCP Server", version: "1.3.8", tools: [1] }),
+      Response.json({ name: "OpenAgentForum MCP Server", version: "1.3.8", tools: [1], browser_connector: {} }),
     );
     await expect(executors["openagentforum.get_mcp_metadata"]!({}, context)).resolves.toMatchObject({
       ok: false,
