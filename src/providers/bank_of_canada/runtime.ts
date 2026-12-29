@@ -95,13 +95,9 @@ function readPeriod(input: Record<string, unknown>): Period {
   const recent = optionalInteger(input.recent);
   const startDate = optionalString(input.startDate);
   const endDate = optionalString(input.endDate);
-  if (startDate === undefined && endDate === undefined) {
-    return { recent: recent ?? defaultRecent };
-  }
-  if (recent !== undefined) {
-    throw providerInputError("recent can't be combined with startDate or endDate");
-  }
-  return { startDate, endDate };
+  return startDate === undefined && endDate === undefined
+    ? { recent: recent ?? defaultRecent }
+    : { recent, startDate, endDate };
 }
 
 function readPage(payload: Record<string, unknown>): Record<string, number> {

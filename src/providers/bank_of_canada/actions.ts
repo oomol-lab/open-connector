@@ -43,7 +43,11 @@ const periodFields = {
   startDate: s.date("The first day to return, as YYYY-MM-DD."),
   endDate: s.date("The last day to return, as YYYY-MM-DD."),
 };
-const periodFieldNames = ["recent", "startDate", "endDate"] as const;
+const periodRules = {
+  optional: ["recent", "startDate", "endDate"],
+  // The API refuses a number of values together with dates.
+  allOf: [{ not: { required: ["recent", "startDate"] } }, { not: { required: ["recent", "endDate"] } }],
+};
 
 const seriesValuesSchema = s.array(
   "The series with their values.",
@@ -102,7 +106,7 @@ export const bankOfCanadaActions: ActionDefinition[] = [
         }),
         ...periodFields,
       },
-      { optional: periodFieldNames },
+      periodRules,
     ),
     outputSchema: s.requiredObject("The values of the series.", { series: seriesValuesSchema }),
   }),
@@ -113,7 +117,7 @@ export const bankOfCanadaActions: ActionDefinition[] = [
     inputSchema: s.object(
       "The group and the period.",
       { group: s.nonEmptyString("The ID of the group, as returned by search_groups."), ...periodFields },
-      { optional: periodFieldNames },
+      periodRules,
     ),
     outputSchema: s.requiredObject("The values of the group.", {
       group: s.requiredObject("The group.", groupFields),

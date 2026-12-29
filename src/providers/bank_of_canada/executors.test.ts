@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { validateActionInput } from "../../core/validation.ts";
 import { setupProviderFetchTest, stubFetch } from "../provider-test-fetch.ts";
+import { bankOfCanadaActions } from "./actions.ts";
 import { executors } from "./executors.ts";
 
 const context = { getCredential: async () => undefined };
@@ -80,12 +82,10 @@ describe("Bank of Canada", () => {
     ).resolves.toMatchObject({ ok: false, error: { code: "invalid_input" } });
   });
 
-  it("does not send a number of values together with dates", async () => {
-    const calls = stubFetch(() => Response.json({}));
+  it("does not accept a number of values together with dates", () => {
+    const [action] = bankOfCanadaActions.filter(({ name }) => name === "get_observations");
 
-    await expect(
-      executors["bank_of_canada.get_observations"]!({ series: ["V39079"], recent: 5, endDate: "2026-12-24" }, context),
-    ).resolves.toMatchObject({ ok: false, error: { code: "invalid_input" } });
-    expect(calls).toHaveLength(0);
+    expect(validateActionInput(action!, { series: ["V39079"], recent: 5 }).valid).toBe(true);
+    expect(validateActionInput(action!, { series: ["V39079"], recent: 5, endDate: "2026-12-24" }).valid).toBe(false);
   });
 });
