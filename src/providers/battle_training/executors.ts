@@ -8,6 +8,7 @@ import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import {
   encodeNonDotPathSegment,
   ProviderRequestError,
+  providerInputError,
   providerResponseError,
   readProviderErrorBody,
   requiredInputString,
@@ -154,7 +155,15 @@ const handlers: ProviderActionHandlers<typeof service, ProviderRuntimeHandler<Ap
   async list_matches(input, context) {
     const bot = input.bot === undefined ? undefined : requiredInputString(input.bot, "bot");
     const limit = input.limit === undefined ? undefined : String(input.limit);
-    const result = await requestBattleTraining(context, { path: "/matches", query: { bot, limit } });
+    const before =
+      input.before === undefined
+        ? undefined
+        : typeof input.before === "number" && Number.isSafeInteger(input.before) && input.before >= 0
+          ? String(input.before)
+          : (() => {
+              throw providerInputError("before must be a non-negative integer timestamp cursor.");
+            })();
+    const result = await requestBattleTraining(context, { path: "/matches", query: { bot, limit, before } });
     for (const item of requiredArray(result.matches, "matches", providerResponseError)) {
       const match = requiredResponseRecord(item, "match summary");
       requiredResponseString(match.id, "match id");
@@ -182,7 +191,11 @@ const handlers: ProviderActionHandlers<typeof service, ProviderRuntimeHandler<Ap
       method: "POST",
       body: definedBody({
         label,
-        source: requiredInputString(input.source, "source"),
+        // Preserve the controller source verbatim; only reject blank input.
+        source:
+          typeof input.source === "string" && input.source.trim()
+            ? input.source
+            : requiredInputString(input.source, "source"),
         notes: optionalString(input.notes),
       }),
     });

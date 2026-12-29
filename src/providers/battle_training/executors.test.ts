@@ -175,6 +175,14 @@ describe("battle_training", () => {
     ],
     ["list_matches", {}, "GET", "/matches", undefined, { matches: [], next_before: null }],
     [
+      "list_matches",
+      { limit: 2, before: 1798000000000 },
+      "GET",
+      "/matches?limit=2&before=1798000000000",
+      undefined,
+      { matches: [{ id: "m_122", status: "done", ladder: "armor" }], next_before: null },
+    ],
+    [
       "create_bot",
       { name: "nord-vanguard", theater: "armor", agent: "antigravity" },
       "POST",
@@ -217,6 +225,8 @@ describe("battle_training", () => {
   it("rejects malformed match lists and mismatched upload results", async () => {
     expect(isValidInput("list_matches", { limit: 0 })).toBe(false);
     expect(isValidInput("list_matches", { limit: 201 })).toBe(false);
+    expect(isValidInput("list_matches", { before: -1 })).toBe(false);
+    expect(isValidInput("list_matches", { before: 1798000000000 })).toBe(true);
     expect(isValidInput("upload_bot_version", { name: "example", label: "bad label!", source: "x" })).toBe(false);
 
     stubFetch(() => Response.json({ matches: [{ id: "m_1" }] }));

@@ -213,7 +213,7 @@ export const battleTrainingActions: ActionDefinition[] = [
     operationType: "read",
     description: "List recent battle.training matches, optionally filtered to one bot, newest first.",
     inputSchema: s.object(
-      "Optional bot filter and page size.",
+      "Optional bot filter, page size, and paging cursor.",
       {
         bot: botNameSchema,
         limit: s.integer({
@@ -221,8 +221,12 @@ export const battleTrainingActions: ActionDefinition[] = [
           maximum: 200,
           description: "Maximum matches to return (the API caps this at 200).",
         }),
+        before: s.integer({
+          minimum: 0,
+          description: "Paging cursor: pass a previous response's `next_before` timestamp to fetch older matches.",
+        }),
       },
-      { optional: ["bot", "limit"], additionalProperties: false },
+      { optional: ["bot", "limit", "before"], additionalProperties: false },
     ),
     outputSchema: s.object(
       "Recent matches and the cursor for the next page.",
