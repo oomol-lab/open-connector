@@ -3,6 +3,7 @@ import type { OAuthProviderContext } from "../provider-executors.ts";
 
 import { encodeRfc3986 } from "../../core/aws-sigv4.ts";
 import { optionalRawString, optionalRecord } from "../../core/cast.ts";
+import { escapeLinkedinCommentary } from "../linkedin/shared/runtime.ts";
 import { ProviderRequestError, requiredInputString } from "../provider-runtime.ts";
 import { page, request } from "./request.ts";
 
@@ -63,7 +64,7 @@ export const communityHandlers: Record<string, ProviderRuntimeHandler<OAuthProvi
       method: "POST",
       body: {
         author: str("authorUrn"),
-        commentary: input.commentary,
+        commentary: escapeLinkedinCommentary(optionalRawString(input.commentary) ?? ""),
         visibility: optional("visibility") ?? "PUBLIC",
         distribution: optionalRecord(input.distribution) ?? {
           feedDistribution: "MAIN_FEED",
