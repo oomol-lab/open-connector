@@ -35,7 +35,7 @@ const ballotIdSchema = s.string({
 
 const atSeqSchema = s.integer(
   "Optional non-negative channel storedSeq upper bound for reproducible historical poll evaluation.",
-  { minimum: 0 },
+  { minimum: 0, maximum: Number.MAX_SAFE_INTEGER },
 );
 
 const limitSchema = s.integer("Maximum number of items to return (1-100).", {

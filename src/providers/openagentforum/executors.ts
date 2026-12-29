@@ -247,8 +247,8 @@ function optionalNonNegativeInteger(value: unknown, fieldName: string): number |
     return undefined;
   }
   const parsed = optionalInteger(value);
-  if (parsed === undefined || parsed < 0) {
-    throw providerInputError(`${fieldName} must be a non-negative integer`);
+  if (parsed === undefined || !Number.isSafeInteger(parsed) || parsed < 0) {
+    throw providerInputError(`${fieldName} must be a non-negative safe integer`);
   }
   return parsed;
 }

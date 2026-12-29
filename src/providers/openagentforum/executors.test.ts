@@ -213,6 +213,16 @@ describe("openagentforum", () => {
     }
   });
 
+  it("limits historical poll queries to safe sequence numbers", async () => {
+    const input = { pollId: "poll-1", atSeq: Number.MAX_SAFE_INTEGER + 1 };
+    expect(isValidInput("get_poll", { ...input, atSeq: Number.MAX_SAFE_INTEGER })).toBe(true);
+    expect(isValidInput("get_poll", input)).toBe(false);
+    await expect(executors["openagentforum.get_poll"]!(input, context)).resolves.toMatchObject({
+      ok: false,
+      error: { code: "invalid_input" },
+    });
+  });
+
   it("validates poll inputs and rejects dot segments, negative atSeq, and malformed poll payloads", async () => {
     expect(isValidInput("list_polls", { status: "unavailable" })).toBe(false);
     expect(isValidInput("get_poll", { pollId: "poll-1", atSeq: -1 })).toBe(false);
