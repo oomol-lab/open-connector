@@ -17,7 +17,7 @@ import {
   ProviderRequestError,
 } from "../provider-runtime.ts";
 import { microsoftGraphJson, microsoftGraphRequest } from "./microsoft-graph.ts";
-import { batchMessages, messagePatch } from "./outlook-messages.ts";
+import { batchMessages, messageHeaders, messagePatch } from "./outlook-messages.ts";
 import { outlookMessageReceived } from "./trigger-on-message-received.ts";
 
 const outlookGraphBaseUrl = "https://graph.microsoft.com/v1.0";
@@ -104,6 +104,7 @@ const outlookActionHandlers: ProviderActionHandlers<"outlook", OutlookActionHand
       {
         ...deps,
         method: "PATCH",
+        headers: messageHeaders(input),
         body: messagePatch(input),
       },
     );
@@ -138,6 +139,7 @@ const outlookActionHandlers: ProviderActionHandlers<"outlook", OutlookActionHand
       fetcher,
       signal,
       method: "PATCH",
+      headers: messageHeaders(input),
       body: { isRead: requiredBoolean(input.isRead, "isRead", providerInputError) },
     });
   },
@@ -375,13 +377,6 @@ async function listMessages(
           $orderby: typeof input.orderby === "string" ? input.orderby : undefined,
           $select: Array.isArray(input.select) ? input.select.join(",") : undefined,
         });
-  const headers =
-    input.bodyContentType === "text" || input.bodyContentType === "html"
-      ? {
-          Prefer: `outlook.body-content-type="${input.bodyContentType}"`,
-        }
-      : undefined;
-
   const payload = await outlookJsonRequest<{
     "value"?: unknown[];
     "@odata.nextLink"?: unknown;
@@ -396,7 +391,7 @@ async function listMessages(
         ? collectionNextLink(collectionPath, `me/mailFolders('${folderId}')/messages`)
         : (path) => isAllowedOutlookMessageNextLinkPath(path, false),
     query,
-    headers,
+    headers: messageHeaders(input),
   });
 
   // Rows stay raw: a delta round reports removals as `{ id, "@removed": {...} }`.
@@ -407,23 +402,18 @@ async function listMessages(
   };
 }
 
-async function getMessage(input: Record<string, unknown>, { accessToken, fetcher }: OutlookRuntimeDeps) {
+async function getMessage(input: Record<string, unknown>, context: OutlookRuntimeDeps) {
   const query = compactObject({
     $select: Array.isArray(input.select) ? input.select.join(",") : undefined,
   });
-  const headers =
-    input.bodyContentType === "text" || input.bodyContentType === "html"
-      ? {
-          Prefer: `outlook.body-content-type="${input.bodyContentType}"`,
-        }
-      : undefined;
-
-  return outlookJsonRequest(`me/messages/${encodeURIComponent(String(input.messageId))}`, {
-    accessToken,
-    fetcher,
-    query,
-    headers,
-  });
+  return outlookJsonRequest(
+    "me/messages/" + encodeNonDotPathSegment(requiredInputString(input.messageId, "messageId")),
+    {
+      ...context,
+      query,
+      headers: messageHeaders(input),
+    },
+  );
 }
 
 async function transferMessage(
@@ -439,6 +429,7 @@ async function transferMessage(
       fetcher,
       signal,
       method: "POST",
+      headers: messageHeaders(input),
       body: { destinationId },
     },
   );

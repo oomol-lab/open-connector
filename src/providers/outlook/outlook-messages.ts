@@ -21,6 +21,15 @@ const summaryFields = [
   "flag",
 ];
 
+export function messageHeaders(input: Record<string, unknown>): Record<string, string> | undefined {
+  const preferences = [];
+  if (input.bodyContentType === "text" || input.bodyContentType === "html") {
+    preferences.push(`outlook.body-content-type="${input.bodyContentType}"`);
+  }
+  if (input.immutableId === true) preferences.push('IdType="ImmutableId"');
+  return preferences.length ? { Prefer: preferences.join(", ") } : undefined;
+}
+
 export function messagePatch(input: Record<string, unknown>): Record<string, unknown> {
   const patch = compactObject({
     isRead: input.isRead,
@@ -47,10 +56,7 @@ export async function batchMessages(
   const fields = new Set(["id", ...(optionalStringArray(input.select) ?? summaryFields)]);
   const query = new URLSearchParams({ $select: [...fields].join(",") });
   const suffix = method === "POST" ? "/move" : method === "GET" ? "?" + query : "";
-  const headers =
-    input.bodyContentType === "text" || input.bodyContentType === "html"
-      ? { Prefer: 'outlook.body-content-type="' + input.bodyContentType + '"' }
-      : undefined;
+  const headers = messageHeaders(input);
   const operations = ids.map((id) => ({
     method,
     url: "/me/messages/" + encodeNonDotPathSegment(id) + suffix,
@@ -71,7 +77,8 @@ export async function batchMessages(
         messageId,
         status,
         outcome: "succeeded",
-        newMessageId: method === "POST" ? newMessageId : undefined,
+        newMessageId:
+          method === "POST" || (method === "PATCH" && input.immutableId === true) ? newMessageId : undefined,
         message: method === "GET" ? message : undefined,
       });
     }
