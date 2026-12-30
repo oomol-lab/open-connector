@@ -1,6 +1,8 @@
+import type { TransitUploadSource } from "../provider-files.ts";
 import type { BilibiliActionContext } from "./runtime.ts";
 
 import { optionalNumber, requiredString } from "../../core/cast.ts";
+import { fetchTransitUpload, transitUploadChunks } from "../provider-files.ts";
 import {
   providerInputError,
   providerResponseError,
@@ -20,11 +22,11 @@ const imageUploadMaxBytes = 5 * 1024 * 1024;
  * single openupos upload (files up to 100MB) or equal-sized 10MB parts plus
  * the merge call. Returns the upload token used by archive submission.
  */
-export async function uploadBilibiliVideo(context: BilibiliActionContext, file: File): Promise<string> {
-  if (file.size === 0) {
+export async function uploadBilibiliVideo(context: BilibiliActionContext, file: TransitUploadSource): Promise<string> {
+  if (file.sizeBytes === 0) {
     throw providerInputError("The video file is empty.");
   }
-  if (file.size > videoUploadMaxBytes) {
+  if (file.sizeBytes > videoUploadMaxBytes) {
     throw providerInputError("The video file exceeds the Bilibili 4GB upload limit.");
   }
 
@@ -34,7 +36,7 @@ export async function uploadBilibiliVideo(context: BilibiliActionContext, file: 
       path: "/archive/video/init",
       body: {
         name: normalizeUploadFileName(file.name),
-        utype: file.size <= smallVideoUploadMaxBytes ? "1" : "0",
+        utype: file.sizeBytes <= smallVideoUploadMaxBytes ? "1" : "0",
       },
       label: "Bilibili video upload init",
     }),
@@ -42,7 +44,7 @@ export async function uploadBilibiliVideo(context: BilibiliActionContext, file: 
   );
   const uploadToken = requiredString(initData.upload_token, "upload_token", providerResponseError);
 
-  if (file.size <= smallVideoUploadMaxBytes) {
+  if (file.sizeBytes <= smallVideoUploadMaxBytes) {
     await postBilibiliUposBytes(
       context,
       "/video/v2/upload",
@@ -53,10 +55,8 @@ export async function uploadBilibiliVideo(context: BilibiliActionContext, file: 
     return uploadToken;
   }
 
-  let offset = 0;
   let partNumber = 1;
-  while (offset < file.size) {
-    const part = file.slice(offset, offset + videoUploadPartBytes);
+  for await (const part of videoParts(file, context.signal)) {
     await postBilibiliUposBytes(
       context,
       "/video/v2/part/upload",
@@ -64,7 +64,6 @@ export async function uploadBilibiliVideo(context: BilibiliActionContext, file: 
       part,
       `Bilibili video part ${partNumber} upload`,
     );
-    offset += videoUploadPartBytes;
     partNumber += 1;
   }
   await bilibiliApiRequest(context, {
@@ -74,6 +73,35 @@ export async function uploadBilibiliVideo(context: BilibiliActionContext, file: 
     label: "Bilibili video upload complete",
   });
   return uploadToken;
+}
+
+/** Keep at most one UPOS part plus the current source chunk in flight. */
+async function* videoParts(file: TransitUploadSource, signal?: AbortSignal): AsyncGenerator<Blob> {
+  if (file.body instanceof Blob) {
+    for (let offset = 0; offset < file.sizeBytes; offset += videoUploadPartBytes) {
+      yield file.body.slice(offset, offset + videoUploadPartBytes);
+    }
+    return;
+  }
+
+  let remaining = file.sizeBytes;
+  let part = new Uint8Array(videoUploadPartBytes);
+  let used = 0;
+  for await (const value of transitUploadChunks(file, signal)) {
+    let offset = 0;
+    while (offset < value.length) {
+      const count = Math.min(part.length - used, value.length - offset);
+      part.set(value.subarray(offset, offset + count), used);
+      offset += count;
+      remaining -= count;
+      used += count;
+      if (used === part.length) {
+        yield new Blob([part]);
+        part = new Uint8Array(Math.min(remaining, videoUploadPartBytes));
+        used = 0;
+      }
+    }
+  }
 }
 
 /** Upload one cover image (jpeg/png, up to 5MB) and return its Bilibili-hosted URL. */
@@ -130,18 +158,21 @@ async function postBilibiliUposBytes(
   context: BilibiliActionContext,
   path: string,
   query: Record<string, string>,
-  body: Blob,
+  source: Blob | TransitUploadSource,
   label: string,
 ): Promise<void> {
   const url = new URL(`${bilibiliUposBaseUrl}${path}`);
   setSearchParams(url, query);
   await runProviderRequest({ signal: context.signal, label }, async (signal) => {
-    const response = await context.fetcher(url.toString(), {
-      method: "POST",
-      headers: { "content-type": "application/octet-stream" },
-      body,
-      signal,
-    });
+    const init = { method: "POST", headers: { "content-type": "application/octet-stream" }, signal };
+    const response =
+      !(source instanceof Blob) && source.body instanceof ReadableStream
+        ? await fetchTransitUpload(context.fetcher, url.toString(), init, {
+            openBody: source.openBody,
+            sizeBytes: source.sizeBytes,
+            initialBody: source.body,
+          })
+        : await context.fetcher(url.toString(), { ...init, body: source instanceof Blob ? source : source.body });
     await readBilibiliApiResponse(response, label);
   });
 }

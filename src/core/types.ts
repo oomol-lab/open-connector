@@ -375,6 +375,11 @@ export interface TransitFileAccess {
   scope?: string;
 }
 
+/** In-process upload readers can use the original name, not the sanitized download header. */
+export interface TransitFileResponse extends Response {
+  readonly fileName?: string;
+}
+
 export interface TransitFileStore {
   readonly maxBytes: number;
   create(file: File, options?: TransitFileAccess): Promise<TransitFileUpload>;
@@ -382,7 +387,7 @@ export interface TransitFileStore {
   createFromStream?(file: TransitFileStream): Promise<TransitFileUpload>;
   read(fileId: string, access?: TransitFileAccess): Promise<TransitFileRead>;
   /** Stream a stored file for provider uploads without materializing its bytes. */
-  response?(fileId: string, access?: TransitFileAccess): Promise<Response>;
+  response?(fileId: string, access?: TransitFileAccess): Promise<TransitFileResponse>;
   delete(fileId: string, access?: TransitFileAccess): Promise<boolean>;
 }
 
