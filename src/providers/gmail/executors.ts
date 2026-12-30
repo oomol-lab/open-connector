@@ -47,6 +47,7 @@ import {
   readGmailError,
 } from "./api.ts";
 import { decodeGmailAttachment } from "./attachment-stream.ts";
+import { batchMessages } from "./batch.ts";
 import { gmailMaxMimeBytes } from "./limits.ts";
 import {
   assertMatchingReplySubject,
@@ -139,6 +140,9 @@ export const gmailActionHandlers: ProviderActionHandlers<typeof service, ActionH
   fetch_emails(input, { userId, accessToken, fetcher, signal }) {
     return fetchEmails(input, userId, accessToken, fetcher, signal);
   },
+  batch_get_messages(input, context) {
+    return batchMessages(input, context, "get");
+  },
   async get_message(input, { userId, accessToken, fetcher }) {
     const message = await getMessageResource(userId, normalizeMessageId(input.messageId), accessToken, fetcher, "full");
     const output = normalizeGmailMessage(message);
@@ -214,6 +218,12 @@ export const gmailActionHandlers: ProviderActionHandlers<typeof service, ActionH
   },
   batch_modify_messages(input, { userId, accessToken, fetcher }) {
     return batchModifyMessages(input, userId, accessToken, fetcher);
+  },
+  batch_move_to_trash(input, context) {
+    return batchMessages(input, context, "trash");
+  },
+  batch_untrash_messages(input, context) {
+    return batchMessages(input, context, "untrash");
   },
   move_to_trash(input, { userId, accessToken, fetcher }) {
     return moveMessageToTrash(input, userId, accessToken, fetcher);
