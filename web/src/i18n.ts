@@ -12,7 +12,16 @@ import zhTW from "./locales/zh-TW.json";
 
 export type AppLang = "en" | "zh-CN" | "zh-TW" | "ja" | "ru" | "fr" | "ko" | "tr";
 
-export const supportedLangs = ["en", "zh-CN", "zh-TW", "ja", "ru", "fr", "ko", "tr"] as const satisfies readonly AppLang[];
+export const supportedLangs = [
+  "en",
+  "zh-CN",
+  "zh-TW",
+  "ja",
+  "ru",
+  "fr",
+  "ko",
+  "tr",
+] as const satisfies readonly AppLang[];
 export const langStorageKey = "oomol-connect.lang";
 
 const locales = {

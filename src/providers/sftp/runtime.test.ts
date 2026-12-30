@@ -1,12 +1,12 @@
 import type { TransitFileStore } from "../../core/types.ts";
-import type { AddressInfo, Socket, TcpNetConnectOpts } from "node:net";
+import type { Socket } from "node:net";
 import type { Attributes, Connection, SFTPWrapper } from "ssh2";
 
 import { createHash } from "node:crypto";
-import { connect } from "node:net";
 import { posix } from "node:path";
+import { Duplex } from "node:stream";
 import ssh2 from "ssh2";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { normalizeCredentialValues } from "../../core/credential-fields.ts";
 import { ProviderRequestError } from "../provider-runtime.ts";
 import { provider } from "./definition.ts";
@@ -48,23 +48,12 @@ kaOAQEXVXs2zC6jqpOj1w3prU9Mq7BfQxSLxcrjYOSl4AAAAAAECAwQF
 };
 const hostKeyFingerprint = fingerprintOf(hostKey.public);
 
-let server: InstanceType<typeof Server>;
-let serverPort = 0;
+const server = new Server({ hostKeys: [hostKey.private] }, serveClient);
 let files: Map<string, MemoryNode>;
 /** Paths STAT and LSTAT report as missing, as if another client created them right after the check. */
 let hiddenFromStat: Set<string>;
 let password = "correct-password";
 let chmodRequests: number[] = [];
-
-beforeAll(async () => {
-  server = new Server({ hostKeys: [hostKey.private] }, (client) => serveClient(client));
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  serverPort = (server.address() as AddressInfo).port;
-});
-
-afterAll(async () => {
-  await new Promise<void>((resolve) => server.close(() => resolve()));
-});
 
 function resetFiles(): void {
   hiddenFromStat = new Set();
@@ -80,10 +69,36 @@ function resetFiles(): void {
   ]);
 }
 
-/** Route every guarded connection to the local test server instead of the pinned public address. */
+// Copy each write and deliver it on the next turn so ssh2 cannot re-enter
+// the peer's handshake while it is still processing the previous packet.
+function memorySocket(peer: () => Duplex): Socket {
+  return new Duplex({
+    read() {},
+    write(chunk, _encoding, done) {
+      const bytes = Buffer.from(chunk);
+      setImmediate(() => {
+        peer().push(bytes);
+        done();
+      });
+    },
+    final(done) {
+      setImmediate(() => {
+        peer().push(null);
+        done();
+      });
+    },
+  }) as Socket;
+}
+
 const dependencies = {
   lookup: publicLookup,
-  connectSocket: vi.fn((_options: TcpNetConnectOpts): Socket => connect({ host: "127.0.0.1", port: serverPort })),
+  connectSocket: vi.fn(() => {
+    const client: Socket = memorySocket(() => peer);
+    const peer: Socket = memorySocket(() => client);
+    client.once("close", () => peer.destroy());
+    server.injectSocket(peer);
+    return client;
+  }),
 };
 
 const values = { host: "sftp.example.com", username: "deploy", password: "correct-password" };
