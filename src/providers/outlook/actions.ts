@@ -455,7 +455,7 @@ const actions: OutlookActionSource[] = [
     "read",
     "Get the current Outlook mailbox settings, including automatic replies, locale, time zone, and working hours.",
     outlookSettingsReadScopes,
-    [outlookProviderScopes.mailboxSettingsReadWrite],
+    [outlookProviderScopes.mailboxSettingsRead],
     input({}),
     mailboxSettings,
   ),

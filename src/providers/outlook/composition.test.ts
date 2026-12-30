@@ -330,3 +330,18 @@ describe("Outlook upload sessions", () => {
     expect(requests).toHaveLength(1);
   });
 });
+
+it("allows a read-only mailbox settings grant while preserving the write scope", () => {
+  expect(provider.auth[0]).toMatchObject({
+    scopes: expect.arrayContaining(["MailboxSettings.Read", "MailboxSettings.ReadWrite"]),
+  });
+  for (const [name, scope] of [
+    ["get_mailbox_settings", "MailboxSettings.Read"],
+    ["update_mailbox_settings", "MailboxSettings.ReadWrite"],
+  ]) {
+    expect(provider.actions.find((item) => item.name === name)).toMatchObject({
+      requiredScopes: [scope],
+      providerPermissions: [scope],
+    });
+  }
+});

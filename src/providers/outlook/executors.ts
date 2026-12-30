@@ -423,17 +423,22 @@ async function respondToMessage(
   return { success: true };
 }
 
-async function getMailboxSettings({ accessToken, fetcher }: OutlookRuntimeDeps) {
+async function getMailboxSettings({ accessToken, fetcher, signal }: OutlookRuntimeDeps) {
   return outlookJsonRequest("me/mailboxSettings", {
     accessToken,
     fetcher,
+    signal,
   });
 }
 
-async function updateMailboxSettings(input: Record<string, unknown>, { accessToken, fetcher }: OutlookRuntimeDeps) {
+async function updateMailboxSettings(
+  input: Record<string, unknown>,
+  { accessToken, fetcher, signal }: OutlookRuntimeDeps,
+) {
   return outlookJsonRequest("me/mailboxSettings", {
     accessToken,
     fetcher,
+    signal,
     method: "PATCH",
     body: buildMailboxSettingsPayload(input),
   });
