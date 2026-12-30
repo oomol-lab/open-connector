@@ -233,11 +233,15 @@ describe("flatkey", () => {
   it("refuses what an image model cannot use before anything is paid", async () => {
     const page = "https://cdn.example.com/page";
     const large = "https://cdn.example.com/large.png";
-    const calls = stubFetch((request) =>
-      request.url === large
+    const moved = "https://cdn.example.com/moved.png";
+    const calls = stubFetch((request) => {
+      if (request.url === moved) {
+        return new Response(null, { status: 302, headers: { location: "http://cdn.example.com/kite.png" } });
+      }
+      return request.url === large
         ? new Response(new Uint8Array(11 * 1024 * 1024), { headers: { "content-type": "image/png" } })
-        : new Response("<html></html>", { headers: { "content-type": "text/html" } }),
-    );
+        : new Response("<html></html>", { headers: { "content-type": "text/html" } });
+    });
 
     for (const input of [
       { model: "gemini-nano-banana-3", size: "1024x1024" },
@@ -246,6 +250,7 @@ describe("flatkey", () => {
       { model: "gpt-image-2.6-flare", resolution: "2K" },
       { model: "seedream-5-0", reference_image_urls: ["https://169.254.169.254/latest/meta-data/"] },
       { model: "gpt-image-2.6-flare", reference_image_urls: [page] },
+      { model: "gpt-image-2.6-flare", reference_image_urls: [moved] },
       { model: "gemini-nano-banana-3", reference_image_urls: [large, large] },
     ]) {
       await expect(createImage(input, storageContext())).resolves.toMatchObject({
@@ -257,13 +262,17 @@ describe("flatkey", () => {
       ok: false,
       error: { message: "Gemini models return image bytes, which need configured transit file storage" },
     });
-    expect(calls.filter((call) => call.method === "POST")).toEqual([]);
+    expect(calls.filter((call) => call.method === "POST" || call.url.startsWith("http:"))).toEqual([]);
   });
 
   it("warns before a second order when no image comes back or it cannot be stored", async () => {
     const billed = { ok: false, error: { message: expect.stringMatching(/ \(the order may have been accepted and/) } };
     stubImageOrder(() => Response.json({ candidates: [{ content: { parts: [{ text: "I cannot draw that." }] } }] }));
     await expect(createImage({ model: "gemini-nano-banana-3" }, storageContext())).resolves.toMatchObject(billed);
+
+    // The code of an accepted order is not the code of a refusal.
+    stubImageOrder(() => Response.json({ code: "success", message: "Task accepted", data: [] }));
+    await expect(createImage({ model: "gpt-image-2.6-flare" })).resolves.toMatchObject(billed);
 
     stubImageOrder(() => Response.json({ data: [{ b64_json: imageBytes().data }] }));
     const full = storageContext();

@@ -101,9 +101,10 @@ async function readFlatkeyError(
 
 function readFileUrl(value: unknown, fieldName: string): string | undefined {
   const raw = optionalString(value);
-  if (!raw) {
-    return undefined;
-  }
+  return raw ? requireHttpsUrl(raw, fieldName) : undefined;
+}
+
+function requireHttpsUrl(raw: string, fieldName: string): string {
   const url = assertPublicHttpUrl(raw, { fieldName, createError: providerInputError });
   if (url.protocol !== "https:" || url.username || url.password) {
     throw providerInputError(`${fieldName} must be an https:// address without embedded credentials`);
@@ -214,7 +215,9 @@ async function downloadReferenceImages(urls: string[], context: ApiKeyProviderCo
     const { bytes, contentType } = await downloadUploadSource({
       url,
       fieldName: "reference_image_urls",
-      fetcher: context.fetcher,
+      // Every redirect comes through here as well, and must not take the download from https to http.
+      fetcher: (target, init) =>
+        context.fetcher(requireHttpsUrl(String(target), "reference_image_urls redirect"), init),
       signal: context.signal,
     });
     totalBytes += bytes.byteLength;
@@ -250,7 +253,7 @@ async function readImages(payload: unknown, context: ApiKeyProviderContext): Pro
     }
   }
   if (images.length === 0) {
-    throw new ProviderRequestError(502, "Flatkey did not return an image", payload);
+    throw new ProviderRequestError(502, "Flatkey did not return an image", { answer });
   }
   return images;
 }
