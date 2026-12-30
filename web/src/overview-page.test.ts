@@ -85,9 +85,15 @@ describe("OverviewPage", () => {
 
   it("combines daily counts into distinct calendar months over a year", () => {
     const dates = Array.from({ length: 365 }, (_, i) => new Date(Date.UTC(2025, 6, 7 + i)).toISOString().slice(0, 10));
-    const trend = createCallTrend({ ...stats, dates }, [], "Other");
+    const buckets = [
+      { date: "2025-07-07", service: "github", total: 5, failed: 0, durationMs: 0 },
+      { date: "2025-07-31", service: "clock", total: 2, failed: 0, durationMs: 0 },
+      ...stats.buckets,
+    ];
+    const trend = createCallTrend({ ...stats, dates, buckets }, [], "Other");
     expect(trend.days).toHaveLength(13);
-    expect(trend.days[0]).toMatchObject({ tick: "2025-07", series0: 0 });
+    expect(trend.days[0]).toMatchObject({ tick: "2025-07", series0: 5, other: 2 });
+    expect(trend.days[1]).toMatchObject({ tick: "2025-08", series0: 0, other: 0 });
     expect(trend.days.at(-1)).toMatchObject({ tick: "2026-07", series0: 102, other: 3 });
   });
 
