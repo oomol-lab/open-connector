@@ -138,26 +138,19 @@ describe("nodecode executors", () => {
     }
   });
 
-  it("stores generated images and returns files instead of base64", async () => {
-    const calls = stubFetch(() =>
-      Response.json({ data: ["first", "second"].map((text) => ({ b64_json: Buffer.from(text).toString("base64") })) }),
-    );
+  it("stores the generated image and returns a file instead of base64", async () => {
+    const calls = stubFetch(() => Response.json({ data: [{ b64_json: Buffer.from("pixels").toString("base64") }] }));
     const stored: string[] = [];
     const storing = storingContext(async (file) => void stored.push(`${file.type} ${await file.text()}`));
 
-    const result = await executors["nodecode.generate_image"]!({ prompt: "a paper boat", n: 2, seed: 7 }, storing);
+    const result = await executors["nodecode.generate_image"]!({ prompt: "a paper boat", seed: 7 }, storing);
 
     expect(calls[0]!.url).toBe("https://api.nodecode.ai/v1/images/generations");
-    expect(await calls[0]!.json()).toEqual({ model: "nodecode-image-v1", prompt: "a paper boat", n: 2, seed: 7 });
-    expect(stored).toEqual(["image/png first", "image/png second"]);
+    expect(await calls[0]!.json()).toEqual({ model: "nodecode-image-v1", prompt: "a paper boat", n: 1, seed: 7 });
+    expect(stored).toEqual(["image/png pixels"]);
     expect(result).toMatchObject({
       ok: true,
-      output: {
-        images: [
-          { downloadUrl: "https://files.example.com/nodecode-1.png", sizeBytes: 5, mimeType: "image/png" },
-          { downloadUrl: "https://files.example.com/nodecode-2.png", sizeBytes: 6, mimeType: "image/png" },
-        ],
-      },
+      output: { downloadUrl: "https://files.example.com/nodecode-image.png", sizeBytes: 6, mimeType: "image/png" },
     });
   });
 
@@ -170,13 +163,13 @@ describe("nodecode executors", () => {
     expect(calls).toHaveLength(0);
   });
 
-  it("says the images were generated when storing them fails", async () => {
+  it("says the image was generated when storing it fails", async () => {
     stubFetch(() => Response.json({ data: [{ b64_json: "aGk=" }] }));
     const failing = storingContext(() => Promise.reject(new Error("disk full")));
 
     expect(await executors["nodecode.generate_image"]!({ prompt: "a paper boat" }, failing)).toMatchObject({
       ok: false,
-      error: { code: "provider_error", message: "Nodecode generated the images, but they could not be stored" },
+      error: { code: "provider_error", message: "Nodecode generated the image, but it could not be stored" },
     });
   });
 
@@ -201,6 +194,20 @@ describe("nodecode executors", () => {
     expect(await executors["nodecode.get_usage"]!({}, context)).toMatchObject({
       ok: false,
       error: { code: "authorization_failed", message: error.message },
+    });
+  });
+
+  it("does not blame the key for a refusal that is about the account", async () => {
+    const error = { type: "permission_error", message: "Not on this plan.", code: "model_not_free" };
+    stubFetch(() => Response.json({ error }, { status: 403 }));
+
+    await expect(credentialValidators.apiKey!({ apiKey: "k", values: {} }, { fetcher: fetch })).rejects.toMatchObject({
+      status: 403,
+      code: "provider_error",
+    });
+    expect(await executors["nodecode.get_usage"]!({}, context)).toMatchObject({
+      ok: false,
+      error: { code: "provider_error", message: error.message },
     });
   });
 

@@ -1,6 +1,5 @@
 import type { CredentialValidationResult, ProviderExecutors } from "../../core/types.ts";
 import type { ApiKeyProviderContext, ProviderActionHandlers } from "../provider-executors.ts";
-import type { ProviderTransitFile } from "../provider-files.ts";
 
 import { base64Bytes, optionalRecord, optionalString } from "../../core/cast.ts";
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
@@ -22,8 +21,8 @@ import {
 export const nodecodeApiBaseUrl = "https://api.nodecode.ai/v1";
 /** A completion or an image can take far longer than the shared 30-second budget. */
 export const nodecodeInferenceTimeoutMs = 300_000;
-/** Images arrive as base64 in the JSON body. Four incompressible 2048x2048 PNGs stay below this. */
-const imageResponseMaxBytes = 72 * 1024 * 1024;
+/** An image arrives as base64 in the JSON body. The largest size, 2048x2048 RGBA, stays below this even if incompressible. */
+const imageResponseMaxBytes = 24 * 1024 * 1024;
 
 type NodecodeActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
@@ -118,29 +117,20 @@ async function generateImage(input: Record<string, unknown>, context: ApiKeyProv
   const payload = requiredResponseRecord(
     await nodecodeRequest({
       path: "/images/generations",
-      body: { ...input, model: "nodecode-image-v1" },
+      body: { ...input, model: "nodecode-image-v1", n: 1 },
       timeoutMs: nodecodeInferenceTimeoutMs,
       maxBytes: imageResponseMaxBytes,
       context,
     }),
     "Nodecode image response",
   );
-  if (!Array.isArray(payload.data) || payload.data.length === 0) {
-    throw providerResponseError("Nodecode image response must include images");
+  const image = Array.isArray(payload.data) ? optionalRecord(payload.data[0]) : undefined;
+  const bytes = base64Bytes(image?.b64_json, "Nodecode image", providerResponseError);
+  try {
+    return await transitFiles.create(new File([bytes], "nodecode-image.png", { type: "image/png" }));
+  } catch {
+    throw providerResponseError("Nodecode generated the image, but it could not be stored");
   }
-  const files = payload.data.map((image: unknown, index) => {
-    const bytes = base64Bytes(optionalRecord(image)?.b64_json, "Nodecode image", providerResponseError);
-    return new File([bytes], `nodecode-${index + 1}.png`, { type: "image/png" });
-  });
-  const images: ProviderTransitFile[] = [];
-  for (const file of files) {
-    try {
-      images.push(await transitFiles.create(file));
-    } catch {
-      throw providerResponseError("Nodecode generated the images, but they could not be stored");
-    }
-  }
-  return { images };
 }
 
 async function getUsage(context: ApiKeyProviderContext, mode?: "validate"): Promise<unknown> {
@@ -175,14 +165,22 @@ async function nodecodeRequest(options: NodecodeRequestOptions): Promise<unknown
   });
 }
 
-/** Nodecode reports failures as `{ error: { type, message, code } }`. */
+/**
+ * Nodecode reports failures as `{ error: { type, message, code } }`. Only a 401 is about the key: a 403 is about the
+ * account or its plan, so a new key would not help.
+ */
 function mapNodecodeError(response: Response, payload: unknown, mode: "validate" | "execute"): ProviderRequestError {
   const message =
     optionalString(optionalRecord(optionalRecord(payload)?.error)?.message) ??
     `Nodecode request failed with status ${response.status}`;
   const details = createProviderRetryDetails(payload, readRetryAfterSeconds(response.headers));
-  if (mode === "validate" && (response.status === 401 || response.status === 403)) {
+  if (mode === "validate" && response.status === 401) {
     return new ProviderRequestError(400, message, details);
   }
-  return new ProviderRequestError(response.status, message, details);
+  return new ProviderRequestError(
+    response.status,
+    message,
+    details,
+    response.status === 403 ? "provider_error" : undefined,
+  );
 }

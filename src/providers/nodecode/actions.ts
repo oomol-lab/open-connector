@@ -25,9 +25,10 @@ const questionSchema = s.anyOf("One question about the text.", [
     {
       type: s.literal("choice", { description: "A question with named options." }),
       instructions: questionTextSchema,
-      criteria: s.record(
+      criteria: s.object(
         "Two or more options by name, each with a description of when it applies, or null.",
-        s.nullableString("When this option applies."),
+        {},
+        { additionalProperties: s.nullableString("When this option applies."), minProperties: 2 },
       ),
     },
   ),
@@ -97,12 +98,11 @@ export const nodecodeActions: ActionDefinition[] = [
     name: "generate_image",
     operationType: "write",
     description:
-      "Generate PNG images from a prompt with Image v1 and wait for the result. Each image is billed. They are saved to transit file storage.",
+      "Generate one PNG image from a prompt with Image v1, wait for it and save it to transit file storage. Each image is billed.",
     inputSchema: s.object(
       "The image to generate.",
       {
         prompt: s.nonEmptyString("What to draw."),
-        n: s.integer("How many images to generate. Defaults to 1.", { minimum: 1, maximum: 4 }),
         size: s.withExamples(
           s.nonEmptyString(
             "Pixels as WIDTHxHEIGHT. Each side is 256 to 2048 and a multiple of 16. Defaults to 1024x1024.",
@@ -111,19 +111,14 @@ export const nodecodeActions: ActionDefinition[] = [
         ),
         seed: s.nonNegativeInteger("Pass the same seed and input to get the same image again."),
       },
-      { optional: ["n", "size", "seed"] },
+      { optional: ["size", "seed"] },
     ),
-    outputSchema: s.requiredObject("The generated images.", {
-      images: s.array(
-        "The images.",
-        s.requiredObject("A generated image in transit file storage.", {
-          fileId: s.string("The transit file id."),
-          downloadUrl: s.string("The temporary download URL."),
-          sizeBytes: s.integer("The file size in bytes."),
-          name: s.string("The file name."),
-          mimeType: s.string("The file type."),
-        }),
-      ),
+    outputSchema: s.requiredObject("The generated image in transit file storage.", {
+      fileId: s.string("The transit file id."),
+      downloadUrl: s.string("The temporary download URL."),
+      sizeBytes: s.integer("The file size in bytes."),
+      name: s.string("The file name."),
+      mimeType: s.string("The file type."),
     }),
   }),
   defineProviderAction(service, {
