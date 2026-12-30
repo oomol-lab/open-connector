@@ -7,6 +7,12 @@
     "web"
   ],
   "type": "module",
+  "imports": {
+    "#sftp-transport": {
+      "workerd": "./src/providers/sftp/transport.workerd.ts",
+      "default": "./src/providers/sftp/transport.node.ts"
+    }
+  },
   "scripts": {
     "postinstall": "node scripts/ensure-generated.ts",
     "dev": "node scripts/dev-local.ts",
@@ -36,6 +42,7 @@
     "@cfworker/json-schema": "^4.1.1",
     "@cloudflare/workers-oauth-provider": "^1.2.3",
     "@hono/node-server": "^2.1.5",
+    "@meitaim/ssh": "1.0.0",
     "@modelcontextprotocol/client": "^2.3.1",
     "@modelcontextprotocol/server": "^2.3.1",
     "@noble/hashes": "^2.4.0",
