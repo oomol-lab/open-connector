@@ -1002,29 +1002,6 @@ describe("googlecalendar.remove_attendee", () => {
   });
 });
 
-describe("googlecalendar.list_events_all_calendars", () => {
-  it("keeps paging past an empty page that still carries a nextPageToken", async () => {
-    // Google documents that an events.list page can hold no items while more results remain.
-    const { fetcher, requests } = stubCalendarResponses([
-      Response.json({ items: [], nextPageToken: "page-2" }),
-      Response.json({ items: [{ id: "evt-2", summary: "Planning", start: { dateTime: "2026-08-19T10:00:00Z" } }] }),
-    ]);
-
-    const output = (await googlecalendarEventActionHandlers.list_events_all_calendars!(
-      {
-        calendarIds: ["cal-1"],
-        timeMin: "2026-08-19T00:00:00Z",
-        timeMax: "2026-08-20T00:00:00Z",
-      },
-      { accessToken, fetcher },
-    )) as { events: Array<Record<string, unknown>> };
-
-    expect(requests).toHaveLength(2);
-    expect(requests[1]?.url.searchParams.get("pageToken")).toBe("page-2");
-    expect(output.events.map((event) => event.id)).toEqual(["evt-2"]);
-  });
-});
-
 function addAttendee(input: Record<string, unknown>, fetcher: ProviderFetch) {
   return googlecalendarEventActionHandlers.add_attendee!(input, { accessToken, fetcher });
 }

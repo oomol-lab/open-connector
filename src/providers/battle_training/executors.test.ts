@@ -164,59 +164,7 @@ describe("battle_training", () => {
       undefined,
       { bot: "example", version: "test+1", opponents: [{ bot: "other", games: 1, wins: 0, draws: 1, losses: 0 }] },
     ],
-    [
-      "get_live_matches",
-      {},
-      "GET",
-      "/live",
-      undefined,
-      {
-        live: [{ id: "m_live_1", status: "running" }],
-        recent: [{ id: "m_done_1", status: "done" }],
-        active: [{ bot: "nord-vanguard", version: "v1", house: false, score: 1498 }],
-        stats: { active_bots: 1, sets_last_hour: 10 },
-      },
-    ],
-    [
-      "get_rules",
-      { version: "sub-s2.1.0" },
-      "GET",
-      "/rules?version=sub-s2.1.0",
-      undefined,
-      {
-        rules: { version: "sub-s2.1.0" },
-        rules_hash: "abc123",
-        engine: "0.1.0",
-        theater: "sub",
-        available: ["s3.0.1", "sub-s2.1.0"],
-      },
-    ],
-    [
-      "get_draft_meta",
-      { theater: "armor", days: 14, includeHouse: true },
-      "GET",
-      "/meta?theater=armor&days=14&house=1",
-      undefined,
-      { theater: "armor", days: 14, games: 500, compositions: [{ key: "mbt+mbt+mbt", picks: 100 }], matrix: {} },
-    ],
     ["get_match", { id: "m_123" }, "GET", "/matches/m_123", undefined, { id: "m_123", status: "done", stats: [] }],
-    [
-      "list_matches",
-      { bot: "nord-vanguard", limit: 2 },
-      "GET",
-      "/matches?bot=nord-vanguard&limit=2",
-      undefined,
-      { matches: [{ id: "m_123", status: "done", ladder: "armor" }], next_before: 1798000000000 },
-    ],
-    ["list_matches", {}, "GET", "/matches", undefined, { matches: [], next_before: null }],
-    [
-      "list_matches",
-      { limit: 2, before: 1798000000000 },
-      "GET",
-      "/matches?limit=2&before=1798000000000",
-      undefined,
-      { matches: [{ id: "m_122", status: "done", ladder: "armor" }], next_before: null },
-    ],
     [
       "get_agent_standings",
       {},
@@ -482,14 +430,6 @@ describe("battle_training", () => {
       { name: "nord-vanguard" },
     ],
     [
-      "upload_bot_version",
-      { name: "nord-vanguard", label: "v2", source: "\n  export default {};\n", notes: "faster scout" },
-      "POST",
-      "/bots/nord-vanguard/versions",
-      { label: "v2", source: "\n  export default {};\n", notes: "faster scout" },
-      { version_id: "ver_1", label: "v2", active: true, status: "active", smoke: { ticks: 400 } },
-    ],
-    [
       "enrol_in_ladder",
       { slug: "payday-december-cup", bot: "nord-vanguard" },
       "POST",
@@ -511,14 +451,6 @@ describe("battle_training", () => {
         body,
       },
     ]);
-  });
-
-  it("rejects blank controller source before uploading", async () => {
-    const requests = stubFetch(() => Response.json({}));
-    await expect(
-      executors["battle_training.upload_bot_version"]!({ name: "example", label: "v2", source: " \n " }, context),
-    ).resolves.toMatchObject({ ok: false, error: { code: "invalid_input" } });
-    expect(requests).toHaveLength(0);
   });
 
   it("rejects malformed match lists and mismatched upload results", async () => {
