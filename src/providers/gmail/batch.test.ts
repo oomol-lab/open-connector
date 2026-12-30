@@ -43,6 +43,7 @@ describe("Gmail native message batches", () => {
     const [url, init] = fetcher.mock.calls[0]!;
     expect(url).toBe("https://gmail.googleapis.com/batch");
     expect(init?.method).toBe("POST");
+    expect(init?.redirect).toBe("manual");
     const headers = new Headers(init?.headers);
     expect(headers.get("authorization")).toBe("Bearer batch-token");
     const token = headers.get("content-type")!.split("boundary=")[1];
@@ -161,6 +162,7 @@ describe("Gmail native message batches", () => {
           }),
       ),
       vi.fn<typeof fetch>(async () => new Response(null, { status: 500 })),
+      vi.fn<typeof fetch>(async () => Response.redirect("https://example.com/redirected", 307)),
     ]) {
       expect(await trash({ messageIds: ["m"] }, { ...context, fetcher })).toMatchObject({
         succeeded: 0,
@@ -168,6 +170,7 @@ describe("Gmail native message batches", () => {
         unknown: 1,
       });
       expect(fetcher).toHaveBeenCalledTimes(1);
+      expect(fetcher.mock.calls[0]![1]?.redirect).toBe("manual");
     }
   });
 

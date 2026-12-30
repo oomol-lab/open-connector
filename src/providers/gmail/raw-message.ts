@@ -27,7 +27,7 @@ async function readRawMessage(
   maxBytes: number,
 ): Promise<ReadableStream<Uint8Array>> {
   const url = gmailUserUrl(context.userId, "messages", messageId) + "?format=raw&fields=id,raw";
-  const response = await sendGmailRequest(url, context.accessToken, context.fetcher, { signal });
+  const response = await sendGmailRequest(url, context.accessToken, context.fetcher, { signal, redirect: "manual" });
   if (!response.body) throw providerResponseError("Gmail raw message response has no body.");
   return decodeGmailRawMessage(response.body, maxBytes, messageId);
 }

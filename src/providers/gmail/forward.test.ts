@@ -187,6 +187,15 @@ describe("Gmail forwarding as an attached message", () => {
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
+  it("only accepts the original message directly from Gmail", async () => {
+    const fetcher = vi.fn<typeof fetch>(async () => Response.redirect("https://example.com/redirected", 302));
+    await expect(gmailActionHandlers.forward_email(input, { ...context, fetcher })).rejects.toMatchObject({
+      status: 302,
+    });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(fetcher.mock.calls[0]![1]?.redirect).toBe("manual");
+  });
+
   it("preserves Gmail quota classification and never retries a failed upload", async () => {
     const test = fixture(Response.json({ error: { errors: [{ reason: "dailyLimitExceeded" }] } }, { status: 403 }));
     await expect(gmailActionHandlers.forward_email(input, test)).rejects.toMatchObject({

@@ -82,6 +82,7 @@ export async function batchMessages(
       const response = await sendGmailRequest(batchUrl, context.accessToken, context.fetcher, {
         method: "POST",
         signal,
+        redirect: "manual",
         headers: { "content-type": "multipart/mixed; boundary=" + boundary },
         body: parts.join("\r\n") + `\r\n--${boundary}--\r\n`,
       });
