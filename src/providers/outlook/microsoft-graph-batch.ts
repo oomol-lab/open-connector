@@ -98,17 +98,25 @@ export async function microsoftGraphBatch<T>(
           }
           const retryAfterSeconds = optionalInteger(optionalRecord(error.details)?.retryAfterSeconds);
           const wait = retryAfterSeconds ?? 2 ** attempt;
-          if (error.status === 429 && attempt < maxRetries && wait <= maxRetrySeconds) {
+          // An envelope 429 says nothing about which writes took effect. Only
+          // retry whole envelopes of reads; a per-item 429 is handled below.
+          const throttledWrite = error.status === 429 && pending.some(({ method }) => method !== "GET");
+          if (error.status === 429 && !throttledWrite && attempt < maxRetries && wait <= maxRetrySeconds) {
             if (wait) await waitForRetry(wait, signal);
             continue;
           }
           // A rejected envelope is not a set of failed operations. Preserve
           // the standard provider error if no earlier item has completed.
-          const rejected = error.status >= 400 && error.status < 500 && error.status !== 413 && error.status !== 408;
+          const rejected =
+            !throttledWrite &&
+            error.status >= 400 &&
+            error.status < 500 &&
+            error.status !== 413 &&
+            error.status !== 408;
           if (rejected && !offset && pending.length === Math.min(batchSize, requests.length)) throw error;
           const result = rejected
             ? { status: error.status, code: "BatchRejected", retryAfterSeconds }
-            : { code: "UnknownBatchResult" };
+            : { code: "UnknownBatchResult", retryAfterSeconds };
           for (const { id } of pending) {
             const index = Number(id) - 1;
             results[index] = project(result, index);

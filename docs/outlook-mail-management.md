@@ -97,10 +97,13 @@ requests out of order:
 ```
 
 - Keep the `newMessageId` returned by successful moves and archives.
-- Only explicit HTTP 429 responses are retried, at most twice. If the delay
-  exceeds five seconds or retries run out, processing stops. Respect any
-  `retryAfterSeconds` before retrying. Unsent items are reported as failed
-  with code `NotAttempted`.
+- OpenConnector retries a message when its individual result is HTTP 429.
+  If Graph returns HTTP 429 for an entire batch, only read-only batches are
+  retried. Pending writes are `unknown` because Graph did not confirm their
+  individual outcomes.
+- Each operation is retried at most twice. Processing stops if the requested
+  delay exceeds five seconds or retries run out. Respect any `retryAfterSeconds`
+  before retrying. Unsent items are reported as failed with code `NotAttempted`.
 - An `unknown` mutation may have succeeded. Check the mailbox before retrying,
   including when a request was interrupted and no summary was returned.
 

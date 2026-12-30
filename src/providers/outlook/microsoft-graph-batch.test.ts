@@ -149,16 +149,19 @@ describe("Microsoft Graph JSON batching", () => {
     }
   });
 
-  it("retries an explicitly throttled envelope but not a dispatch denial", async () => {
+  it("retries a throttled read-only envelope but not a dispatch denial", async () => {
     const fetcher = vi
       .fn<typeof fetch>()
       .mockResolvedValueOnce(new Response(null, { status: 429, headers: { "Retry-After": "0" } }))
-      .mockResolvedValueOnce(Response.json({ responses: [{ id: "1", status: 204 }] }));
-    expect(await run(fetcher)).toMatchObject([{ status: 204 }]);
+      .mockResolvedValueOnce(Response.json({ responses: [{ id: "1", status: 200, body: { id: "a" } }] }));
+    const read = (fetcher: typeof fetch) =>
+      microsoftGraphBatch({ accessToken, fetcher }, [{ method: "GET", url: "/me/messages/a" }], (result) => result);
+    expect(await read(fetcher)).toMatchObject([{ status: 200, body: { id: "a" } }]);
+    expect(fetcher).toHaveBeenCalledTimes(2);
     const denied = vi.fn(async () => {
       throw new ProviderDispatchRequestError(0);
     });
-    await expect(run(denied)).rejects.toMatchObject({ status: 429 });
+    await expect(read(denied)).rejects.toMatchObject({ status: 429 });
     expect(denied).toHaveBeenCalledTimes(1);
   });
 

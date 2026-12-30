@@ -265,6 +265,50 @@ describe("Outlook message batches", () => {
     expect(requests).toHaveLength(1);
   });
 
+  it.each<[string, Record<string, unknown>]>([
+    ["batch_move_messages", { destinationId: "inbox" }],
+    ["batch_archive_messages", {}],
+    ["batch_update_messages", { isRead: true }],
+    ["batch_delete_messages", {}],
+  ])("does not replay %s when the entire envelope is throttled", async (name, input) => {
+    replies.push(new Response(null, { status: 429, headers: { "Retry-After": "0" } }));
+    expect(await run(name, { ...input, messageIds: ["a"] })).toEqual({
+      ok: true,
+      output: {
+        total: 1,
+        succeeded: 0,
+        failed: 0,
+        unknown: 1,
+        results: [{ messageId: "a", outcome: "unknown", code: "UnknownBatchResult", retryAfterSeconds: 0 }],
+      },
+    });
+    expect(requests).toHaveLength(1);
+  });
+
+  it("keeps confirmed writes when a per-item retry receives an envelope 429", async () => {
+    const messageIds = Array.from({ length: 11 }, (_, i) => String(i + 1));
+    const responses = messageIds.slice(0, 9).map((id) => ({ id, status: 200 }));
+    replies.push(
+      Response.json({ responses: [...responses, { id: "10", status: 429, headers: { "Retry-After": "0" } }] }),
+      new Response(null, { status: 429, headers: { "Retry-After": "3" } }),
+    );
+    expect(await run("batch_update_messages", { messageIds, isRead: true })).toMatchObject({
+      ok: true,
+      output: {
+        total: 11,
+        succeeded: 9,
+        failed: 1,
+        unknown: 1,
+        results: expect.arrayContaining([
+          { messageId: "10", outcome: "unknown", code: "UnknownBatchResult", retryAfterSeconds: 3 },
+          { messageId: "11", outcome: "failed", code: "NotAttempted" },
+        ]),
+      },
+    });
+    expect(requests).toHaveLength(2);
+    expect((await requests[1]?.json()).requests).toMatchObject([{ id: "10" }]);
+  });
+
   it("archives into the same mailbox and reports the new ID", async () => {
     replies.push(Response.json({ responses: [{ id: "1", status: 201, body: { id: "after" } }] }));
     expect(await run("batch_archive_messages", { messageIds: ["before"] })).toMatchObject({
