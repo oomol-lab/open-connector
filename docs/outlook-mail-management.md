@@ -16,7 +16,6 @@ For example, find invoices in the Inbox:
   "mailFolderId": "inbox",
   "query": "from:billing@example.org AND subject:invoice",
   "select": ["id", "subject", "receivedDateTime"],
-  "immutableId": true,
   "top": 25
 }
 ```
@@ -31,6 +30,12 @@ within the mailbox, send `immutableId: true` on each supported Action, including
 every page and delta request. This sets
 [Graph's immutable ID preference](https://learn.microsoft.com/en-us/graph/outlook-immutable-id)
 for that request only. A copy is a new message with its own ID.
+
+For `outlook.search_messages`, `immutableId` is a preference, not a guarantee.
+Some Exchange search backends may reject it or return regular IDs. If a
+search fails with the preference, retry without it. When you need a stable
+ID, pass the result's `id` as `messageId` to `outlook.get_message` with
+`immutableId: true` and use the returned `id`.
 
 ## Organize messages
 

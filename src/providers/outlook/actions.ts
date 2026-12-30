@@ -356,7 +356,7 @@ const actions: OutlookActionSource[] = [
   action(
     "search_messages",
     "read",
-    "Search Outlook messages by keyword or KQL (subject, from, body, attachment and more). Graph returns at most 1,000 matches, sorted by sent time.",
+    "Search Outlook by keyword or KQL (up to 1,000 matches sorted by sent time). Some Exchange search backends reject the immutableId preference or return regular IDs. Retry without it and use get_message with immutableId for stable IDs.",
     outlookReadScopes,
     [outlookProviderScopes.mailRead],
     s.requireExactlyOneProperty(
