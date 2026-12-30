@@ -314,7 +314,31 @@ function batchOutput(read: boolean): JsonSchema {
   });
 }
 
+const downloadedFile = s.object(
+  {
+    fileId: s.string(),
+    downloadUrl: s.string(),
+    sizeBytes: s.integer(),
+    name: s.string(),
+    mimeType: s.string(),
+  },
+  {
+    required: ["fileId", "downloadUrl", "sizeBytes", "name", "mimeType"],
+    description: "Completed transit file. Download bytes from downloadUrl; normal transit expiry applies.",
+  },
+);
+
 export const gmailActions: ActionDefinition[] = [
+  action({
+    name: "get_raw_message",
+    operationType: "read",
+    description:
+      "Download the original Gmail message, including its headers and attachments, as a temporary .eml file. Requires transit storage.",
+    requiredScopes: gmailReadScopes,
+    properties: { messageId },
+    required: ["messageId"],
+    outputSchema: downloadedFile,
+  }),
   action({
     name: "download_attachment",
     operationType: "read",
@@ -328,19 +352,7 @@ export const gmailActions: ActionDefinition[] = [
       mimeType: s.string({ description: "MIME type from the message part; defaults to application/octet-stream." }),
     }),
     required: ["messageId", "attachmentId"],
-    outputSchema: s.object(
-      {
-        fileId: s.string(),
-        downloadUrl: s.string(),
-        sizeBytes: s.integer(),
-        name: s.string(),
-        mimeType: s.string(),
-      },
-      {
-        required: ["fileId", "downloadUrl", "sizeBytes", "name", "mimeType"],
-        description: "Completed transit file. Download bytes from downloadUrl; normal transit expiry applies.",
-      },
-    ),
+    outputSchema: downloadedFile,
   }),
   action({
     name: "search_threads",

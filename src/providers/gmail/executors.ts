@@ -48,7 +48,7 @@ import {
 } from "./api.ts";
 import { decodeGmailAttachment } from "./attachment-stream.ts";
 import { batchMessages } from "./batch.ts";
-import { gmailMaxMimeBytes } from "./limits.ts";
+import { gmailMaxMimeBytes, gmailTransferTimeoutMs } from "./limits.ts";
 import {
   assertMatchingReplySubject,
   buildRecipients,
@@ -61,6 +61,7 @@ import {
 } from "./message.ts";
 import { readGmailAttachments } from "./mime-attachments.ts";
 import { decodeMimeSubject, encodeMimeMessage, readMimeReplyHeaders, updateMimeMessage } from "./mime.ts";
+import { getRawMessage } from "./raw-message.ts";
 import { gmailOAuthScopes } from "./scopes.ts";
 import { revokeAccessToken } from "./shared/revocation.ts";
 import { gmailMessageReceived } from "./trigger-on-message-received.ts";
@@ -79,9 +80,6 @@ const hydrationBaseBackoffMs = 1_000;
 // caller typically allows one action call, so a persistent limit still comes back as rate_limited
 // (which the caller can pace) rather than as a client-side timeout.
 const hydrationRetryBudgetMs = 120_000;
-// Attachments may reach Gmail's 25 MB cap, and the base64 JSON envelope is a third larger again;
-// the default 30 s request budget covers fetch, decode, and disk write, so give this transfer longer.
-const attachmentDownloadTimeoutMs = 120_000;
 
 const defaultFetchEmailsMaxResults = 20;
 
@@ -98,6 +96,7 @@ interface DraftReplyInput {
 type ActionHandler = (input: Record<string, unknown>, context: ActionContext) => Promise<unknown>;
 
 export const gmailActionHandlers: ProviderActionHandlers<typeof service, ActionHandler> = {
+  get_raw_message: getRawMessage,
   async download_attachment(input, context) {
     const { transitFiles, fetcher, accessToken } = context;
     if (!transitFiles?.createFromStream) {
@@ -111,7 +110,7 @@ export const gmailActionHandlers: ProviderActionHandlers<typeof service, ActionH
     const userId = optionalString(input.userId) ?? context.userId;
     const url = `${gmailUserUrl(userId, "messages")}/${encodePathSegment(messageId)}/attachments/${encodePathSegment(attachmentId)}?fields=data,size`;
     return runProviderRequest(
-      { signal: context.signal, label: "Gmail attachment", timeoutMs: attachmentDownloadTimeoutMs },
+      { signal: context.signal, label: "Gmail attachment", timeoutMs: gmailTransferTimeoutMs },
       async (signal) => {
         const response = await fetcher(url, { headers: { authorization: `Bearer ${accessToken}` }, signal });
         await assertGmailResponse(response);
