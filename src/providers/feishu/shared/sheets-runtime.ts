@@ -56,8 +56,8 @@ export function createFeishuSheetsActionHandlers(
       }
       return { workbook, spreadsheetToken };
     },
-    get_workbook: async (input) => ({
-      workbook: await workbookStructure(request, input.spreadsheetId ?? input.spreadsheetToken),
+    get_workbook: async ({ spreadsheetId, spreadsheetToken = spreadsheetId }) => ({
+      workbook: await workbookStructure(request, spreadsheetToken),
     }),
     get_sheet_changeset: async (input) => ({
       result: await getSheetChangeset(request, input),

@@ -12,26 +12,14 @@ const documentIdSchema = s.string("The document ID from a Feishu docx URL, witho
   minLength: 1,
 });
 const documentFormatSchema = s.stringEnum("The document content format.", ["xml", "markdown"]);
-const looseDocumentSchema = s.looseRequiredObject(
-  "The document payload returned by Feishu.",
-  {
-    document_id: s.string("The Feishu document ID."),
-    revision_id: s.integer("The current document revision ID."),
-    title: s.string("The document title."),
-    content: s.string("The document content in the requested format."),
-    url: s.string("The Feishu URL for the document."),
-    embeddedSheets: s.array(
-      "Embedded sheets in document order, when present in fetch_document.",
-      s.requiredObject("Use both IDs with get_cells or just spreadsheetId with get_workbook.", {
-        spreadsheetId: s.nonEmptyString("The workbook ID."),
-        sheetId: s.nonEmptyString("The sub-sheet ID."),
-      }),
-    ),
-  },
-  {
-    optional: ["document_id", "revision_id", "title", "content", "url", "embeddedSheets"],
-  },
-);
+const documentFields = {
+  document_id: s.string("The Feishu document ID."),
+  revision_id: s.integer("The current document revision ID."),
+  title: s.string("The document title."),
+  content: s.string("The document content in the requested format."),
+  url: s.string("The Feishu URL for the document."),
+};
+const looseDocumentSchema = s.looseObject("The document payload returned by Feishu.", documentFields);
 const documentOutputSchema = s.object(
   "A Feishu document operation result.",
   {
@@ -182,7 +170,18 @@ export function createFeishuDocsActions(service: string): readonly ActionDefinit
           ],
         },
       ),
-      outputSchema: documentOutputSchema,
+      outputSchema: s.requiredObject("A fetched Feishu document.", {
+        document: s.looseObject("The returned document payload.", {
+          ...documentFields,
+          embeddedSheets: s.array(
+            "Embedded sheets in document order, when present in fetch_document.",
+            s.requiredObject("Use both IDs with get_cells or just spreadsheetId with get_workbook.", {
+              spreadsheetId: s.nonEmptyString("The workbook ID."),
+              sheetId: s.nonEmptyString("The sub-sheet ID."),
+            }),
+          ),
+        }),
+      }),
     }),
     defineProviderAction(service, {
       name: "update_document",

@@ -19,6 +19,8 @@ const reference = { spreadsheetId: "bookA", sheetId: "s1" };
 describe("embedded Feishu sheets", () => {
   it.each([
     ["markdown", [first, "", "```xml", example, "```", "", "`" + example + "`", "", second].join("\n")],
+    ["markdown", [first, "", second, "```xml", example, "```"].join("\n")],
+    ["markdown", [first, "", second, "`" + example + "`"].join("\n")],
     ["xml", "<doc>" + first + "<code>" + example + "</code>" + second + "</doc>"],
   ])("preserves %s content and skips code examples", async (format, content) => {
     const docs = createFeishuDocsActionHandlers(async () => ({ document: { content, revision_id: 7 } }));
@@ -34,6 +36,9 @@ describe("embedded Feishu sheets", () => {
   it("keeps workbook and sheet selectors independent", () => {
     const cells = { ...reference, ranges: ["A1"] };
     expect(accepts("get_cells", cells)).toBe(true);
+    expect(accepts("get_cells", reference)).toBe(false);
+    expect(accepts("get_cells", { ...reference, ranges: [] })).toBe(false);
+    expect(accepts("get_cells", { spreadsheetId: "a", ranges: ["A1"] })).toBe(false);
     expect(accepts("get_cells", { spreadsheetToken: "a", sheetName: "Tab", ranges: ["A1"] })).toBe(true);
     expect(accepts("get_cells", { ...cells, sheetName: "Tab" })).toBe(false);
     expect(accepts("get_cells", { ...cells, spreadsheetToken: "a" })).toBe(false);

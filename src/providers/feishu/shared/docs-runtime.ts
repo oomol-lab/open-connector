@@ -171,7 +171,7 @@ async function fetchDocument(input: Record<string, unknown>, request: FeishuJson
     },
   });
   const document = optionalRecord(data.document) ?? data;
-  const embeddedSheets = readEmbeddedSheets(document.content, format);
+  const embeddedSheets = readEmbeddedSheets(optionalRawString(document.content), format);
   return { document: embeddedSheets.length ? { ...document, embeddedSheets } : document };
 }
 
@@ -180,8 +180,8 @@ interface EmbeddedSheet {
   sheetId: string;
 }
 
-function readEmbeddedSheets(content: unknown, format: string): EmbeddedSheet[] {
-  if (typeof content !== "string" || !content.includes("<sheet")) return [];
+function readEmbeddedSheets(content: string | undefined, format: string): EmbeddedSheet[] {
+  if (!content?.includes("<sheet")) return [];
   const sheets: EmbeddedSheet[] = [];
   const parser = new XMLParser({
     ignoreAttributes: false,
@@ -197,13 +197,14 @@ function readEmbeddedSheets(content: unknown, format: string): EmbeddedSheet[] {
   });
   try {
     if (format === "markdown") {
-      // Only raw markup nodes can be embeds. Code spans and fenced examples stay literal.
       const markup: string[] = [];
       function visit(node: Nodes) {
         if (node.type === "html") markup.push(node.value);
         if ("children" in node) node.children.forEach(visit);
       }
-      visit(fromMarkdown(content));
+      // Block HTML consumes lines until a blank line, including code after a standalone <sheet />.
+      // Parse inline tags so Markdown still recognizes the following code spans and fences.
+      visit(fromMarkdown(content, { extensions: [{ disable: { null: ["htmlFlow"] } }] }));
       parser.parse(markup.join("\n"));
     } else {
       parser.parse(content);
