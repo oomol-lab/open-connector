@@ -5,6 +5,7 @@ import fr from "./locales/fr.json";
 import ja from "./locales/ja.json";
 import ko from "./locales/ko.json";
 import ru from "./locales/ru.json";
+import tr from "./locales/tr.json";
 import zhCN from "./locales/zh-CN.json";
 import zhTW from "./locales/zh-TW.json";
 
@@ -43,6 +44,7 @@ describe("resolveInitialLang", () => {
     expect(resolveInitialLang({ storedLang: null, detectedLang: "en-US" })).toBe("en");
     expect(resolveInitialLang({ storedLang: null, detectedLang: "fr-CA" })).toBe("fr");
     expect(resolveInitialLang({ storedLang: null, detectedLang: "ko-KR" })).toBe("ko");
+    expect(resolveInitialLang({ storedLang: null, detectedLang: "tr-TR" })).toBe("tr");
   });
 
   it("resolves Traditional Chinese regions and scripts to zh-TW", () => {
@@ -80,6 +82,7 @@ describe("createAppI18n", () => {
     const japanese = createAppI18n("ja");
     const korean = createAppI18n("ko");
     const russian = createAppI18n("ru");
+    const turkish = createAppI18n("tr");
     const simplifiedChinese = createAppI18n("zh-CN");
     const traditionalChinese = createAppI18n("zh-TW");
 
@@ -96,12 +99,16 @@ describe("createAppI18n", () => {
     expect(russian.t("nav.providers")).toBe("Провайдеры");
     expect(russian.t("language.ru")).toBe("Русский");
     expect(russian.t("providers.categories.all")).toBe("Все категории");
+    expect(turkish.lang).toBe("tr");
+    expect(turkish.t("nav.providers")).toBe("Sağlayıcılar");
+    expect(turkish.t("language.tr")).toBe("Türkçe");
+    expect(turkish.t("providers.categories.all")).toBe("Tüm kategoriler");
     expect(simplifiedChinese.t("providers.categories.all")).toBe("所有分类");
     expect(traditionalChinese.lang).toBe("zh-TW");
     expect(traditionalChinese.t("nav.providers")).toBe("服務提供者");
     expect(traditionalChinese.t("language.zh-TW")).toBe("繁體中文");
     expect(traditionalChinese.t("providers.categories.all")).toBe("所有分類");
-    expect(supportedLangs).toEqual(["en", "zh-CN", "zh-TW", "ja", "ru", "fr", "ko"]);
+    expect(supportedLangs).toEqual(["en", "zh-CN", "zh-TW", "ja", "ru", "fr", "ko", "tr"]);
   });
 });
 
@@ -151,6 +158,7 @@ describe("locales", () => {
     ["ru", ru],
     ["fr", fr],
     ["ko", ko],
+    ["tr", tr],
   ] satisfies [string, LocaleTree][])(
     "%s matches the en keys and placeholders and leaves no multi-word English value untranslated",
     (lang, locale) => {
