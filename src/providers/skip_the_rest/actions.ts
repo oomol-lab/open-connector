@@ -23,6 +23,29 @@ const caseInputs = {
   must: s.stringArray("Points the tool has to have, each written as the ask value in list_kinds.", { minItems: 1 }),
 };
 
+/** The trades that the API tells apart. It refuses any other one. */
+const trades = [
+  "hospitality",
+  "web-shop",
+  "shop",
+  "beauty",
+  "health",
+  "law",
+  "building",
+  "cleaning",
+  "school",
+  "sport",
+  "agency",
+  "charity",
+  "property",
+  "factory",
+  "transport",
+  "finance",
+  "software",
+  "security",
+  "farm",
+] as const;
+
 const toolFields = {
   tool: s.string("The value that identifies this tool in the other actions."),
   name: s.string("The name of the tool."),
@@ -107,6 +130,11 @@ export const skipTheRestActions: ActionDefinition[] = [
           not: s.stringArray("Points the tool must not have, written like must.", { minItems: 1 }),
           uses: s.stringArray("Names of software the team keeps using beside the new tool.", { minItems: 1 }),
           leaves: s.stringArray("Names of tools the team wants to replace.", { minItems: 1 }),
+          trade: s.array(
+            "What the firm does. It only leaves out tools that their maker sells to other trades alone.",
+            s.stringEnum("One trade.", trades),
+            { minItems: 1 },
+          ),
           under: s.number("The most the whole team wants to pay. 0 means it has to be free.", { minimum: 0 }),
           money: s.stringEnum("The currency of under. Defaults to usd.", ["usd", "eur", "gbp"]),
           per: s.stringEnum("The period of under. Defaults to month.", ["month", "year"]),
@@ -123,6 +151,7 @@ export const skipTheRestActions: ActionDefinition[] = [
             "not",
             "uses",
             "leaves",
+            "trade",
             "under",
             "money",
             "per",
