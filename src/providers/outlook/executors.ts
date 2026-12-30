@@ -94,9 +94,12 @@ const outlookActionHandlers: ProviderActionHandlers<"outlook", OutlookActionHand
   send_email(input, deps) {
     return sendEmail(input, deps);
   },
-  reply_email(input, deps) {
-    return replyEmail(input, deps);
-  },
+  reply_email: (input, deps) => respondToMessage("reply", input, deps),
+  reply_all: (input, deps) => respondToMessage("replyAll", input, deps),
+  forward_email: (input, deps) => respondToMessage("forward", input, deps),
+  create_reply_draft: (input, deps) => respondToMessage("createReply", input, deps),
+  create_reply_all_draft: (input, deps) => respondToMessage("createReplyAll", input, deps),
+  create_forward_draft: (input, deps) => respondToMessage("createForward", input, deps),
   get_mailbox_settings(_input, deps) {
     return getMailboxSettings(deps);
   },
@@ -401,20 +404,27 @@ async function sendEmail(input: Record<string, unknown>, { accessToken, fetcher 
   return { success: true };
 }
 
-async function replyEmail(input: Record<string, unknown>, { accessToken, fetcher }: OutlookRuntimeDeps) {
+async function respondToMessage(
+  operation: "reply" | "replyAll" | "forward" | "createReply" | "createReplyAll" | "createForward",
+  input: Record<string, unknown>,
+  { accessToken, fetcher, signal }: OutlookRuntimeDeps,
+) {
+  if (input.comment !== undefined && input.body !== undefined) {
+    throw providerInputError("Specify either comment or body, not both.");
+  }
+  const id = encodeNonDotPathSegment(requiredInputString(input.messageId, "messageId"));
   const messagePayload = buildReplyMessagePayload(input);
   const body = compactObject({
     comment: typeof input.comment === "string" ? input.comment : undefined,
     message: Object.keys(messagePayload).length > 0 ? messagePayload : undefined,
   });
 
-  await outlookRequest(`me/messages/${encodeURIComponent(String(input.messageId))}/reply`, {
-    accessToken,
-    fetcher,
-    method: "POST",
-    body,
-  });
-
+  const path = `me/messages/${id}/${operation}`;
+  const options = { accessToken, fetcher, signal, method: "POST", body };
+  if (operation.startsWith("create")) {
+    return requiredResponseRecord(await outlookJsonRequest(path, options), "Outlook draft");
+  }
+  await outlookRequest(path, options);
   return { success: true };
 }
 

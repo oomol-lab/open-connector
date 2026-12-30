@@ -149,6 +149,23 @@ const listFoldersOutput = s.object(
   },
   { required: ["mailFolders", "nextLink"], description: "Outlook mail folder list response." },
 );
+const responseFields = {
+  messageId,
+  comment: s.string("Comment to prepend to the original message. Do not combine with body."),
+  body: s.string("Replacement message body. Do not combine with comment."),
+  isHtml: s.boolean("Whether the replacement body is HTML."),
+  toRecipients: recipientList("Additional primary recipients for the reply."),
+  ccRecipients: recipientList("Cc recipients."),
+  bccRecipients: recipientList("Bcc recipients."),
+};
+const replyInput = input(responseFields, ["messageId"]);
+const forwardInput = input(
+  {
+    ...responseFields,
+    toRecipients: s.array("Primary recipients of the forwarded message.", recipient, { minItems: 1 }),
+  },
+  ["messageId", "toRecipients"],
+);
 const actions: OutlookActionSource[] = [
   action(
     "get_profile",
@@ -356,19 +373,53 @@ const actions: OutlookActionSource[] = [
     "Reply to an existing Outlook message with either a comment or a replacement body, and optionally add more recipients to the reply.",
     outlookSendScopes,
     [outlookProviderScopes.mailSend],
-    input(
-      {
-        messageId,
-        comment: s.string({ description: "Comment to include with the reply." }),
-        body: s.string({ description: "Reply body content." }),
-        isHtml: s.boolean({ description: "Whether the reply body is already HTML content." }),
-        toRecipients: recipientList("Additional primary recipients for the reply."),
-        ccRecipients: recipientList("Additional Cc recipients for the reply."),
-        bccRecipients: recipientList("Additional Bcc recipients for the reply."),
-      },
-      ["messageId"],
-    ),
+    replyInput,
     success,
+  ),
+  action(
+    "reply_all",
+    "write",
+    "Immediately reply to the sender and all recipients of an Outlook message.",
+    outlookSendScopes,
+    [outlookProviderScopes.mailSend],
+    replyInput,
+    success,
+  ),
+  action(
+    "forward_email",
+    "write",
+    "Immediately forward an Outlook message to the specified recipients.",
+    outlookSendScopes,
+    [outlookProviderScopes.mailSend],
+    forwardInput,
+    success,
+  ),
+  action(
+    "create_reply_draft",
+    "write",
+    "Create a reply draft without sending. Use its returned ID with update_draft or send_draft.",
+    outlookWriteScopes,
+    [outlookProviderScopes.mailReadWrite],
+    replyInput,
+    outlookMessage,
+  ),
+  action(
+    "create_reply_all_draft",
+    "write",
+    "Create a reply-all draft for the sender and all recipients without sending it.",
+    outlookWriteScopes,
+    [outlookProviderScopes.mailReadWrite],
+    replyInput,
+    outlookMessage,
+  ),
+  action(
+    "create_forward_draft",
+    "write",
+    "Create a draft forwarding a message to the specified recipients without sending it.",
+    outlookWriteScopes,
+    [outlookProviderScopes.mailReadWrite],
+    forwardInput,
+    outlookMessage,
   ),
   action(
     "get_mailbox_settings",
