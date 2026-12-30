@@ -255,6 +255,38 @@ export function optionalInteger(value: unknown): number | undefined {
 }
 
 /**
+ * Return a non-negative safe integer or throw a caller-provided error. Examples:
+ * `requiredNonNegativeInteger(0, "count") => 0`, `requiredNonNegativeInteger(-1, "count")` throws.
+ */
+export function requiredNonNegativeInteger(
+  value: unknown,
+  fieldName: string,
+  createError: CastErrorFactory = (message) => new CastError(message),
+): number {
+  const parsed = optionalInteger(value);
+  if (parsed === undefined || !Number.isSafeInteger(parsed) || parsed < 0) {
+    throw createError(`${fieldName} must be a non-negative safe integer`);
+  }
+  return parsed;
+}
+
+/**
+ * Return a non-negative safe integer when present, or throw a caller-provided error.
+ * Examples: `optionalNonNegativeInteger(undefined, "count") => undefined`,
+ * `optionalNonNegativeInteger(1.5, "count")` throws.
+ */
+export function optionalNonNegativeInteger(
+  value: unknown,
+  fieldName: string,
+  createError: CastErrorFactory = (message) => new CastError(message),
+): number | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  return requiredNonNegativeInteger(value, fieldName, createError);
+}
+
+/**
  * Return a finite number if the value is already a number. Examples:
  * `optionalNumber(1.2) => 1.2`, `optionalNumber("1") => undefined`.
  */
