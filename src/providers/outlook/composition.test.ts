@@ -399,3 +399,106 @@ describe("Outlook master categories", () => {
     expect(requests).toHaveLength(0);
   });
 });
+
+describe("Outlook inbox rules", () => {
+  const root = "https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messageRules";
+  const ruleId = "rule/+";
+  const input = {
+    displayName: "Development",
+    isEnabled: false,
+    sequence: 1,
+    conditions: { fromAddresses: ["bot@example.org"], subjectContains: ["Review"] },
+    exceptions: { sentToAddresses: ["ops@example.org"] },
+    actions: { moveToFolder: "Folder1", assignCategories: ["Work"], stopProcessingRules: true },
+  };
+  const rule = {
+    ...input,
+    id: ruleId,
+    conditions: { fromAddresses: [{ emailAddress: { address: "bot@example.org" } }], subjectContains: ["Review"] },
+    exceptions: { sentToAddresses: [{ emailAddress: { address: "ops@example.org" } }] },
+  };
+  it("creates disabled rules, preserves native predicates on reads and keeps opaque links scoped", async () => {
+    const nextLink = "https://graph.microsoft.com/v1.0/me/mailFolders('inbox')/messageRules?$skiptoken=x";
+    responses.push(
+      Response.json(rule, { status: 201 }),
+      Response.json({ "value": [rule], "@odata.nextLink": nextLink }),
+      Response.json({ value: [] }),
+      Response.json(rule),
+    );
+    expect(await execute("create_inbox_rule", input)).toEqual({ ok: true, output: rule });
+    expect(await execute("list_inbox_rules", {})).toEqual({ ok: true, output: { rules: [rule], nextLink } });
+    expect(await execute("list_inbox_rules", { nextLink })).toEqual({
+      ok: true,
+      output: { rules: [], nextLink: null },
+    });
+    expect(await execute("get_inbox_rule", { ruleId })).toEqual({ ok: true, output: rule });
+    expect(requests.map((r) => [r.method, r.url])).toEqual([
+      ["POST", root],
+      ["GET", root],
+      ["GET", nextLink],
+      ["GET", root + "/rule%2F%2B"],
+    ]);
+    expect(await requests[0]!.json()).toEqual({ ...input, conditions: rule.conditions, exceptions: rule.exceptions });
+  });
+
+  it("patches only requested fields and accepts inactive defaults returned by Graph", async () => {
+    responses.push(
+      Response.json({
+        ...rule,
+        actions: {
+          ...rule.actions,
+          delete: false,
+          permanentDelete: false,
+          forwardTo: [],
+          redirectTo: [],
+          forwardAsAttachmentTo: [],
+        },
+      }),
+      Response.json({ ...rule, isEnabled: true }),
+      new Response(null, { status: 204 }),
+    );
+    expect(await execute("update_inbox_rule", { ruleId, isEnabled: true })).toMatchObject({
+      ok: true,
+      output: { isEnabled: true },
+    });
+    expect(await execute("delete_inbox_rule", { ruleId })).toEqual({ ok: true, output: { success: true } });
+    expect(requests.map((r) => r.method)).toEqual(["GET", "PATCH", "DELETE"]);
+    expect(requests.every((r) => r.url === root + "/rule%2F%2B")).toBe(true);
+    expect(await requests[1]!.json()).toEqual({ isEnabled: true });
+  });
+
+  it("only permits disabling existing rules with unsupported effects", async () => {
+    for (const actions of [
+      { delete: true },
+      { permanentDelete: true },
+      { forwardTo: [{}] },
+      { redirectTo: [{}] },
+      { forwardAsAttachmentTo: [{}] },
+    ]) {
+      responses.push(Response.json({ ...rule, actions }));
+      expect(await execute("update_inbox_rule", { ruleId, isEnabled: true })).toMatchObject({
+        ok: false,
+        error: { code: "invalid_input" },
+      });
+    }
+    expect(requests.every((r) => r.method === "GET")).toBe(true);
+    responses.push(Response.json(rule));
+    expect(await execute("update_inbox_rule", { ruleId, isEnabled: false })).toMatchObject({ ok: true });
+    expect(requests.at(-1)?.method).toBe("PATCH");
+    expect(await requests.at(-1)?.json()).toEqual({ isEnabled: false });
+  });
+
+  it("rejects unsupported actions, empty changes, blank conditions and unrelated links", async () => {
+    for (const [name, data] of [
+      ["create_inbox_rule", { ...input, actions: { forwardTo: ["other@example.org"] } }],
+      ["create_inbox_rule", { ...input, conditions: {} }],
+      ["create_inbox_rule", { ...input, conditions: { senderContains: [" "] } }],
+      ["create_inbox_rule", { ...input, actions: { delete: true } }],
+      ["update_inbox_rule", { ruleId, actions: { permanentDelete: true } }],
+      ["update_inbox_rule", { ruleId }],
+      ["list_inbox_rules", { nextLink: "https://graph.microsoft.com/v1.0/me/outlook/masterCategories" }],
+    ] as const)
+      expect(await execute(name, data)).toMatchObject({ ok: false, error: { code: "invalid_input" } });
+    expect(requests).toHaveLength(0);
+  });
+});

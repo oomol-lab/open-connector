@@ -160,6 +160,51 @@ const category = s.looseObject("Master category in the connected mailbox.", {
   displayName: categoryName,
   color: s.string("Outlook color preset."),
 });
+const ruleId = nonEmptyString("Inbox rule ID returned by list_inbox_rules.");
+const ruleTerms = s.array("One or more terms.", s.nonWhitespaceString("A search term."), { minItems: 1 });
+const ruleAddresses = s.array("One or more email addresses.", s.email("Email address."), { minItems: 1 });
+const rulePredicates = {
+  subjectContains: ruleTerms,
+  bodyContains: ruleTerms,
+  bodyOrSubjectContains: ruleTerms,
+  senderContains: ruleTerms,
+  recipientContains: ruleTerms,
+  headerContains: ruleTerms,
+  categories: ruleTerms,
+  fromAddresses: ruleAddresses,
+  sentToAddresses: ruleAddresses,
+  hasAttachments: s.literal(true, { description: "Match messages with attachments." }),
+  importance,
+};
+const ruleFields = {
+  displayName: s.nonWhitespaceString("Inbox rule name."),
+  sequence: s.positiveInteger("Order in which the rule runs, starting at 1.", { maximum: 2147483647 }),
+  isEnabled: s.boolean("Apply the rule to new messages. Set false to stage a disabled rule."),
+  conditions: s.object("At least one condition to match.", rulePredicates, { minProperties: 1 }),
+  exceptions: s.object("Conditions that prevent this rule from running.", rulePredicates),
+  actions: s.object(
+    "How to organize matching messages. Forwarding, redirecting and deletion are not supported.",
+    {
+      moveToFolder: s.nonWhitespaceString("Destination Outlook folder ID."),
+      copyToFolder: s.nonWhitespaceString("Destination Outlook folder ID."),
+      assignCategories: s.array("Master categories to assign.", categoryName, { minItems: 1 }),
+      markAsRead: s.boolean("Mark matching messages as read."),
+      markImportance: importance,
+      stopProcessingRules: s.boolean("Stop processing later rules after a match."),
+    },
+    { minProperties: 1 },
+  ),
+};
+const inboxRule = s.looseObject("Outlook inbox rule in Microsoft Graph format.", {
+  id: ruleId,
+  displayName: ruleFields.displayName,
+  sequence: s.integer("Rule execution order."),
+  isEnabled: ruleFields.isEnabled,
+  isReadOnly: s.boolean("Whether the rule can only be modified in Outlook."),
+  conditions: rawObject,
+  exceptions: rawObject,
+  actions: rawObject,
+});
 const attachments = s.array(
   "Transit files to include in this request (under 3 MiB combined; the encoded request must fit 4 MiB). Use add_attachment on a draft for larger files.",
   s.transitFile(),
@@ -526,6 +571,44 @@ const actions: OutlookActionSource[] = [
     "destructive",
     "Delete one category from the Outlook master list.",
     input({ categoryId }, ["categoryId"]),
+    success,
+  ),
+  settingsAction(
+    "list_inbox_rules",
+    "read",
+    "List rules applied to new messages in the Outlook Inbox.",
+    input({ nextLink }),
+    s.requiredObject("One page of inbox rules.", {
+      rules: s.array("Inbox rules.", inboxRule),
+      nextLink: s.nullableString("Continuation URL, or null on the last page."),
+    }),
+  ),
+  settingsAction(
+    "get_inbox_rule",
+    "read",
+    "Get one Outlook inbox rule by ID.",
+    input({ ruleId }, ["ruleId"]),
+    inboxRule,
+  ),
+  settingsAction(
+    "create_inbox_rule",
+    "write",
+    "Create an inbox rule for organizing future messages. Set isEnabled explicitly; false lets you review before enabling.",
+    input(ruleFields, ["displayName", "sequence", "isEnabled", "conditions", "actions"]),
+    inboxRule,
+  ),
+  settingsAction(
+    "update_inbox_rule",
+    "destructive",
+    "Change an inbox rule. Supply only fields to change. Rules with unsupported actions can only be disabled.",
+    s.object("Rule ID and changes.", { ruleId, ...ruleFields }, { required: ["ruleId"], minProperties: 2 }),
+    inboxRule,
+  ),
+  settingsAction(
+    "delete_inbox_rule",
+    "destructive",
+    "Delete one Outlook inbox rule. This does not undo changes to messages already processed.",
+    input({ ruleId }, ["ruleId"]),
     success,
   ),
 ];
