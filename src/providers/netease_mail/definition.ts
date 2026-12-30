@@ -2,13 +2,10 @@ import type { ProviderDefinition } from "../../core/types.ts";
 
 import { neteaseMailActions } from "./actions.ts";
 
-export const nodeOnly = true;
-
 export const provider: ProviderDefinition = {
   service: "netease_mail",
   displayName: "NetEase Mail",
-  description:
-    "Unavailable on Cloudflare Workers. NetEase Mail requires IMAP/SMTP, so run this provider from the Node.js runtime.",
+  description: "Send, search and organize personal NetEase Mail messages and attachments over IMAP and SMTP.",
   categories: ["Communication", "Productivity"],
   authTypes: ["custom_credential"],
   auth: [

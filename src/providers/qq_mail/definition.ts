@@ -2,13 +2,10 @@ import type { ProviderDefinition } from "../../core/types.ts";
 
 import { qqMailActions } from "./actions.ts";
 
-export const nodeOnly = true;
-
 export const provider: ProviderDefinition = {
   service: "qq_mail",
   displayName: "QQ Mail",
-  description:
-    "Unavailable on Cloudflare Workers. QQ Mail requires IMAP/SMTP, so run this provider from the Node.js runtime.",
+  description: "Send, search and organize QQ Mail messages and attachments over IMAP and SMTP.",
   categories: ["Communication", "Productivity"],
   authTypes: ["custom_credential"],
   auth: [
