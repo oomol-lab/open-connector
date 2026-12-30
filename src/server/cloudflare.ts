@@ -57,7 +57,7 @@ export interface CloudflareWorker {
 export function createCloudflareWorker(options: CloudflareWorkerOptions = {}): CloudflareWorker {
   // Copy the list so a later change to the host's array cannot split the registry from the catalog.
   const customProviders = [...(options.customProviders ?? [])];
-  // Node-only providers are not in the Workers registry, but their ids are still bundled and reserved.
+  // Reserve every bundled service id, even when the Workers allowlist excludes its executor.
   const modules = registerCustomProviders({
     bundledModules: executorModules,
     bundledServices: [...Object.keys(executorModules), ...excludedServices],
