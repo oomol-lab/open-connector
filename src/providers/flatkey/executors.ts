@@ -147,12 +147,7 @@ async function buildImageRequest(
 
   if (/^gemini/i.test(model)) {
     refuseImageFields({ size, quality }, "Gemini models take ratio and resolution, not size or quality");
-    if (!context.transitFiles) {
-      throw new ProviderRequestError(
-        503,
-        "Gemini models return image bytes, which need configured transit file storage",
-      );
-    }
+    requireImageStorage(context);
     const parts: Record<string, unknown>[] = [{ text: prompt }];
     for (const file of await downloadReferenceImages(references, context)) {
       const data = Buffer.from(await file.arrayBuffer()).toString("base64");
@@ -190,6 +185,7 @@ async function buildImageRequest(
     };
   } else {
     refuseImageFields({ ratio, resolution }, "GPT Image models take size, not ratio or resolution");
+    requireImageStorage(context);
     fields = { model, prompt, size, quality, temp_url: true };
   }
   return references.length > 0
@@ -201,6 +197,16 @@ async function buildImageRequest(
 function refuseImageFields(fields: Record<string, unknown>, message: string): void {
   if (Object.values(fields).some((value) => value !== undefined)) {
     throw providerInputError(message);
+  }
+}
+
+/** A paid image must not get lost, so a model that can answer with the image bytes needs a place for them first. */
+function requireImageStorage(context: ApiKeyProviderContext): void {
+  if (!context.transitFiles) {
+    throw new ProviderRequestError(
+      503,
+      "Gemini and GPT Image models can return image bytes, which need configured transit file storage",
+    );
   }
 }
 

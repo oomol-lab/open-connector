@@ -167,9 +167,8 @@ describe("flatkey", () => {
     const link = "https://files.example/kite.png";
     const calls = stubImageOrder(() => Response.json({ created: 1, data: [{ url: link, b64_json: "" }] }));
 
-    await expect(createImage({ model: "gpt-image-2.6-flare", size: "1536x1024", quality: "low" })).resolves.toEqual(
-      imageLink(link),
-    );
+    const input = { model: "gpt-image-2.6-flare", size: "1536x1024", quality: "low" };
+    await expect(createImage(input, storageContext())).resolves.toEqual(imageLink(link));
     await createImage({ model: "seedream-5-0", size: "2K", reference_image_urls: [photo] });
     await createImage({ model: "grok-imagine-image-2.0", ratio: "16:9", resolution: "2K" });
 
@@ -185,7 +184,7 @@ describe("flatkey", () => {
   it("uploads reference images to GPT Image and Grok models", async () => {
     const calls = stubImageOrder(() => Response.json({ data: [{ url: "https://files.example/kite.png" }] }));
 
-    await createImage({ model: "gpt-image-2.6-flare", reference_image_urls: [photo] });
+    await createImage({ model: "gpt-image-2.6-flare", reference_image_urls: [photo] }, storageContext());
     await createImage({ model: "grok-imagine-image-2.0", ratio: "1:1", reference_image_urls: [photo, photo] });
 
     const orders = calls.filter((call) => call.method === "POST");
@@ -258,10 +257,14 @@ describe("flatkey", () => {
         error: { code: "invalid_input" },
       });
     }
-    await expect(createImage({ model: "gemini-nano-banana-3" })).resolves.toMatchObject({
-      ok: false,
-      error: { message: "Gemini models return image bytes, which need configured transit file storage" },
-    });
+    for (const model of ["gemini-nano-banana-3", "gpt-image-2.6-flare"]) {
+      await expect(createImage({ model })).resolves.toMatchObject({
+        ok: false,
+        error: {
+          message: expect.stringMatching(/ can return image bytes, which need configured transit file storage$/),
+        },
+      });
+    }
     expect(calls.filter((call) => call.method === "POST" || call.url.startsWith("http:"))).toEqual([]);
   });
 
@@ -272,7 +275,7 @@ describe("flatkey", () => {
 
     // The code of an accepted order is not the code of a refusal.
     stubImageOrder(() => Response.json({ code: "success", message: "Task accepted", data: [] }));
-    await expect(createImage({ model: "gpt-image-2.6-flare" })).resolves.toMatchObject(billed);
+    await expect(createImage({ model: "gpt-image-2.6-flare" }, storageContext())).resolves.toMatchObject(billed);
 
     stubImageOrder(() => new Response("{}", { headers: { "content-length": "100000000" } }));
     await expect(createImage({ model: "gemini-nano-banana-3" }, storageContext())).resolves.toMatchObject({
