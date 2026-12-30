@@ -121,6 +121,14 @@ function input(properties: Record<string, JsonSchema>, required: string[] = []):
   return s.actionInput(properties, required, "Outlook action input.");
 }
 
+const folderName = s.nonWhitespaceString("Folder display name.");
+const folderSelect = stringArray("Mail folder fields to request from Microsoft Graph.");
+const folderPage = {
+  nextLink,
+  includeHiddenFolders: s.boolean({ description: "Whether to include hidden mail folders." }),
+  top: s.integer({ minimum: 1, maximum: 1000, description: "Maximum number of mail folders to return." }),
+  select: folderSelect,
+};
 const flagTime = s.requiredObject("Microsoft Graph date and time in a named time zone.", {
   dateTime: nonEmptyString("Local date and time, for example 2026-09-16T10:00:00."),
   timeZone: nonEmptyString("Time zone name, for example UTC."),
@@ -190,7 +198,7 @@ const listMessagesOutput = s.object(
 );
 const listFoldersOutput = s.object(
   {
-    mailFolders: s.array(mailFolder, { description: "Root-level mail folders returned by Outlook." }),
+    mailFolders: s.array(mailFolder, { description: "Mail folders returned by Outlook." }),
     nextLink: s.nullableString("Pagination URL for the next page, or null when there is no next page."),
   },
   { required: ["mailFolders", "nextLink"], description: "Outlook mail folder list response." },
@@ -211,13 +219,69 @@ const actions: OutlookActionSource[] = [
     "List the root-level Outlook mail folders for the connected mailbox, with optional hidden folders and field selection.",
     outlookReadScopes,
     [outlookProviderScopes.mailRead],
-    input({
-      nextLink,
-      includeHiddenFolders: s.boolean({ description: "Whether to include hidden mail folders." }),
-      top: s.integer({ minimum: 1, maximum: 1000, description: "Maximum number of mail folders to return." }),
-      select: stringArray("Mail folder fields to request from Microsoft Graph."),
-    }),
+    input(folderPage),
     listFoldersOutput,
+  ),
+  action(
+    "get_mail_folder",
+    "read",
+    "Get an Outlook mail folder by ID or well-known name, including item and child counts.",
+    outlookReadScopes,
+    [outlookProviderScopes.mailRead],
+    input({ mailFolderId, select: folderSelect }, ["mailFolderId"]),
+    mailFolder,
+  ),
+  action(
+    "list_child_folders",
+    "read",
+    "List the immediate children of an Outlook mail folder. Pass the same parent mailFolderId on every page.",
+    outlookReadScopes,
+    [outlookProviderScopes.mailRead],
+    input({ mailFolderId, ...folderPage }, ["mailFolderId"]),
+    listFoldersOutput,
+  ),
+  action(
+    "create_mail_folder",
+    "write",
+    "Create a root or child Outlook mail folder. Hidden status can only be set at creation.",
+    outlookWriteScopes,
+    [outlookProviderScopes.mailReadWrite],
+    input(
+      {
+        displayName: folderName,
+        parentFolderId: s.nonWhitespaceString("Parent folder ID or well-known name. Omit for a root folder."),
+        isHidden: s.boolean("Hide this folder from default folder listings."),
+      },
+      ["displayName"],
+    ),
+    mailFolder,
+  ),
+  action(
+    "update_mail_folder",
+    "write",
+    "Rename an Outlook mail folder.",
+    outlookWriteScopes,
+    [outlookProviderScopes.mailReadWrite],
+    input({ mailFolderId, displayName: folderName }, ["mailFolderId", "displayName"]),
+    mailFolder,
+  ),
+  action(
+    "move_mail_folder",
+    "write",
+    "Move an Outlook folder and its contents underneath another folder in the same mailbox.",
+    outlookWriteScopes,
+    [outlookProviderScopes.mailReadWrite],
+    input({ mailFolderId, destinationId }, ["mailFolderId", "destinationId"]),
+    mailFolder,
+  ),
+  action(
+    "delete_mail_folder",
+    "destructive",
+    "Delete an Outlook mail folder, including its contents and subfolders, using standard Graph deletion.",
+    outlookWriteScopes,
+    [outlookProviderScopes.mailReadWrite],
+    input({ mailFolderId }, ["mailFolderId"]),
+    success,
   ),
   action(
     "batch_get_messages",
