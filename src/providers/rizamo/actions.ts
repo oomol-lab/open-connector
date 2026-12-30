@@ -230,6 +230,35 @@ const analyticsPeriodFields: Record<string, JsonSchema> = {
   timeZone: s.nonEmptyString("The IANA time zone the days are in. Left out, the profile's own."),
 };
 
+const postResultSchema = s.looseObject(
+  "One post on its network. A number the network does not give is missing.",
+  {
+    networkPostId: s.string("The ID of the post on its network, in Rizamo."),
+    postId: s.nullableString("The Rizamo post; null when it was made elsewhere."),
+    accountId: s.string("The account ID."),
+    network: s.string("The social network."),
+    format: s.string("What was published."),
+    caption: s.nullableString("The text."),
+    url: s.nullableString("The address of the post."),
+    publishedAt: s.string("When it was published."),
+    views: s.integer("Views so far."),
+    reach: s.integer("People reached so far."),
+    engagements: s.integer("Engagements so far."),
+    engagementRate: s.number("Engagements per 100 people reached."),
+  },
+  { required: ["networkPostId", "postId", "accountId", "network", "format", "publishedAt"] },
+);
+
+const comparedNumberSchema = (description: string): JsonSchema =>
+  s.looseObject(
+    description,
+    {
+      value: s.number("The number for the period. Missing when Rizamo does not have it."),
+      previous: s.number("The number for the period before. Missing when Rizamo does not have all of it."),
+    },
+    { required: [] },
+  );
+
 export const rizamoActions: ActionDefinition[] = [
   defineProviderAction(service, {
     name: "list_profiles",
@@ -576,14 +605,65 @@ export const rizamoActions: ActionDefinition[] = [
         from: s.string("The first day."),
         to: s.string("The last day."),
         timeZone: s.string("The time zone the days are in."),
-        previous: s.unknownObject("The period it is compared with."),
-        kpis: s.unknownObject("Each main number, now and in the period before."),
-        series: s.array("The numbers over time.", s.unknownObject("One day, week or month.")),
-        byNetwork: s.array("The numbers of each network.", s.unknownObject("One network.")),
-        topPosts: s.array("Up to 10 posts, by views.", s.unknownObject("One post.")),
-        notes: s.array("Why a number is missing or partial.", s.unknownObject("One note.")),
+        previous: s.looseRequiredObject("The period it is compared with: as many days, right before.", {
+          from: s.string("Its first day."),
+          to: s.string("Its last day."),
+        }),
+        kpis: s.looseRequiredObject("Each main number, now and in the period before.", {
+          views: comparedNumberSchema("Views, the main number."),
+          reach: comparedNumberSchema("People reached, added up over posts and networks."),
+          engagements: comparedNumberSchema("Interactions with the posts, as each network counts them."),
+          engagementRate: comparedNumberSchema("Engagements per 100 people reached."),
+          posts: comparedNumberSchema("Posts published in the period."),
+          followers: s.looseObject(
+            "Followers of every account, added up.",
+            {
+              value: s.integer("Followers on the period's last day."),
+              change: s.integer("Followers gained in the period, net of those lost."),
+              previous: s.integer("The change in the period before."),
+            },
+            { required: [] },
+          ),
+        }),
+        series: s.array(
+          "The numbers over time.",
+          s.looseObject(
+            "One day, week or month. A number Rizamo does not have is missing.",
+            {
+              date: s.string("The day, or the first day of the week or month."),
+              to: s.string("The last day of the week or month."),
+              views: s.integer("Views."),
+              engagements: s.integer("Engagements."),
+              followers: s.integer("Followers at the end of the day."),
+            },
+            { required: ["date"] },
+          ),
+        ),
+        byNetwork: s.array(
+          "The numbers of each network.",
+          s.looseObject(
+            "One network. A number it does not give is missing.",
+            {
+              network: s.string("The social network."),
+              views: s.integer("Views."),
+              engagements: s.integer("Engagements."),
+              posts: s.integer("Posts published in the period."),
+              followers: s.integer("Followers on the period's last day."),
+            },
+            { required: ["network", "posts"] },
+          ),
+        ),
+        topPosts: s.array("Up to 10 posts, by views.", postResultSchema),
+        notes: s.array(
+          "Why a number is missing or partial.",
+          s.looseRequiredObject("One note.", {
+            accountId: s.nullableString("The account it is about; null for every account."),
+            metric: s.nullableString("The number it is about; null for all of them."),
+            reason: s.string("The reason."),
+          }),
+        ),
       },
-      { required: ["from", "to", "timeZone", "kpis", "series", "byNetwork", "topPosts"] },
+      { required: ["from", "to", "timeZone", "previous", "kpis", "series", "byNetwork", "topPosts", "notes"] },
     ),
     followUpActions: ["rizamo.list_post_performance"],
   }),
@@ -616,26 +696,7 @@ export const rizamoActions: ActionDefinition[] = [
       to: s.string("The last day."),
       timeZone: s.string("The time zone the days are in."),
       total: s.integer("How many posts the period has."),
-      items: s.array(
-        "The posts.",
-        s.looseObject(
-          "One post on its network.",
-          {
-            networkPostId: s.string("The ID of the post on its network, in Rizamo."),
-            postId: s.nullableString("The Rizamo post; null when it was made elsewhere."),
-            accountId: s.string("The account ID."),
-            network: s.string("The social network."),
-            format: s.string("What was published."),
-            caption: s.nullableString("The text."),
-            url: s.nullableString("The address of the post."),
-            publishedAt: s.string("When it was published."),
-            views: s.integer("Views so far. Missing when the network does not give them."),
-            reach: s.integer("People reached so far."),
-            engagements: s.integer("Engagements so far."),
-          },
-          { required: ["networkPostId", "postId", "accountId", "network", "format", "publishedAt"] },
-        ),
-      ),
+      items: s.array("The posts.", postResultSchema),
     }),
   }),
 ];
