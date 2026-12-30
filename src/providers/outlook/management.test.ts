@@ -4,6 +4,7 @@ import { Validator } from "@cfworker/json-schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { executeAction } from "../../core/execution.ts";
 import { setDefaultGuardedFetchDnsLookup } from "../../core/guarded-fetch.ts";
+import { defaultProviderJsonMaxResponseBytes } from "../provider-runtime.ts";
 import { provider } from "./definition.ts";
 import { executors } from "./executors.ts";
 
@@ -306,6 +307,45 @@ describe("Outlook message batches", () => {
         body: patch,
       })),
     });
+  });
+
+  it.each<[string, Record<string, unknown>, number]>([
+    ["batch_move_messages", { destinationId: "inbox" }, 201],
+    ["batch_archive_messages", {}, 201],
+    ["batch_update_messages", { isRead: true }, 200],
+  ])("limits full replies in %s to ten and never replays an oversized response", async (name, input, status) => {
+    const messageIds = Array.from({ length: 21 }, (_, i) => String(i + 1));
+    const responses = messageIds.slice(0, 10).map((id) => ({ id, status, body: { id } }));
+    replies.push(
+      Response.json({ responses }),
+      new Response("{}", {
+        headers: { "content-length": String(defaultProviderJsonMaxResponseBytes + 1) },
+      }),
+    );
+    expect(await run(name, { ...input, messageIds })).toMatchObject({
+      ok: true,
+      output: {
+        total: 21,
+        succeeded: 10,
+        unknown: 10,
+        failed: 1,
+        results: expect.arrayContaining([
+          { messageId: "11", outcome: "unknown", code: "UnknownBatchResult" },
+          { messageId: "21", outcome: "failed", code: "NotAttempted" },
+        ]),
+      },
+    });
+    expect(requests).toHaveLength(2);
+    expect((await requests[0]?.json()).requests).toHaveLength(10);
+    expect((await requests[1]?.json()).requests).toHaveLength(10);
+  });
+
+  it("keeps all twenty projected reads in one envelope", async () => {
+    const messageIds = Array.from({ length: 20 }, (_, i) => String(i + 1));
+    replies.push(Response.json({ responses: messageIds.map((id) => ({ id, status: 200, body: { id } })) }));
+    expect(await run("batch_get_messages", { messageIds })).toMatchObject({ ok: true, output: { succeeded: 20 } });
+    expect(requests).toHaveLength(1);
+    expect((await requests[0]?.json()).requests).toHaveLength(20);
   });
 
   it("uses standard deletion, splitting at twenty and preserving all acknowledgements", async () => {

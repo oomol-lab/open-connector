@@ -68,9 +68,16 @@ move mail to Deleted Items instead, use `batch_move_messages` with
 `destinationId: "deleteditems"`.
 
 OpenConnector sends [Graph batches](https://learn.microsoft.com/en-us/graph/json-batching)
-of at most 20 requests, one batch at a time. Each HTTP request has a 30-second
-timeout. The Action has 30 seconds per planned batch, up to five minutes total,
-including retries. A caller can cancel earlier.
+one at a time. Reads and deletes use up to 20 requests per batch.
+[Moves](https://learn.microsoft.com/en-us/graph/api/message-move?view=graph-rest-1.0),
+archives and [updates](https://learn.microsoft.com/en-us/graph/api/message-update?view=graph-rest-1.0)
+use up to 10 because Graph returns full messages. For large messages, send
+fewer IDs. If a reply exceeds the runtime's response limit, the affected
+operations are marked `unknown` and are not retried.
+
+Each HTTP request has a 30-second timeout. The Action has 30 seconds per
+planned batch, up to five minutes total, including retries. A caller can
+cancel earlier.
 
 Batches are not atomic. Results follow input order even when Graph processes
 requests out of order:

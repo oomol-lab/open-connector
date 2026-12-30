@@ -28,9 +28,6 @@ interface GraphResult {
   code?: string;
 }
 
-// Graph runs the subrequests concurrently. Submit one envelope at a time to
-// limit pressure on the same mailbox and avoid holding multiple large responses.
-const batchSize = 20;
 const maxBatchTimeoutMs = 5 * 60_000;
 const maxRetries = 2;
 const maxRetrySeconds = 5;
@@ -58,6 +55,9 @@ export async function microsoftGraphBatch<T>(
     };
   });
   const label = "Microsoft Graph batch";
+  // Outlook move and PATCH return entire messages. Neither endpoint documents
+  // a projection option, so limit how many full replies share one body cap.
+  const batchSize = requests.some(({ method }) => method === "POST" || method === "PATCH") ? 10 : 20;
   // Serial envelopes share a bounded overall deadline, not the 30-second
   // timeout that still applies independently to each Graph request.
   const timeoutMs = Math.min(
