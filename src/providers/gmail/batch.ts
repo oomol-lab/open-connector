@@ -54,7 +54,7 @@ export async function batchMessages(
   const full = input.detail === "full";
   const boundary = "batch_" + crypto.randomUUID();
   const parts = messageIds.map((id, index) => {
-    if (id.length > gmailBatchIdLength || !id.isWellFormed()) throw providerInputError("Invalid Gmail message ID.");
+    if (id.length > gmailBatchIdLength) throw providerInputError("Invalid Gmail message ID.");
     const url = new URL(gmailUserUrl(context.userId, "messages", id));
     if (operation === "get") {
       url.searchParams.set("format", full ? "full" : "metadata");

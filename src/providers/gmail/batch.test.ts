@@ -263,7 +263,7 @@ describe("Gmail native message batches", () => {
   it("rejects ambiguous and invalid IDs before dispatch; accepts 50", async () => {
     const fetcher = vi.fn<typeof fetch>(async () => response());
     const ids = Array.from({ length: 50 }, (_, i) => String(i));
-    for (const messageIds of [[], ["."], [".."], [" "], ["a", " a "], ["x".repeat(257)], [...ids, "51"]])
+    for (const messageIds of [[], ["."], [".."], [" "], ["\ud800"], ["a", " a "], ["x".repeat(257)], [...ids, "51"]])
       await expect(trash({ messageIds }, { ...context, fetcher })).rejects.toMatchObject({ status: 400 });
     expect(fetcher).not.toHaveBeenCalled();
     expect(await trash({ messageIds: ids }, { ...context, fetcher })).toMatchObject({ total: 50, unknown: 50 });

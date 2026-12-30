@@ -85,6 +85,9 @@ describe("Gmail raw MIME export", () => {
     const { transitFiles, stored } = fileStore(false, source.length - 1);
     const fetcher = vi.fn<typeof fetch>(async () => Response.json({ id: messageId, raw }));
     await expect(download({ messageId }, { ...context, fetcher })).rejects.toMatchObject({ status: 400 });
+    await expect(download({ messageId: "\ud800" }, { ...context, fetcher, transitFiles })).rejects.toMatchObject({
+      status: 400,
+    });
     await expect(
       download({ messageId }, { ...context, fetcher, transitFiles, signal: AbortSignal.abort() }),
     ).rejects.toMatchObject({ status: 504 });

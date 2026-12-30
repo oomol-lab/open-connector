@@ -154,6 +154,7 @@ describe("Gmail forwarding as an attached message", () => {
     { cc: "bad@example.com\r\nBcc: hidden@example.com" },
     { bcc: null },
     { messageId: ".." },
+    { messageId: "source\udc00" },
   ])("rejects invalid identifiers and recipients before reading Gmail %#", async (overrides) => {
     const fetcher = vi.fn<typeof fetch>();
     await expect(

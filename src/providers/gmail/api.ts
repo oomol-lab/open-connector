@@ -4,6 +4,7 @@ import type { ExecutionContext } from "../../core/types.ts";
 import { looseArray, optionalRecord, optionalString } from "../../core/cast.ts";
 import {
   encodeNonDotPathSegment,
+  providerInputError,
   ProviderRequestError,
   readProviderErrorTextBody,
   readRetryAfterSeconds,
@@ -21,6 +22,8 @@ export interface GmailActionContext {
 }
 
 export function gmailUserUrl(userId: string, ...segments: string[]): string {
+  if (!userId.isWellFormed() || segments.some((segment) => !segment.isWellFormed()))
+    throw providerInputError("Gmail identifiers must contain valid Unicode.");
   const path = segments.map(encodeNonDotPathSegment).join("/");
   return `${gmailApiBaseUrl}/users/${encodeNonDotPathSegment(userId)}${path ? `/${path}` : ""}`;
 }
