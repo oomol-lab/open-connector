@@ -17,6 +17,7 @@ import {
   ProviderRequestError,
 } from "../provider-runtime.ts";
 import { addAttachment, deleteAttachment, withMessageAttachments } from "./attachment-upload.ts";
+import { mailboxHandlers } from "./mailbox-settings.ts";
 import { microsoftGraphJson, microsoftGraphRequest } from "./microsoft-graph.ts";
 import { outlookMessageReceived } from "./trigger-on-message-received.ts";
 
@@ -109,6 +110,7 @@ const outlookActionHandlers: ProviderActionHandlers<"outlook", OutlookActionHand
   update_mailbox_settings(input, deps) {
     return updateMailboxSettings(input, deps);
   },
+  ...mailboxHandlers,
 };
 
 export const executors: ProviderExecutors = defineOAuthProviderExecutors("outlook", outlookActionHandlers);

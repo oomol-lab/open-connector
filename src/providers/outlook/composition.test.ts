@@ -345,3 +345,57 @@ it("allows a read-only mailbox settings grant while preserving the write scope",
     });
   }
 });
+
+describe("Outlook master categories", () => {
+  const root = "https://graph.microsoft.com/v1.0/me/outlook/masterCategories";
+  it("uses the right ID, mutation shape, and scoped pagination URL", async () => {
+    const category = { id: "c/1", displayName: "Project", color: "preset12" };
+    const nextLink = root + "?$skip=1";
+    responses.push(
+      Response.json({ "value": [category], "@odata.nextLink": nextLink }),
+      Response.json({ value: [] }),
+      Response.json(category),
+      Response.json(category, { status: 201 }),
+      Response.json({ ...category, color: "preset24" }),
+      new Response(null, { status: 204 }),
+    );
+    expect(await execute("list_categories", {})).toEqual({ ok: true, output: { categories: [category], nextLink } });
+    expect(await execute("list_categories", { nextLink })).toEqual({
+      ok: true,
+      output: { categories: [], nextLink: null },
+    });
+    expect(await execute("get_category", { categoryId: category.id })).toEqual({ ok: true, output: category });
+    const input = { displayName: category.displayName, color: category.color };
+    expect(await execute("create_category", input)).toEqual({ ok: true, output: category });
+    expect(await execute("update_category", { categoryId: category.id, color: "preset24" })).toMatchObject({
+      ok: true,
+      output: { color: "preset24" },
+    });
+    expect(await execute("delete_category", { categoryId: category.id })).toEqual({
+      ok: true,
+      output: { success: true },
+    });
+    const item = root + "/c%2F1";
+    expect(requests.map((r) => [r.method, r.url])).toEqual([
+      ["GET", root],
+      ["GET", nextLink],
+      ["GET", item],
+      ["POST", root],
+      ["PATCH", item],
+      ["DELETE", item],
+    ]);
+    expect(await requests[3]!.json()).toEqual(input);
+    expect(await requests[4]!.json()).toEqual({ color: "preset24" });
+  });
+  it("rejects renames, unknown colors and non-category links", async () => {
+    for (const [action, input] of [
+      ["update_category", { categoryId: "id", displayName: "rename", color: "preset2" }],
+      ["create_category", { displayName: "name", color: "preset25" }],
+      ["list_categories", { nextLink: "https://graph.microsoft.com/v1.0/me/messages" }],
+      ["list_categories", { nextLink: "https://example.com/v1.0/me/outlook/masterCategories" }],
+      ["delete_category", { categoryId: ".." }],
+    ] as const)
+      expect(await execute(action, input)).toMatchObject({ ok: false, error: { code: "invalid_input" } });
+    expect(requests).toHaveLength(0);
+  });
+});

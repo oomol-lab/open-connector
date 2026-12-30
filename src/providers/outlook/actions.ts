@@ -149,6 +149,17 @@ const listFoldersOutput = s.object(
   },
   { required: ["mailFolders", "nextLink"], description: "Outlook mail folder list response." },
 );
+const categoryId = nonEmptyString("Master category ID returned by list_categories.");
+const categoryName = s.nonWhitespaceString("Unique display name of the Outlook master category.");
+const categoryColor = s.stringEnum("Outlook color preset, or none to clear the color.", [
+  "none",
+  ...Array.from({ length: 25 }, (_, i) => `preset${i}`),
+]);
+const category = s.looseObject("Master category in the connected mailbox.", {
+  id: categoryId,
+  displayName: categoryName,
+  color: s.string("Outlook color preset."),
+});
 const attachments = s.array(
   "Transit files to include in this request (under 3 MiB combined; the encoded request must fit 4 MiB). Use add_attachment on a draft for larger files.",
   s.transitFile(),
@@ -479,9 +490,58 @@ const actions: OutlookActionSource[] = [
     }),
     mailboxSettings,
   ),
+  settingsAction(
+    "list_categories",
+    "read",
+    "List the Outlook master categories available for messages and events.",
+    input({ nextLink }),
+    s.requiredObject("One page of master categories.", {
+      categories: s.array("Mailbox categories.", category),
+      nextLink: s.nullableString("Continuation URL, or null on the last page."),
+    }),
+  ),
+  settingsAction(
+    "get_category",
+    "read",
+    "Read one Outlook master category by ID.",
+    input({ categoryId }, ["categoryId"]),
+    category,
+  ),
+  settingsAction(
+    "create_category",
+    "write",
+    "Create an Outlook master category with a unique name and color.",
+    input({ displayName: categoryName, color: categoryColor }, ["displayName", "color"]),
+    category,
+  ),
+  settingsAction(
+    "update_category",
+    "write",
+    "Change the color of a master category. Graph does not support renaming categories.",
+    input({ categoryId, color: categoryColor }, ["categoryId", "color"]),
+    category,
+  ),
+  settingsAction(
+    "delete_category",
+    "destructive",
+    "Delete one category from the Outlook master list.",
+    input({ categoryId }, ["categoryId"]),
+    success,
+  ),
 ];
 
 export const outlookActions: ActionDefinition[] = actions.map((item) => defineProviderAction(service, item));
+
+function settingsAction(
+  name: string,
+  operationType: ActionDefinition["operationType"],
+  description: string,
+  inputSchema: JsonSchema,
+  outputSchema: JsonSchema,
+): OutlookActionSource {
+  const scopes = operationType === "read" ? outlookSettingsReadScopes : outlookSettingsWriteScopes;
+  return action(name, operationType, description, scopes, scopes, inputSchema, outputSchema);
+}
 
 function action(
   name: string,
