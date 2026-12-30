@@ -5,6 +5,7 @@ import type { PGliteTestServer } from "./test-database.ts";
 import { setImmediate, setTimeout } from "node:timers/promises";
 import { Client, Pool } from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { runLogCalendar } from "../../actions/run-log-calendar.ts";
 import { AesGcmSecretCodec } from "../../secrets/secret-codec.ts";
 import { connectionRequestStoreTests } from "../connection-request-store.cases.ts";
 import { connectionStoreTests } from "../connection-store.cases.ts";
@@ -672,6 +673,25 @@ describe("PostgresRuntimeDatabase with PGlite", () => {
     await expect(tokens.revokeToken(token.record.id)).resolves.toBe(true);
     await expect(database.runtimeTokenStore.hasAny()).resolves.toBe(false);
     await expect(tokens.verifyToken(token.token)).resolves.toBe(false);
+  });
+
+  it("aggregates scoped runs across both occurrences of the fall-back hour", async () => {
+    const days = runLogCalendar(1, "America/New_York", Date.parse("2026-11-01T15:00:00Z"));
+    await database.runLogStore.add({ ...createRun("first", "2026-11-01T05:30:00.000Z"), scope: "a" });
+    await database.runLogStore.add({
+      ...createRun("second", "2026-11-01T06:30:00.000Z"),
+      completedAt: "2026-11-01T06:30:00.379Z",
+      durationMs: 379,
+      ok: false,
+      scope: "a",
+    });
+    await database.runLogStore.add(createRun("unscoped", "2026-11-02T04:59:59.999Z"));
+    expect((await database.runLogStore.stats({ days })).buckets[0]?.total).toBe(3);
+    expect(await database.runLogStore.stats({ days, scope: "a" })).toEqual({
+      dates: ["2026-11-01"],
+      retentionLimit: 5,
+      buckets: [{ date: "2026-11-01", service: "hackernews", total: 2, failed: 1, durationMs: 379 }],
+    });
   });
 
   it("keeps only the configured number of recent runs", async () => {

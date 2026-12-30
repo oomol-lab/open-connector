@@ -764,6 +764,7 @@ These endpoints power the Web Console, examples, and setup scripts:
 - `PUT /api/runtime-tokens/:id`
 - `DELETE /api/runtime-tokens/:id`
 - `GET /api/runs`
+- `GET /api/runs/stats`
 - `GET /api/runs/:id`
 - `POST /mcp`
 - `GET /mcp/tools`
@@ -772,6 +773,14 @@ These endpoints power the Web Console, examples, and setup scripts:
 `GET /api/runs` accepts `service`, `actionId`, `caller`, and `ok` filters in addition to cursor pagination.
 `caller` identifies the runtime entry point (`http`, `mcp`, or `web`), not an end-user identity. Each run uses
 its `executionId` as the stable run ID; `GET /api/runs/:id` returns that single redacted audit record.
+
+`GET /api/runs/stats?days=30&timeZone=America%2FNew_York` aggregates retained runs by start date and service,
+independently of the log list's 50-row default and 100-row page maximum. It accepts `days` (1–365, default 30,
+including today), `timeZone` (default `UTC`), and an optional `scope` filter. It requires the same management
+access as the run list. The response contains `dates` (all requested local dates, oldest first), `buckets`
+(nonempty groups with `date`, `service`, `total`, `failed`, and summed `durationMs`), and `retentionLimit`.
+Divide the sum of durations by the sum of counts for the average across groups. The global retention limit
+(`OOMOL_CONNECT_RUN_LIMIT`, default 5,000) still applies: deleted or expired records cannot be counted.
 
 Action execution responses include `meta.executionId`, `meta.actionId`, and `meta.auditPersisted` once execution
 has started. `auditPersisted: false` means the action result is valid but its audit record could not be stored.

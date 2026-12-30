@@ -8,6 +8,7 @@ import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CredentialResolver } from "../../../credential-resolver.ts";
+import { runLogCalendar } from "../../actions/run-log-calendar.ts";
 import { AesGcmSecretCodec } from "../../secrets/secret-codec.ts";
 import { connectionRequestStoreTests } from "../connection-request-store.cases.ts";
 import { connectionStoreTests } from "../connection-store.cases.ts";
@@ -551,6 +552,31 @@ describe("SqliteRuntimeDatabase", () => {
     await expect(database.runLogStore.list()).resolves.toMatchObject({
       items: [{ id: "run-3" }, { id: "run-2" }],
     });
+    database.close();
+  });
+
+  it("groups runs by service and local start date across a daylight saving change", async () => {
+    const database = new SqliteRuntimeDatabase(":memory:");
+    const { runLogStore } = database;
+    const days = runLogCalendar(2, "America/New_York", Date.parse("2026-03-09T16:00:00Z"));
+    await expect(runLogStore.stats({ days })).resolves.toMatchObject({
+      dates: ["2026-03-08", "2026-03-09"],
+      buckets: [],
+    });
+    await runLogStore.add(createRun("before", "2026-03-08T04:59:59.999Z"));
+    await runLogStore.add(createRun("start", "2026-03-08T05:00:00.000Z"));
+    await runLogStore.add({
+      ...createRun("failed", "2026-03-09T03:59:59.999Z"),
+      completedAt: "2026-03-09T04:00:00.123Z",
+      durationMs: 124,
+      ok: false,
+    });
+    await runLogStore.add(createRun("next", "2026-03-09T04:00:00.000Z", "gmail.send", "gmail"));
+    await runLogStore.add(createRun("end", "2026-03-10T04:00:00.000Z"));
+    expect((await runLogStore.stats({ days })).buckets).toEqual([
+      { date: "2026-03-08", service: "hackernews", total: 2, failed: 1, durationMs: 124 },
+      { date: "2026-03-09", service: "gmail", total: 1, failed: 0, durationMs: 0 },
+    ]);
     database.close();
   });
 

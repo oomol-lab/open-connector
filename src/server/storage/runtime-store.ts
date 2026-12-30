@@ -46,6 +46,30 @@ export interface RunLogPage {
   nextCursor?: string;
 }
 
+/** A local calendar date and its half-open UTC interval, including on daylight saving changes. */
+export interface RunLogDay {
+  date: string;
+  start: string;
+  end: string;
+}
+
+export interface RunLogStatsInput {
+  days: RunLogDay[];
+  scope?: string;
+}
+
+export interface RunLogStats {
+  dates: string[];
+  retentionLimit: number;
+  buckets: {
+    date: string;
+    service: string;
+    total: number;
+    failed: number;
+    durationMs: number;
+  }[];
+}
+
 export interface RunLogWriteResult {
   retentionApplied: boolean;
 }
@@ -82,6 +106,7 @@ export interface IRunLogStore {
   add(run: RunLog): Promise<RunLogWriteResult>;
   get(id: string): Promise<RunLog | undefined>;
   list(input?: RunLogListInput): Promise<RunLogPage>;
+  stats(input: RunLogStatsInput): Promise<RunLogStats>;
   /** Delete every run recorded for the scope, for example when a tenant is offboarded. Returns the count removed. */
   deleteByScope(scope: string): Promise<number>;
 }

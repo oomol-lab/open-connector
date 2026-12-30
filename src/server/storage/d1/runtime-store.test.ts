@@ -2,6 +2,7 @@ import type { RuntimeActionHttpResult } from "../../api/runtime-api.ts";
 import type { D1DatabaseBinding, D1PreparedStatementBinding } from "../../cloudflare/cloudflare-bindings.ts";
 
 import { beforeEach, describe, expect, it } from "vitest";
+import { runLogCalendar } from "../../actions/run-log-calendar.ts";
 import { AesGcmSecretCodec } from "../../secrets/secret-codec.ts";
 import { connectionRequestStoreTests } from "../connection-request-store.cases.ts";
 import { connectionStoreTests } from "../connection-store.cases.ts";
@@ -481,6 +482,24 @@ describe("D1RuntimeDatabase", () => {
     await expect(database.runLogStore.list()).resolves.toMatchObject({
       items: [{ id: "run-3" }, { id: "run-2" }],
     });
+  });
+
+  it("aggregates all retained calls beyond a page without loading audit payloads", async () => {
+    const d1 = new SqliteD1Database();
+    const { runLogStore } = new D1RuntimeDatabase(d1, { runLimit: 120 });
+    const days = runLogCalendar(365, "Asia/Kathmandu", Date.parse("2026-06-30T12:00:00Z"));
+    for (let index = 0; index < 125; index++) {
+      await runLogStore.add(createRun(String(index), "2026-06-29T18:15:00.000Z"));
+    }
+    expect((await runLogStore.list({ limit: 50 })).items).toHaveLength(50);
+    d1.exec("update runs set value = 'not JSON'");
+    const stats = await runLogStore.stats({ days });
+    expect(stats.dates).toHaveLength(365);
+    expect(stats.retentionLimit).toBe(120);
+    expect(stats.buckets).toEqual([
+      { date: "2026-06-30", service: "hackernews", total: 120, failed: 0, durationMs: 0 },
+    ]);
+    d1.close();
   });
 
   it("paginates recent runs with a cursor", async () => {

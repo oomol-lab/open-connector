@@ -832,6 +832,7 @@ export function createOpenApiDocument(options: OpenApiDocumentOptions = {}): Ope
       },
     },
     "/api/runs": createRunsPath(),
+    "/api/runs/stats": createRunStatsPath(),
     "/api/runs/{id}": createRunDetailPath(),
     "/mcp": createMcpPath(),
     "/mcp/tools": getOperation("MCP", "List discovery-oriented MCP tool summaries.", {
@@ -1882,6 +1883,53 @@ function createRunsPath(): Record<string, unknown> {
       ],
       responses: {
         200: jsonResponse(jsonSchema.object({ scope: jsonSchema.string(), deleted: jsonSchema.integer() })),
+        400: jsonResponse({ $ref: "#/components/schemas/ErrorResponse" }),
+      },
+    },
+  };
+}
+
+function createRunStatsPath(): Record<string, unknown> {
+  return {
+    get: {
+      tags: ["Runs"],
+      summary: "Aggregate retained runs by local start date and service.",
+      parameters: [
+        {
+          name: "days",
+          in: "query",
+          schema: { type: "integer", minimum: 1, maximum: 365, default: 30 },
+          description: "Number of calendar days ending today.",
+        },
+        {
+          name: "timeZone",
+          in: "query",
+          schema: { type: "string", default: "UTC" },
+          description: "Time zone for calendar days, e.g. America/New_York.",
+        },
+        {
+          name: "scope",
+          in: "query",
+          schema: scopeSchema,
+          description: "Only aggregate runs recorded for this scope.",
+        },
+      ],
+      responses: {
+        200: jsonResponse(
+          jsonSchema.requiredObject("Unpaginated statistics over retained runs.", {
+            dates: jsonSchema.array("All requested dates, oldest first.", jsonSchema.string({ format: "date" })),
+            retentionLimit: jsonSchema.integer("Configured run retention limit across all scopes."),
+            buckets: jsonSchema.array(
+              jsonSchema.requiredObject("One nonempty date and service group.", {
+                date: jsonSchema.string({ format: "date" }),
+                service: jsonSchema.string(),
+                total: jsonSchema.integer("Total runs including failures."),
+                failed: jsonSchema.integer("Failed runs."),
+                durationMs: jsonSchema.number("Sum of run durations in milliseconds."),
+              }),
+            ),
+          }),
+        ),
         400: jsonResponse({ $ref: "#/components/schemas/ErrorResponse" }),
       },
     },

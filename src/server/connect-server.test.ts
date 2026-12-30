@@ -2113,6 +2113,11 @@ describe("ConnectServer", () => {
     };
 
     expect(document.paths["/api/runs/{id}"]?.get).toBeDefined();
+    expect(document.paths["/api/runs/stats"]?.get?.parameters?.map(({ name }) => name)).toEqual([
+      "days",
+      "timeZone",
+      "scope",
+    ]);
     expect(document.paths["/api/runs"]?.get?.parameters).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ name: "actionId" }),
@@ -4871,6 +4876,44 @@ describe("ConnectServer", () => {
     }
   });
 
+  it("validates the run stats window before querying the store", async () => {
+    const runs = new MemoryRunLogStore();
+    runs.stats.mockImplementation(async ({ days }) => ({
+      dates: days.map((day) => day.date),
+      buckets: [],
+      retentionLimit: 5000,
+    }));
+    const app = createTestServer([apiKeyProvider], { runs }).createApp();
+    for (const query of [
+      "days=",
+      "days=0",
+      "days=-1",
+      "days=1.5",
+      "days=366",
+      "timeZone=Not/AZone",
+      "scope=",
+      "scope=..",
+    ]) {
+      expect((await app.request(`/api/runs/stats?${query}`)).status).toBe(400);
+    }
+    expect(runs.stats).not.toHaveBeenCalled();
+    const response = await app.request("/api/runs/stats");
+    expect(response.status).toBe(200);
+    expect((await response.json()).dates).toHaveLength(30);
+    expect(runs.stats.mock.calls[0]?.[0].days[0]?.start).toMatch(/T00:00:00.000Z$/);
+    await app.request("/api/runs/stats?days=1&timeZone=Asia%2FKathmandu&scope=tenant-a");
+    expect(runs.stats).toHaveBeenLastCalledWith({
+      days: [
+        {
+          date: expect.any(String),
+          start: expect.stringMatching(/T18:15:00.000Z$/),
+          end: expect.stringMatching(/T18:15:00.000Z$/),
+        },
+      ],
+      scope: "tenant-a",
+    });
+  });
+
   it("paginates run logs through the web console API", async () => {
     const runs = new MemoryRunLogStore();
     await runs.add(createRunLog("run-1", "2026-06-30T00:00:00.000Z"));
@@ -5532,6 +5575,7 @@ class FailingCompleteIdempotencyStore extends MemoryIdempotencyStore {
 }
 
 class MemoryRunLogStore implements IRunLogStore {
+  readonly stats = vi.fn<IRunLogStore["stats"]>();
   private readonly runs: RunLog[] = [];
   private readonly addError?: Error;
 
