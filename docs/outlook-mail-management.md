@@ -68,8 +68,12 @@ move mail to Deleted Items instead, use `batch_move_messages` with
 `destinationId: "deleteditems"`.
 
 OpenConnector sends [Graph batches](https://learn.microsoft.com/en-us/graph/json-batching)
-of at most 20 requests, one batch at a time. They are not atomic. Results
-follow input order even when Graph processes requests out of order:
+of at most 20 requests, one batch at a time. Each HTTP request has a 30-second
+timeout. The Action has 30 seconds per planned batch, up to five minutes total,
+including retries. A caller can cancel earlier.
+
+Batches are not atomic. Results follow input order even when Graph processes
+requests out of order:
 
 ```json
 {

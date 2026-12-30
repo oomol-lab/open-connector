@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ProviderDispatchRequestError } from "../provider-runtime.ts";
 import { microsoftGraphBatch } from "./microsoft-graph-batch.ts";
 
@@ -11,6 +11,80 @@ function run(fetcher: typeof fetch, count = 1, signal?: AbortSignal) {
     (result) => result,
   );
 }
+
+describe("Graph batch deadlines", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function slowGraph(ms: number) {
+    return vi.fn<typeof fetch>(
+      (_url, init) =>
+        new Promise<Response>((resolve, reject) => {
+          const { requests } = JSON.parse(String(init?.body)) as { requests: { id: string }[] };
+          const timer = setTimeout(() => {
+            resolve(Response.json({ responses: requests.map(({ id }) => ({ id, status: 204 })) }));
+          }, ms);
+          const signal = init?.signal;
+          signal?.addEventListener(
+            "abort",
+            () => {
+              clearTimeout(timer);
+              reject(signal.reason);
+            },
+            { once: true },
+          );
+        }),
+    );
+  }
+
+  it("allows 25 sequential envelopes to use more than one request timeout", async () => {
+    const fetcher = slowGraph(2_000);
+    const pending = run(fetcher, 500);
+    await vi.advanceTimersByTimeAsync(50_000);
+    const results = await pending;
+    expect(fetcher).toHaveBeenCalledTimes(25);
+    expect(results.filter((row) => row.status === 204)).toHaveLength(500);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("bounds the whole batch at five minutes and distinguishes in-flight and unsent writes", async () => {
+    const fetcher = slowGraph(24_000);
+    const pending = run(fetcher, 500);
+    await vi.advanceTimersByTimeAsync(300_000);
+    const results = await pending;
+    expect(fetcher).toHaveBeenCalledTimes(13);
+    expect(results[239]?.status).toBe(204);
+    expect(results[240]).toEqual({ code: "UnknownBatchResult" });
+    expect(results[260]).toEqual({ code: "NotAttempted" });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("keeps the per-request timeout and never retries an interrupted write", async () => {
+    const fetcher = slowGraph(31_000);
+    const pending = run(fetcher, 41);
+    await vi.advanceTimersByTimeAsync(30_000);
+    const results = await pending;
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(results[0]).toEqual({ code: "UnknownBatchResult" });
+    expect(results[20]).toEqual({ code: "NotAttempted" });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("propagates caller cancellation in the second envelope without submitting a third", async () => {
+    const controller = new AbortController();
+    const fetcher = slowGraph(2_000);
+    const pending = run(fetcher, 41, controller.signal);
+    await vi.advanceTimersByTimeAsync(2_500);
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ status: 504 });
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
 
 describe("Microsoft Graph JSON batching", () => {
   it("chunks requests and matches out-of-order responses by id", async () => {

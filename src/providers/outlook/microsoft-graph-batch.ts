@@ -6,6 +6,7 @@ import { hasPathTraversalSegment } from "../../core/request.ts";
 import {
   ProviderDispatchRequestError,
   ProviderRequestError,
+  defaultProviderRequestTimeoutMs,
   parseProviderJsonBodyText,
   providerInputError,
   readRetryAfterSeconds,
@@ -30,6 +31,7 @@ interface GraphResult {
 // Graph runs the subrequests concurrently. Submit one envelope at a time to
 // limit pressure on the same mailbox and avoid holding multiple large responses.
 const batchSize = 20;
+const maxBatchTimeoutMs = 5 * 60_000;
 const maxRetries = 2;
 const maxRetrySeconds = 5;
 
@@ -56,7 +58,13 @@ export async function microsoftGraphBatch<T>(
     };
   });
   const label = "Microsoft Graph batch";
-  return runProviderRequest({ label, signal: context.signal }, async (signal) => {
+  // Serial envelopes share a bounded overall deadline, not the 30-second
+  // timeout that still applies independently to each Graph request.
+  const timeoutMs = Math.min(
+    maxBatchTimeoutMs,
+    Math.ceil(requests.length / batchSize) * defaultProviderRequestTimeoutMs,
+  );
+  return runProviderRequest({ label, signal: context.signal, timeoutMs }, async (signal) => {
     const results = requests.map((_, index) => project({ code: "NotAttempted" }, index));
     for (let offset = 0; offset < requests.length; offset += batchSize) {
       let pending = requests.slice(offset, offset + batchSize);
