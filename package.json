@@ -8,6 +8,10 @@
   ],
   "type": "module",
   "imports": {
+    "#oss-client": {
+      "workerd": "./src/providers/aliyun_oss/client.workerd.ts",
+      "default": "ali-oss"
+    },
     "#sftp-transport": {
       "workerd": "./src/providers/sftp/transport.workerd.ts",
       "default": "./src/providers/sftp/transport.node.ts"
@@ -47,7 +51,7 @@
     "@modelcontextprotocol/server": "^2.3.1",
     "@noble/hashes": "^2.4.0",
     "@scalar/hono-api-reference": "^0.12.12",
-    "ali-oss": "^6.23.0",
+    "ali-oss": "6.23.0",
     "busboy": "^1.6.0",
     "fast-xml-builder": "^1.3.1",
     "fast-xml-parser": "^5.11.2",

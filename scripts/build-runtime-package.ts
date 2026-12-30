@@ -36,6 +36,7 @@ await writeFile(
       license: source.license,
       type: "module",
       imports: {
+        "#oss-client": source.imports["#oss-client"].default,
         "#sftp-transport": source.imports["#sftp-transport"].default.replace(/\.ts$/, ".js"),
       },
       exports: {
