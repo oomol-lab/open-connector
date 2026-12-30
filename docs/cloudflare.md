@@ -98,8 +98,8 @@ npm run dev:cloudflare
 ```
 
 `npm run dev:cloudflare` generates the catalog, builds the Web Console, copies catalog assets, and
-runs `wrangler dev --config wrangler.local.jsonc`. The local Worker preview uses the same generated
-provider Action executor registry as the Node runtime.
+runs `wrangler dev --config wrangler.local.jsonc`. The Workers and Node registries are generated
+from the same provider definitions. You can [select a subset](#selecting-providers) for Workers.
 
 Check the local Worker and open the Web Console at `http://localhost:8787`:
 
@@ -145,10 +145,9 @@ npm run deploy:cloudflare
 `npm run deploy:cloudflare` generates the catalog, builds the Web Console, copies catalog assets,
 and runs `wrangler deploy --config wrangler.local.jsonc --minify`. The copied
 `wrangler.local.jsonc` already maps the built Web Console assets to the `ASSETS` binding used by
-the Worker. `--minify` matters on Workers beyond the upload size limit: a heap snapshot of the
-running isolate (taken through the `wrangler dev` inspector) shows the script source retained as one
-string for as long as the isolate lives, so the 13.8 MiB minified script costs about half the
-isolate memory of the 28.7 MiB unminified one, out of the 128 MB each Worker isolate gets.
+the Worker. Keep `--minify` enabled: the isolate retains the script source in memory. To check the
+bundle size without publishing, run `npx wrangler deploy --dry-run --config wrangler.local.jsonc --minify`
+after building the registry and assets.
 
 Use the Worker URL printed by Wrangler to check the deployed runtime, then open the same URL in a
 browser and enter the admin token to access the Web Console:
@@ -245,9 +244,45 @@ cleaned up automatically. Workers KV applies the configured TTL when each file i
 deletes it automatically. KV clamps `OOMOL_CONNECT_TRANSIT_FILE_TTL_SECONDS` to a minimum of 60
 seconds and `OOMOL_CONNECT_TRANSIT_FILE_MAX_BYTES` to a maximum of 25 MiB.
 
+## Provider runtime compatibility
+
+The default Worker includes the same built-in services and Action IDs as Node.js (including
+Docker) and the Bun binary. Keep the compatibility date and flags from
+[`wrangler.example.jsonc`](../wrangler.example.jsonc). No separate protocol relay is required.
+
+| Provider                                                             | Node.js / Bun                | Cloudflare Workers                                                                                                                                                                     |
+| -------------------------------------------------------------------- | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `netease_mail`, `netease_enterprise_mail`, `qq_mail`, `generic_imap` | IMAP and SMTP                | IMAP uses TLS on 993. SMTP uses implicit TLS on 465 (994 for NetEase Enterprise Mail). Generic IMAP requires STARTTLS on any other SMTP port, such as 587.                             |
+| `bilibili`                                                           | Signed API and video uploads | The same signing and upload flow. Videos over 100 MiB are sent to Bilibili in 10 MiB parts.                                                                                            |
+| `weixin_bot`                                                         | iLink messaging and media    | The same messaging and media Actions. Pair locally with `node examples/weixin-bot-login.ts`, then configure the resulting bot token and account ID in the Worker.                      |
+| `sftp`                                                               | `ssh2-sftp-client`           | A Workers-compatible SSH client connects directly to a public SFTP server. Both transports check the server fingerprint and use exclusive file creation unless overwrite is requested. |
+| `aliyun_oss`                                                         | Node.js OSS SDK              | Uses the same SDK's signing and XML handling without the browser bundle's dependency on `window`.                                                                                      |
+
+[Outbound TCP restrictions](https://developers.cloudflare.com/workers/runtime-apis/tcp-sockets/#considerations)
+apply to mail and SFTP. Workers block port 25 by default and cannot connect directly to private
+or Cloudflare IP addresses. A server may also refuse connections from Cloudflare egress IPs.
+Use a publicly trusted certificate for mail. Enabling `OOMOL_CONNECT_ALLOW_PRIVATE_NETWORK`
+does not make a private host reachable from the Worker.
+
+For `generic_imap`, the connector pins the validated IP address and passes the original hostname
+to `node:tls` for certificate verification. Some Workers runtimes may reject the underlying
+[`startTls` hostname option](https://developers.cloudflare.com/workers/runtime-apis/tcp-sockets/#socketoptions).
+Test the connection on your target deployment. If the runtime rejects the upgrade, the connector
+fails closed; use Node.js for that mailbox.
+
+Use R2 for large files. Streaming reduces buffering but does not override the configured transit
+limit, the incoming HTTP request limit or the [Worker's CPU, memory and subrequest limits](https://developers.cloudflare.com/workers/platform/limits/).
+The [temporary filesystem](https://developers.cloudflare.com/workers/runtime-apis/nodejs/fs/) used
+for mail attachments counts against memory. Allow enough CPU for SSH and media processing.
+
+To check a build locally, run `npm test -- src/server/worker-providers.test.ts` and
+`npm run test:probe -- src/server/worker-providers.probe.ts` with OpenSSL available. The probe
+loads the selected executor modules in workerd and checks their Action IDs against the catalog.
+It uses local mail and SSH servers and simulated HTTP responses, not live provider accounts.
+
 ## Selecting providers
 
-By default the Worker bundles every Workers-capable provider. esbuild bundles each provider the registry can import,
+By default the Worker bundles every built-in provider. esbuild bundles each provider the registry can import,
 so a deployment that needs only a few providers still ships all of them: a larger script, a source map that can exceed
 Cloudflare's upload limit, and slower cold starts. Set `OPENCONNECTOR_PROVIDERS` to a comma-separated list of provider
 ids to build only those:
@@ -275,12 +310,6 @@ An id that is not a bundled provider fails the build, naming each unknown id and
 Error: OPENCONNECTOR_PROVIDERS lists unknown providers: hubsopt (did you mean hubspot?)
 ```
 
-A Node-only provider, which cannot run on Workers, fails the build the same way:
-
-```text
-Error: OPENCONNECTOR_PROVIDERS lists Node-only providers that cannot run on Cloudflare Workers: sftp
-```
-
 ## Custom providers
 
 The Worker can register the same `customProviders` entries as the
@@ -295,8 +324,10 @@ export default createCloudflareWorker({ customProviders: [customCrm] });
 ```
 
 Point `main` in `wrangler.local.jsonc` at that file. `createCloudflareWorker()` with no options is the stock Worker.
-Provider modules on Workers must not import Node built-ins. `createCloudflareWorker` throws when a definition is
-invalid or its `service` id is bundled, including the Node-only providers, or repeated.
+Use Web APIs or [supported Node.js APIs](https://developers.cloudflare.com/workers/runtime-apis/nodejs/).
+Avoid native add-ons, browser-only globals and import-only stubs. `createCloudflareWorker` throws when a
+definition is invalid or its `service` id is repeated or reserved by a built-in provider, even one excluded
+from the Worker build.
 
 ## Response Compression
 
