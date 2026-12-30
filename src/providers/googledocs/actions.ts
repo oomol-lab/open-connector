@@ -445,7 +445,9 @@ const actions: GoogledocsActionSource[] = [
     "search_documents",
     "Search Google Docs files with Google Drive filters.",
     input({
-      query: str("A Google Drive query string or full-text search string."),
+      query: str(
+        "Use a Google Drive query expression. For an exact phrase, use fullText contains '\"hello world\"'. See https://developers.google.com/workspace/drive/api/guides/search-files",
+      ),
       order_by: str("A comma-separated list of fields to sort results by."),
       page_token: str("A page token from a previous search response."),
       max_results: s.integer({ minimum: 1, maximum: 100, description: "The maximum number of files to return." }),

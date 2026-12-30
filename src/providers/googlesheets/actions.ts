@@ -196,11 +196,13 @@ const actions: GooglesheetsActionSource[] = [
     description: "Search Google Sheets files in Drive with spreadsheet-only filters and normalized summary output.",
     requiredScopes: googlesheetsReadScopes,
     inputSchema: input({
-      query: s.string({ description: "Search text or a Drive query expression." }),
+      query: s.string({
+        description:
+          "Use a Google Drive query expression. To search by file name, use name contains 'Budget'. See https://developers.google.com/workspace/drive/api/guides/search-files",
+      }),
       orderBy: s.string({ description: "Drive orderBy expression." }),
       pageToken: s.string({ minLength: 1, description: "Pagination token." }),
       maxResults: s.integer({ minimum: 1, maximum: 1000, description: "Maximum files to return." }),
-      searchType: s.stringEnum(["name", "content", "both"], { description: "Where to search for the query text." }),
       starredOnly: s.boolean({ description: "Only return starred spreadsheets." }),
       createdAfter: s.string({ description: "Only return files created after this time." }),
       modifiedAfter: s.string({ description: "Only return files modified after this time." }),
