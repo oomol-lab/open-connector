@@ -149,6 +149,11 @@ const listFoldersOutput = s.object(
   },
   { required: ["mailFolders", "nextLink"], description: "Outlook mail folder list response." },
 );
+const attachments = s.array(
+  "Transit files to include in this request (under 3 MiB combined; the encoded request must fit 4 MiB). Use add_attachment on a draft for larger files.",
+  s.transitFile(),
+  { minItems: 1, maxItems: 20 },
+);
 const responseFields = {
   messageId,
   comment: s.string("Comment to prepend to the original message. Do not combine with body."),
@@ -331,7 +336,7 @@ const actions: OutlookActionSource[] = [
     "Create a new Outlook draft message with subject, body, recipients, and other writable message properties.",
     outlookWriteScopes,
     [outlookProviderScopes.mailReadWrite],
-    input(messageWriteFields, ["subject", "body"]),
+    input({ ...messageWriteFields, attachments }, ["subject", "body"]),
     outlookMessage,
   ),
   action(
@@ -361,6 +366,7 @@ const actions: OutlookActionSource[] = [
     input(
       {
         ...messageWriteFields,
+        attachments,
         saveToSentItems: s.boolean({ description: "Whether to save the sent message in Sent Items." }),
       },
       ["subject", "body"],
@@ -420,6 +426,29 @@ const actions: OutlookActionSource[] = [
     [outlookProviderScopes.mailReadWrite],
     forwardInput,
     outlookMessage,
+  ),
+  action(
+    "add_attachment",
+    "write",
+    "Attach a transit file smaller than 3 MiB to an existing Outlook draft. Does not send the draft.",
+    outlookWriteScopes,
+    [outlookProviderScopes.mailReadWrite],
+    input({ messageId, file: s.transitFile() }, ["messageId", "file"]),
+    s.requiredObject("Attachment added to the draft.", {
+      messageId,
+      attachmentId,
+      name: s.string("Attachment filename."),
+      sizeBytes: s.nonNegativeInteger("File size in bytes."),
+    }),
+  ),
+  action(
+    "delete_attachment",
+    "destructive",
+    "Remove one attachment from an Outlook message by ID.",
+    outlookWriteScopes,
+    [outlookProviderScopes.mailReadWrite],
+    input({ messageId, attachmentId }, ["messageId", "attachmentId"]),
+    success,
   ),
   action(
     "get_mailbox_settings",

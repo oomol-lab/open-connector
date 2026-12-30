@@ -16,6 +16,7 @@ import {
   requiredInputString,
   ProviderRequestError,
 } from "../provider-runtime.ts";
+import { addAttachment, deleteAttachment, withMessageAttachments } from "./attachment-upload.ts";
 import { microsoftGraphJson, microsoftGraphRequest } from "./microsoft-graph.ts";
 import { outlookMessageReceived } from "./trigger-on-message-received.ts";
 
@@ -100,6 +101,8 @@ const outlookActionHandlers: ProviderActionHandlers<"outlook", OutlookActionHand
   create_reply_draft: (input, deps) => respondToMessage("createReply", input, deps),
   create_reply_all_draft: (input, deps) => respondToMessage("createReplyAll", input, deps),
   create_forward_draft: (input, deps) => respondToMessage("createForward", input, deps),
+  add_attachment: addAttachment,
+  delete_attachment: deleteAttachment,
   get_mailbox_settings(_input, deps) {
     return getMailboxSettings(deps);
   },
@@ -352,15 +355,10 @@ async function moveMessage(
   );
 }
 
-async function createDraft(input: Record<string, unknown>, { accessToken, fetcher }: OutlookRuntimeDeps) {
-  return outlookJsonRequest("me/messages", {
-    accessToken,
-    fetcher,
-    body: buildMessageWritePayload(input, {
-      requireSubject: true,
-      requireBody: true,
-    }),
-  });
+async function createDraft(input: Record<string, unknown>, context: OutlookRuntimeDeps) {
+  const message = buildMessageWritePayload(input, { requireSubject: true, requireBody: true });
+  const body = await withMessageAttachments(message, input.attachments, context);
+  return outlookJsonRequest("me/messages", { ...context, body });
 }
 
 async function updateDraft(input: Record<string, unknown>, { accessToken, fetcher }: OutlookRuntimeDeps) {
@@ -385,18 +383,15 @@ async function sendDraft(input: Record<string, unknown>, { accessToken, fetcher 
   return { success: true };
 }
 
-async function sendEmail(input: Record<string, unknown>, { accessToken, fetcher }: OutlookRuntimeDeps) {
+async function sendEmail(input: Record<string, unknown>, context: OutlookRuntimeDeps) {
+  const message = buildMessageWritePayload(input, { requireSubject: true, requireBody: true });
   const body = compactObject({
-    message: buildMessageWritePayload(input, {
-      requireSubject: true,
-      requireBody: true,
-    }),
+    message: await withMessageAttachments(message, input.attachments, context),
     saveToSentItems: input.saveToSentItems === false ? false : undefined,
   });
 
   await outlookRequest("me/sendMail", {
-    accessToken,
-    fetcher,
+    ...context,
     method: "POST",
     body,
   });
