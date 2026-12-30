@@ -61,7 +61,7 @@ import {
 } from "./message.ts";
 import { readGmailAttachments } from "./mime-attachments.ts";
 import { decodeMimeSubject, encodeMimeMessage, readMimeReplyHeaders, updateMimeMessage } from "./mime.ts";
-import { getRawMessage } from "./raw-message.ts";
+import { forwardMessage, getRawMessage } from "./raw-message.ts";
 import { gmailOAuthScopes } from "./scopes.ts";
 import { revokeAccessToken } from "./shared/revocation.ts";
 import { gmailMessageReceived } from "./trigger-on-message-received.ts";
@@ -166,6 +166,12 @@ export const gmailActionHandlers: ProviderActionHandlers<typeof service, ActionH
   },
   send_email(input, context) {
     return sendEmail(input, context);
+  },
+  forward_email(input, context) {
+    return forwardMessage(input, context, "send");
+  },
+  create_forward_draft(input, context) {
+    return forwardMessage(input, context, "draft");
   },
   reply_email(input, context) {
     return replyToMessage(input, context);

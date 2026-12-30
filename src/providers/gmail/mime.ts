@@ -123,6 +123,70 @@ export function encodeMimeMessage(input: MimeMessageInput): string {
   return encodeRaw([...headers, "MIME-Version: 1.0", content].join("\r\n"));
 }
 
+const visibleForwardHeaders = new Set([
+  "from",
+  "to",
+  "cc",
+  "date",
+  "subject",
+  "mime-version",
+  "content-type",
+  "content-transfer-encoding",
+  "content-disposition",
+  "content-id",
+  "content-language",
+  "content-description",
+]);
+
+/**
+ * Forward as an attached email. Only rebuild the source's outer header block:
+ * omit Bcc and delivery metadata, but keep the original body, nested MIME
+ * boundaries, binary attachments and inline references byte-for-byte.
+ */
+export function createForwardMime(source: Uint8Array<ArrayBuffer>, input: MimeMessageInput): Blob {
+  const headerBlock = Buffer.from(source.buffer, source.byteOffset, Math.min(source.byteLength, 256 * 1024)).toString(
+    "latin1",
+  );
+  const separator = /\r?\n\r?\n/.exec(headerBlock);
+  if (!separator) throw providerResponseError("Gmail forward source lacks a header separator within 256 KiB.");
+  const offset = separator.index + separator[0].length;
+  const original = parseEntity(headerBlock.slice(0, offset));
+  const headers = original.headers.filter((header) => visibleForwardHeaders.has(header.name.toLowerCase()));
+  if (!headers.some((header) => /^(from|date|subject)$/i.test(header.name)))
+    throw providerResponseError("Gmail forward source has no From, Date or Subject header.");
+  const subject =
+    input.subject ??
+    "Fwd: " + decodeMimeSubject(Buffer.from(headerValue(original, "Subject"), "latin1").toString("utf8"));
+  const body = encodeBody(input.body ?? "", input.isHtml === true);
+  const attachedHeaders = renderHeaders(headers, "\r\n");
+  let boundary: string;
+  const sourceBody = Buffer.from(source.buffer, source.byteOffset + offset, source.byteLength - offset);
+  do {
+    boundary = "oomol_" + crypto.randomUUID();
+  } while (sourceBody.includes(boundary) || attachedHeaders.includes(boundary));
+  // RFC 2046 forbids base64 transfer encoding for a message/rfc822 part.
+  const prefix = [
+    ...messageHeaders({ to: input.to, cc: input.cc, bcc: input.bcc, subject }),
+    "MIME-Version: 1.0",
+    `Content-Type: multipart/mixed; boundary="${boundary}"`,
+    "Content-Transfer-Encoding: 8bit",
+    "",
+    "--" + boundary,
+    body,
+    "--" + boundary,
+    "Content-Type: message/rfc822",
+    "Content-Transfer-Encoding: 8bit",
+    'Content-Disposition: attachment; filename="forwarded.eml"',
+    "",
+    attachedHeaders,
+    "",
+    "",
+  ].join("\r\n");
+  const suffix = `\r\n--${boundary}--\r\n`;
+  if (prefix.length + sourceBody.length + suffix.length > gmailMaxMimeBytes) throw tooLarge("Gmail MIME message");
+  return new Blob([Buffer.from(prefix, "latin1"), source.subarray(offset), suffix], { type: "message/rfc822" });
+}
+
 /**
  * Patch headers without touching the original MIME body. Explicit content edits
  * support ordinary mixed/related/alternative mail and keep opaque file parts.

@@ -328,6 +328,20 @@ const downloadedFile = s.object(
   },
 );
 
+const forwardRecipient = s.email("One explicit recipient email address.", { minLength: 1 });
+const forwardRecipients = s.union([forwardRecipient, s.array(forwardRecipient, { minItems: 1 })], {
+  description: "One email address or a list of addresses.",
+});
+const forwardFields = {
+  messageId,
+  to: forwardRecipients,
+  cc: forwardRecipients,
+  bcc: forwardRecipients,
+  subject: s.string("New subject. Defaults to Fwd: and the original subject."),
+  body: s.string("Optional cover note for the forwarded message."),
+  isHtml: s.boolean("Whether the cover note is HTML."),
+};
+
 export const gmailActions: ActionDefinition[] = [
   action({
     name: "get_raw_message",
@@ -484,6 +498,27 @@ export const gmailActions: ActionDefinition[] = [
     requiredScopes: gmailSendScopes,
     properties: recipientFields(),
     outputSchema: s.object({ messageId, threadId }, { required: ["messageId"], description: "Sent message result." }),
+  }),
+  action({
+    name: "forward_email",
+    operationType: "write",
+    description: `Send a new Gmail message to explicit recipients with the original email (up to ${gmailMaxAttachmentBytes} bytes), visible headers and all its attachments enclosed as an .eml file. Does not reply to the original thread.`,
+    requiredScopes: [...gmailReadScopes, ...gmailSendScopes],
+    properties: forwardFields,
+    required: ["messageId", "to"],
+    outputSchema: s.object({ messageId, threadId }, { required: ["messageId"], description: "Sent forward." }),
+  }),
+  action({
+    name: "create_forward_draft",
+    operationType: "write",
+    description: `Draft a new Gmail message to explicit recipients with the original email (up to ${gmailMaxAttachmentBytes} bytes), visible headers and all its attachments enclosed as an .eml file. Does not send it.`,
+    requiredScopes: [...gmailReadScopes, ...gmailComposeScopes],
+    properties: forwardFields,
+    required: ["messageId", "to"],
+    outputSchema: s.object(
+      { draftId, messageId, threadId },
+      { required: ["draftId"], description: "Forward draft for review or send_draft." },
+    ),
   }),
   action({
     name: "reply_email",
