@@ -693,6 +693,7 @@ async function replaceAllText(input: Record<string, unknown>, accessToken: strin
 }
 
 async function searchDocuments(input: Record<string, unknown>, accessToken: string, fetcher: typeof fetch) {
+  const query = optionalString(input.query);
   const queryParts = [
     "mimeType='application/vnd.google-apps.document'",
     (optionalBoolean(input.include_trashed) ?? false) ? undefined : "trashed=false",
@@ -700,7 +701,7 @@ async function searchDocuments(input: Record<string, unknown>, accessToken: stri
     optionalBoolean(input.shared_with_me) ? "sharedWithMe=true" : undefined,
     optionalString(input.created_after) ? `createdTime > '${String(input.created_after)}'` : undefined,
     optionalString(input.modified_after) ? `modifiedTime > '${String(input.modified_after)}'` : undefined,
-    optionalString(input.query) ? buildDriveSearchQuery(String(input.query)) : undefined,
+    query ? `(${query})` : undefined,
   ].filter((value): value is string => Boolean(value));
 
   const payload = await googleJsonRequest<Record<string, unknown>>(`${driveApiBaseUrl}/files`, {
@@ -1079,14 +1080,6 @@ function extractIdFromGoogleUrl(value: string, pattern: RegExp) {
   } catch {
     return undefined;
   }
-}
-
-function buildDriveSearchQuery(query: string) {
-  if (/[=<>]/.test(query) || /\b(and|or|not)\b/i.test(query)) {
-    return query;
-  }
-  const escaped = query.replace(/'/g, "\\'");
-  return `fullText contains '${escaped}'`;
 }
 
 function normalizePdfFilename(filename: string | undefined, fileId: string) {

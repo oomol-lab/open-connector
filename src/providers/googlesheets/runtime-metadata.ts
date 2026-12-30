@@ -24,33 +24,6 @@ import {
 const driveApiBaseUrl = "https://www.googleapis.com/drive/v3";
 const sheetsApiBaseUrl = "https://sheets.googleapis.com/v4";
 const spreadsheetMimeType = "application/vnd.google-apps.spreadsheet";
-const driveQueryFieldNames = [
-  "mimeType",
-  "name",
-  "fullText",
-  "modifiedTime",
-  "createdTime",
-  "viewedByMeTime",
-  "trashed",
-  "starred",
-  "sharedWithMe",
-  "visibility",
-  "parents",
-  "owners",
-  "writers",
-  "readers",
-  "appProperties",
-  "properties",
-  "shortcutDetails.targetId",
-] as const;
-const driveQueryFieldPattern = driveQueryFieldNames.map((field) => field.replace(/\./g, "\\.")).join("|");
-const driveBinaryClausePattern = new RegExp(
-  `\\b(?:${driveQueryFieldPattern})\\b\\s*(?:=|!=|<=|>=|<|>)\\s*(?:'[^']*'|"[^"]*"|[^\\s)]+)`,
-  "i",
-);
-const driveContainsClausePattern = new RegExp(`\\b(?:${driveQueryFieldPattern})\\b\\s+contains\\s+'[^']*'`, "i");
-const driveHasClausePattern = /\b(?:appProperties|properties)\b\s+has\s+\{/i;
-const driveInClausePattern = /(?:'[^']*'|"[^"]*"|[A-Za-z0-9_.-]+)\s+in\s+\b(?:parents|owners|writers|readers)\b/i;
 const spreadsheetSummaryFields = [
   "id",
   "name",
@@ -79,6 +52,7 @@ export async function searchSpreadsheets(
   accessToken: string,
   fetcher: typeof fetch,
 ): Promise<unknown> {
+  const query = optionalString(input.query);
   const queryParts = [
     `mimeType='${spreadsheetMimeType}'`,
     optionalBoolean(input.includeTrashed) === true ? undefined : "trashed=false",
@@ -86,9 +60,7 @@ export async function searchSpreadsheets(
     optionalBoolean(input.sharedWithMe) ? "sharedWithMe=true" : undefined,
     optionalString(input.createdAfter) ? `createdTime > '${String(input.createdAfter)}'` : undefined,
     optionalString(input.modifiedAfter) ? `modifiedTime > '${String(input.modifiedAfter)}'` : undefined,
-    optionalString(input.query)
-      ? buildSpreadsheetSearchQuery(String(input.query), pickOptionalString(input, "searchType") ?? "name")
-      : undefined,
+    query ? `(${query})` : undefined,
   ].filter((value): value is string => Boolean(value));
   const includeSharedDrives = optionalBoolean(input.includeSharedDrives) ?? true;
   const maxResults = resolveMaxResults(input);
@@ -337,35 +309,6 @@ function buildSpreadsheetInfoFields(includeGridData: boolean) {
     "namedRanges",
     "developerMetadata",
   ].join(",");
-}
-
-function buildSpreadsheetSearchQuery(query: string, searchType: string) {
-  const trimmed = query.trim();
-  if (isDriveQueryExpression(trimmed)) {
-    return wrapDriveQuery(trimmed);
-  }
-
-  const escaped = trimmed.replace(/'/g, "\\'");
-  if (searchType === "content") {
-    return `fullText contains '${escaped}'`;
-  }
-  if (searchType === "both") {
-    return `(name contains '${escaped}' or fullText contains '${escaped}')`;
-  }
-  return `name contains '${escaped}'`;
-}
-
-function isDriveQueryExpression(query: string) {
-  return (
-    driveBinaryClausePattern.test(query) ||
-    driveContainsClausePattern.test(query) ||
-    driveHasClausePattern.test(query) ||
-    driveInClausePattern.test(query)
-  );
-}
-
-function wrapDriveQuery(query: string) {
-  return query.startsWith("(") && query.endsWith(")") ? query : `(${query})`;
 }
 
 function resolveMaxResults(input: Record<string, unknown>) {
