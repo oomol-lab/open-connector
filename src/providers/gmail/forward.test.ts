@@ -147,6 +147,25 @@ describe("Gmail forwarding as an attached message", () => {
     expect(message.attachments[0]!.content.toString()).toContain("Hello");
   });
 
+  it("accepts legal extension field names without preserving private headers or their continuations", async () => {
+    const text = [
+      "X-Route/[1]@source: internal metadata",
+      " private continuation",
+      "Subject: Hello\tworld",
+      "X-Route/[1]@source: other metadata",
+      "Bcc: hidden@example.com",
+      "",
+      "Body",
+    ].join("\r\n");
+    const test = fixture(Response.json({ id: "draft" }), original(text));
+    await gmailActionHandlers.create_forward_draft(input, test);
+    const message = await simpleParser(
+      Buffer.from(await new Response(test.fetcher.mock.calls[1]![1]?.body).arrayBuffer()),
+    );
+    expect(message.subject).toBe("Fwd: Hello world");
+    expect(message.attachments[0]!.content.toString()).toBe("Subject: Hello\tworld\r\n\r\nBody");
+  });
+
   it.each([
     { to: undefined },
     { to: [] },
@@ -168,11 +187,43 @@ describe("Gmail forwarding as an attached message", () => {
     { text: "Subject: No separator" },
     { text: "Subject: " + "a".repeat(256 * 1024) + "\r\n\r\nBody" },
     { text: "Bcc: undisclosed@example.com\r\n\r\nNo visible mail headers" },
-    { text: "Subject: =?utf-8?Q?Hi=0ABcc:_other@example.com?=\r\n\r\nHello" },
-    { text: source, subject: "Hi\r\nBcc: other@example.com" },
-  ])("never uploads a mismatched, malformed or header-injecting message %#", async ({ text, id, subject }) => {
+  ])("never uploads a mismatched or malformed message %#", async ({ text, id }) => {
     const test = fixture(Response.json({ id: "unexpected" }), original(text, id));
-    await expect(gmailActionHandlers.forward_email({ ...input, subject }, test)).rejects.toThrow();
+    await expect(gmailActionHandlers.forward_email(input, test)).rejects.toMatchObject({ status: 502 });
+    expect(test.fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    "Subject: First\r\nSuBjEcT: Second",
+    "Subject: Hello\r\nContent-Type: text/plain\r\nContent-Type: text/html",
+    "Subject: =?utf-8?Q?Hi=0ABcc:_other@example.com?=",
+    "Subject: Hi\x00hidden",
+    "Subject: Hi\r\n folded\rBcc: hidden@example.com",
+    "Subject: Hi\r\nBcc : hidden@example.com",
+    " No previous header\r\nSubject: Hi",
+  ])("rejects ambiguous or invalid upstream headers as a forward source error %#", async (headers) => {
+    const test = fixture(Response.json({ id: "unexpected" }), original(headers + "\r\n\r\nHello"));
+    await expect(gmailActionHandlers.forward_email(input, test)).rejects.toMatchObject({
+      status: 502,
+      message: expect.stringMatching(/^Gmail forward source/),
+    });
+    expect(test.fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not let a subject override bypass ambiguous source validation", async () => {
+    const test = fixture(Response.json({ id: "unexpected" }), original("Subject: A\r\nSubject: B\r\n\r\nBody"));
+    await expect(
+      gmailActionHandlers.create_forward_draft({ ...input, subject: "Override" }, test),
+    ).rejects.toMatchObject({
+      status: 502,
+    });
+    expect(test.fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it("still rejects an invalid caller-supplied subject as input", async () => {
+    const test = fixture(Response.json({ id: "unexpected" }));
+    const subject = "Hi\r\nBcc: other@example.com";
+    await expect(gmailActionHandlers.forward_email({ ...input, subject }, test)).rejects.toMatchObject({ status: 400 });
     expect(test.fetcher).toHaveBeenCalledTimes(1);
   });
 

@@ -150,15 +150,23 @@ export function createForwardMime(source: Uint8Array<ArrayBuffer>, input: MimeMe
   const separator = /\r?\n\r?\n/.exec(headerBlock);
   if (!separator) throw providerResponseError("Gmail forward source lacks a header separator within 256 KiB.");
   const offset = separator.index + separator[0].length;
-  const original = parseEntity(headerBlock.slice(0, offset));
-  const headers = original.headers.filter((header) => visibleForwardHeaders.has(header.name.toLowerCase()));
-  if (!headers.some((header) => /^(from|date|subject)$/i.test(header.name)))
+  const original = parseEntity(headerBlock.slice(0, offset), "Gmail forward source");
+  const headers = new Map<string, MimeHeader>();
+  for (const header of original.headers) {
+    const name = header.name.toLowerCase();
+    if (!visibleForwardHeaders.has(name)) continue;
+    if (headers.has(name))
+      throw providerResponseError("Gmail forward source has duplicate " + header.name + " headers.");
+    headers.set(name, header);
+  }
+  if (!headers.has("from") && !headers.has("date") && !headers.has("subject"))
     throw providerResponseError("Gmail forward source has no From, Date or Subject header.");
-  const subject =
-    input.subject ??
-    "Fwd: " + decodeMimeSubject(Buffer.from(headerValue(original, "Subject"), "latin1").toString("utf8"));
+  const sourceSubject = decodeMimeSubject(Buffer.from(headers.get("subject")?.value ?? "", "latin1").toString("utf8"));
+  if (hasInvalidHeaderControls(sourceSubject, true))
+    throw providerResponseError("Gmail forward source has control characters in its decoded subject.");
+  const subject = input.subject ?? "Fwd: " + sourceSubject.replace(/\t/g, " ");
   const body = encodeBody(input.body ?? "", input.isHtml === true);
-  const attachedHeaders = renderHeaders(headers, "\r\n");
+  const attachedHeaders = renderHeaders([...headers.values()], "\r\n");
   let boundary: string;
   const sourceBody = Buffer.from(source.buffer, source.byteOffset + offset, source.byteLength - offset);
   do {
@@ -232,11 +240,16 @@ export function updateMimeMessage(original: string, patch: MimeMessagePatch): st
 /** Reject header delimiters before encoding can conceal them in an encoded word. */
 function assertMimeHeaderValue(value: string, field: string): void {
   const allowsTab = field === "subject" || field === "In-Reply-To" || field === "References";
+  if (hasInvalidHeaderControls(value, allowsTab))
+    throw providerInputError(`${field} must not contain control characters`);
+}
+
+function hasInvalidHeaderControls(value: string, allowsTab: boolean): boolean {
   for (const char of value) {
     const code = char.charCodeAt(0);
-    if ((code <= 0x1f && !(code === 0x09 && allowsTab)) || code === 0x7f)
-      throw providerInputError(`${field} must not contain control characters`);
+    if ((code <= 0x1f && !(code === 0x09 && allowsTab)) || code === 0x7f) return true;
   }
+  return false;
 }
 
 function messageHeaders(input: MimeMessagePatch): string[] {
@@ -461,26 +474,29 @@ function isAttachmentEntity(entity: MimeEntity, isRelatedRoot = false): boolean 
   );
 }
 
-function parseEntity(raw: string): MimeEntity {
+function parseEntity(raw: string, source = "Gmail raw draft"): MimeEntity {
   let separator = /\r\n\r\n|\n\n/.exec(raw);
   if (raw.startsWith("\r\n") || raw.startsWith("\n")) separator = /^(?:\r\n|\n)/.exec(raw);
   // The CRLF introducing a multipart boundary may also finish an empty part's separator.
   if (!separator) separator = /(?:\r\n|\n)$/.exec(raw);
-  if (!separator) throw providerResponseError("Gmail raw draft has no MIME header separator");
+  if (!separator) throw providerResponseError(source + " has no MIME header separator");
   const newline = separator[0].startsWith("\r") ? "\r\n" : "\n";
   const headerText = raw.slice(0, separator.index);
   const headers: MimeHeader[] = [];
   if (headerText) {
     for (const line of headerText.split(/\r?\n/)) {
+      if (hasInvalidHeaderControls(line, true)) throw providerResponseError(source + " has an invalid MIME header");
       if (/^[ \t]/.test(line)) {
         const previous = headers.at(-1);
-        if (!previous) throw providerResponseError("Gmail raw draft has an invalid folded header");
+        if (!previous) throw providerResponseError(source + " has an invalid folded header");
         previous.raw += newline + line;
         previous.value += " " + line.trim();
         continue;
       }
-      const match = /^([!#$%&'*+.^_`|~a-z0-9-]+):[ \t]*(.*)$/i.exec(line);
-      if (!match) throw providerResponseError("Gmail raw draft has an invalid MIME header");
+      // RFC 5322 section 3.6.8: field names allow all printable ASCII except
+      // space and colon, including punctuation outside the HTTP token grammar.
+      const match = /^([\x21-\x39\x3b-\x7e]+):[ \t]*(.*)$/.exec(line);
+      if (!match) throw providerResponseError(source + " has an invalid MIME header");
       headers.push({ name: match[1]!, value: match[2]!, raw: line });
     }
   }
