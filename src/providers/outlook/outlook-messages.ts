@@ -21,7 +21,7 @@ const summaryFields = [
   "flag",
 ];
 
-function messagePatch(input: Record<string, unknown>): Record<string, unknown> {
+export function messagePatch(input: Record<string, unknown>): Record<string, unknown> {
   const patch = compactObject({
     isRead: input.isRead,
     categories: input.categories,

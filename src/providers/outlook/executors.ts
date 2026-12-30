@@ -17,7 +17,7 @@ import {
   ProviderRequestError,
 } from "../provider-runtime.ts";
 import { microsoftGraphJson, microsoftGraphRequest } from "./microsoft-graph.ts";
-import { batchMessages } from "./outlook-messages.ts";
+import { batchMessages, messagePatch } from "./outlook-messages.ts";
 import { outlookMessageReceived } from "./trigger-on-message-received.ts";
 
 const outlookGraphBaseUrl = "https://graph.microsoft.com/v1.0";
@@ -39,7 +39,7 @@ interface OutlookRequestInput {
   signal?: AbortSignal;
   method?: string;
   query?: Record<string, string | undefined>;
-  absoluteUrlPolicy?: "mailFolders" | "messages";
+  absoluteUrlPolicy?: "mailFolders" | "messages" | "search";
   headers?: Record<string, string>;
   body?: unknown;
 }
@@ -59,6 +59,20 @@ const outlookActionHandlers: ProviderActionHandlers<"outlook", OutlookActionHand
   batch_archive_messages: (input, deps) => batchMessages(input, deps, "POST", "archive"),
   batch_update_messages: (input, deps) => batchMessages(input, deps, "PATCH"),
   batch_delete_messages: (input, deps) => batchMessages(input, deps, "DELETE"),
+  search_messages: (input, deps) => listMessages(input, deps, true),
+  update_message(input, deps) {
+    return outlookJsonRequest(
+      "me/messages/" + encodeNonDotPathSegment(requiredInputString(input.messageId, "messageId")),
+      {
+        ...deps,
+        method: "PATCH",
+        body: messagePatch(input),
+      },
+    );
+  },
+  copy_message(input, deps) {
+    return transferMessage(input, requiredInputString(input.destinationId, "destinationId"), deps, "copy");
+  },
   list_messages(input, deps) {
     return listMessages(input, deps);
   },
@@ -66,10 +80,10 @@ const outlookActionHandlers: ProviderActionHandlers<"outlook", OutlookActionHand
     return getMessage(input, deps);
   },
   move_message(input, deps) {
-    return moveMessage(input, requiredInputString(input.destinationId, "destinationId"), deps);
+    return transferMessage(input, requiredInputString(input.destinationId, "destinationId"), deps, "move");
   },
   archive_message(input, deps) {
-    return moveMessage(input, "archive", deps);
+    return transferMessage(input, "archive", deps, "move");
   },
   async delete_message(input, { accessToken, fetcher, signal }) {
     await outlookRequest(`me/messages/${encodeURIComponent(requiredInputString(input.messageId, "messageId"))}`, {
@@ -164,13 +178,13 @@ function graphRequestOptions(input: OutlookRequestInput) {
     allowNextLink:
       input.absoluteUrlPolicy === "mailFolders"
         ? isAllowedOutlookMailFolderNextLinkPath
-        : isAllowedOutlookMessageNextLinkPath,
+        : (path: string) => isAllowedOutlookMessageNextLinkPath(path, input.absoluteUrlPolicy !== "search"),
     refineErrorMessage: refineOutlookErrorMessage,
     label: "Outlook",
   };
 }
 
-function isAllowedOutlookMessageNextLinkPath(pathname: string) {
+function isAllowedOutlookMessageNextLinkPath(pathname: string, allowDelta: boolean) {
   const normalizedPath = trimTrailingSlash(pathname);
   const segments = normalizedPath.split("/").filter(Boolean);
 
@@ -178,7 +192,7 @@ function isAllowedOutlookMessageNextLinkPath(pathname: string) {
   // @odata.deltaLink) end in a trailing `delta` segment on the two
   // folder-scoped message-collection shapes. Graph tracks message changes per
   // folder, so `/v1.0/me/messages/delta` is not admitted.
-  if (segments.length > 4 && segments[segments.length - 1] === "delta") {
+  if (allowDelta && segments.length > 4 && segments[segments.length - 1] === "delta") {
     segments.pop();
   }
 
@@ -265,7 +279,11 @@ async function listMailFolders(input: Record<string, unknown>, { accessToken, fe
   };
 }
 
-async function listMessages(input: Record<string, unknown>, { accessToken, fetcher }: OutlookRuntimeDeps) {
+async function listMessages(
+  input: Record<string, unknown>,
+  { accessToken, fetcher, signal }: OutlookRuntimeDeps,
+  search = false,
+) {
   // A nextLink continues the current page sequence; a deltaLink starts the
   // next delta round. Both are opaque Graph URLs checked by the allowlist.
   const followUpLink =
@@ -276,7 +294,7 @@ async function listMessages(input: Record<string, unknown>, { accessToken, fetch
         : undefined;
   const folderPath =
     typeof input.mailFolderId === "string"
-      ? `me/mailFolders/${encodeURIComponent(input.mailFolderId)}/messages`
+      ? `me/mailFolders/${encodeNonDotPathSegment(input.mailFolderId)}/messages`
       : undefined;
   // Graph tracks message changes per folder: there is no mailbox-wide
   // messages/delta, so a delta listing needs a folder.
@@ -291,6 +309,7 @@ async function listMessages(input: Record<string, unknown>, { accessToken, fetch
       : compactObject({
           $top: typeof input.top === "number" ? String(input.top) : undefined,
           $filter: typeof input.filter === "string" ? input.filter : undefined,
+          $search: search ? JSON.stringify(requiredInputString(input.query, "query")) : undefined,
           $orderby: typeof input.orderby === "string" ? input.orderby : undefined,
           $select: Array.isArray(input.select) ? input.select.join(",") : undefined,
         });
@@ -308,6 +327,8 @@ async function listMessages(input: Record<string, unknown>, { accessToken, fetch
   }>(pathOrUrl, {
     accessToken,
     fetcher,
+    signal,
+    absoluteUrlPolicy: search ? "search" : "messages",
     query,
     headers,
   });
@@ -339,13 +360,14 @@ async function getMessage(input: Record<string, unknown>, { accessToken, fetcher
   });
 }
 
-async function moveMessage(
+async function transferMessage(
   input: Record<string, unknown>,
   destinationId: string,
   { accessToken, fetcher, signal }: OutlookRuntimeDeps,
+  operation: "copy" | "move",
 ) {
   return outlookJsonRequest(
-    `me/messages/${encodeURIComponent(requiredInputString(input.messageId, "messageId"))}/move`,
+    `me/messages/${encodeNonDotPathSegment(requiredInputString(input.messageId, "messageId"))}/${operation}`,
     {
       accessToken,
       fetcher,
