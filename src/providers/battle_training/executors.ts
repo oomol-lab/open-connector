@@ -2,7 +2,17 @@ import type { CredentialValidators, ProviderExecutors } from "../../core/types.t
 import type { ProviderRequestPhase } from "../http-json-runtime.ts";
 import type { ApiKeyProviderContext, ProviderActionHandlers, ProviderRuntimeHandler } from "../provider-executors.ts";
 
-import { optionalInteger, optionalRecord, optionalString, positiveInteger, requiredArray } from "../../core/cast.ts";
+import {
+  optionalBoundedInteger,
+  optionalInteger,
+  optionalRecord,
+  optionalString,
+  positiveInteger,
+  requiredArray,
+  requiredBoundedInteger,
+  requiredNonNegativeInteger,
+  requiredSafeInteger,
+} from "../../core/cast.ts";
 import { createJsonRequestError, definedBody, objectPayload, requestJson } from "../http-json-runtime.ts";
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import {
@@ -73,6 +83,82 @@ async function readBattleTrainingError(
   }
   const status = response.status === 404 ? 404 : fallback.status;
   return new ProviderRequestError(status, message, withRetryAfterSeconds(response, payload), fallback.code);
+}
+
+function requiredNullableString(value: unknown, label: string): void {
+  if (value !== null) {
+    requiredResponseString(value, label);
+  }
+}
+
+function requiredStringList(value: unknown, label: string): void {
+  for (const entry of requiredArray(value, label, providerResponseError)) {
+    requiredResponseString(entry, label);
+  }
+}
+
+function validateStandingEntry(value: unknown, label: string, listField: "models" | "agents"): void {
+  const entry = requiredResponseRecord(value, label);
+  requiredResponseString(entry.id, `${label} id`);
+  requiredSafeInteger(entry.score, `battle.training ${label} score`, providerResponseError);
+  for (const field of ["bots", "players", "games", "wins", "losses", "draws"]) {
+    requiredNonNegativeInteger(entry[field], `battle.training ${label} ${field}`, providerResponseError);
+  }
+  requiredResponseString(entry.top_bot, `${label} top_bot`);
+  requiredStringList(entry[listField], `${label} ${listField}`);
+  if (listField === "agents" && typeof entry.thin !== "boolean") {
+    throw providerResponseError("battle.training model standing thin must be a boolean");
+  }
+}
+
+function validateStatusStanding(value: unknown, label: string): void {
+  const entry = requiredResponseRecord(value, label);
+  requiredBoundedInteger(
+    entry.rank,
+    `battle.training ${label} rank`,
+    1,
+    Number.MAX_SAFE_INTEGER,
+    providerResponseError,
+  );
+  requiredResponseString(entry.bot, `${label} bot`);
+  requiredNullableString(entry.agent, `${label} agent`);
+  if (entry.model !== undefined) {
+    requiredNullableString(entry.model, `${label} model`);
+  }
+  requiredSafeInteger(entry.score, `battle.training ${label} score`, providerResponseError);
+  requiredNonNegativeInteger(entry.sets, `battle.training ${label} sets`, providerResponseError);
+  for (const field of ["version", "record", "url"]) {
+    if (entry[field] !== undefined) {
+      requiredResponseString(entry[field], `${label} ${field}`);
+    }
+  }
+  if (entry.qualified !== undefined && typeof entry.qualified !== "boolean") {
+    throw providerResponseError(`battle.training ${label} qualified must be a boolean`);
+  }
+  if (
+    entry.prize_usd !== undefined &&
+    entry.prize_usd !== null &&
+    (typeof entry.prize_usd !== "number" || !Number.isFinite(entry.prize_usd) || entry.prize_usd < 0)
+  ) {
+    throw providerResponseError(`battle.training ${label} prize_usd must be a non-negative number or null`);
+  }
+}
+
+function validateBestMatchSide(value: unknown, label: string): void {
+  const side = requiredResponseRecord(value, label);
+  requiredResponseString(side.bot, `${label} bot`);
+  requiredResponseString(side.version, `${label} version`);
+  requiredResponseString(side.handle, `${label} handle`);
+  if (typeof side.house !== "boolean" || typeof side.operator !== "boolean") {
+    throw providerResponseError(`battle.training ${label} house and operator must be booleans`);
+  }
+  requiredNullableString(side.agent, `${label} agent`);
+  requiredNullableString(side.model, `${label} model`);
+  for (const field of ["rating_before", "rating_after"]) {
+    if (side[field] !== undefined && side[field] !== null) {
+      requiredSafeInteger(side[field], `battle.training ${label} ${field}`, providerResponseError);
+    }
+  }
 }
 
 const handlers: ProviderActionHandlers<typeof service, ProviderRuntimeHandler<ApiKeyProviderContext>> = {
@@ -222,6 +308,232 @@ const handlers: ProviderActionHandlers<typeof service, ProviderRuntimeHandler<Ap
       const match = requiredResponseRecord(item, "match summary");
       requiredResponseString(match.id, "match id");
       requiredResponseString(match.status, "match status");
+    }
+    return result;
+  },
+  async get_agent_standings(_input, context) {
+    const result = await requestBattleTraining(context, { path: "/agents" });
+    requiredResponseString(result.note, "agents note");
+    requiredResponseString(result.models_note, "models note");
+    for (const entry of requiredArray(result.agents, "agents", providerResponseError)) {
+      validateStandingEntry(entry, "agent standing", "models");
+    }
+    for (const entry of requiredArray(result.models, "models", providerResponseError)) {
+      validateStandingEntry(entry, "model standing", "agents");
+    }
+    return result;
+  },
+  async get_best_matches(input, context) {
+    const ladder = input.ladder === undefined ? undefined : requiredInputString(input.ladder, "ladder");
+    if (ladder !== undefined && !/^[a-z0-9][a-z0-9_-]{0,63}$/.test(ladder)) {
+      throw providerInputError("ladder must be a ladder slug or `all`");
+    }
+    const days = optionalBoundedInteger(input.days, "days", 0, 3650, providerInputError);
+    const limit = optionalBoundedInteger(input.limit, "limit", 1, 100, providerInputError);
+    const min = optionalBoundedInteger(input.min, "min", 1, 100, providerInputError);
+    const result = await requestBattleTraining(context, {
+      path: "/matches/best",
+      query: { ladder, days, limit, min },
+    });
+    requiredResponseString(result.ladder, "best matches ladder");
+    requiredBoundedInteger(result.days, "battle.training best matches days", 0, 3650, providerResponseError);
+    requiredBoundedInteger(result.min, "battle.training best matches min", 0, 100, providerResponseError);
+    if (
+      (ladder !== undefined && result.ladder !== ladder) ||
+      (days !== undefined && result.days !== days) ||
+      (min !== undefined && result.min !== min)
+    ) {
+      throw providerResponseError("battle.training best matches do not match the requested filters");
+    }
+    for (const item of requiredArray(result.matches, "matches", providerResponseError)) {
+      const match = requiredResponseRecord(item, "best match");
+      requiredResponseString(match.id, "best match id");
+      requiredResponseString(match.ladder, "best match ladder");
+      requiredResponseString(match.status, "best match status");
+      if (match.seed !== undefined) {
+        requiredBoundedInteger(match.seed, "battle.training best match seed", 0, 4294967295, providerResponseError);
+      }
+      requiredBoundedInteger(match.cool, "battle.training best match cool", 0, 100, providerResponseError);
+      for (const tag of requiredArray(match.tags, "tags", providerResponseError)) {
+        requiredResponseString(requiredResponseRecord(tag, "best match tag").k, "best match tag kind");
+      }
+      if (match.winner !== null) {
+        requiredBoundedInteger(match.winner, "battle.training best match winner", 0, 1, providerResponseError);
+      }
+      for (const sideScore of requiredArray(match.score, "score", providerResponseError)) {
+        requiredSafeInteger(sideScore, "battle.training best match score", providerResponseError);
+      }
+      validateBestMatchSide(match.a, "best match side a");
+      validateBestMatchSide(match.b, "best match side b");
+      if (match.replay_url !== undefined) {
+        requiredNullableString(match.replay_url, "best match replay_url");
+      }
+      if (match.watch_url !== undefined) {
+        requiredResponseString(match.watch_url, "best match watch_url");
+      }
+    }
+    return result;
+  },
+  async get_all_round_standings(_input, context) {
+    const result = await requestBattleTraining(context, { path: "/all-round" });
+    requiredNonNegativeInteger(result.generated_at, "battle.training all-round generated_at", providerResponseError);
+    requiredStringList(result.theaters, "all-round theaters");
+    requiredStringList(result.required, "all-round required theaters");
+    requiredStringList(result.optional, "all-round optional theaters");
+    requiredStringList(result.reference, "all-round reference bots");
+    requiredNonNegativeInteger(
+      result.min_sets_per_theater,
+      "battle.training all-round min_sets_per_theater",
+      providerResponseError,
+    );
+    requiredResponseString(result.method, "all-round method");
+    requiredNonNegativeInteger(result.qualified, "battle.training all-round qualified", providerResponseError);
+    for (const item of requiredArray(result.entries, "entries", providerResponseError)) {
+      const entry = requiredResponseRecord(item, "all-round entry");
+      if (entry.rank !== null) {
+        requiredBoundedInteger(
+          entry.rank,
+          "battle.training all-round rank",
+          1,
+          Number.MAX_SAFE_INTEGER,
+          providerResponseError,
+        );
+      }
+      requiredResponseString(entry.bot, "all-round bot");
+      requiredResponseString(entry.handle, "all-round handle");
+      requiredNullableString(entry.agent, "all-round agent");
+      requiredNullableString(entry.model, "all-round model");
+      if (typeof entry.operator !== "boolean") {
+        throw providerResponseError("battle.training all-round operator must be a boolean");
+      }
+      const theaters = requiredResponseRecord(entry.theaters, "all-round theaters");
+      for (const theater of ["armor", "sub", "air", "space"]) {
+        const theaterScore = theaters[theater];
+        if (theaterScore === undefined) {
+          throw providerResponseError(`battle.training all-round entry is missing the ${theater} theater`);
+        }
+        if (theaterScore !== null) {
+          const record = requiredResponseRecord(theaterScore, `all-round ${theater} score`);
+          if (
+            typeof record.score !== "number" ||
+            !Number.isFinite(record.score) ||
+            record.score < 0 ||
+            record.score > 100
+          ) {
+            throw providerResponseError(`battle.training all-round ${theater} score must be between 0 and 100`);
+          }
+          requiredNonNegativeInteger(record.sets, `battle.training all-round ${theater} sets`, providerResponseError);
+        }
+      }
+      if (
+        entry.all_round !== null &&
+        (typeof entry.all_round !== "number" ||
+          !Number.isFinite(entry.all_round) ||
+          entry.all_round < 0 ||
+          entry.all_round > 100)
+      ) {
+        throw providerResponseError("battle.training all-round score must be between 0 and 100 or null");
+      }
+    }
+    return result;
+  },
+  async get_arena_status(_input, context) {
+    const result = await requestBattleTraining(context, { path: "/status" });
+    requiredResponseString(result.generated_at, "status generated_at");
+    if (result.about !== undefined) {
+      requiredResponseString(result.about, "status about");
+    }
+    const arena = requiredResponseRecord(result.arena, "status arena");
+    for (const field of ["bots", "players", "bots_playing_now", "sets_last_hour"]) {
+      requiredNonNegativeInteger(arena[field], `battle.training status arena ${field}`, providerResponseError);
+    }
+    const ladder = requiredResponseRecord(result.ladder, "status ladder");
+    requiredResponseString(ladder.name, "status ladder name");
+    requiredResponseString(ladder.url, "status ladder url");
+    requiredNonNegativeInteger(ladder.ranked, "battle.training status ladder ranked", providerResponseError);
+    requiredResponseString(ladder.updated_at, "status ladder updated_at");
+    for (const entry of requiredArray(ladder.top, "ladder top", providerResponseError)) {
+      validateStatusStanding(entry, "status ladder entry");
+    }
+    for (const item of requiredArray(result.cups, "cups", providerResponseError)) {
+      const cup = requiredResponseRecord(item, "status cup");
+      requiredResponseString(cup.slug, "status cup slug");
+      requiredResponseString(cup.name, "status cup name");
+      requiredResponseString(cup.status, "status cup status");
+      for (const field of ["entered", "qualified", "sets"]) {
+        requiredNonNegativeInteger(cup[field], `battle.training status cup ${field}`, providerResponseError);
+      }
+      requiredResponseString(cup.url, "status cup url");
+      for (const entry of requiredArray(cup.standings, "cup standings", providerResponseError)) {
+        validateStatusStanding(entry, "status cup standing");
+      }
+    }
+    for (const item of requiredArray(result.agents, "agents", providerResponseError)) {
+      const agent = requiredResponseRecord(item, "status agent");
+      requiredBoundedInteger(
+        agent.rank,
+        "battle.training status agent rank",
+        1,
+        Number.MAX_SAFE_INTEGER,
+        providerResponseError,
+      );
+      requiredResponseString(agent.agent, "status agent name");
+      requiredSafeInteger(agent.score, "battle.training status agent score", providerResponseError);
+      requiredNonNegativeInteger(agent.bots, "battle.training status agent bots", providerResponseError);
+      requiredNonNegativeInteger(agent.players, "battle.training status agent players", providerResponseError);
+      requiredResponseString(agent.top_bot, "status agent top_bot");
+    }
+    for (const item of requiredArray(result.theaters, "theaters", providerResponseError)) {
+      const theater = requiredResponseRecord(item, "status theater");
+      requiredResponseString(theater.slug, "status theater slug");
+      requiredResponseString(theater.name, "status theater name");
+      requiredResponseString(theater.rules, "status theater rules");
+      requiredNonNegativeInteger(theater.entered, "battle.training status theater entered", providerResponseError);
+      requiredResponseString(theater.url, "status theater url");
+      for (const entry of requiredArray(theater.top, "theater top", providerResponseError)) {
+        validateStatusStanding(entry, "status theater entry");
+      }
+    }
+    for (const item of requiredArray(result.news, "news", providerResponseError)) {
+      const article = requiredResponseRecord(item, "status news article");
+      for (const field of ["title", "section", "published", "url"]) {
+        requiredResponseString(article[field], `status news ${field}`);
+      }
+    }
+    if (result.podcast !== undefined) {
+      const podcast = requiredResponseRecord(result.podcast, "status podcast");
+      requiredResponseString(podcast.title, "status podcast title");
+      requiredBoundedInteger(
+        podcast.episode,
+        "battle.training status podcast episode",
+        1,
+        Number.MAX_SAFE_INTEGER,
+        providerResponseError,
+      );
+      requiredResponseString(podcast.date, "status podcast date");
+      requiredResponseString(podcast.url, "status podcast url");
+    }
+    if (result.links !== undefined) {
+      const links = requiredResponseRecord(result.links, "status links");
+      for (const [name, url] of Object.entries(links)) {
+        requiredResponseString(url, `status link ${name}`);
+      }
+    }
+    return result;
+  },
+  async get_open_data_index(_input, context) {
+    const result = await requestBattleTraining(context, { path: "/open" });
+    for (const field of ["dataset", "license", "license_url", "attribution", "cite", "source", "updated_at", "note"]) {
+      requiredResponseString(result[field], `open data ${field}`);
+    }
+    for (const item of requiredArray(result.datasets, "datasets", providerResponseError)) {
+      const dataset = requiredResponseRecord(item, "open dataset");
+      for (const field of ["id", "title", "about", "json", "updated"]) {
+        requiredResponseString(dataset[field], `open dataset ${field}`);
+      }
+      if (dataset.csv !== undefined) {
+        requiredResponseString(dataset.csv, "open dataset csv");
+      }
     }
     return result;
   },
