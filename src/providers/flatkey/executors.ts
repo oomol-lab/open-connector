@@ -12,7 +12,7 @@ import {
   optionalString,
   optionalStringArray,
 } from "../../core/cast.ts";
-import { assertPublicHttpUrl } from "../../core/request.ts";
+import { assertPublicHttpUrl, readBoundedResponseBytes } from "../../core/request.ts";
 import { arrayPayload, createJsonRequestError, objectPayload, requestJson } from "../http-json-runtime.ts";
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import { downloadUploadSource } from "../provider-files.ts";
@@ -36,6 +36,8 @@ const imageTimeoutMs = 300_000;
 
 // Reference images are held in memory until the order is sent, so they are bounded together as well as one by one.
 const maxReferenceImageBytes = 20 * 1024 * 1024;
+// Gemini models answer with the image itself, as base64. An order is paid by then, so a 4K image has to fit with room.
+const maxResponseBytes = 70 * 1024 * 1024;
 
 interface FlatkeyRequest {
   path: string;
@@ -60,8 +62,11 @@ function requestFlatkey(context: ApiKeyProviderContext, input: FlatkeyRequest): 
     requestJson({
       providerName,
       baseUrl: apiBaseUrl,
-      // Fixed API origin; a redirect must never replay the key or a paid request to another host.
-      fetcher: (url, init) => context.fetcher(url, { ...init, body: input.form ?? init?.body, redirect: "manual" }),
+      fetcher: async (url, init) => {
+        // Fixed API origin; a redirect must never replay the key or a paid request to another host.
+        const response = await context.fetcher(url, { ...init, body: input.form ?? init?.body, redirect: "manual" });
+        return response.ok ? new Response(await readAnswer(response, signal)) : response;
+      },
       headers: { authorization: `Bearer ${context.apiKey}` },
       signal,
       method: input.form ? "POST" : undefined,
@@ -71,6 +76,15 @@ function requestFlatkey(context: ApiKeyProviderContext, input: FlatkeyRequest): 
       readError: readFlatkeyError,
     }),
   );
+}
+
+function readAnswer(response: Response, signal?: AbortSignal): Promise<Uint8Array<ArrayBuffer>> {
+  return readBoundedResponseBytes(response, {
+    maxBytes: maxResponseBytes,
+    fieldName: "Flatkey response",
+    createError: providerResponseError,
+    signal,
+  });
 }
 
 /** A refusal has a message and a code, at the top level for a video order and inside `error` everywhere else. */

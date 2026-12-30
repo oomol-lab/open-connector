@@ -265,7 +265,7 @@ describe("flatkey", () => {
     expect(calls.filter((call) => call.method === "POST" || call.url.startsWith("http:"))).toEqual([]);
   });
 
-  it("warns before a second order when no image comes back or it cannot be stored", async () => {
+  it("warns before a second order when no image comes back, or none that can be read or stored", async () => {
     const billed = { ok: false, error: { message: expect.stringMatching(/ \(the order may have been accepted and/) } };
     stubImageOrder(() => Response.json({ candidates: [{ content: { parts: [{ text: "I cannot draw that." }] } }] }));
     await expect(createImage({ model: "gemini-nano-banana-3" }, storageContext())).resolves.toMatchObject(billed);
@@ -273,6 +273,12 @@ describe("flatkey", () => {
     // The code of an accepted order is not the code of a refusal.
     stubImageOrder(() => Response.json({ code: "success", message: "Task accepted", data: [] }));
     await expect(createImage({ model: "gpt-image-2.6-flare" })).resolves.toMatchObject(billed);
+
+    stubImageOrder(() => new Response("{}", { headers: { "content-length": "100000000" } }));
+    await expect(createImage({ model: "gemini-nano-banana-3" }, storageContext())).resolves.toMatchObject({
+      ok: false,
+      error: { message: expect.stringMatching(/^Flatkey response exceeds \d+ bytes \(the order may have been/) },
+    });
 
     stubImageOrder(() => Response.json({ data: [{ b64_json: imageBytes().data }] }));
     const full = storageContext();
