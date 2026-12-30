@@ -251,6 +251,7 @@ See [docs/docker-ghcr.md](docs/docker-ghcr.md) for tags, pulling, and running.
 - [Connect your clients: MCP, CLI, and SDK](docs/client-onboarding.md)
 - [Gmail OAuth and SDK tutorial](docs/gmail-oauth-sdk.md)
 - [Instagram OAuth and Actions](docs/instagram-oauth.md)
+- [Outlook drafts, attachments and inbox rules](docs/outlook-composition.md)
 - [Runtime API and MCP](docs/runtime-api.md)
 - [Scopes: isolate tenants in one runtime](docs/scopes.md)
 - [Embed the runtime](docs/headless.md) (`@oomol-lab/open-connector`)
