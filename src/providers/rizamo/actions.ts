@@ -614,7 +614,14 @@ export const rizamoActions: ActionDefinition[] = [
           reach: comparedNumberSchema("People reached, added up over posts and networks."),
           engagements: comparedNumberSchema("Interactions with the posts, as each network counts them."),
           engagementRate: comparedNumberSchema("Engagements per 100 people reached."),
-          posts: comparedNumberSchema("Posts published in the period."),
+          posts: s.looseObject(
+            "Posts published in the period.",
+            {
+              value: s.integer("Posts in the period."),
+              previous: s.integer("Posts in the period before. Missing when Rizamo does not have all of it."),
+            },
+            { required: ["value"] },
+          ),
           followers: s.looseObject(
             "Followers of every account, added up.",
             {
