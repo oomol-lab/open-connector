@@ -283,8 +283,10 @@ for (const item of batch.results) {
   Both require `gmail.modify` and accept only `messageIds`.
 
 Check `succeeded`, `failed`, `unknown` and the corresponding `results` even when the action succeeds.
-An unknown outcome means Gmail did not confirm that item's state. After an ambiguous write, timeout
-or cancellation, check the mailbox before retrying. The connector does not replay the batch.
+An unknown outcome means Gmail did not confirm that item's state. If the connector times out after
+dispatching a trash or restore batch, it returns `unknown` for each message. Caller cancellation
+can leave you without a result even if Gmail applied the changes. In either case, check the mailbox
+before retrying. The connector does not replay the batch.
 
 ## 9. Forward An Email Or Download Its Original
 

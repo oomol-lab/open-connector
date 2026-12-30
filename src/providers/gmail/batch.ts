@@ -90,10 +90,10 @@ export async function batchMessages(
       const replies = parseReplies(response.headers.get("content-type") ?? "", body, ids.length);
       results = await Promise.all(messageIds.map((id, index) => decodeReply(id, replies.get(index), operation, full)));
     } catch (error) {
-      // A lost or corrupt write response is not evidence that the writes failed.
-      // Do not invite a replay by reporting it as a retryable whole-batch error.
+      // Propagate caller cancellation. Our own deadline after dispatch, like
+      // a lost response, cannot tell us whether Gmail applied the writes.
+      context.signal?.throwIfAborted();
       if (
-        signal.aborted ||
         operation === "get" ||
         error instanceof ProviderDispatchRequestError ||
         (error instanceof GmailRequestError && error.status >= 400 && error.status < 500)

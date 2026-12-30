@@ -1,6 +1,6 @@
 import { Validator } from "@cfworker/json-schema";
 import { describe, expect, it, vi } from "vitest";
-import { ProviderDispatchRequestError } from "../provider-runtime.ts";
+import { defaultProviderRequestTimeoutMs, ProviderDispatchRequestError } from "../provider-runtime.ts";
 import { provider } from "./definition.ts";
 import { gmailActionHandlers } from "./executors.ts";
 
@@ -174,6 +174,55 @@ describe("Gmail native message batches", () => {
     }
   });
 
+  it.each(["batch_move_to_trash", "batch_untrash_messages"] as const)(
+    "returns ordered unknown outcomes if %s times out after dispatch",
+    async (name) => {
+      vi.useFakeTimers();
+      try {
+        const caller = new AbortController();
+        const fetcher = vi.fn<typeof fetch>(async (_url, init) => {
+          if (name === "batch_untrash_messages") return new Response(new ReadableStream());
+          const signal = init!.signal!;
+          return new Promise<Response>((_, reject) => {
+            signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+          });
+        });
+        const result = gmailActionHandlers[name](
+          { messageIds: ["b", "a"] },
+          { ...context, fetcher, signal: caller.signal },
+        );
+        const assertion = expect(result).resolves.toEqual({
+          total: 2,
+          succeeded: 0,
+          failed: 0,
+          unknown: 2,
+          results: [
+            { messageId: "b", outcome: "unknown", code: "UnconfirmedBatch" },
+            { messageId: "a", outcome: "unknown", code: "UnconfirmedBatch" },
+          ],
+        });
+        await Promise.all([assertion, vi.advanceTimersByTimeAsync(defaultProviderRequestTimeoutMs)]);
+        expect(caller.signal.aborted).toBe(false);
+        expect(fetcher).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
+  it("keeps a timed-out read as an action error", async () => {
+    vi.useFakeTimers();
+    try {
+      const fetcher = vi.fn<typeof fetch>(async () => new Response(new ReadableStream()));
+      const result = read({ messageIds: ["m"] }, { ...context, fetcher });
+      const assertion = expect(result).rejects.toMatchObject({ status: 504 });
+      await Promise.all([assertion, vi.advanceTimersByTimeAsync(defaultProviderRequestTimeoutMs)]);
+      expect(fetcher).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("keeps outer request rejections, dispatch denials and cancellation as action errors", async () => {
     const input = { messageIds: ["m"] };
     await expect(
@@ -199,6 +248,7 @@ describe("Gmail native message batches", () => {
       throw new Error("No signal");
     });
     await expect(trash(input, { ...context, fetcher, signal: abort.signal })).rejects.toMatchObject({ status: 504 });
+    expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
   it("bounds read responses before parsing any multipart reply", async () => {

@@ -256,8 +256,9 @@ for (const item of batch.results) {
   `gmail.batch_untrash_messages` 将邮件移出垃圾箱。两者都需要 `gmail.modify`，且只接受 `messageIds`。
 
 即使调用成功，也要检查 `succeeded`、`failed`、`unknown` 计数和对应的 `results`。
-`unknown` 表示 Gmail 未确认该项的状态。写入结果不确定、请求超时或取消后，请先检查邮箱再决定是否重试。
-connector 不会自动重试整个批次。
+`unknown` 表示 Gmail 未确认该项的状态。批量移入或移出垃圾箱的请求发出后，如果 connector 内部超时，
+每封邮件的结果都会标记为 `unknown`。如果调用方取消请求，即使 Gmail 已执行操作，也可能收不到结果。
+这两种情况下都应先检查邮箱再决定是否重试。connector 不会自动重试整个批次。
 
 ## 9. 转发邮件或下载原始邮件
 
