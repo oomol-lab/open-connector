@@ -3,8 +3,8 @@ import type { ProviderFetch } from "../provider-runtime.ts";
 import { optionalRecord, optionalString } from "../../core/cast.ts";
 import {
   ProviderRequestError,
+  parseProviderJsonBodyText,
   readProviderErrorTextBody,
-  readProviderJsonBody,
   readProviderTextBody,
   runProviderRequest,
   setSearchParams,
@@ -68,7 +68,7 @@ async function runMicrosoftGraphRequest<T>(
       signal,
     });
     if (!response.ok) {
-      throw await microsoftGraphResponseError(response, options);
+      throw await microsoftGraphResponseError(response, options, signal);
     }
     return read(response, signal);
   });
@@ -78,12 +78,14 @@ async function runMicrosoftGraphRequest<T>(
  * Issue a Microsoft Graph request and decode its JSON response.
  */
 export async function microsoftGraphJson<T>(pathOrUrl: string, options: MicrosoftGraphRequestOptions): Promise<T> {
-  const response = await microsoftGraphRequest(pathOrUrl, options);
-  return (await readProviderJsonBody(response, {
-    emptyBody: null,
-    invalidJsonMessage: `${options.label} returned invalid JSON`,
-    invalidJsonStatus: 502,
-  })) as T;
+  return runMicrosoftGraphRequest(pathOrUrl, options, async (response, signal) => {
+    const text = await readProviderTextBody(response, "provider JSON response", undefined, signal);
+    return parseProviderJsonBodyText(text, {
+      emptyBody: null,
+      invalidJsonMessage: `${options.label} returned invalid JSON`,
+      invalidJsonStatus: 502,
+    }) as T;
+  });
 }
 
 function buildMicrosoftGraphUrl(
@@ -119,8 +121,9 @@ function parseMicrosoftGraphUrl(pathOrUrl: string, base: string | undefined): UR
 async function microsoftGraphResponseError(
   response: Response,
   options: MicrosoftGraphRequestOptions,
+  signal: AbortSignal,
 ): Promise<ProviderRequestError> {
-  const text = await readProviderErrorTextBody(response, `${options.label} error response`);
+  const text = await readProviderErrorTextBody(response, `${options.label} error response`, signal);
   let code = "";
   let message = text || `${options.label} request failed with status ${response.status}`;
   if (text) {

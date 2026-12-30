@@ -367,6 +367,33 @@ describe("Outlook upload sessions", () => {
     expect(requests).toHaveLength(0);
   });
 
+  it.each([201, 400])("cancels stalled HTTP %i session bodies before any PUT", async (status) => {
+    const cancelResponse = vi.fn();
+    const cancelTransit = vi.fn();
+    const controller = new AbortController();
+    const stream = new ReadableStream({ cancel: cancelResponse });
+    responses.push(new Response(stream, { status }));
+    const promise = execute("add_attachment", input, {
+      signal: controller.signal,
+      transitFiles: transit(new ReadableStream({ cancel: cancelTransit }), 3 * mib),
+    });
+    await vi.waitFor(() => expect(stream.locked).toBe(true));
+    controller.abort("user cancelled");
+    expect(await promise).toMatchObject({ ok: false, error: { details: { status: 504 } } });
+    expect(cancelResponse).toHaveBeenCalledOnce();
+    expect(cancelTransit).toHaveBeenCalledOnce();
+    expect(requests).toHaveLength(1);
+  });
+
+  it("preserves a malformed session JSON error", async () => {
+    responses.push(new Response("not json", { status: 201 }));
+    expect(await execute("add_attachment", input, { transitFiles: transit("x", 3 * mib) })).toMatchObject({
+      ok: false,
+      error: { message: "Outlook create upload session returned invalid JSON", details: { status: 502 } },
+    });
+    expect(requests).toHaveLength(1);
+  });
+
   it("aborts a stalled transit read without a final PUT", async () => {
     const cancel = vi.fn();
     const controller = new AbortController();
