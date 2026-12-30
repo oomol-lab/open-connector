@@ -236,7 +236,7 @@ export const skipTheRestActions: ActionDefinition[] = [
     operationType: "read",
     description:
       "Get everything known about one tool: the verdict, who should and should not take it, every plan, its limits, alternatives and recent changes, with the source of each fact.",
-    inputSchema: s.object("The tool.", { tool: toolInput }),
+    inputSchema: s.requiredObject("The tool.", { tool: toolInput }),
     outputSchema: s.looseRequiredObject(
       "The tool.",
       {

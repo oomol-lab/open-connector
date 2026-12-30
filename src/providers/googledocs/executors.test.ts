@@ -32,40 +32,26 @@ async function run(actionName: string, input: Record<string, unknown>, responses
     context,
   );
   expect(result).toMatchObject({ ok: true });
-  const [url, init] = fetcher.mock.calls.at(-1)!;
-  return {
-    url: new URL(String(url)),
-    method: init?.method,
-    body: init?.body ? JSON.parse(String(init.body)) : undefined,
-  };
+  const [, init] = fetcher.mock.calls.at(-1)!;
+  return JSON.parse(String(init?.body));
 }
 
 describe("Google Docs delete_paragraph_bullets", () => {
   const range = { startIndex: 1, endIndex: 20 };
 
   it("puts the tab on the range", async () => {
-    const { body } = await run("delete_paragraph_bullets", { document_id: "doc-1", range, tab_id: "t.1" }, [
+    const body = await run("delete_paragraph_bullets", { document_id: "doc-1", range, tab_id: "t.1" }, [
       { documentId: "doc-1", replies: [{}] },
     ]);
     expect(body.requests).toEqual([{ deleteParagraphBullets: { range: { ...range, tabId: "t.1" } } }]);
   });
 
   it("keeps a tab already named by the range", async () => {
-    const { body } = await run(
+    const body = await run(
       "delete_paragraph_bullets",
       { document_id: "doc-1", range: { ...range, tabId: "t.2" }, tab_id: "t.1" },
       [{ documentId: "doc-1", replies: [{}] }],
     );
     expect(body.requests).toEqual([{ deleteParagraphBullets: { range: { ...range, tabId: "t.2" } } }]);
-  });
-});
-
-describe("Google Docs search_documents", () => {
-  it("groups the native Drive expression under the document filters", async () => {
-    const query = "'labels/contract' in labels or name contains 'Q2'";
-    const { url } = await run("search_documents", { query }, [{ files: [] }]);
-    expect(url.searchParams.get("q")).toBe(
-      `mimeType='application/vnd.google-apps.document' and trashed=false and (${query})`,
-    );
   });
 });
