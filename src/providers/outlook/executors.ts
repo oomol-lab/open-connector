@@ -17,6 +17,7 @@ import {
   ProviderRequestError,
 } from "../provider-runtime.ts";
 import { microsoftGraphJson, microsoftGraphRequest } from "./microsoft-graph.ts";
+import { batchMessages } from "./outlook-messages.ts";
 import { outlookMessageReceived } from "./trigger-on-message-received.ts";
 
 const outlookGraphBaseUrl = "https://graph.microsoft.com/v1.0";
@@ -52,6 +53,12 @@ const outlookActionHandlers: ProviderActionHandlers<"outlook", OutlookActionHand
   list_mail_folders(input, deps) {
     return listMailFolders(input, deps);
   },
+  batch_get_messages: (input, deps) => batchMessages(input, deps, "GET"),
+  batch_move_messages: (input, deps) =>
+    batchMessages(input, deps, "POST", requiredInputString(input.destinationId, "destinationId")),
+  batch_archive_messages: (input, deps) => batchMessages(input, deps, "POST", "archive"),
+  batch_update_messages: (input, deps) => batchMessages(input, deps, "PATCH"),
+  batch_delete_messages: (input, deps) => batchMessages(input, deps, "DELETE"),
   list_messages(input, deps) {
     return listMessages(input, deps);
   },

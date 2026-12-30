@@ -121,6 +121,52 @@ function input(properties: Record<string, JsonSchema>, required: string[] = []):
   return s.actionInput(properties, required, "Outlook action input.");
 }
 
+const flagTime = s.requiredObject("Microsoft Graph date and time in a named time zone.", {
+  dateTime: nonEmptyString("Local date and time, for example 2026-09-16T10:00:00."),
+  timeZone: nonEmptyString("Time zone name, for example UTC."),
+});
+const messageChanges = {
+  isRead: s.boolean("Mark read (true) or unread (false)."),
+  categories: s.array("Replace all category names. Use [] to clear them.", s.nonWhitespaceString("Category name.")),
+  inferenceClassification: s.stringEnum("Focused Inbox classification.", ["focused", "other"]),
+  flag: s.object(
+    "Follow-up flag. A due date requires a start date.",
+    {
+      flagStatus: s.stringEnum("Follow-up status.", ["notFlagged", "flagged", "complete"]),
+      startDateTime: flagTime,
+      dueDateTime: flagTime,
+      completedDateTime: flagTime,
+    },
+    { required: ["flagStatus"], dependentRequired: { dueDateTime: ["startDateTime"] } },
+  ),
+};
+const destinationId = nonEmptyString(
+  "Destination folder ID or well-known name, such as inbox, archive, or deleteditems.",
+);
+const messageIds = s.array("Distinct Outlook message IDs to process in order of input.", messageId, {
+  minItems: 1,
+  maxItems: 500,
+  uniqueItems: true,
+});
+const batchOutput = s.requiredObject("Batch summary. Inspect individual outcomes before retrying any messages.", {
+  total: s.nonNegativeInteger("Number of messages requested."),
+  succeeded: s.nonNegativeInteger("Confirmed successes."),
+  failed: s.nonNegativeInteger("Rejected or unattempted operations."),
+  unknown: s.nonNegativeInteger("Operations without an unambiguous result."),
+  results: s.array(
+    "One outcome per input ID, in input order.",
+    s.requiredObject("Message outcome.", {
+      messageId,
+      outcome: s.stringEnum("Operation outcome.", ["succeeded", "failed", "unknown"]),
+      status: s.optional(s.integer("HTTP status when available.")),
+      code: s.optional(s.string("Graph error code, BatchRejected, NotAttempted or UnknownBatchResult.")),
+      retryAfterSeconds: s.optional(s.nonNegativeInteger("Suggested retry delay in seconds.")),
+      newMessageId: s.optional(s.nonEmptyString("Resulting message ID after moving or archiving.")),
+      message: s.optional(outlookMessage),
+    }),
+  ),
+});
+
 const messageWriteFields = {
   subject: s.string({ description: "Subject line for the message." }),
   body: s.string({ description: "Body content for the message." }),
@@ -172,6 +218,66 @@ const actions: OutlookActionSource[] = [
       select: stringArray("Mail folder fields to request from Microsoft Graph."),
     }),
     listFoldersOutput,
+  ),
+  action(
+    "batch_get_messages",
+    "read",
+    "Get up to 20 Outlook messages by ID. Returns summary fields unless select requests other fields, such as body.",
+    outlookReadScopes,
+    [outlookProviderScopes.mailRead],
+    input(
+      {
+        messageIds: s.array("Distinct Outlook message IDs.", messageId, {
+          minItems: 1,
+          maxItems: 20,
+          uniqueItems: true,
+        }),
+        select: stringArray("Message fields to request from Graph; id is always included."),
+        bodyContentType,
+      },
+      ["messageIds"],
+    ),
+    batchOutput,
+  ),
+  action(
+    "batch_move_messages",
+    "write",
+    "Move up to 500 Outlook messages to the same folder. Use newMessageId from each successful result.",
+    outlookWriteScopes,
+    [outlookProviderScopes.mailReadWrite],
+    input({ messageIds, destinationId }, ["messageIds", "destinationId"]),
+    batchOutput,
+  ),
+  action(
+    "batch_archive_messages",
+    "write",
+    "Move up to 500 Outlook messages to the Archive folder in the same mailbox. Returns each resulting message ID.",
+    outlookWriteScopes,
+    [outlookProviderScopes.mailReadWrite],
+    input({ messageIds }, ["messageIds"]),
+    batchOutput,
+  ),
+  action(
+    "batch_delete_messages",
+    "destructive",
+    "Use standard Graph deletion on up to 500 messages. To explicitly move to Deleted Items, use batch_move_messages with destinationId deleteditems.",
+    outlookWriteScopes,
+    [outlookProviderScopes.mailReadWrite],
+    input({ messageIds }, ["messageIds"]),
+    batchOutput,
+  ),
+  action(
+    "batch_update_messages",
+    "write",
+    "Apply the same read state, categories, follow-up flag or Focused Inbox classification to up to 500 messages.",
+    outlookWriteScopes,
+    [outlookProviderScopes.mailReadWrite],
+    s.object(
+      "Message IDs and at least one change.",
+      { messageIds, ...messageChanges },
+      { required: ["messageIds"], minProperties: 2 },
+    ),
+    batchOutput,
   ),
   action(
     "list_messages",
@@ -270,9 +376,7 @@ const actions: OutlookActionSource[] = [
     input(
       {
         messageId,
-        destinationId: nonEmptyString(
-          "Destination folder ID or well-known name, such as inbox, archive, or deleteditems.",
-        ),
+        destinationId,
       },
       ["messageId", "destinationId"],
     ),
