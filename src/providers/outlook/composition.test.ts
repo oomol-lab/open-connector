@@ -79,6 +79,25 @@ describe("Outlook message responses", () => {
     ]);
   });
 
+  it.each(["reply_email", "reply_all", "forward_email"])("allows an empty comment when sending %s", async (name) => {
+    responses.push(new Response(null, { status: 202 }));
+    const input =
+      name === "forward_email" ? { messageId: "id", toRecipients: ["reviewer@example.org"] } : { messageId: "id" };
+    expect(await execute(name, input)).toMatchObject({ ok: true });
+    expect(await requests[0]!.json()).toMatchObject({ comment: "" });
+  });
+
+  it.each(["create_reply_draft", "create_reply_all_draft"])("creates %s with just a message ID", async (name) => {
+    responses.push(Response.json({ id: "draft" }, { status: 201 }));
+    expect(await execute(name, { messageId: "id" })).toMatchObject({ ok: true, output: { id: "draft" } });
+    expect(requests[0]!.body).toBeNull();
+  });
+
+  it("rejects a malformed draft instead of reporting a successful creation without an ID", async () => {
+    responses.push(Response.json({ isDraft: true }, { status: 201 }));
+    expect(await execute("create_reply_draft", { messageId: "id" })).toMatchObject({ ok: false });
+  });
+
   it("allows a replacement HTML body without a comment", async () => {
     responses.push(new Response(null, { status: 202 }));
     expect(await execute("reply_all", { messageId: "id", body: "<b>Hello</b>", isHtml: true })).toMatchObject({
@@ -156,6 +175,27 @@ describe("Outlook attachments", () => {
         "contentType": "application/pdf",
       },
     ]);
+  });
+
+  it("accepts transit stores that only provide buffered reads", async () => {
+    const stored = new File(["AAA"], "信.txt", { type: "text/plain" });
+    const read = vi.fn(async () => ({
+      file: stored,
+      sizeBytes: stored.size,
+      name: stored.name,
+      mimeType: stored.type,
+    }));
+    responses.push(Response.json({ id: "a" }, { status: 201 }));
+    const result = await execute(
+      "add_attachment",
+      { messageId: "draft", file },
+      {
+        transitFiles: { ...transit("", 0), response: undefined, read },
+      },
+    );
+    expect(read).toHaveBeenCalledWith("staged");
+    expect(result).toMatchObject({ ok: true, output: { name: stored.name, attachmentId: "a" } });
+    expect(await requests[0]!.json()).toMatchObject({ contentType: stored.type, contentBytes: "QUFB" });
   });
 
   it("adds and removes an attachment without echoing contentBytes", async () => {
@@ -278,6 +318,18 @@ describe("Outlook upload sessions", () => {
       expect(requests).toHaveLength(2);
       requests.length = 0;
     }
+  });
+
+  it("reports an ambiguous completion without retrying or leaking a malformed Location", async () => {
+    responses.push(
+      session(),
+      Response.json({ nextExpectedRanges: [String(2 * mib)] }),
+      new Response(null, { status: 201, headers: { location: uploadUrl } }),
+    );
+    const result = await execute("add_attachment", input, { transitFiles: transit(new Uint8Array(3 * mib), 3 * mib) });
+    expect(result).toMatchObject({ ok: false, error: { message: expect.stringContaining("list_attachments") } });
+    expect(JSON.stringify(result)).not.toContain("private");
+    expect(requests).toHaveLength(3);
   });
 
   it("rejects a foreign host before sending file bytes", async () => {

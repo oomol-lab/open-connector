@@ -11,6 +11,7 @@ import { defineProviderProxy } from "../provider-proxy.ts";
 import {
   encodeNonDotPathSegment,
   requiredResponseRecord,
+  requiredResponseString,
   runProviderRequest,
   providerInputError,
   requiredInputString,
@@ -410,16 +411,20 @@ async function respondToMessage(
     throw providerInputError("Specify either comment or body, not both.");
   }
   const id = encodeNonDotPathSegment(requiredInputString(input.messageId, "messageId"));
+  const draft = operation.startsWith("create");
   const messagePayload = buildReplyMessagePayload(input);
+  // Graph permits an empty comment for sends and a bodyless POST for reply drafts.
   const body = compactObject({
-    comment: typeof input.comment === "string" ? input.comment : undefined,
+    comment: input.comment ?? (!draft && input.body === undefined ? "" : undefined),
     message: Object.keys(messagePayload).length > 0 ? messagePayload : undefined,
   });
 
   const path = `me/messages/${id}/${operation}`;
-  const options = { accessToken, fetcher, signal, method: "POST", body };
-  if (operation.startsWith("create")) {
-    return requiredResponseRecord(await outlookJsonRequest(path, options), "Outlook draft");
+  const options = { accessToken, fetcher, signal, method: "POST", body: Object.keys(body).length ? body : undefined };
+  if (draft) {
+    const result = requiredResponseRecord(await outlookJsonRequest(path, options), "Outlook draft");
+    requiredResponseString(result.id, "Outlook draft ID");
+    return result;
   }
   await outlookRequest(path, options);
   return { success: true };
