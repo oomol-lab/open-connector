@@ -232,6 +232,61 @@ OAuth 的 `gmail.modify` 可以覆盖上述流程。使用窄权限时：
 该接口接受 `gmail.compose` 和 `gmail.readonly`，但不接受仅有 `gmail.send` 的授权。
 用于发送新邮件的连接应同时请求 `gmail.readonly` 和 `gmail.send`，或使用 `gmail.compose`、`gmail.modify`。
 
+## 8. 批量读取邮件、移入垃圾箱或从垃圾箱恢复
+
+每次传入 1–50 个不同的 Gmail 邮件 ID，不能使用线程 ID 或 RFC `Message-ID` 邮件头。
+每封邮件都会占用 Gmail 配额。三个批量操作都按输入顺序返回逐项结果，并提供相同的计数字段：
+
+```ts
+const batch = await open.execute("gmail.batch_get_messages", {
+  messageIds: [firstMessageId, secondMessageId],
+  detail: "summary",
+});
+
+for (const item of batch.results) {
+  if (item.outcome === "succeeded") console.log(item.messageId, item.message?.subject);
+  else console.warn(item.messageId, item.outcome, item.status, item.code, item.retryAfterSeconds);
+}
+```
+
+- `gmail.batch_get_messages` 需要读取权限（`gmail.readonly` 或 `gmail.modify`）。默认的 `summary`
+  返回主题、发件人和标签等摘要信息。将 `detail` 设为 `full` 可额外获取提取出的纯文本或 HTML 正文
+  和附件元数据，不包含附件内容。如果 Gmail 响应超过 4 MiB，请减少每批邮件数或改用摘要。
+- `gmail.batch_move_to_trash` 将选中的邮件移入垃圾箱，属于破坏性操作，但不会永久删除邮件。
+  `gmail.batch_untrash_messages` 将邮件移出垃圾箱。两者都需要 `gmail.modify`，且只接受 `messageIds`。
+
+即使调用成功，也要检查 `succeeded`、`failed`、`unknown` 计数和对应的 `results`。
+`unknown` 表示 Gmail 未确认该项的状态。写入结果不确定、请求超时或取消后，请先检查邮箱再决定是否重试。
+connector 不会自动重试整个批次。
+
+## 9. 转发邮件或下载原始邮件
+
+```ts
+const forward = await open.execute("gmail.create_forward_draft", {
+  messageId: originalMessageId,
+  to: "reviewer@example.com",
+  body: "Please review the attached message and its files.",
+});
+console.log(forward.draftId);
+```
+
+在 Gmail 中检查草稿后，可调用 `gmail.send_draft` 发送。要跳过草稿直接转发，请用相同的输入调用
+`gmail.forward_email`。必须明确指定 `to`。`to`、`cc` 和 `bcc` 均接受单个邮箱地址或非空地址数组。
+转发附言默认为纯文本，设置 `isHtml: true` 可使用 HTML。传入 `subject` 可替换默认带 `Fwd:` 前缀的主题。
+
+connector 会创建一封新邮件，不会沿用原邮件的收件人或设置回复关联邮件头。原邮件以 `forwarded.eml`
+附件的形式转发，保留原邮件的 From、To、Cc、Date、Subject 和 MIME 内容，包括内嵌图片和附件。
+转发时会移除原邮件顶层的 Bcc 和投递信息邮件头。**正文和附件内容不会脱敏。**
+原邮件不得超过 25,000,000 字节，邮件头必须在前 256 KiB 内结束。转发后的完整邮件不得超过 35,000,000 字节。
+
+要下载未经修改的原始邮件，请用 `{ messageId: originalMessageId }` 调用 `gmail.get_raw_message`。
+返回的临时中转文件 `message.eml` 包含 `fileId`、`downloadUrl`、`name`、`mimeType` 和 `sizeBytes`。
+需要启用中转存储，文件受其大小限制、访问控制和有效期约束。与转发附件不同，原始文件保留 Gmail 提供的全部邮件头，
+请妥善保管。
+
+`gmail.modify` 可以覆盖上述操作。使用窄权限时，读取原邮件需要 `gmail.readonly`，
+创建转发草稿还需要 `gmail.compose`，直接转发还需要 `gmail.send`。
+
 ## 常见问题
 
 - `redirect_uri_mismatch`：确认 Gmail OAuth app 允许当前 runtime origin 加 `/oauth/callback`。
