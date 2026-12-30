@@ -306,7 +306,7 @@ describe("Outlook message batches", () => {
       },
     });
     expect(requests).toHaveLength(2);
-    expect((await requests[1]?.json()).requests).toMatchObject([{ id: "10" }]);
+    expect(await requests[1]?.json()).toMatchObject({ requests: [{ id: "10" }] });
   });
 
   it("archives into the same mailbox and reports the new ID", async () => {
@@ -380,8 +380,9 @@ describe("Outlook message batches", () => {
       },
     });
     expect(requests).toHaveLength(2);
-    expect((await requests[0]?.json()).requests).toHaveLength(10);
-    expect((await requests[1]?.json()).requests).toHaveLength(10);
+    for (const request of requests) {
+      expect((await request.json()).requests).toHaveLength(10);
+    }
   });
 
   it("keeps all twenty projected reads in one envelope", async () => {
@@ -389,7 +390,7 @@ describe("Outlook message batches", () => {
     replies.push(Response.json({ responses: messageIds.map((id) => ({ id, status: 200, body: { id } })) }));
     expect(await run("batch_get_messages", { messageIds })).toMatchObject({ ok: true, output: { succeeded: 20 } });
     expect(requests).toHaveLength(1);
-    expect((await requests[0]?.json()).requests).toHaveLength(20);
+    expect((await requests[0]!.json()).requests).toHaveLength(20);
   });
 
   it("uses standard deletion, splitting at twenty and preserving all acknowledgements", async () => {
