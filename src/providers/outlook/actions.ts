@@ -219,13 +219,18 @@ const responseFields = {
   ccRecipients: recipientList("Cc recipients."),
   bccRecipients: recipientList("Bcc recipients."),
 };
-const replyInput = input(responseFields, ["messageId"]);
-const forwardInput = input(
+const responseBodyConflict = { required: ["comment", "body"] };
+const replyInput = s.object("Reply to a message or create a reply draft.", responseFields, {
+  required: ["messageId"],
+  not: responseBodyConflict,
+});
+const forwardInput = s.object(
+  "Forward a message or create a forward draft.",
   {
     ...responseFields,
     toRecipients: s.array("Primary recipients of the forwarded message.", recipient, { minItems: 1 }),
   },
-  ["messageId", "toRecipients"],
+  { required: ["messageId", "toRecipients"], not: responseBodyConflict },
 );
 const actions: OutlookActionSource[] = [
   action(
@@ -600,7 +605,7 @@ const actions: OutlookActionSource[] = [
   settingsAction(
     "update_inbox_rule",
     "destructive",
-    "Change an inbox rule. Supply only fields to change. Rules with unsupported actions can only be disabled.",
+    "Change an inbox rule. Omitted top-level fields stay unchanged. Supply actions, conditions or exceptions in full: each replaces the entire nested object. Rules with unsupported actions can only be disabled.",
     s.object("Rule ID and changes.", { ruleId, ...ruleFields }, { required: ["ruleId"], minProperties: 2 }),
     inboxRule,
   ),

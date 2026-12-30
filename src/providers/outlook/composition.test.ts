@@ -3,6 +3,7 @@ import type { ExecutionContext } from "../../core/types.ts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { executeAction } from "../../core/execution.ts";
 import { setDefaultGuardedFetchDnsLookup } from "../../core/guarded-fetch.ts";
+import { validateActionInput } from "../../core/validation.ts";
 import { provider } from "./definition.ts";
 import { executors } from "./executors.ts";
 
@@ -44,14 +45,25 @@ async function execute(name: string, input: Record<string, unknown>, options: Pa
 }
 
 describe("Outlook message responses", () => {
-  it.each([
+  const operations = [
     ["reply_email", "reply"],
     ["reply_all", "replyAll"],
     ["forward_email", "forward"],
     ["create_reply_draft", "createReply"],
     ["create_reply_all_draft", "createReplyAll"],
     ["create_forward_draft", "createForward"],
-  ])("posts %s to the correct operation and only sends when requested", async (name, op) => {
+  ];
+
+  it.each(operations)("allows at most one of comment and body in the published %s schema", (name) => {
+    const action = provider.actions.find((item) => item.name === name)!;
+    const input = { messageId: "id", toRecipients: ["user@example.org"] };
+    expect(validateActionInput(action, input).valid).toBe(true);
+    expect(validateActionInput(action, { ...input, comment: "" }).valid).toBe(true);
+    expect(validateActionInput(action, { ...input, body: "text" }).valid).toBe(true);
+    expect(validateActionInput(action, { ...input, body: "text", comment: "" }).valid).toBe(false);
+  });
+
+  it.each(operations)("posts %s to the correct operation and only sends when requested", async (name, op) => {
     const isDraft = op.startsWith("create");
     const draft = { id: "draft", isDraft: true };
     responses.push(isDraft ? Response.json(draft, { status: 201 }) : new Response(null, { status: 202 }));
@@ -544,6 +556,19 @@ describe("Outlook inbox rules", () => {
     expect(requests.map((r) => r.method)).toEqual(["GET", "PATCH", "DELETE"]);
     expect(requests.every((r) => r.url === root + "/rule%2F%2B")).toBe(true);
     expect(await requests[1]!.json()).toEqual({ isEnabled: true });
+  });
+
+  it("accepts every advertised effect across the original rule and its complete replacement", async () => {
+    const actions = { copyToFolder: "Folder2", markAsRead: true, markImportance: "high" };
+    const effects = Object.keys({ ...rule.actions, ...actions });
+    const update = provider.actions.find((item) => item.name === "update_inbox_rule")!;
+    expect(update.inputSchema).toHaveProperty(
+      "properties.actions.properties",
+      Object.fromEntries(effects.map((key) => [key, expect.any(Object)])),
+    );
+    responses.push(Response.json(rule), Response.json({ ...rule, actions }));
+    expect(await execute("update_inbox_rule", { ruleId, actions })).toMatchObject({ ok: true });
+    expect(await requests[1]!.json()).toEqual({ actions });
   });
 
   it("only permits disabling existing rules with unsupported effects", async () => {

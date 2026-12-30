@@ -99,6 +99,11 @@ Graph recipient objects. Supported actions are `moveToFolder`, `copyToFolder`,
 Find and inspect rules using `outlook.list_inbox_rules` and
 `outlook.get_inbox_rule`. To enable a reviewed rule, pass
 `{ "ruleId": "<rule ID>", "isEnabled": true }` to `outlook.update_inbox_rule`.
+Omitted top-level fields stay unchanged. If you supply `actions`, `conditions`
+or `exceptions`, [Graph replaces that entire object](https://learn.microsoft.com/en-us/graph/api/messagerule-update?view=graph-rest-1.0#example).
+For example, sending only `"actions": { "markAsRead": true }` drops the
+existing move and category actions. Include every effect you want to keep.
+
 If a rule has unsupported effects such as forwarding, redirection or deletion,
 the only allowed update is to set `isEnabled` to false on its own.
 `outlook.delete_inbox_rule` removes the rule by ID.
