@@ -1,67 +1,48 @@
 import type { IConnectionStore } from "../../../connection-store.ts";
-import type { TokenPolicy } from "../../../core/action-policy.ts";
 import type { RuntimeLogger } from "../../../core/types.ts";
-import type {
-  IMarketplaceStore,
-  ProviderPreference,
-  StoredMarketplaceConfig,
-} from "../../../marketplace/marketplace-service.ts";
-import type { IOAuthClientConfigStore, OAuthClientConfig } from "../../../oauth/oauth-client-config-service.ts";
+import type { IMarketplaceStore, StoredMarketplaceConfig } from "../../../marketplace/marketplace-service.ts";
+import type { IOAuthClientConfigStore } from "../../../oauth/oauth-client-config-service.ts";
 import type { ISecretCodec } from "../../secrets/secret-codec-core.ts";
 import type { RequestTransaction } from "../connection-request-store.ts";
-import type {
-  CompleteIdempotencyInput,
-  IdempotencyClaimInput,
-  IdempotencyClaimResult,
-  IIdempotencyStore,
-} from "../idempotency-store.ts";
+import type { IIdempotencyStore } from "../idempotency-store.ts";
 import type { MigrationSource } from "../migration-source.ts";
 import type {
   IOAuthClientStore,
   IOAuthCodeStore,
   IOAuthSigningKeyStore,
   IOAuthTokenStore,
-  OAuthAccessTokenRecord,
-  OAuthAuthorizationCodeRecord,
-  OAuthClientRecord,
-  OAuthSigningKeyRecord,
 } from "../oauth-as-stores.ts";
 import type { RuntimeDatabase } from "../runtime-database.ts";
-import type { IRuntimePolicyStore, RuntimePolicyRecord } from "../runtime-policy-store.ts";
-import type { RuntimeRow } from "../runtime-sql.ts";
-import type { IRunLogStore, RunLog, RunLogListInput, RunLogPage, RunLogWriteResult } from "../runtime-store.ts";
-import type { IRuntimeTokenStore, RuntimeTokenRecord } from "../runtime-token-service.ts";
+import type { IRuntimePolicyStore } from "../runtime-policy-store.ts";
+import type { RuntimeRow, SqlParam, SqlStatement, SqlStoreExecutor } from "../runtime-sql.ts";
+import type { IRunLogStore } from "../runtime-store.ts";
+import type { IRuntimeTokenStore } from "../runtime-token-service.ts";
 import type { PoolClient } from "pg";
 
 import { Pool } from "pg";
-import { parseRuntimeActionHttpResult } from "../../api/runtime-api.ts";
 import { PlainTextSecretCodec } from "../../secrets/secret-codec-core.ts";
 import { ConnectionRequestStore } from "../connection-request-store.ts";
 import { SqlConnectionStore } from "../connection-store.ts";
 import { CustomMcpStore } from "../custom-mcp-store.ts";
-import {
-  generateSigningKeyRecord,
-  readOAuthClientRow,
-  readOAuthCodeRow,
-  readOAuthSigningKeyRow,
-  readOAuthTokenRow,
-} from "../oauth-rows.ts";
 import { SqlOAuthStateStore } from "../oauth-state-store.ts";
 import { SqlProviderClientStore } from "../provider-client-store.ts";
-import {
-  listRunLogs,
-  parseJson,
-  readRunLogRow,
-  readRuntimePolicyRow,
-  readRuntimeTokenRow,
-  decodeOAuthClientConfigs,
-  readString,
-  insertRuntimeToken,
-  runtimeTokenColumns,
-  updateRuntimeTokenPolicy,
-} from "../runtime-sql.ts";
+import { parseJson, postgresParameters, readString } from "../runtime-sql.ts";
 import { DEFAULT_RUN_LIMIT } from "../runtime-store.ts";
 import { SaasProjectStore } from "../saas-project-store.ts";
+import {
+  SqlOAuthClientStore,
+  SqlOAuthCodeStore,
+  SqlOAuthSigningKeyStore,
+  SqlOAuthTokenStore,
+} from "../sql-oauth-stores.ts";
+import {
+  SqlIdempotencyStore,
+  SqlMarketplaceStore,
+  SqlOAuthClientConfigStore,
+  SqlRunLogStore,
+  SqlRuntimePolicyStore,
+  SqlRuntimeTokenStore,
+} from "../sql-runtime-stores.ts";
 import { SqlTriggerStore } from "../trigger-store.ts";
 import { assertPostgresSchemaReady } from "./migrations.ts";
 
@@ -74,9 +55,42 @@ interface PostgresRuntimeDatabaseOptions {
   migrations?: MigrationSource;
 }
 
-function postgresParameters(sql: string): string {
-  let index = 0;
-  return sql.replaceAll("?", () => `$${++index}`);
+function createPostgresClientExecutor(client: Pick<Pool, "query">): SqlStoreExecutor {
+  const queryParams = (values?: readonly SqlParam[]): SqlParam[] | undefined =>
+    values?.length ? [...values] : undefined;
+  return {
+    dialect: "postgres",
+    async all(sql: string, values?: readonly SqlParam[]): Promise<RuntimeRow[]> {
+      return (await client.query<RuntimeRow>(postgresParameters(sql), queryParams(values))).rows;
+    },
+    async first(sql: string, values?: readonly SqlParam[]): Promise<RuntimeRow | undefined> {
+      return (await client.query<RuntimeRow>(postgresParameters(sql), queryParams(values))).rows[0];
+    },
+    async run(sql: string, values?: readonly SqlParam[]): Promise<number> {
+      return (await client.query(postgresParameters(sql), queryParams(values))).rowCount ?? 0;
+    },
+    async batch(statements: readonly SqlStatement[]): Promise<RuntimeRow[][]> {
+      const results: RuntimeRow[][] = [];
+      for (const { sql, values } of statements) {
+        const result = await client.query<RuntimeRow>(postgresParameters(sql), queryParams(values));
+        results.push(result.rows);
+      }
+      return results;
+    },
+  };
+}
+
+function createPostgresStoreExecutor(pool: Pool): SqlStoreExecutor {
+  const base = createPostgresClientExecutor(pool);
+  return {
+    ...base,
+    batch(statements: readonly SqlStatement[]): Promise<RuntimeRow[][]> {
+      return runInTransaction(pool, (client) => createPostgresClientExecutor(client).batch(statements));
+    },
+    transaction<T>(work: (executor: SqlStoreExecutor) => Promise<T>): Promise<T> {
+      return runInTransaction(pool, (client) => work(createPostgresClientExecutor(client)));
+    },
+  };
 }
 
 export class PostgresRuntimeDatabase implements RuntimeDatabase {
@@ -120,22 +134,23 @@ export class PostgresRuntimeDatabase implements RuntimeDatabase {
       transaction,
       read: async (sql) => (await pool.query(sql)).rows,
     });
+    const sql = createPostgresStoreExecutor(pool);
     this.connectionRequestStore = new ConnectionRequestStore(transaction, this.secretCodec);
     this.connectionStore = new SqlConnectionStore(transaction, this.secretCodec, true);
     this.triggerStore = new SqlTriggerStore(transaction, this.secretCodec);
     this.saasProjectStore = new SaasProjectStore(transaction, this.secretCodec);
     this.providerClients = new SqlProviderClientStore(transaction, this.secretCodec);
-    this.oauthClientConfigStore = new PostgresOAuthClientConfigStore(pool, this.secretCodec);
+    this.oauthClientConfigStore = new SqlOAuthClientConfigStore(sql, this.secretCodec);
     this.oauthStateStore = new SqlOAuthStateStore(transaction, this.secretCodec);
-    this.runtimeTokenStore = new PostgresRuntimeTokenStore(pool);
-    this.runtimePolicyStore = new PostgresRuntimePolicyStore(pool);
-    this.runLogStore = new PostgresRunLogStore(pool, options.runLimit ?? DEFAULT_RUN_LIMIT);
-    this.idempotencyStore = new PostgresIdempotencyStore(pool, this.secretCodec);
-    this.marketplaceStore = new PostgresMarketplaceStore(pool);
-    this.oauthClientStore = new PostgresOAuthClientStore(pool);
-    this.oauthCodeStore = new PostgresOAuthCodeStore(pool);
-    this.oauthTokenStore = new PostgresOAuthTokenStore(pool);
-    this.oauthSigningKeyStore = new PostgresOAuthSigningKeyStore(pool);
+    this.runtimeTokenStore = new SqlRuntimeTokenStore(sql);
+    this.runtimePolicyStore = new SqlRuntimePolicyStore(sql);
+    this.runLogStore = new SqlRunLogStore(sql, options.runLimit ?? DEFAULT_RUN_LIMIT);
+    this.idempotencyStore = new SqlIdempotencyStore(sql, this.secretCodec);
+    this.marketplaceStore = new SqlMarketplaceStore(sql);
+    this.oauthClientStore = new SqlOAuthClientStore(sql);
+    this.oauthCodeStore = new SqlOAuthCodeStore(sql);
+    this.oauthTokenStore = new SqlOAuthTokenStore(sql);
+    this.oauthSigningKeyStore = new SqlOAuthSigningKeyStore(sql);
   }
 
   static async open(
@@ -324,667 +339,6 @@ export class PostgresRuntimeDatabase implements RuntimeDatabase {
         await client.query("update marketplace_config set value = $1 where id = 1", [JSON.stringify(config)]);
       }
     });
-  }
-}
-
-class PostgresMarketplaceStore implements IMarketplaceStore {
-  private readonly pool: Pool;
-
-  constructor(pool: Pool) {
-    this.pool = pool;
-  }
-
-  async getConfig(): Promise<StoredMarketplaceConfig | undefined> {
-    const result = await this.pool.query<RuntimeRow>("select value from marketplace_config where id = 1");
-    const row = result.rows[0];
-    return row ? parseJson<StoredMarketplaceConfig>(readString(row, "value")) : undefined;
-  }
-
-  async setConfig(config: StoredMarketplaceConfig): Promise<void> {
-    await this.pool.query(
-      "insert into marketplace_config (id, value) values (1, $1) on conflict(id) do update set value = excluded.value",
-      [JSON.stringify(config)],
-    );
-  }
-
-  async deleteConfig(): Promise<void> {
-    await this.pool.query("delete from marketplace_config where id = 1");
-  }
-
-  async listProviderPreferences(): Promise<ProviderPreference[]> {
-    const result = await this.pool.query<RuntimeRow>(
-      "select service, enabled, created_at, updated_at from provider_preferences order by service",
-    );
-    return result.rows.map((row) => ({
-      service: readString(row, "service"),
-      enabled: row.enabled === true,
-      createdAt: readString(row, "created_at"),
-      updatedAt: readString(row, "updated_at"),
-    }));
-  }
-
-  async setProviderPreference(preference: ProviderPreference): Promise<void> {
-    await this.pool.query(
-      "insert into provider_preferences (service, enabled, created_at, updated_at) values ($1, $2, $3, $4) on conflict(service) do update set enabled = excluded.enabled, updated_at = excluded.updated_at",
-      [preference.service, preference.enabled, preference.createdAt, preference.updatedAt],
-    );
-  }
-}
-
-class PostgresOAuthClientConfigStore implements IOAuthClientConfigStore {
-  private readonly pool: Pool;
-  private readonly secretCodec: ISecretCodec;
-
-  constructor(pool: Pool, secretCodec: ISecretCodec) {
-    this.pool = pool;
-    this.secretCodec = secretCodec;
-  }
-
-  async get(service: string): Promise<OAuthClientConfig | undefined> {
-    const result = await this.pool.query<RuntimeRow>("select value from oauth_client_configs where service = $1", [
-      service,
-    ]);
-    const row = result.rows[0];
-    return row ? parseJson<OAuthClientConfig>(await this.secretCodec.decode(readString(row, "value"))) : undefined;
-  }
-
-  async set(config: OAuthClientConfig): Promise<void> {
-    await this.pool.query(
-      `
-        insert into oauth_client_configs (service, value, updated_at)
-        values ($1, $2, $3)
-        on conflict(service) do update set client_ref=null, value = excluded.value, updated_at = excluded.updated_at
-      `,
-      [config.service, await this.secretCodec.encode(JSON.stringify(config)), new Date().toISOString()],
-    );
-  }
-
-  async delete(service: string): Promise<void> {
-    await this.pool.query("delete from oauth_client_configs where service = $1", [service]);
-  }
-
-  async list(excludedServices?: ReadonlySet<string>): Promise<OAuthClientConfig[]> {
-    const result = await this.pool.query<RuntimeRow>(
-      "select service, value from oauth_client_configs order by service",
-    );
-    return decodeOAuthClientConfigs(result.rows, this.secretCodec, excludedServices);
-  }
-}
-
-class PostgresRuntimeTokenStore implements IRuntimeTokenStore {
-  private readonly pool: Pool;
-
-  constructor(pool: Pool) {
-    this.pool = pool;
-  }
-
-  async add(record: RuntimeTokenRecord): Promise<void> {
-    const { sql, values } = insertRuntimeToken(record);
-    await this.pool.query(postgresParameters(sql), values);
-  }
-
-  async list(): Promise<RuntimeTokenRecord[]> {
-    const result = await this.pool.query<RuntimeRow>(`
-      select ${runtimeTokenColumns}
-      from runtime_tokens
-      order by created_at desc, id desc
-    `);
-    return result.rows.map(readRuntimeTokenRow);
-  }
-
-  async hasAny(): Promise<boolean> {
-    const result = await this.pool.query("select 1 from runtime_tokens limit 1");
-    return result.rows.length > 0;
-  }
-
-  async findByHash(tokenHash: string): Promise<RuntimeTokenRecord | undefined> {
-    const result = await this.pool.query<RuntimeRow>(
-      `
-        select ${runtimeTokenColumns}
-        from runtime_tokens
-        where token_hash = $1
-      `,
-      [tokenHash],
-    );
-    const row = result.rows[0];
-    return row ? readRuntimeTokenRow(row) : undefined;
-  }
-
-  async findById(id: string): Promise<RuntimeTokenRecord | undefined> {
-    const result = await this.pool.query<RuntimeRow>(
-      `
-        select ${runtimeTokenColumns}
-        from runtime_tokens
-        where id = $1
-      `,
-      [id],
-    );
-    const row = result.rows[0];
-    return row ? readRuntimeTokenRow(row) : undefined;
-  }
-
-  async updatePolicy(id: string, policy: TokenPolicy): Promise<RuntimeTokenRecord | undefined> {
-    const { sql, values } = updateRuntimeTokenPolicy(id, policy);
-    const {
-      rows: [row],
-    } = await this.pool.query<RuntimeRow>(postgresParameters(sql), values);
-    return row ? readRuntimeTokenRow(row) : undefined;
-  }
-
-  async revoke(id: string): Promise<boolean> {
-    const result = await this.pool.query("delete from runtime_tokens where id = $1", [id]);
-    return (result.rowCount ?? 0) > 0;
-  }
-
-  async markUsed(id: string, usedAt: string): Promise<void> {
-    await this.pool.query("update runtime_tokens set last_used_at = $1 where id = $2", [usedAt, id]);
-  }
-}
-
-class PostgresOAuthClientStore implements IOAuthClientStore {
-  private readonly pool: Pool;
-
-  constructor(pool: Pool) {
-    this.pool = pool;
-  }
-
-  async add(record: OAuthClientRecord): Promise<void> {
-    await this.pool.query(
-      `
-        insert into oauth_clients (
-          client_id, client_name, registration_type, redirect_uris, scopes,
-          token_endpoint_auth_method, client_secret_hash, metadata_document_url, created_at, rotated_at
-        )
-        values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-      `,
-      [
-        record.clientId,
-        record.clientName,
-        record.registrationType,
-        JSON.stringify(record.redirectUris),
-        JSON.stringify(record.scopes),
-        record.tokenEndpointAuthMethod,
-        record.clientSecretHash ?? null,
-        record.metadataDocumentUrl ?? null,
-        record.createdAt,
-        record.rotatedAt ?? null,
-      ],
-    );
-  }
-
-  async get(clientId: string): Promise<OAuthClientRecord | undefined> {
-    const result = await this.pool.query<RuntimeRow>("select * from oauth_clients where client_id = $1", [clientId]);
-    const row = result.rows[0];
-    return row ? readOAuthClientRow(row) : undefined;
-  }
-
-  async list(): Promise<OAuthClientRecord[]> {
-    const result = await this.pool.query<RuntimeRow>(
-      "select * from oauth_clients order by created_at desc, client_id desc",
-    );
-    return result.rows.map(readOAuthClientRow);
-  }
-
-  async update(record: OAuthClientRecord): Promise<void> {
-    await this.pool.query(
-      `
-        update oauth_clients
-        set client_name = $1, registration_type = $2, redirect_uris = $3, scopes = $4,
-          token_endpoint_auth_method = $5, client_secret_hash = $6, metadata_document_url = $7, rotated_at = $8
-        where client_id = $9
-      `,
-      [
-        record.clientName,
-        record.registrationType,
-        JSON.stringify(record.redirectUris),
-        JSON.stringify(record.scopes),
-        record.tokenEndpointAuthMethod,
-        record.clientSecretHash ?? null,
-        record.metadataDocumentUrl ?? null,
-        record.rotatedAt ?? null,
-        record.clientId,
-      ],
-    );
-  }
-
-  async delete(clientId: string): Promise<boolean> {
-    const result = await this.pool.query("delete from oauth_clients where client_id = $1", [clientId]);
-    return (result.rowCount ?? 0) > 0;
-  }
-}
-
-class PostgresOAuthCodeStore implements IOAuthCodeStore {
-  private readonly pool: Pool;
-
-  constructor(pool: Pool) {
-    this.pool = pool;
-  }
-
-  async add(record: OAuthAuthorizationCodeRecord): Promise<void> {
-    await this.pool.query(
-      `
-        insert into oauth_authorization_codes (
-          code_hash, client_id, redirect_uri, scope, code_challenge, resource,
-          runtime_token_id, issued_at, expires_at, consumed_at
-        )
-        values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-      `,
-      [
-        record.codeHash,
-        record.clientId,
-        record.redirectUri,
-        record.scope,
-        record.codeChallenge ?? null,
-        record.resource ?? null,
-        record.runtimeTokenId,
-        record.issuedAt,
-        record.expiresAt,
-        record.consumedAt ?? null,
-      ],
-    );
-  }
-
-  async consume(codeHash: string): Promise<OAuthAuthorizationCodeRecord | undefined> {
-    // Single conditional UPDATE: atomic single-use even under concurrent exchanges.
-    const result = await this.pool.query<RuntimeRow>(
-      `
-        update oauth_authorization_codes
-        set consumed_at = $1
-        where code_hash = $2
-          and consumed_at is null
-          and expires_at > $1
-        returning *
-      `,
-      [Date.now(), codeHash],
-    );
-    const row = result.rows[0];
-    return row ? readOAuthCodeRow(row) : undefined;
-  }
-
-  async listByClient(clientId: string): Promise<OAuthAuthorizationCodeRecord[]> {
-    const result = await this.pool.query("select * from oauth_authorization_codes where client_id = $1", [clientId]);
-    return result.rows.map((row) => readOAuthCodeRow(row));
-  }
-
-  async deleteByClient(clientId: string): Promise<void> {
-    await this.pool.query("delete from oauth_authorization_codes where client_id = $1", [clientId]);
-  }
-
-  async deleteExpired(nowMs: number): Promise<void> {
-    await this.pool.query("delete from oauth_authorization_codes where expires_at <= $1", [nowMs]);
-  }
-}
-
-class PostgresOAuthTokenStore implements IOAuthTokenStore {
-  private readonly pool: Pool;
-
-  constructor(pool: Pool) {
-    this.pool = pool;
-  }
-
-  async add(record: OAuthAccessTokenRecord): Promise<void> {
-    await this.insert(record);
-  }
-
-  private async insert(record: OAuthAccessTokenRecord): Promise<void> {
-    await this.pool.query(
-      `
-        insert into oauth_tokens (
-          token_hash, refresh_token_hash, client_id, runtime_token_id, scope, resource,
-          issued_at, expires_at, refresh_expires_at, revoked_at, refresh_consumed_at
-        )
-        values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-      `,
-      [
-        record.tokenHash,
-        record.refreshTokenHash ?? null,
-        record.clientId,
-        record.runtimeTokenId,
-        record.scope,
-        record.resource ?? null,
-        record.issuedAt,
-        record.expiresAt,
-        record.refreshExpiresAt ?? null,
-        record.revokedAt ?? null,
-        record.refreshConsumedAt ?? null,
-      ],
-    );
-  }
-
-  async findByAccessTokenHash(tokenHash: string): Promise<OAuthAccessTokenRecord | undefined> {
-    const result = await this.pool.query<RuntimeRow>("select * from oauth_tokens where token_hash = $1", [tokenHash]);
-    const row = result.rows[0];
-    return row ? readOAuthTokenRow(row) : undefined;
-  }
-
-  async findByRefreshTokenHash(tokenHash: string): Promise<OAuthAccessTokenRecord | undefined> {
-    const result = await this.pool.query<RuntimeRow>("select * from oauth_tokens where refresh_token_hash = $1", [
-      tokenHash,
-    ]);
-    const row = result.rows[0];
-    return row ? readOAuthTokenRow(row) : undefined;
-  }
-
-  async rotateRefreshToken(
-    oldRefreshTokenHash: string,
-    successor: OAuthAccessTokenRecord,
-  ): Promise<OAuthAccessTokenRecord | undefined> {
-    // One transaction: the successor is inserted only when the old refresh
-    // token is still redeemable, and a failed insert rolls the consumption
-    // back so the old token stays redeemable. The hash is retained (only
-    // refresh_consumed_at is stamped) so a replayed token stays mapped to
-    // its grant for revocation.
-    return runInTransaction(this.pool, async (client) => {
-      const result = await client.query<RuntimeRow>(
-        `
-          update oauth_tokens
-          set refresh_consumed_at = $1
-          where refresh_token_hash = $2
-            and revoked_at is null
-            and refresh_consumed_at is null
-            and refresh_expires_at is not null
-            and refresh_expires_at > $3
-          returning *
-        `,
-        [Date.now(), oldRefreshTokenHash, Date.now()],
-      );
-      const row = result.rows[0];
-      if (!row) {
-        return undefined;
-      }
-      await client.query(
-        `
-          insert into oauth_tokens (
-            token_hash, refresh_token_hash, client_id, runtime_token_id, scope, resource,
-            issued_at, expires_at, refresh_expires_at, revoked_at
-          )
-          values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-        `,
-        [
-          successor.tokenHash,
-          successor.refreshTokenHash ?? null,
-          successor.clientId,
-          successor.runtimeTokenId,
-          successor.scope,
-          successor.resource ?? null,
-          successor.issuedAt,
-          successor.expiresAt,
-          successor.refreshExpiresAt ?? null,
-          successor.revokedAt ?? null,
-        ],
-      );
-      return readOAuthTokenRow(row);
-    });
-  }
-
-  async listByClient(clientId: string): Promise<OAuthAccessTokenRecord[]> {
-    const result = await this.pool.query<RuntimeRow>(
-      "select * from oauth_tokens where client_id = $1 order by issued_at, token_hash",
-      [clientId],
-    );
-    return result.rows.map(readOAuthTokenRow);
-  }
-
-  async revokeByGrant(clientId: string, runtimeTokenId: string): Promise<number> {
-    const result = await this.pool.query(
-      `
-        update oauth_tokens
-        set revoked_at = $1
-        where client_id = $2 and runtime_token_id = $3 and revoked_at is null
-      `,
-      [Date.now(), clientId, runtimeTokenId],
-    );
-    return result.rowCount ?? 0;
-  }
-
-  async deleteExpired(nowMs: number): Promise<void> {
-    await this.pool.query(
-      `
-        delete from oauth_tokens
-        where expires_at <= $1
-          and (refresh_expires_at is null or refresh_expires_at <= $1)
-      `,
-      [nowMs],
-    );
-  }
-}
-
-class PostgresOAuthSigningKeyStore implements IOAuthSigningKeyStore {
-  private readonly pool: Pool;
-
-  constructor(pool: Pool) {
-    this.pool = pool;
-  }
-
-  async add(record: OAuthSigningKeyRecord): Promise<void> {
-    await this.pool.query(
-      `
-        insert into oauth_signing_keys (kid, private_key, public_key, created_at, retired_at)
-        values ($1, $2, $3, $4, $5)
-      `,
-      [
-        record.kid,
-        JSON.stringify(record.privateKeyJwk),
-        JSON.stringify(record.publicKeyJwk),
-        record.createdAt,
-        record.retiredAt ?? null,
-      ],
-    );
-  }
-
-  async active(): Promise<OAuthSigningKeyRecord> {
-    const existing = await this.readActive();
-    if (existing) {
-      return existing;
-    }
-    const record = await generateSigningKeyRecord();
-    try {
-      await this.add(record);
-    } catch {
-      // A concurrent process inserted a key with the same primary key first; use theirs.
-      const raced = await this.readActive();
-      if (raced) {
-        return raced;
-      }
-      throw new Error("Failed to persist a new OAuth signing key.");
-    }
-    return record;
-  }
-
-  async all(): Promise<OAuthSigningKeyRecord[]> {
-    const result = await this.pool.query<RuntimeRow>(
-      "select * from oauth_signing_keys where retired_at is null order by created_at desc, kid desc",
-    );
-    return result.rows.map(readOAuthSigningKeyRow);
-  }
-
-  async retire(kid: string): Promise<void> {
-    await this.pool.query("update oauth_signing_keys set retired_at = $1 where kid = $2 and retired_at is null", [
-      new Date().toISOString(),
-      kid,
-    ]);
-  }
-
-  private async readActive(): Promise<OAuthSigningKeyRecord | undefined> {
-    const result = await this.pool.query<RuntimeRow>(
-      "select * from oauth_signing_keys where retired_at is null order by created_at desc, kid desc limit 1",
-    );
-    const row = result.rows[0];
-    return row ? readOAuthSigningKeyRow(row) : undefined;
-  }
-}
-
-class PostgresRuntimePolicyStore implements IRuntimePolicyStore {
-  private readonly pool: Pool;
-
-  constructor(pool: Pool) {
-    this.pool = pool;
-  }
-
-  async get(): Promise<RuntimePolicyRecord | undefined> {
-    const result = await this.pool.query<RuntimeRow>("select value, updated_at from runtime_policy where id = 1");
-    const row = result.rows[0];
-    return row ? readRuntimePolicyRow(row) : undefined;
-  }
-
-  async set(record: RuntimePolicyRecord): Promise<void> {
-    await this.pool.query(
-      `
-        insert into runtime_policy (id, value, updated_at)
-        values (1, $1, $2)
-        on conflict(id) do update set value = excluded.value, updated_at = excluded.updated_at
-      `,
-      [JSON.stringify(record.rules), record.updatedAt],
-    );
-  }
-}
-
-class PostgresIdempotencyStore implements IIdempotencyStore {
-  private readonly pool: Pool;
-  private readonly secretCodec: ISecretCodec;
-
-  constructor(pool: Pool, secretCodec: ISecretCodec) {
-    this.pool = pool;
-    this.secretCodec = secretCodec;
-  }
-
-  async claim(input: IdempotencyClaimInput): Promise<IdempotencyClaimResult> {
-    const claim = await runInTransaction(this.pool, async (client) => {
-      await client.query("delete from idempotency_records where expires_at <= $1", [input.now]);
-      const inserted = await client.query(
-        `
-          insert into idempotency_records (
-            key_hash, claim_id, request_hash, state, response_value, created_at, expires_at
-          )
-          values ($1, $2, $3, 'in_progress', null, $4, $5)
-          on conflict(key_hash) do nothing
-          returning key_hash
-        `,
-        [input.keyHash, input.claimId, input.requestHash, input.now, input.expiresAt],
-      );
-      if ((inserted.rowCount ?? 0) > 0) {
-        return { kind: "acquired" } as const;
-      }
-
-      const existing = await client.query<RuntimeRow>(
-        "select request_hash, state, response_value from idempotency_records where key_hash = $1",
-        [input.keyHash],
-      );
-      return { kind: "existing", row: existing.rows[0]! } as const;
-    });
-
-    if (claim.kind === "acquired") {
-      return claim;
-    }
-    if (readString(claim.row, "request_hash") !== input.requestHash) {
-      return { kind: "conflict" };
-    }
-    if (readString(claim.row, "state") === "in_progress") {
-      return { kind: "in_progress" };
-    }
-
-    return {
-      kind: "completed",
-      response: parseRuntimeActionHttpResult(
-        parseJson(await this.secretCodec.decode(readString(claim.row, "response_value"))),
-      ),
-    };
-  }
-
-  async complete(input: CompleteIdempotencyInput): Promise<boolean> {
-    const result = await this.pool.query(
-      `
-        update idempotency_records
-        set state = 'completed', response_value = $1, expires_at = $2
-        where key_hash = $3
-          and claim_id = $4
-          and request_hash = $5
-          and state = 'in_progress'
-      `,
-      [
-        await this.secretCodec.encode(JSON.stringify(input.response)),
-        input.expiresAt,
-        input.keyHash,
-        input.claimId,
-        input.requestHash,
-      ],
-    );
-    return (result.rowCount ?? 0) > 0;
-  }
-}
-
-class PostgresRunLogStore implements IRunLogStore {
-  private readonly pool: Pool;
-  private readonly limit: number;
-
-  constructor(pool: Pool, limit: number) {
-    this.pool = pool;
-    this.limit = limit;
-  }
-
-  async add(run: RunLog): Promise<RunLogWriteResult> {
-    await this.pool.query(
-      `
-        insert into runs (id, service, action_id, caller, started_at, completed_at, ok, value, scope)
-        values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-        on conflict(id) do update set
-          scope = excluded.scope,
-          service = excluded.service,
-          action_id = excluded.action_id,
-          caller = excluded.caller,
-          started_at = excluded.started_at,
-          completed_at = excluded.completed_at,
-          ok = excluded.ok,
-          value = excluded.value
-      `,
-      [
-        run.id,
-        run.service,
-        run.actionId,
-        run.caller,
-        run.startedAt,
-        run.completedAt,
-        run.ok ? 1 : 0,
-        JSON.stringify(run),
-        run.scope ?? null,
-      ],
-    );
-
-    try {
-      await this.pool.query(
-        `
-          delete from runs
-          where id in (
-            select id from runs
-            order by started_at desc, id desc
-            offset $1
-          )
-        `,
-        [this.limit],
-      );
-      return { retentionApplied: true };
-    } catch {
-      return { retentionApplied: false };
-    }
-  }
-
-  async get(id: string): Promise<RunLog | undefined> {
-    const result = await this.pool.query<RuntimeRow>("select service, value from runs where id = $1", [id]);
-    const row = result.rows[0];
-    return row ? readRunLogRow(row) : undefined;
-  }
-
-  async list(input: RunLogListInput = {}): Promise<RunLogPage> {
-    return listRunLogs(
-      input,
-      this.limit,
-      (position) => `$${position}`,
-      async (sql, values) => (await this.pool.query<RuntimeRow>(sql, values)).rows,
-    );
-  }
-
-  async deleteByScope(scope: string): Promise<number> {
-    return (await this.pool.query("delete from runs where scope = $1", [scope])).rowCount ?? 0;
   }
 }
 

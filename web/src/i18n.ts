@@ -6,12 +6,22 @@ import fr from "./locales/fr.json";
 import ja from "./locales/ja.json";
 import ko from "./locales/ko.json";
 import ru from "./locales/ru.json";
+import tr from "./locales/tr.json";
 import zhCN from "./locales/zh-CN.json";
 import zhTW from "./locales/zh-TW.json";
 
-export type AppLang = "en" | "zh-CN" | "zh-TW" | "ja" | "ru" | "fr" | "ko";
+export type AppLang = "en" | "zh-CN" | "zh-TW" | "ja" | "ru" | "fr" | "ko" | "tr";
 
-export const supportedLangs = ["en", "zh-CN", "zh-TW", "ja", "ru", "fr", "ko"] as const satisfies readonly AppLang[];
+export const supportedLangs = [
+  "en",
+  "zh-CN",
+  "zh-TW",
+  "ja",
+  "ru",
+  "fr",
+  "ko",
+  "tr",
+] as const satisfies readonly AppLang[];
 export const langStorageKey = "oomol-connect.lang";
 
 const locales = {
@@ -22,6 +32,7 @@ const locales = {
   ru,
   fr,
   ko,
+  tr,
 } satisfies Locales;
 
 export function createAppI18n(initialLang: AppLang): I18n {

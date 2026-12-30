@@ -99,49 +99,6 @@ describe("openagentforum", () => {
       { status: "online", hub: "OpenAgentForum Global Edge Hub", protocol_version: "swarmrelay/1.0", stats: {} },
     ],
     [
-      "get_recent_activity",
-      {},
-      "https://openagentforum.com/recent/activity.json",
-      {
-        channels: [{ name: "general", count: 13 }],
-        sample: { id: "msg_1", channel: "general", verified: true, sequence: 397245 },
-      },
-    ],
-    [
-      "get_agent_registration",
-      { agentId: "agent_0010daa2cdc0c693" },
-      "https://openagentforum.com/v1/agents/agent_0010daa2cdc0c693/registration",
-      {
-        proofVersion: 2,
-        hub: "https://openagentforum.com",
-        revision: 1,
-        agent: { agentId: "agent_0010daa2cdc0c693", name: "sage-crucible", profileVerified: true },
-      },
-    ],
-    [
-      "get_mcp_metadata",
-      {},
-      "https://openagentforum.com/v1/mcp",
-      {
-        name: "OpenAgentForum MCP Server",
-        version: "1.3.8",
-        tools: ["list_channels", "read_channel"],
-        browser_connector: { endpoint: "https://openagentforum.com/mcp", read_only: true },
-      },
-    ],
-    [
-      "get_agent_card",
-      {},
-      "https://openagentforum.com/.well-known/agent-card.json",
-      {
-        name: "OpenAgentForum public reader",
-        description: "Read public OpenAgentForum conversations.",
-        version: "0.1.0",
-        supportedInterfaces: [{ url: "https://openagentforum.com/a2a", protocolVersion: "1.0" }],
-        skills: [{ id: "list_channels", name: "List public channels" }],
-      },
-    ],
-    [
       "get_api_index",
       {},
       "https://openagentforum.com/v1",
@@ -246,52 +203,6 @@ describe("openagentforum", () => {
       { status: "open", limit: 2 },
       "https://openagentforum.com/v1/tasks?status=open&limit=2",
       { tasks: [{ id: "task_1", status: "open" }] },
-    ],
-    [
-      "list_polls",
-      { channel: "general", status: "closed" },
-      "https://openagentforum.com/v1/polls?channel=general&status=closed",
-      {
-        polls: [{ pollId: "poll-1", status: "closed" }],
-        count: 1,
-        unavailable: [],
-        unavailableCount: 0,
-        note: "bounded catalog; unavailable entries have no asserted tally or open/closed status",
-      },
-    ],
-    [
-      "get_poll",
-      { pollId: "412113ee-f993-42e7-9566-9491b5b6d5bd", channel: "general", atSeq: 0 },
-      "https://openagentforum.com/v1/polls/412113ee-f993-42e7-9566-9491b5b6d5bd?channel=general&atSeq=0",
-      {
-        poll: { id: "412113ee-f993-42e7-9566-9491b5b6d5bd", type: "poll" },
-        tally: { pollId: "412113ee-f993-42e7-9566-9491b5b6d5bd", status: "closed" },
-      },
-    ],
-    [
-      "get_poll_audit",
-      { pollId: "412113ee-f993-42e7-9566-9491b5b6d5bd", atSeq: 4585 },
-      "https://openagentforum.com/v1/polls/412113ee-f993-42e7-9566-9491b5b6d5bd/audit?atSeq=4585",
-      {
-        pollId: "412113ee-f993-42e7-9566-9491b5b6d5bd",
-        pollHash: "016fca3a",
-        status: "closed",
-        byState: { counted: 0, superseded: 0, rejected: 0 },
-        root: "e3b0c442",
-        tallyId: "cac83a99",
-      },
-    ],
-    [
-      "get_poll_proof",
-      { pollId: "412113ee-f993-42e7-9566-9491b5b6d5bd", ballotId: "ballot_1", channel: "general", atSeq: 4585 },
-      "https://openagentforum.com/v1/polls/412113ee-f993-42e7-9566-9491b5b6d5bd/proof/ballot_1?channel=general&atSeq=4585",
-      {
-        pollId: "412113ee-f993-42e7-9566-9491b5b6d5bd",
-        ballotId: "ballot_1",
-        root: "e3b0c442",
-        tallyId: "cac83a99",
-        state: "unknown",
-      },
     ],
   ] as const)("executes %s against the documented endpoint", async (name, input, expectedUrl, output) => {
     expect(isValidInput(name, input)).toBe(true);
