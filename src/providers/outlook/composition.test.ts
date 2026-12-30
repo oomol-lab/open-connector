@@ -207,3 +207,126 @@ describe("Outlook attachments", () => {
     expect(requests).toHaveLength(0);
   });
 });
+
+describe("Outlook upload sessions", () => {
+  const file = { fileId: "staged", name: "video.mp4", mimeType: "video/mp4" };
+  const input = { messageId: "msg/1", file };
+  const mib = 1024 * 1024;
+  const uploadUrl = "https://outlook.office.com/api/v2.0/Messages('msg')/AttachmentSessions('id')?authtoken=private";
+  const session = () => Response.json({ uploadUrl, nextExpectedRanges: ["0-"] }, { status: 201 });
+  it.each([3 * mib, 4 * mib, 4 * mib + 3])(
+    "streams %i bytes in order, using only the session token for PUT",
+    async (size) => {
+      const content = new Uint8Array(size);
+      for (let i = 0; i < size; i += 1003) content[i] = i % 253;
+      const stream = new ReadableStream({
+        start(controller) {
+          for (let i = 0; i < size; i += 456321) controller.enqueue(content.subarray(i, i + 456321));
+          controller.close();
+        },
+      });
+      responses.push(session());
+      for (let end = 2 * mib; end < size; end += 2 * mib)
+        responses.push(Response.json({ nextExpectedRanges: [String(end)] }));
+      responses.push(
+        new Response(null, {
+          status: 201,
+          headers: { location: "https://outlook.office.com/api/v2.0/Messages('msg')/Attachments('file%2Bid%3D')" },
+        }),
+      );
+      const result = await execute("add_attachment", input, { transitFiles: transit(stream, size) });
+      expect(result).toEqual({
+        ok: true,
+        output: { messageId: input.messageId, attachmentId: "file+id=", name: file.name, sizeBytes: size },
+      });
+      const first = requests[0]!;
+      expect(first.url).toBe("https://graph.microsoft.com/v1.0/me/messages/msg%2F1/attachments/createUploadSession");
+      expect(first.headers.get("authorization")).toBe("Bearer test-token");
+      expect(await first.json()).toEqual({
+        AttachmentItem: { attachmentType: "file", name: file.name, size, contentType: file.mimeType },
+      });
+      let start = 0;
+      for (const req of requests.slice(1)) {
+        const end = Math.min(size, start + 2 * mib);
+        expect(req.url).toBe(uploadUrl);
+        expect(req.method).toBe("PUT");
+        expect(req.headers.has("authorization")).toBe(false);
+        expect(req.headers.get("content-length")).toBe(String(end - start));
+        expect(req.headers.get("content-range")).toBe(`bytes ${start}-${end - 1}/${size}`);
+        const bytes = await req.arrayBuffer();
+        expect(Buffer.from(bytes).equals(content.subarray(start, end))).toBe(true);
+        start = end;
+      }
+      expect(start).toBe(size);
+    },
+  );
+
+  it("does not follow redirects or expose provider errors containing upload URLs", async () => {
+    for (const status of [307, 403, 429]) {
+      responses.push(
+        session(),
+        new Response(uploadUrl, {
+          status,
+          headers: { "location": "https://example.org/elsewhere", "retry-after": "3" },
+        }),
+      );
+      const result = await execute("add_attachment", input, {
+        transitFiles: transit(new Uint8Array(3 * mib), 3 * mib),
+      });
+      expect(result.ok).toBe(false);
+      expect(JSON.stringify(result)).not.toContain("private");
+      expect(requests).toHaveLength(2);
+      requests.length = 0;
+    }
+  });
+
+  it("rejects a foreign host before sending file bytes", async () => {
+    responses.push(
+      Response.json({ uploadUrl: "https://example.org/upload?authtoken=private", nextExpectedRanges: ["0"] }),
+    );
+    const result = await execute("add_attachment", input, { transitFiles: transit("x", 3 * mib) });
+    expect(result.ok).toBe(false);
+    expect(JSON.stringify(result)).not.toContain("private");
+    expect(requests).toHaveLength(1);
+  });
+
+  it("rejects inconsistent offsets and truncated or overlong files before the last PUT", async () => {
+    for (const [length, expected] of [
+      [3 * mib, 42],
+      [3 * mib - 1, 2 * mib],
+      [3 * mib + 1, 2 * mib],
+    ] as const) {
+      responses.push(session(), Response.json({ nextExpectedRanges: [String(expected)] }));
+      const result = await execute("add_attachment", input, { transitFiles: transit(new Uint8Array(length), 3 * mib) });
+      expect(result.ok).toBe(false);
+      expect(requests.length).toBeLessThanOrEqual(2);
+      requests.length = 0;
+      responses.length = 0;
+    }
+  });
+
+  it("cancels the stream before opening a session beyond 150 MiB", async () => {
+    const cancel = vi.fn();
+    const result = await execute("add_attachment", input, {
+      transitFiles: transit(new ReadableStream({ cancel }), 150 * mib + 1),
+    });
+    expect(result.ok).toBe(false);
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(requests).toHaveLength(0);
+  });
+
+  it("aborts a stalled transit read without a final PUT", async () => {
+    const cancel = vi.fn();
+    const controller = new AbortController();
+    responses.push(session());
+    const promise = execute("add_attachment", input, {
+      signal: controller.signal,
+      transitFiles: transit(new ReadableStream({ cancel }), 3 * mib),
+    });
+    await vi.waitFor(() => expect(requests).toHaveLength(1));
+    controller.abort();
+    expect(await promise).toMatchObject({ ok: false });
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(requests).toHaveLength(1);
+  });
+});

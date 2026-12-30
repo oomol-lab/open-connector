@@ -430,7 +430,7 @@ const actions: OutlookActionSource[] = [
   action(
     "add_attachment",
     "write",
-    "Attach a transit file smaller than 3 MiB to an existing Outlook draft. Does not send the draft.",
+    "Attach a transit file to a draft without sending it. Files below 3 MiB must fit a 4 MiB JSON request; files from 3 to 150 MiB use an upload session. Mailbox and storage limits apply.",
     outlookWriteScopes,
     [outlookProviderScopes.mailReadWrite],
     input({ messageId, file: s.transitFile() }, ["messageId", "file"]),

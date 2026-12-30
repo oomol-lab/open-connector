@@ -13,10 +13,11 @@ import {
   requiredResponseString,
 } from "../provider-runtime.ts";
 import { microsoftGraphJson, microsoftGraphRequest } from "./microsoft-graph.ts";
+import { uploadLargeAttachment } from "./upload-session.ts";
 
 const directLimit = 3 * 1024 * 1024;
 
-interface AttachmentSource {
+export interface AttachmentSource {
   name: string;
   contentType: string;
   sizeBytes: number;
@@ -86,7 +87,7 @@ function checkRequestSize(body: unknown): void {
   if (Buffer.byteLength(JSON.stringify(body)) > 4 * 1024 * 1024) {
     throw new ProviderRequestError(
       413,
-      "Encoded Outlook attachment request exceeds 4 MiB. Attach files to a draft separately.",
+      "Encoded Outlook attachment request exceeds 4 MiB. Reduce the direct payload size or split multiple files across requests.",
     );
   }
 }
@@ -123,7 +124,12 @@ export async function addAttachment(
 ): Promise<AddedAttachment> {
   const messageId = requiredInputString(input.messageId, "messageId");
   const path = `me/messages/${encodeNonDotPathSegment(messageId)}/attachments`;
+  context.signal?.throwIfAborted();
   const source = await openAttachment(input.file, context);
+  if (source.sizeBytes >= directLimit) {
+    const attachmentId = await uploadLargeAttachment(path, source, context);
+    return { messageId, attachmentId, name: source.name, sizeBytes: source.sizeBytes };
+  }
   const body = await fileAttachment(source, directLimit, context.signal);
   checkRequestSize(body);
   const result = await microsoftGraphJson<{ id?: unknown }>(path, {
