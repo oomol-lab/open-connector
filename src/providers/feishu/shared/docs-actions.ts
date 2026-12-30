@@ -20,9 +20,16 @@ const looseDocumentSchema = s.looseRequiredObject(
     title: s.string("The document title."),
     content: s.string("The document content in the requested format."),
     url: s.string("The Feishu URL for the document."),
+    embeddedSheets: s.array(
+      "Embedded sheets in document order, when present in fetch_document.",
+      s.requiredObject("Use both IDs with get_cells or just spreadsheetId with get_workbook.", {
+        spreadsheetId: s.nonEmptyString("The workbook ID."),
+        sheetId: s.nonEmptyString("The sub-sheet ID."),
+      }),
+    ),
   },
   {
-    optional: ["document_id", "revision_id", "title", "content", "url"],
+    optional: ["document_id", "revision_id", "title", "content", "url", "embeddedSheets"],
   },
 );
 const documentOutputSchema = s.object(

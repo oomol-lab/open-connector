@@ -57,7 +57,7 @@ export function createFeishuSheetsActionHandlers(
       return { workbook, spreadsheetToken };
     },
     get_workbook: async (input) => ({
-      workbook: await workbookStructure(request, input.spreadsheetToken),
+      workbook: await workbookStructure(request, input.spreadsheetId ?? input.spreadsheetToken),
     }),
     get_sheet_changeset: async (input) => ({
       result: await getSheetChangeset(request, input),
@@ -94,16 +94,16 @@ export function createFeishuSheetsActionHandlers(
         }),
       ),
     }),
-    get_cells: async (input) => ({
+    get_cells: async ({ spreadsheetId, spreadsheetToken = spreadsheetId, ...input }) => ({
       result: await callSheetTool(
         request,
-        input.spreadsheetToken,
+        spreadsheetToken,
         "read",
         "get_cell_ranges",
         withSheetSelector(
           input,
           compactObject({
-            excel_id: input.spreadsheetToken,
+            excel_id: spreadsheetToken,
             ranges: input.ranges,
             include_styles: input.includeStyles,
             value_render_option: input.renderFormulas ? "formula" : undefined,

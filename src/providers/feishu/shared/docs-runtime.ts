@@ -1,5 +1,8 @@
 import type { FeishuJsonRequest } from "./client.ts";
+import type { Nodes } from "mdast";
 
+import { XMLParser } from "fast-xml-parser";
+import { fromMarkdown } from "mdast-util-from-markdown";
 import {
   optionalNumber,
   optionalRecord,
@@ -167,7 +170,49 @@ async function fetchDocument(input: Record<string, unknown>, request: FeishuJson
       read_option: readOption,
     },
   });
-  return { document: optionalRecord(data.document) ?? data };
+  const document = optionalRecord(data.document) ?? data;
+  const embeddedSheets = readEmbeddedSheets(document.content, format);
+  return { document: embeddedSheets.length ? { ...document, embeddedSheets } : document };
+}
+
+interface EmbeddedSheet {
+  spreadsheetId: string;
+  sheetId: string;
+}
+
+function readEmbeddedSheets(content: unknown, format: string): EmbeddedSheet[] {
+  if (typeof content !== "string" || !content.includes("<sheet")) return [];
+  const sheets: EmbeddedSheet[] = [];
+  const parser = new XMLParser({
+    ignoreAttributes: false,
+    processEntities: false,
+    updateTag(name, path, attrs) {
+      if (name === "sheet" && !/(^|\.)(code|pre|code_block|code-block)\./.test(String(path))) {
+        const spreadsheetId = attrs["@_token"];
+        const sheetId = attrs["@_sheet-id"];
+        if (spreadsheetId && sheetId) sheets.push({ spreadsheetId, sheetId });
+      }
+      return name;
+    },
+  });
+  try {
+    if (format === "markdown") {
+      // Only raw markup nodes can be embeds. Code spans and fenced examples stay literal.
+      const markup: string[] = [];
+      function visit(node: Nodes) {
+        if (node.type === "html") markup.push(node.value);
+        if ("children" in node) node.children.forEach(visit);
+      }
+      visit(fromMarkdown(content));
+      parser.parse(markup.join("\n"));
+    } else {
+      parser.parse(content);
+    }
+  } catch {
+    // A malformed fragment must not prevent reading the original document.
+    return [];
+  }
+  return sheets;
 }
 
 async function updateDocument(input: Record<string, unknown>, request: FeishuJsonRequest) {
