@@ -52,6 +52,109 @@ function isValidInput(name: string, input: Record<string, unknown>): boolean {
 beforeEach(setupProviderFetchTest);
 
 describe("battle_training", () => {
+  describe("get_replay_window", () => {
+    const read = executors["battle_training.get_replay_window"]!;
+    const header = { type: "header", rulesVersion: "test" };
+    const first = { type: "tick", t: 0, o: [[], ["move"]] };
+    const second = { type: "tick", t: 1, o: [["stop"], []] };
+    const result = { type: "result", ticks: 2 };
+    function file(...rows: unknown[]): Response {
+      return new Response(rows.map((row) => JSON.stringify(row)).join("\r\n") + "\r\n", {
+        headers: { "content-type": "application/x-ndjson; charset=utf-8" },
+      });
+    }
+
+    it("pages a public replay by tick without forwarding the connection key", async () => {
+      const requests = stubFetch(() => file(header, first, second, result));
+      const input = { id: "m_123", game: 2, limit: 1 };
+      expect(isValidInput("get_replay_window", input)).toBe(true);
+      await expect(read(input, context)).resolves.toEqual({
+        ok: true,
+        output: {
+          id: "m_123",
+          game: 2,
+          totalTicks: 2,
+          rules: "test",
+          nextTick: 1,
+          ticks: [{ tick: 0, orders: first.o }],
+        },
+      });
+      expect(requests).toEqual([
+        {
+          url: "https://api.battle.training/api/replays/m_123.jsonl?game=2",
+          method: "GET",
+          authorization: null,
+          redirect: "manual",
+          body: undefined,
+        },
+      ]);
+      await expect(read({ ...input, startTick: 1 }, context)).resolves.toMatchObject({
+        ok: true,
+        output: { ticks: [{ tick: 1, orders: second.o }], nextTick: null },
+      });
+      await expect(read({ ...input, startTick: 2 }, context)).resolves.toMatchObject({
+        ok: true,
+        output: { ticks: [], nextTick: null },
+      });
+    });
+
+    it.each(["air-replay-1", "space-replay-1"])("reads an entire %s record as one game", async (format) => {
+      const orders = [
+        [["left"], []],
+        [[], ["right"]],
+      ];
+      stubFetch(() => file({ format, rules: "test", orders, ticks: 2 }));
+      await expect(read({ id: "m_123", startTick: 1 }, context)).resolves.toEqual({
+        ok: true,
+        output: {
+          id: "m_123",
+          game: 1,
+          totalTicks: 2,
+          rules: "test",
+          nextTick: null,
+          ticks: [{ tick: 1, orders: orders[1] }],
+        },
+      });
+    });
+
+    it("validates the range and ID before reading the file", async () => {
+      const requests = stubFetch(() => file(header, first, second, result));
+      for (const bad of [{ id: "a/b" }, { game: 0 }, { startTick: -1 }, { limit: 65 }, { limit: 1.5 }]) {
+        const input = { id: "m_123", ...bad };
+        expect(isValidInput("get_replay_window", input)).toBe(false);
+        await expect(read(input, context)).resolves.toMatchObject({ ok: false, error: { code: "invalid_input" } });
+      }
+      expect(requests).toEqual([]);
+    });
+
+    it("cancels partial replay streams instead of parsing a truncated game", async () => {
+      const cancel = vi.fn();
+      stubFetch(() => new Response(new ReadableStream({ cancel }), { status: 206 }));
+      await expect(read({ id: "m_123" }, context)).resolves.toMatchObject({
+        ok: false,
+        error: { code: "provider_error" },
+      });
+      expect(cancel).toHaveBeenCalledOnce();
+    });
+
+    it("rejects missing, out-of-order and malformed rows even beyond the requested window", async () => {
+      for (const response of [
+        file(header, first),
+        file(header, first, result),
+        file(header, second, first, result),
+        file(header, first, second, result, result),
+        file({ format: "air-replay-1", rules: "test", orders: [first.o], ticks: 2 }),
+        new Response("broken"),
+      ]) {
+        stubFetch(() => response);
+        await expect(read({ id: "m_123", limit: 1 }, context)).resolves.toMatchObject({
+          ok: false,
+          error: { code: "provider_error" },
+        });
+      }
+    });
+  });
+
   it.each([
     ["get_bot_history", { bot: "other", versions: [] }],
     ["get_bot_history", { bot: "example", versions: [{ version: "v1", points: [[1, 2]] }] }],
