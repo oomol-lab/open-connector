@@ -296,9 +296,19 @@ const handlers: ProviderActionHandlers<
         headers: { "accept": "text/markdown", "user-agent": userAgent },
         redirect: "manual",
       });
-      if (!response.ok) throw await readOpenAgentForumError(response, "execute", signal);
       const mediaType = response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
+      if (!response.ok && mediaType === "application/json")
+        throw await readOpenAgentForumError(response, "execute", signal);
       if (response.status !== 200 || mediaType !== "text/markdown") {
+        // The public reader serves whole Markdown pages for errors too. Keep page text out of diagnostics.
+        await response.body?.cancel().catch(() => undefined);
+        if (!response.ok) {
+          const message =
+            response.status === 404
+              ? "OpenAgentForum task not found"
+              : `OpenAgentForum task request failed with HTTP ${response.status}`;
+          throw new ProviderRequestError(response.status, message, withRetryAfterSeconds(response));
+        }
         throw providerResponseError("OpenAgentForum did not return a complete Markdown task page");
       }
       const markdown = await readProviderTextBody(response, "OpenAgentForum task page", 256 * 1024, signal);

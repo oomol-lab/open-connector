@@ -409,6 +409,31 @@ describe("openagentforum", () => {
     expect(requests).toEqual([]);
   });
 
+  it("cancels unexpected response streams and keeps public error pages out of diagnostics", async () => {
+    for (const [status, mediaType] of [
+      [200, "text/html"],
+      [206, "text/markdown"],
+      [404, "text/markdown"],
+      [503, "text/markdown"],
+    ] as const) {
+      const cancel = vi.fn();
+      const stream = new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode("# Unrelated page content"));
+        },
+        cancel,
+      });
+      stubFetch(() => new Response(stream, { status, headers: { "content-type": mediaType, "retry-after": "12" } }));
+      const result = await executors["openagentforum.get_task_page"]!({ taskId: "task_1" }, context);
+      expect(result.ok).toBe(false);
+      expect(cancel).toHaveBeenCalledOnce();
+      expect(JSON.stringify(result)).not.toContain("Unrelated page content");
+      if (status === 404)
+        expect(result).toMatchObject({ error: { code: "invalid_input", message: "OpenAgentForum task not found" } });
+      if (status === 503) expect(result).toMatchObject({ error: { details: { details: { retryAfterSeconds: 12 } } } });
+    }
+  });
+
   it("preserves missing-task errors and rejects non-Markdown, partial, empty and oversized pages", async () => {
     const read = () => executors["openagentforum.get_task_page"]!({ taskId: "task_1" }, context);
     stubFetch(() => Response.json({ error: "Task not found" }, { status: 404 }));
