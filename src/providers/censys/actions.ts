@@ -5,16 +5,6 @@ import { defineProviderAction } from "../../core/provider-definition.ts";
 
 const service = "censys";
 
-function defineAction<TName extends string>(
-  input: Omit<Parameters<typeof defineProviderAction<TName>>[1], "providerPermissions"> & {
-    service: typeof service;
-    providerPermissions?: string[];
-  },
-): ProviderActionDefinition<TName> {
-  const { service: _service, ...action } = input;
-  return defineProviderAction(service, action);
-}
-
 function nonEmptyString(description: string) {
   return s.string(description, { minLength: 1 });
 }
@@ -33,8 +23,7 @@ const webPropertyIdSchema = s.string(
 const rawCensysObject = s.looseObject("Raw JSON object returned by Censys.");
 
 export const censysActions: ProviderActionDefinition[] = [
-  defineAction({
-    service,
+  defineProviderAction(service, {
     name: "get_host",
     operationType: "read",
     description: "Get one Censys Global Data host asset by host ID.",
@@ -54,8 +43,7 @@ export const censysActions: ProviderActionDefinition[] = [
       },
     }),
   }),
-  defineAction({
-    service,
+  defineProviderAction(service, {
     name: "get_certificate",
     operationType: "read",
     description: "Get one Censys Global Data certificate asset by certificate ID.",
@@ -70,8 +58,7 @@ export const censysActions: ProviderActionDefinition[] = [
       },
     }),
   }),
-  defineAction({
-    service,
+  defineProviderAction(service, {
     name: "get_web_property",
     operationType: "read",
     description: "Get one Censys Global Data web property asset by web property ID.",

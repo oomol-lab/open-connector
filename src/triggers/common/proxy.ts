@@ -1,3 +1,8 @@
+export interface ConnectorProxyContext {
+  readonly connector: ConnectorProxy;
+  readonly signal?: AbortSignal;
+}
+
 export interface ConnectorProxyRequest {
   readonly body?: unknown;
   readonly endpoint: string;

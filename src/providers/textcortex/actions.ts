@@ -5,13 +5,6 @@ import { defineProviderAction } from "../../core/provider-definition.ts";
 
 const service = "textcortex";
 
-function defineAction(
-  input: Omit<Parameters<typeof defineProviderAction>[1], "name"> & { service?: string; name: string },
-): ActionDefinition {
-  const { service: _service, ...action } = input;
-  return defineProviderAction(service, action);
-}
-
 const modelSchema = s.object("A TextCortex model returned by the OpenAI-compatible API.", {
   id: s.string("The TextCortex model identifier."),
   object: s.stringEnum("The object type for a model record.", ["model"]),
@@ -62,8 +55,7 @@ const chatChoiceSchema = s.object(
   { optional: ["index", "finishReason", "message"] },
 );
 
-const listModelsAction = defineAction({
-  service,
+const listModelsAction = defineProviderAction(service, {
   name: "list_models",
   operationType: "read",
   description: "List TextCortex models available to the API key.",
@@ -75,8 +67,7 @@ const listModelsAction = defineAction({
   }),
 });
 
-const retrieveModelAction = defineAction({
-  service,
+const retrieveModelAction = defineProviderAction(service, {
   name: "retrieve_model",
   operationType: "read",
   description: "Retrieve metadata for one TextCortex model by model id.",
@@ -89,8 +80,7 @@ const retrieveModelAction = defineAction({
   }),
 });
 
-const createChatCompletionAction = defineAction({
-  service,
+const createChatCompletionAction = defineProviderAction(service, {
   name: "create_chat_completion",
   operationType: "read",
   description: "Create a non-streaming OpenAI-compatible chat completion with TextCortex.",

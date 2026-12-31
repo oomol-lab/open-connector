@@ -1,3 +1,4 @@
+import type { DefineProviderActionInput } from "../../core/provider-definition.ts";
 import type { ActionDefinition } from "../../core/types.ts";
 
 import { s } from "../../core/json-schema.ts";
@@ -70,7 +71,7 @@ const channelAccount = s.object(
   },
 );
 
-const actions: Parameters<typeof defineProviderAction>[1][] = [
+const actions: DefineProviderActionInput[] = [
   {
     name: "send_message",
     operationType: "write",

@@ -1,6 +1,13 @@
 import type { CatalogLocale } from "./catalog-localization/localization.ts";
 import type { ProviderAuthSetup } from "./core/provider-setup.ts";
-import type { ActionDefinition, AuthType, ProviderDefinition, ProviderScenario } from "./core/types.ts";
+import type {
+  ActionMetadata,
+  ProviderMetadata,
+  ActionDefinition,
+  AuthType,
+  ProviderDefinition,
+  ProviderScenario,
+} from "./core/types.ts";
 
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -20,11 +27,20 @@ export type ActionExecutionStatus = {
   needsCredential: boolean;
 };
 
-export type RuntimeActionDefinition = ActionDefinition & {
+/**
+ * Action without its JSON schemas.
+ *
+ * `inputSchema`/`outputSchema` are ~85% of the serialized catalog but are only
+ * needed by the single action detail view, which fetches the full action from
+ * `/api/actions/:actionId`. List views read metadata only.
+ */
+export interface RuntimeActionSummary extends ActionMetadata {
   execution: ActionExecutionStatus;
-};
+}
 
-export type RuntimeProviderDefinition = Omit<ProviderDefinition, "actions"> & {
+export interface RuntimeActionDefinition extends ActionDefinition, RuntimeActionSummary {}
+
+export interface RuntimeProviderDefinition extends ProviderMetadata {
   actions: RuntimeActionSummary[];
   /** Stable task-oriented category supplied to local catalog clients. */
   scenario: ProviderScenario;
@@ -33,29 +49,24 @@ export type RuntimeProviderDefinition = Omit<ProviderDefinition, "actions"> & {
     locallyExecutableActionCount: number;
     catalogOnlyActionCount: number;
   };
-};
+}
 
-/**
- * Action without its JSON schemas.
- *
- * `inputSchema`/`outputSchema` are ~85% of the serialized catalog but are only
- * needed by the single action detail view, which fetches the full action from
- * `/api/actions/:actionId`. List views read metadata only.
- */
-export type RuntimeActionSummary = Omit<RuntimeActionDefinition, "inputSchema" | "outputSchema">;
-export type CatalogProviderMetadata = Omit<ProviderDefinition, "actions"> & {
-  actions: readonly Omit<ActionDefinition, "inputSchema" | "outputSchema">[];
-};
+export interface CatalogProviderMetadata extends ProviderMetadata {
+  actions: readonly ActionMetadata[];
+}
 
 /** One provider as `/api/providers` serves it to list views: metadata plus schema-free actions. */
-export type ProviderSummaryDefinition = Omit<RuntimeProviderDefinition, "actions"> & {
-  actions: RuntimeActionSummary[];
+export interface ProviderSummaryDefinition extends RuntimeProviderDefinition {
   /** Host form metadata derived from the same provider definitions. */
   setup: ProviderAuthSetup[];
-};
+}
+
+export interface DisplayProvider extends RuntimeProviderDefinition {
+  categoryDisplayNames?: Record<string, string>;
+}
 
 export interface ProviderDisplayCatalog {
-  providers: (RuntimeProviderDefinition & { categoryDisplayNames?: Record<string, string> })[];
+  providers: DisplayProvider[];
   providerSummariesJson: Uint8Array<ArrayBuffer>;
   providerSummariesEtag: string;
 }

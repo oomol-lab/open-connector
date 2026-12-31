@@ -43,6 +43,12 @@ export interface OAuthClientConfigInput {
   secretExtra?: Record<string, unknown>;
 }
 
+interface SaveOAuthClientConfigInput extends OAuthClientConfigInput {
+  service: string;
+  clientName?: string;
+  clientRef?: string;
+}
+
 /**
  * Where the application OAuth client of a service comes from: deployment environment variables, or the
  * config stored through the admin API.
@@ -264,9 +270,7 @@ export class OAuthClientConfigService {
     return { ...config, clientSecret: "", useDeploymentSecret: true };
   }
 
-  async upsertConfig(
-    input: OAuthClientConfigInput & { service: string; clientName?: string; clientRef?: string },
-  ): Promise<OAuthClientConfigSummary> {
+  async upsertConfig(input: SaveOAuthClientConfigInput): Promise<OAuthClientConfigSummary> {
     this.assertNotFromEnvironment(input.service);
     const previous = await this.getConfig(input.service);
     const sameClient = previous?.clientId === input.clientId.trim();
@@ -291,7 +295,7 @@ export class OAuthClientConfigService {
   }
 
   private async saveReusableClient(
-    input: OAuthClientConfigInput & { service: string; clientName?: string; clientRef?: string },
+    input: SaveOAuthClientConfigInput,
     previous?: OAuthClientConfig,
   ): Promise<OAuthClientConfigSummary> {
     const sameClient = previous?.clientId === input.clientId.trim();

@@ -1,4 +1,4 @@
-import type { TriggerKeySnapshot } from "../../triggers/common/types.ts";
+import type { IntegrationSnapshot } from "../../triggers/common/types.ts";
 
 import { jsonSchema as s } from "../../core/json-schema.ts";
 
@@ -20,7 +20,7 @@ const eventKeys = [
   "task.edit",
 ] as const;
 
-export const snapshot: TriggerKeySnapshot & { readonly type: "integration" } = {
+export const snapshot: IntegrationSnapshot = {
   key: "keap.on_event",
   provider: "keap",
   name: "on_event",

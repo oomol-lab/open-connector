@@ -230,12 +230,12 @@ export type ProviderAuthDefinition =
 export type ActionOperationType = "read" | "write" | "destructive";
 
 /**
- * Public metadata and schema contract for one action.
+ * Schema-free catalog metadata for one action.
  *
  * Action definitions are catalog data. They must not depend on credentials,
  * network calls, or executor code.
  */
-export type ActionDefinition = {
+export interface ActionMetadata {
   /** Globally unique action id, usually `<service>.<name>`. */
   id: string;
   /** Provider service id that owns this action. */
@@ -252,10 +252,6 @@ export type ActionDefinition = {
   requiredScopes: string[];
   /** Provider-native permissions or scopes users must grant. */
   providerPermissions: string[];
-  /** JSON Schema used to validate HTTP/tool input before executor invocation. */
-  inputSchema: JsonSchema;
-  /** JSON Schema describing the executor output payload. */
-  outputSchema: JsonSchema;
   /** Related actions that are useful after this action completes. */
   followUpActions?: string[];
   /** Action ids that model a start/status/cancel async workflow. */
@@ -267,12 +263,19 @@ export type ActionDefinition = {
     /** Optional action used to cancel async provider operation. */
     cancelActionId?: string;
   };
-};
+}
+
+export interface ActionDefinition extends ActionMetadata {
+  /** JSON Schema used to validate HTTP/tool input before executor invocation. */
+  inputSchema: JsonSchema;
+  /** JSON Schema describing the executor output payload. */
+  outputSchema: JsonSchema;
+}
 
 /**
  * Public catalog definition for one provider or app.
  */
-export type ProviderDefinition = {
+export interface ProviderMetadata {
   /** Stable lowercase service id used in action ids, routes, and catalog filenames. */
   service: string;
   /** Human-readable provider name. */
@@ -289,11 +292,14 @@ export type ProviderDefinition = {
   homepageUrl?: string;
   /** Optional linked icon URL; third-party brand rights remain with their owners. */
   iconUrl?: string;
-  /** Public action catalog for this provider. */
-  actions: readonly ActionDefinition[];
   triggers?: readonly TriggerKeySnapshot[];
   triggerPermissions?: readonly TriggerPermission[];
-};
+}
+
+export interface ProviderDefinition extends ProviderMetadata {
+  /** Public action catalog for this provider. */
+  actions: readonly ActionDefinition[];
+}
 
 /**
  * A credential resolved for action execution.

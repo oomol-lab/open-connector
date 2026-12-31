@@ -7,7 +7,7 @@ import type {
 import type { ConnectorProxy } from "./common/proxy.ts";
 import type { JsonValue } from "./common/types.ts";
 import type { TriggerRequest } from "./request.ts";
-import type { TriggerSubscription, TriggerStore } from "./store.ts";
+import type { SubscriptionOwner, TriggerSubscription, TriggerStore } from "./store.ts";
 
 import { randomBytes } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
@@ -15,10 +15,7 @@ import { ExecutionError } from "../core/execution-error.ts";
 import { randomUUIDv7 } from "../core/uuid-v7.ts";
 import { canonicalJsonBytes, digestBytes } from "./common/encoding.ts";
 import { maximumIntegrationBodyBytes } from "./common/integration.ts";
-export type SubscriptionOwner = Pick<
-  TriggerSubscription,
-  "tokenId" | "service" | "connectionId" | "triggerId" | "connectionRevision" | "providerAccountId"
->;
+
 export async function subscriptionId(owner: SubscriptionOwner, requestKey: string): Promise<string> {
   return digestBytes(
     canonicalJsonBytes([

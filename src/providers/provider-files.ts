@@ -19,9 +19,11 @@ import {
 
 const defaultUploadSourceMaxBytes = 20 * 1024 * 1024;
 
-interface FileTransferContext extends ProviderRequestContext {
+interface TransitFileContext {
   transitFiles?: TransitFileWriter;
 }
+
+interface FileTransferContext extends ProviderRequestContext, TransitFileContext {}
 
 export interface ProviderTransitFile {
   fileId: string;
@@ -149,7 +151,7 @@ export async function uploadProviderUrlToTransitFile(
   };
 }
 
-function transitFileReference(input: unknown, context: Pick<FileTransferContext, "transitFiles">) {
+function transitFileReference(input: unknown, context: TransitFileContext) {
   if (!context.transitFiles) {
     throw new ProviderRequestError(400, "Transit file storage is not enabled.");
   }
@@ -164,10 +166,7 @@ function transitFileReference(input: unknown, context: Pick<FileTransferContext,
 }
 
 /** Read a user-uploaded transit file reference from action input. */
-export async function readTransitFileInput(
-  input: unknown,
-  context: Pick<FileTransferContext, "transitFiles">,
-): Promise<ProviderInputFile> {
+export async function readTransitFileInput(input: unknown, context: TransitFileContext): Promise<ProviderInputFile> {
   const { store, fileId, reference } = transitFileReference(input, context);
   const stored = await store.read(fileId);
   const name = optionalString(reference.name) ?? stored.name;
@@ -196,7 +195,7 @@ export interface TransitUploadSource {
 /** Use scoped transit responses for large uploads; stores without streaming reads still supply a File. */
 export async function withTransitUploadSource<T>(
   input: unknown,
-  context: Pick<FileTransferContext, "transitFiles">,
+  context: TransitFileContext,
   upload: (source: TransitUploadSource) => Promise<T>,
 ): Promise<T> {
   const { store, fileId, reference } = transitFileReference(input, context);
@@ -408,7 +407,7 @@ interface UploadSourceWithFallbackInput {
 export async function fetchUploadWithRedirects(
   fetcher: typeof fetch,
   url: string,
-  init: Omit<RequestInit, "body" | "redirect"> & { headers?: HeadersInit },
+  init: Omit<RequestInit, "body" | "redirect">,
   openBody: () => Promise<ReadableStream<Uint8Array> | Uint8Array<ArrayBuffer>>,
   sizeBytes: number,
   initialBody?: ReadableStream<Uint8Array> | Uint8Array<ArrayBuffer>,
@@ -425,7 +424,7 @@ export async function fetchUploadWithRedirects(
  * Sets `content-length` when absent and enables `duplex: "half"` for streams.
  */
 export function createUploadRequestInit(
-  init: Omit<RequestInit, "body"> & { headers?: HeadersInit },
+  init: Omit<RequestInit, "body">,
   body: ReadableStream<Uint8Array> | Uint8Array<ArrayBuffer>,
   sizeBytes: number,
 ): RequestInit & { duplex?: "half" } {

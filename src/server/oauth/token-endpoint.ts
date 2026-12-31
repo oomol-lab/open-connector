@@ -24,14 +24,17 @@ import { verifyPkceS256 } from "./pkce.ts";
  * stay in the single existing enforcement engine.
  */
 
-export interface TokenDependencies {
+interface AccessTokenDependencies {
   config: OAuthServerConfig;
   clients: IOAuthClientStore;
-  codes: IOAuthCodeStore;
   tokens: IOAuthTokenStore;
   keys: IOAuthSigningKeyStore;
-  runtimeTokens: RuntimeTokenService;
   runtimeTokenStore: IRuntimeTokenStore;
+}
+
+export interface TokenDependencies extends AccessTokenDependencies {
+  codes: IOAuthCodeStore;
+  runtimeTokens: RuntimeTokenService;
 }
 
 export interface IssuedTokenResponse {
@@ -411,7 +414,7 @@ async function issueTokens(deps: TokenDependencies, input: IssueTokensInput): Pr
  */
 export async function resolveOAuthAccessToken(
   token: string,
-  deps: Pick<TokenDependencies, "config" | "tokens" | "keys" | "clients"> & { runtimeTokenStore: IRuntimeTokenStore },
+  deps: AccessTokenDependencies,
 ): Promise<RuntimeGrant | undefined> {
   const verified = await verifyAccessToken(token, deps.keys, deps.config.issuer);
   if (!verified) {

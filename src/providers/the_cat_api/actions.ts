@@ -122,16 +122,8 @@ const getBreedOutputSchema = s.object("The response returned when reading one ca
   breed: breedSchema,
 });
 
-function defineAction(
-  input: Omit<Parameters<typeof defineProviderAction>[1], "name"> & { service?: string; name: string },
-): ActionDefinition {
-  const { service: _service, ...action } = input;
-  return defineProviderAction(service, action);
-}
-
 export const theCatApiActions: ActionDefinition[] = [
-  defineAction({
-    service,
+  defineProviderAction(service, {
     name: "search_images",
     operationType: "read",
     description: "Search for cat images with optional breed, category, type, size, and paging filters.",
@@ -139,8 +131,7 @@ export const theCatApiActions: ActionDefinition[] = [
     inputSchema: searchImagesInputSchema,
     outputSchema: searchImagesOutputSchema,
   }),
-  defineAction({
-    service,
+  defineProviderAction(service, {
     name: "get_image",
     operationType: "read",
     description: "Get one cat image by its The Cat API image identifier.",
@@ -148,8 +139,7 @@ export const theCatApiActions: ActionDefinition[] = [
     inputSchema: getImageInputSchema,
     outputSchema: getImageOutputSchema,
   }),
-  defineAction({
-    service,
+  defineProviderAction(service, {
     name: "list_breeds",
     operationType: "read",
     description: "List cat breeds supported by The Cat API.",
@@ -157,8 +147,7 @@ export const theCatApiActions: ActionDefinition[] = [
     inputSchema: listBreedsInputSchema,
     outputSchema: listBreedsOutputSchema,
   }),
-  defineAction({
-    service,
+  defineProviderAction(service, {
     name: "search_breeds",
     operationType: "read",
     description: "Search cat breeds by breed name.",
@@ -166,8 +155,7 @@ export const theCatApiActions: ActionDefinition[] = [
     inputSchema: searchBreedsInputSchema,
     outputSchema: searchBreedsOutputSchema,
   }),
-  defineAction({
-    service,
+  defineProviderAction(service, {
     name: "get_breed",
     operationType: "read",
     description: "Get one cat breed by its The Cat API breed identifier.",

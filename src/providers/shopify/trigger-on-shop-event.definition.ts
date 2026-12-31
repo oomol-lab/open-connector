@@ -1,4 +1,4 @@
-import type { TriggerKeySnapshot } from "../../triggers/common/types.ts";
+import type { IntegrationSnapshot } from "../../triggers/common/types.ts";
 
 import { jsonSchema as s } from "../../core/json-schema.ts";
 const topics: readonly string[] = [
@@ -184,7 +184,7 @@ const topics: readonly string[] = [
   "variants/in_stock",
   "variants/out_of_stock",
 ] as const;
-export const snapshot: TriggerKeySnapshot & { readonly type: "integration" } = {
+export const snapshot: IntegrationSnapshot = {
   configInputs: [
     {
       handle: "topics",

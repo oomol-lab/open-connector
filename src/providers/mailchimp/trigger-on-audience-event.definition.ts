@@ -1,10 +1,10 @@
-import type { TriggerKeySnapshot } from "../../triggers/common/types.ts";
+import type { IntegrationSnapshot } from "../../triggers/common/types.ts";
 
 import { jsonSchema as s } from "../../core/json-schema.ts";
 
 const events = ["subscribe", "unsubscribe", "profile", "upemail", "cleaned", "campaign"] as const;
 
-export const snapshot: TriggerKeySnapshot & { readonly type: "integration" } = {
+export const snapshot: IntegrationSnapshot = {
   key: "mailchimp.on_audience_event",
   provider: "mailchimp",
   name: "on_audience_event",

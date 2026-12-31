@@ -137,9 +137,9 @@ export interface ApiKeyProviderContext extends ProviderRequestContext {
  * every field; the optional markers only let provider-local helpers accept a
  * narrower request.
  */
-export interface ApiKeyActionRequest {
+export interface ApiKeyActionRequest<TName extends string = string> {
   apiKey: string;
-  actionName: string;
+  actionName: TName;
   input: Record<string, unknown>;
   providerMetadata?: Record<string, unknown>;
   values?: Record<string, string>;

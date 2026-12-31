@@ -1,3 +1,4 @@
+import type { DefineProviderActionInput } from "../../core/provider-definition.ts";
 import type { ActionDefinition } from "../../core/types.ts";
 
 import { readSchemaProperties, jsonSchema as s } from "../../core/json-schema.ts";
@@ -124,7 +125,7 @@ interface Endpoint {
   path: string;
   method: "GET" | "POST" | "PATCH" | "DELETE";
   mode?: "query" | "estimate" | "bulk" | "ack" | "imageList";
-  definition: Omit<Parameters<typeof defineProviderAction>[1], "service" | "name" | "requiredScopes">;
+  definition: Omit<DefineProviderActionInput, "name" | "requiredScopes">;
 }
 
 const endpoints: Endpoint[] = [

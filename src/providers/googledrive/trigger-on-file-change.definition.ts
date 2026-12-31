@@ -1,5 +1,5 @@
 import type { JsonSchema } from "../../core/types.ts";
-import type { TriggerKeySnapshot } from "../../triggers/common/types.ts";
+import type { PollSnapshot } from "../../triggers/common/types.ts";
 
 import { jsonSchema as s } from "../../core/json-schema.ts";
 const eventSchema: JsonSchema = s.object(
@@ -34,7 +34,7 @@ const eventSchema: JsonSchema = s.object(
     ],
   },
 );
-export const snapshot: TriggerKeySnapshot & { readonly type: "poll" } = {
+export const snapshot: PollSnapshot = {
   configInputs: [
     {
       handle: "changeType",

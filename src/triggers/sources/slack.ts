@@ -1,5 +1,4 @@
 import type { JsonObject, JsonValue } from "../common/json.ts";
-import type { CreateEventSource, EventSource, UpdateEventSource } from "./configuration.ts";
 import type { EventSourceDefinition, SourceConfiguration, SourceEvent } from "./definition.ts";
 
 import { rawStringOrNull } from "../../core/cast.ts";
@@ -12,20 +11,7 @@ import { verifySlackSignature } from "./slack-signature.ts";
 const interactions = new Set(["block_actions", "view_submission", "view_closed"]);
 const events = new Set(["app_mention", "message.im", ...interactions]);
 
-export const slackApplication: EventSourceDefinition<
-  CreateEventSource,
-  UpdateEventSource,
-  Pick<
-    EventSource,
-    | "appId"
-    | "workspaceId"
-    | "manageSubscriptions"
-    | "verificationTokenConfigured"
-    | "encryptKeyConfigured"
-    | "signingSecretConfigured"
-    | "verifiedAt"
-  >
-> = {
+export const slackApplication: EventSourceDefinition = {
   kind: "slack",
   applicationIngress: true,
   provider: "slackbot",

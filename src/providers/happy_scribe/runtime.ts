@@ -1,4 +1,4 @@
-import type { ProviderActionHandlers } from "../provider-executors.ts";
+import type { ApiKeyActionRequest, ProviderActionHandlers } from "../provider-executors.ts";
 
 import { optionalBoolean, optionalInteger, optionalRecord, optionalString, recordOrEmpty } from "../../core/cast.ts";
 import { jsonObject } from "../../core/request.ts";
@@ -9,13 +9,6 @@ import {
   ProviderRequestError,
   providerUserAgent,
 } from "../provider-runtime.ts";
-
-interface ApiKeyProviderActionInput {
-  apiKey: string;
-  values: Record<string, string>;
-  actionName: string;
-  input: Record<string, unknown>;
-}
 
 const happyScribeApiBaseUrl = "https://www.happyscribe.com/api/v1";
 
@@ -213,13 +206,7 @@ export async function validateHappyScribeCredential(
   };
 }
 
-export async function executeHappyScribeAction(
-  input: ApiKeyProviderActionInput & {
-    actionName: string;
-    input: Record<string, unknown>;
-  },
-  fetcher: typeof fetch,
-): Promise<unknown> {
+export async function executeHappyScribeAction(input: ApiKeyActionRequest, fetcher: typeof fetch): Promise<unknown> {
   const handler = getProviderActionHandler(happyScribeActionHandlers, input.actionName);
   if (!handler) {
     throw new ProviderRequestError(400, `unknown happy_scribe action: ${input.actionName}`);

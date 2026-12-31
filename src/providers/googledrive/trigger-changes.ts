@@ -5,7 +5,11 @@ import type {
   IntegrationReconcileContext,
   IntegrationStateContext,
 } from "../../triggers/common/integration.ts";
-import type { ConnectorProxy, ConnectorProxyRequest, ConnectorProxyResult } from "../../triggers/common/proxy.ts";
+import type {
+  ConnectorProxyContext,
+  ConnectorProxyRequest,
+  ConnectorProxyResult,
+} from "../../triggers/common/proxy.ts";
 import type { JsonValue } from "../../triggers/common/types.ts";
 
 import { resolveTriggerConfig } from "../../triggers/common/config.ts";
@@ -33,10 +37,8 @@ interface Channel {
   readonly state: "active" | "creating" | "retiring" | "stopping";
 }
 
-interface ReadContext {
+interface ReadContext extends ConnectorProxyContext {
   readonly config: Readonly<Record<string, JsonValue>>;
-  readonly connector: ConnectorProxy;
-  readonly signal?: AbortSignal;
 }
 
 interface ChannelResponse {
@@ -399,13 +401,13 @@ async function stopChannel(context: IntegrationReconcileContext, channel: Channe
   failure(result, "channels.stop");
 }
 
-async function request<T>(context: ProxyContext, input: ConnectorProxyRequest, operation: string): Promise<T> {
+async function request<T>(context: ConnectorProxyContext, input: ConnectorProxyRequest, operation: string): Promise<T> {
   const result = await execute(context, input);
   if (result.status >= 200 && result.status < 300 && isRecord(result.data)) return result.data as T;
   failure(result, operation);
 }
 
-async function execute(context: ProxyContext, input: ConnectorProxyRequest): Promise<ConnectorProxyResult> {
+async function execute(context: ConnectorProxyContext, input: ConnectorProxyRequest): Promise<ConnectorProxyResult> {
   try {
     return await context.connector.execute(input, context.signal);
   } catch (cause) {
@@ -413,8 +415,6 @@ async function execute(context: ProxyContext, input: ConnectorProxyRequest): Pro
     throw new TransientIntegrationError("Google Drive proxy request failed.", { cause });
   }
 }
-
-type ProxyContext = Pick<IntegrationReceiveContext, "connector"> & Pick<IntegrationReconcileContext, "signal">;
 
 function failure(result: ConnectorProxyResult, operation: string): never {
   const reason = googleReason(result.data);

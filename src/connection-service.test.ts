@@ -1,4 +1,4 @@
-import type { IConnectionStore, StoredConnection } from "./connection-store.ts";
+import type { ConnectionRevision, IConnectionStore, StoredConnection } from "./connection-store.ts";
 import type { ProviderHttpAttempt, ProviderHttpDispatchOptions } from "./core/provider-http-dispatch.ts";
 import type { ActionExecutor, CredentialValidators, ProviderDefinition, ResolvedCredential } from "./core/types.ts";
 import type { MarketplaceService } from "./marketplace/marketplace-service.ts";
@@ -2298,11 +2298,7 @@ class MemoryConnectionStore implements IConnectionStore {
     return true;
   }
 
-  async delete(
-    service: string,
-    connectionName: string,
-    target?: Pick<StoredConnection, "id" | "revision">,
-  ): Promise<void> {
+  async delete(service: string, connectionName: string, target?: ConnectionRevision): Promise<void> {
     const current = this.store.get(createConnectionKey(service, connectionName));
     if (target && (current?.id !== target.id || current?.revision !== target.revision))
       throw new ConnectionError("connection_changed", "The connection changed before it could be disconnected.");

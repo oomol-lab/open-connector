@@ -1,5 +1,5 @@
-import type { TriggerKeySnapshot } from "../../triggers/common/types.ts";
-export const snapshot: TriggerKeySnapshot & { readonly type: "integration" } = {
+import type { IntegrationSnapshot } from "../../triggers/common/types.ts";
+export const snapshot: IntegrationSnapshot = {
   key: "fireflies.on_meeting_ready",
   provider: "fireflies",
   name: "on_meeting_ready",

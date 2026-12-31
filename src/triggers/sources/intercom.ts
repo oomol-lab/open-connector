@@ -1,4 +1,3 @@
-import type { CreateEventSource, EventSource, UpdateEventSource } from "./configuration.ts";
 import type { EventSourceDefinition } from "./definition.ts";
 
 import { isJsonObject } from "../common/json.ts";
@@ -7,20 +6,7 @@ import { verifySourceHmac } from "./signature.ts";
 
 const events = new Set(["conversation.user.created", "conversation.user.replied", "ticket.created"]);
 
-export const intercomApplication: EventSourceDefinition<
-  CreateEventSource,
-  UpdateEventSource,
-  Pick<
-    EventSource,
-    | "appId"
-    | "workspaceId"
-    | "manageSubscriptions"
-    | "verificationTokenConfigured"
-    | "encryptKeyConfigured"
-    | "signingSecretConfigured"
-    | "verifiedAt"
-  >
-> = {
+export const intercomApplication: EventSourceDefinition = {
   kind: "intercom",
   provider: "intercom",
   applicationIngress: true,

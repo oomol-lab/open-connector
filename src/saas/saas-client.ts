@@ -1,7 +1,6 @@
 import type { ExecutionFailureKind } from "../core/execution-error.ts";
 import type { RemoteHttpFailure } from "../core/remote-http.ts";
 import type { ProxyRequestInput, ProxyResponse } from "../core/types.ts";
-import type { ManagedProject } from "../server/storage/saas-project-store.ts";
 import type { z } from "zod";
 
 import { optionalRecord, optionalString } from "../core/cast.ts";
@@ -14,6 +13,15 @@ import {
 } from "../core/remote-http.ts";
 import { assertPublicHttpUrl, encodePathSegment } from "../core/request.ts";
 
+export interface SaasCredentials {
+  baseUrl: string;
+  apiKey: string;
+}
+
+export interface SaasProject extends SaasCredentials {
+  projectId: string;
+}
+
 export interface SaasProviderConfig {
   id: string;
   service: string;
@@ -23,10 +31,12 @@ export interface SaasProviderConfig {
   actionIds: string[];
   proxyAvailable: boolean;
 }
+
 export interface SaasDiscovery {
   projectId: string;
   providerConfigs: SaasProviderConfig[];
 }
+
 export interface SaasAccount extends SaasAccountSelector {
   projectId: string;
   service: string;
@@ -36,6 +46,7 @@ export interface SaasAccount extends SaasAccountSelector {
   accountLabel: string | null;
   scopes: string[];
 }
+
 export interface SaasConnectionRequest {
   id: string;
   status: "initiated" | "connected" | "failed" | "expired";
@@ -162,7 +173,7 @@ export class SaasClient {
     this.fetcher = fetcher;
   }
 
-  async discover(project: Pick<ManagedProject, "baseUrl" | "apiKey">, signal?: AbortSignal): Promise<SaasDiscovery> {
+  async discover(project: SaasCredentials, signal?: AbortSignal): Promise<SaasDiscovery> {
     const { discoverySchema } = await getSchemas();
     const discovery = await this.request(project, "/oauth/provider-configs", discoverySchema, { signal });
     if (new Set(discovery.providerConfigs.map((config) => config.id)).size !== discovery.providerConfigs.length)
@@ -171,7 +182,7 @@ export class SaasClient {
   }
 
   async getAccount(
-    project: ManagedProject,
+    project: SaasProject,
     selector: SaasAccountSelector,
     service: string,
     signal?: AbortSignal,
@@ -194,7 +205,7 @@ export class SaasClient {
     return account;
   }
 
-  async getRequest(project: ManagedProject, id: string, signal?: AbortSignal): Promise<SaasConnectionRequest> {
+  async getRequest(project: SaasProject, id: string, signal?: AbortSignal): Promise<SaasConnectionRequest> {
     const { requestSchema } = await getSchemas();
     const request = await this.request(project, `/connection-requests/${encodePathSegment(id)}`, requestSchema, {
       signal,
@@ -204,11 +215,7 @@ export class SaasClient {
     return request;
   }
 
-  async createLink(
-    project: ManagedProject,
-    input: SaasLinkInput,
-    signal?: AbortSignal,
-  ): Promise<SaasConnectionRequest> {
+  async createLink(project: SaasProject, input: SaasLinkInput, signal?: AbortSignal): Promise<SaasConnectionRequest> {
     const { requestSchema } = await getSchemas();
     const result = await this.request(project, "/connected-accounts/link", requestSchema, {
       method: "POST",
@@ -238,7 +245,7 @@ export class SaasClient {
     return result;
   }
 
-  async deleteAccount(project: ManagedProject, selector: SaasAccountSelector, signal?: AbortSignal): Promise<void> {
+  async deleteAccount(project: SaasProject, selector: SaasAccountSelector, signal?: AbortSignal): Promise<void> {
     const { z, identifier } = await getSchemas();
     const query = new URLSearchParams({ providerConfigId: selector.providerConfigId, userId: selector.externalUserId });
     const result = await this.request(
@@ -252,7 +259,7 @@ export class SaasClient {
   }
 
   async executeAction(
-    project: ManagedProject,
+    project: SaasProject,
     selector: SaasAccountSelector,
     actionId: string,
     input: unknown,
@@ -281,7 +288,7 @@ export class SaasClient {
   }
 
   async executeProxy(
-    project: ManagedProject,
+    project: SaasProject,
     selector: SaasAccountSelector,
     service: string,
     request: ProxyRequestInput,
@@ -328,7 +335,7 @@ export class SaasClient {
   }
 
   private async request<T>(
-    project: Pick<ManagedProject, "baseUrl" | "apiKey">,
+    project: SaasCredentials,
     path: string,
     schema: z.ZodType<T>,
     init: RequestInit,
@@ -344,7 +351,7 @@ export class SaasClient {
   }
 
   private async requestEnvelope<T>(
-    project: Pick<ManagedProject, "baseUrl" | "apiKey">,
+    project: SaasCredentials,
     path: string,
     schema: z.ZodType<T>,
     init: RequestInit,

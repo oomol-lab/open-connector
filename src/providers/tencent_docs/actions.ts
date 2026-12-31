@@ -57,13 +57,6 @@ const spreadsheetBatchRequestSchema = s.oneOf(
   { description: "Exactly one supported Tencent Docs spreadsheet batch operation." },
 );
 
-function defineAction(
-  input: Omit<Parameters<typeof defineProviderAction>[1], "name"> & { service?: string; name: string },
-): ActionDefinition {
-  const { service: _service, ...action } = input;
-  return defineProviderAction("tencent_docs", action);
-}
-
 const tencentDocsUserSchema = s.object("A Tencent Docs user profile.", {
   openID: s.string("The Tencent Docs Open ID for the authorized user."),
   nick: nullableString("The display nickname returned by Tencent Docs."),
@@ -264,8 +257,7 @@ const apiResponseBaseSchema = {
 };
 
 export const tencentDocsActions: ActionDefinition[] = [
-  defineAction({
-    service: "tencent_docs",
+  defineProviderAction("tencent_docs", {
     name: "get_current_user",
     operationType: "read",
     description: "Get the current Tencent Docs user profile for the OAuth access token.",
@@ -277,8 +269,7 @@ export const tencentDocsActions: ActionDefinition[] = [
       user: tencentDocsUserSchema,
     }),
   }),
-  defineAction({
-    service: "tencent_docs",
+  defineProviderAction("tencent_docs", {
     name: "create_file",
     operationType: "write",
     description: "Create a Tencent Docs online document, sheet, form, slide, or smart sheet.",
@@ -290,8 +281,7 @@ export const tencentDocsActions: ActionDefinition[] = [
       file: tencentDocsFileSchema,
     }),
   }),
-  defineAction({
-    service: "tencent_docs",
+  defineProviderAction("tencent_docs", {
     name: "get_file_metadata",
     operationType: "read",
     description: "Get Tencent Docs metadata for one file by file ID.",
@@ -303,8 +293,7 @@ export const tencentDocsActions: ActionDefinition[] = [
       file: tencentDocsFileSchema,
     }),
   }),
-  defineAction({
-    service: "tencent_docs",
+  defineProviderAction("tencent_docs", {
     name: "rename_file",
     operationType: "write",
     description: "Rename a Tencent Docs file by file ID.",
@@ -315,8 +304,7 @@ export const tencentDocsActions: ActionDefinition[] = [
       ...apiResponseBaseSchema,
     }),
   }),
-  defineAction({
-    service: "tencent_docs",
+  defineProviderAction("tencent_docs", {
     name: "list_folder",
     operationType: "read",
     description: "List files and folders in a Tencent Docs folder.",
@@ -330,8 +318,7 @@ export const tencentDocsActions: ActionDefinition[] = [
       raw: rawObjectSchema,
     }),
   }),
-  defineAction({
-    service: "tencent_docs",
+  defineProviderAction("tencent_docs", {
     name: "search_files",
     operationType: "read",
     description: "Search Tencent Docs files by title keyword or owner nickname.",
@@ -347,8 +334,7 @@ export const tencentDocsActions: ActionDefinition[] = [
       raw: rawObjectSchema,
     }),
   }),
-  defineAction({
-    service: "tencent_docs",
+  defineProviderAction("tencent_docs", {
     name: "start_export",
     operationType: "write",
     description: "Start an asynchronous Tencent Docs file export and return the operation ID.",
@@ -362,8 +348,7 @@ export const tencentDocsActions: ActionDefinition[] = [
       exportHandle: s.string("An opaque handle that can be passed to get_export_progress."),
     }),
   }),
-  defineAction({
-    service: "tencent_docs",
+  defineProviderAction("tencent_docs", {
     name: "get_export_progress",
     operationType: "read",
     description: "Check a Tencent Docs asynchronous export operation and return the download URL when ready.",
@@ -378,8 +363,7 @@ export const tencentDocsActions: ActionDefinition[] = [
       raw: rawObjectSchema,
     }),
   }),
-  defineAction({
-    service: "tencent_docs",
+  defineProviderAction("tencent_docs", {
     name: "convert_file_id",
     operationType: "read",
     description: "Convert between Tencent Docs fileID and encodedID values.",
@@ -393,8 +377,7 @@ export const tencentDocsActions: ActionDefinition[] = [
       raw: rawObjectSchema,
     }),
   }),
-  defineAction({
-    service: "tencent_docs",
+  defineProviderAction("tencent_docs", {
     name: "get_sheet_range",
     operationType: "read",
     description: "Read cell values and metadata from a Tencent Docs spreadsheet range.",
@@ -407,8 +390,7 @@ export const tencentDocsActions: ActionDefinition[] = [
       raw: rawObjectSchema,
     }),
   }),
-  defineAction({
-    service: "tencent_docs",
+  defineProviderAction("tencent_docs", {
     name: "batch_update_sheet",
     operationType: "write",
     description: "Apply up to five Tencent Docs spreadsheet V3 batch update operations.",
@@ -421,8 +403,7 @@ export const tencentDocsActions: ActionDefinition[] = [
       raw: rawObjectSchema,
     }),
   }),
-  defineAction({
-    service: "tencent_docs",
+  defineProviderAction("tencent_docs", {
     name: "get_doc_content",
     operationType: "read",
     description: "Get the structured content and version of a Tencent Docs document.",
@@ -436,8 +417,7 @@ export const tencentDocsActions: ActionDefinition[] = [
       raw: rawObjectSchema,
     }),
   }),
-  defineAction({
-    service: "tencent_docs",
+  defineProviderAction("tencent_docs", {
     name: "batch_update_doc",
     operationType: "write",
     description: "Apply up to thirty Tencent Docs document V3 batch update operations.",
@@ -449,8 +429,7 @@ export const tencentDocsActions: ActionDefinition[] = [
       raw: rawObjectSchema,
     }),
   }),
-  defineAction({
-    service: "tencent_docs",
+  defineProviderAction("tencent_docs", {
     name: "list_smartsheet_sheets",
     operationType: "read",
     description: "List child sheets inside a Tencent Docs Smartsheet file.",
@@ -463,8 +442,7 @@ export const tencentDocsActions: ActionDefinition[] = [
       raw: rawObjectSchema,
     }),
   }),
-  defineAction({
-    service: "tencent_docs",
+  defineProviderAction("tencent_docs", {
     name: "update_form_collection_deadline",
     operationType: "write",
     description: "Publish, pause, or update the collection deadline for a Tencent Docs form.",
@@ -475,8 +453,7 @@ export const tencentDocsActions: ActionDefinition[] = [
       ...apiResponseBaseSchema,
     }),
   }),
-  defineAction({
-    service: "tencent_docs",
+  defineProviderAction("tencent_docs", {
     name: "generate_form_result",
     operationType: "write",
     description: "Generate the result spreadsheet for a Tencent Docs form.",

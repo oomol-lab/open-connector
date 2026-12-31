@@ -1,4 +1,4 @@
-import type { TriggerKeySnapshot } from "../../triggers/common/types.ts";
+import type { IntegrationSnapshot } from "../../triggers/common/types.ts";
 
 import { jsonSchema as s } from "../../core/json-schema.ts";
 const events = [
@@ -14,7 +14,7 @@ const events = [
   "organization.updated",
   "organization.deleted",
 ] as const;
-export const snapshot: TriggerKeySnapshot & { readonly type: "integration" } = {
+export const snapshot: IntegrationSnapshot = {
   key: "pipedrive.on_crm_event",
   provider: "pipedrive",
   name: "on_crm_event",

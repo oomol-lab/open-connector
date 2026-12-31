@@ -1,5 +1,5 @@
 import type { JsonSchema } from "../../core/types.ts";
-import type { TriggerKeySnapshot } from "../../triggers/common/types.ts";
+import type { PollSnapshot } from "../../triggers/common/types.ts";
 
 import { jsonSchema as s } from "../../core/json-schema.ts";
 export const uuidPattern: string = "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$";
@@ -22,7 +22,7 @@ const issueSchema: JsonSchema = s.object(
     required: ["id", "identifier", "title", "url", "teamId", "createdAt", "updatedAt", "state"],
   },
 );
-export const snapshot: TriggerKeySnapshot & { readonly type: "poll" } = {
+export const snapshot: PollSnapshot = {
   configInputs: [
     {
       handle: "teamId",

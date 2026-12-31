@@ -1,4 +1,4 @@
-import type { TriggerKeySnapshot } from "../../triggers/common/types.ts";
+import type { IntegrationSnapshot } from "../../triggers/common/types.ts";
 
 import { jsonSchema as s } from "../../core/json-schema.ts";
 const events: readonly string[] = [
@@ -74,7 +74,7 @@ const events: readonly string[] = [
   "zen:event-type:user.time_zone_changed",
 ] as const;
 export const endpoint: string = "/api/v2/webhooks";
-export const snapshot: TriggerKeySnapshot & { readonly type: "integration" } = {
+export const snapshot: IntegrationSnapshot = {
   configInputs: [
     {
       handle: "events",

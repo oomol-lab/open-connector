@@ -4,8 +4,8 @@ import type {
   ProviderProxyExecutor,
   ProxyExecutionResult,
 } from "../../core/types.ts";
-import type { ProviderActionHandlers } from "../provider-executors.ts";
-import type { ApiKeyProviderContext } from "../provider-executors.ts";
+import type { ApiKeyProviderContext, ProviderActionHandlers } from "../provider-executors.ts";
+import type { ProviderRequestContext } from "../provider-runtime.ts";
 
 import { createHash } from "node:crypto";
 import { compactObject, optionalInteger, optionalRecord, optionalString } from "../../core/cast.ts";
@@ -32,9 +32,10 @@ const barkDefaultBaseUrl = "https://api.day.app";
 const barkSuccessCode = 200;
 const barkProxyFetch = createProviderFetch({ allowPrivateNetwork: isPrivateNetworkAccessAllowed });
 
-interface BarkContext extends ApiKeyProviderContext {
+interface BarkContext extends ApiKeyProviderContext, BarkCredential {}
+
+interface BarkRequestContext extends ProviderRequestContext {
   baseUrl: string;
-  deviceKey: string;
 }
 
 interface BarkCredential {
@@ -222,7 +223,7 @@ async function requestBarkServerPing(input: {
 }
 
 async function requestBarkJson(input: {
-  context: Pick<BarkContext, "baseUrl" | "fetcher" | "signal">;
+  context: BarkRequestContext;
   path: string;
   method: "POST";
   body: Record<string, unknown>;
@@ -243,7 +244,7 @@ async function requestBarkJson(input: {
 }
 
 async function requestBarkRaw(input: {
-  context: Pick<BarkContext, "baseUrl" | "fetcher" | "signal">;
+  context: BarkRequestContext;
   path: string;
   method: "GET" | "POST";
   body?: Record<string, unknown>;

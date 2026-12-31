@@ -53,10 +53,7 @@ export async function validateInfolobbyCredential(
 }
 
 export async function executeInfolobbyAction(
-  input: ApiKeyActionRequest & {
-    actionName: InfolobbyActionName;
-    input: Record<string, unknown>;
-  },
+  input: ApiKeyActionRequest<InfolobbyActionName>,
   fetcher: typeof fetch,
 ): Promise<unknown> {
   const context = { apiKey: input.apiKey, fetcher };

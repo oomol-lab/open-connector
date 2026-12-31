@@ -29,9 +29,11 @@ export type TrelloAuth =
   | { type: "key"; apiKey: string; apiToken: string }
   | { type: "bearer"; accessToken: string; tokenType: string };
 
-export interface TrelloActionContext {
-  transitFiles?: TransitFileWriter;
+interface TrelloCredential {
   auth: TrelloAuth;
+}
+export interface TrelloActionContext extends TrelloCredential {
+  transitFiles?: TransitFileWriter;
   fetcher: typeof fetch;
   signal?: AbortSignal;
 }
@@ -40,7 +42,7 @@ type TrelloActionHandler = (input: Record<string, unknown>, context: TrelloActio
 
 type TrelloRequestInput = {
   signal?: AbortSignal;
-  credential: Pick<TrelloActionContext, "auth">;
+  credential: TrelloCredential;
   fetcher: typeof fetch;
   method?: "DELETE" | "GET" | "POST" | "PUT";
   path: string;
@@ -583,7 +585,7 @@ export function trelloBearerAuth(credential: { accessToken: string; tokenType: s
 }
 
 async function validateTrelloAuth(
-  credential: Pick<TrelloActionContext, "auth">,
+  credential: TrelloCredential,
   options: { fetcher: typeof fetch; signal?: AbortSignal },
 ): Promise<CredentialValidationResult> {
   const member = await trelloRequest<Record<string, unknown>>({
@@ -612,7 +614,7 @@ async function validateTrelloAuth(
   };
 }
 
-function resolveTrelloCredential(input: Record<string, string | undefined>): Pick<TrelloActionContext, "auth"> {
+function resolveTrelloCredential(input: Record<string, string | undefined>): TrelloCredential {
   return {
     auth: {
       type: "key",

@@ -1,11 +1,11 @@
-import type { TriggerKeySnapshot } from "../../triggers/common/types.ts";
+import type { IntegrationSnapshot } from "../../triggers/common/types.ts";
 
 import { jsonSchema as s } from "../../core/json-schema.ts";
 
 const entityTypes = ["epic", "userstory", "task", "issue", "wikipage", "milestone"] as const;
 const actions = ["create", "change", "delete"] as const;
 
-export const snapshot: TriggerKeySnapshot & { readonly type: "integration" } = {
+export const snapshot: IntegrationSnapshot = {
   key: "taiga.on_project_event",
   provider: "taiga",
   name: "on_project_event",

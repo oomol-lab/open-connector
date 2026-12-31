@@ -28,10 +28,7 @@ const moreTreesProjectsPath = "/project-management-api/external/projects";
 const moreTreesPlantPath = "/transaction-management-api/external/plant";
 
 type MoreTreesRequestPhase = "validate" | "execute";
-type MoreTreesActionInput = ApiKeyActionRequest & {
-  actionName: MoreTreesActionName;
-  input: Record<string, unknown>;
-};
+type MoreTreesActionInput = ApiKeyActionRequest<MoreTreesActionName>;
 type MoreTreesActionHandler = (input: MoreTreesActionInput, fetcher: typeof fetch) => Promise<unknown>;
 
 const moreTreesActionHandlers: ProviderActionHandlers<"more_trees", MoreTreesActionHandler> = {

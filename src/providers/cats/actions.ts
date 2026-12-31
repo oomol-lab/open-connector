@@ -5,16 +5,6 @@ import { defineProviderAction } from "../../core/provider-definition.ts";
 
 const service = "cats";
 
-function defineAction<TName extends string>(
-  input: Omit<Parameters<typeof defineProviderAction<TName>>[1], "providerPermissions"> & {
-    service: typeof service;
-    providerPermissions?: string[];
-  },
-): ProviderActionDefinition<TName> {
-  const { service: _service, ...action } = input;
-  return defineProviderAction(service, action);
-}
-
 const positiveInteger = (description: string) => s.integer(description, { minimum: 1 });
 const nonEmptyString = (description: string) => s.string(description, { minLength: 1 });
 
@@ -76,8 +66,7 @@ const singleOutputSchema = (description: string, fieldName: string, itemDescript
   });
 
 export const catsActions: ProviderActionDefinition[] = [
-  defineAction({
-    service,
+  defineProviderAction(service, {
     name: "get_site",
     operationType: "read",
     description: "Get information about the CATS site associated with the API key.",
@@ -85,8 +74,7 @@ export const catsActions: ProviderActionDefinition[] = [
     inputSchema: s.object("No input is required to fetch the CATS site.", {}),
     outputSchema: singleOutputSchema("CATS site response.", "site", "CATS site record."),
   }),
-  defineAction({
-    service,
+  defineProviderAction(service, {
     name: "list_candidates",
     operationType: "read",
     description: "List CATS candidates with optional pagination.",
@@ -94,8 +82,7 @@ export const catsActions: ProviderActionDefinition[] = [
     inputSchema: paginationInputSchema,
     outputSchema: listOutputSchema("CATS candidates list response.", "candidates", "CATS candidate record."),
   }),
-  defineAction({
-    service,
+  defineProviderAction(service, {
     name: "get_candidate",
     operationType: "read",
     description: "Fetch one CATS candidate by candidate ID.",
@@ -103,8 +90,7 @@ export const catsActions: ProviderActionDefinition[] = [
     inputSchema: idInputSchema("candidate", "candidateId"),
     outputSchema: singleOutputSchema("CATS candidate detail response.", "candidate", "CATS candidate record."),
   }),
-  defineAction({
-    service,
+  defineProviderAction(service, {
     name: "search_candidates",
     operationType: "read",
     description: "Search CATS candidates by free-text query with optional pagination.",
@@ -112,8 +98,7 @@ export const catsActions: ProviderActionDefinition[] = [
     inputSchema: searchInputSchema,
     outputSchema: listOutputSchema("CATS candidate search response.", "candidates", "CATS candidate record."),
   }),
-  defineAction({
-    service,
+  defineProviderAction(service, {
     name: "list_companies",
     operationType: "read",
     description: "List CATS companies with optional pagination.",
@@ -121,8 +106,7 @@ export const catsActions: ProviderActionDefinition[] = [
     inputSchema: paginationInputSchema,
     outputSchema: listOutputSchema("CATS companies list response.", "companies", "CATS company record."),
   }),
-  defineAction({
-    service,
+  defineProviderAction(service, {
     name: "get_company",
     operationType: "read",
     description: "Fetch one CATS company by company ID.",
@@ -130,8 +114,7 @@ export const catsActions: ProviderActionDefinition[] = [
     inputSchema: idInputSchema("company", "companyId"),
     outputSchema: singleOutputSchema("CATS company detail response.", "company", "CATS company record."),
   }),
-  defineAction({
-    service,
+  defineProviderAction(service, {
     name: "search_companies",
     operationType: "read",
     description: "Search CATS companies by free-text query with optional pagination.",
@@ -139,8 +122,7 @@ export const catsActions: ProviderActionDefinition[] = [
     inputSchema: searchInputSchema,
     outputSchema: listOutputSchema("CATS company search response.", "companies", "CATS company record."),
   }),
-  defineAction({
-    service,
+  defineProviderAction(service, {
     name: "list_jobs",
     operationType: "read",
     description: "List CATS jobs with optional pagination.",
@@ -148,8 +130,7 @@ export const catsActions: ProviderActionDefinition[] = [
     inputSchema: paginationInputSchema,
     outputSchema: listOutputSchema("CATS jobs list response.", "jobs", "CATS job record."),
   }),
-  defineAction({
-    service,
+  defineProviderAction(service, {
     name: "get_job",
     operationType: "read",
     description: "Fetch one CATS job by job ID.",
@@ -157,8 +138,7 @@ export const catsActions: ProviderActionDefinition[] = [
     inputSchema: idInputSchema("job", "jobId"),
     outputSchema: singleOutputSchema("CATS job detail response.", "job", "CATS job record."),
   }),
-  defineAction({
-    service,
+  defineProviderAction(service, {
     name: "search_jobs",
     operationType: "read",
     description: "Search CATS jobs by free-text query with optional pagination.",

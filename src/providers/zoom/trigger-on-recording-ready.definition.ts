@@ -1,5 +1,5 @@
-import type { TriggerKeySnapshot } from "../../triggers/common/types.ts";
-export const snapshot: TriggerKeySnapshot & { readonly type: "integration" } = {
+import type { IntegrationSnapshot } from "../../triggers/common/types.ts";
+export const snapshot: IntegrationSnapshot = {
   key: "zoom.on_recording_ready",
   provider: "zoom",
   name: "on_recording_ready",

@@ -1,4 +1,9 @@
-import type { IConnectionStore, StoredConnection, StoredLocalConnection } from "../../connection-store.ts";
+import type {
+  IConnectionStore,
+  ConnectionRevision,
+  StoredConnection,
+  StoredLocalConnection,
+} from "../../connection-store.ts";
 import type { ScopeFilter } from "../../core/scope.ts";
 import type { ResolvedCredential } from "../../core/types.ts";
 import type { ISecretCodec } from "../secrets/secret-codec-core.ts";
@@ -252,7 +257,7 @@ export class SqlConnectionStore implements IConnectionStore {
   async delete(
     service: string,
     connectionName: string,
-    target?: Pick<StoredConnection, "id" | "revision">,
+    target?: ConnectionRevision,
     revokeOwner?: string,
   ): Promise<void> {
     // Only a matching, unblocked target can authorize this transaction's retirement and cleanup.

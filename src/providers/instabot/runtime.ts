@@ -137,10 +137,7 @@ export async function validateInstabotCredential(
 }
 
 export async function executeInstabotAction(
-  input: ApiKeyActionRequest & {
-    actionName: InstabotActionName;
-    input: Record<string, unknown>;
-  },
+  input: ApiKeyActionRequest<InstabotActionName>,
   fetcher: typeof fetch,
 ): Promise<unknown> {
   const handler = instabotActionHandlers[input.actionName];

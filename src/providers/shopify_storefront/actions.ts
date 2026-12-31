@@ -1,4 +1,4 @@
-import type { ProviderActionDefinition } from "../../core/provider-definition.ts";
+import type { DefineProviderActionInput, ProviderActionDefinition } from "../../core/provider-definition.ts";
 import type { ActionDefinition } from "../../core/types.ts";
 
 import { s } from "../../core/json-schema.ts";
@@ -6,7 +6,7 @@ import { defineProviderAction } from "../../core/provider-definition.ts";
 
 const service = "shopify_storefront";
 const defineShopifyStorefrontAction = <TName extends ShopifyStorefrontActionName>(
-  input: Parameters<typeof defineProviderAction<TName>>[1],
+  input: DefineProviderActionInput<TName>,
 ): ProviderActionDefinition<TName> => defineProviderAction(service, input);
 
 const gidSchema = s.nonEmptyString("A Shopify GraphQL global ID.");

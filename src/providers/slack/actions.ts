@@ -1,3 +1,4 @@
+import type { DefineProviderActionInput } from "../../core/provider-definition.ts";
 import type { ActionDefinition, JsonSchema } from "../../core/types.ts";
 
 import { s } from "../../core/json-schema.ts";
@@ -872,7 +873,7 @@ export const slackActions: ActionDefinition[] = [
   }),
 ];
 
-function action(input: Omit<Parameters<typeof defineProviderAction>[1], "providerPermissions">): ActionDefinition {
+function action(input: Omit<DefineProviderActionInput, "providerPermissions">): ActionDefinition {
   return defineProviderAction(service, input);
 }
 

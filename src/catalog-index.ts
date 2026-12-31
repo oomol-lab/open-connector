@@ -1,4 +1,4 @@
-import type { ActionDefinition, ProviderDefinition } from "./core/types.ts";
+import type { ActionMetadata, ProviderMetadata, ActionDefinition, ProviderDefinition } from "./core/types.ts";
 
 import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
@@ -23,15 +23,15 @@ export const catalogIndexFileName = "apps-index.json";
  * Startup metadata retains null schema placeholders in the generated index format.
  * The runtime strips them when loading metadata; getAction reads the complete provider file.
  */
-export type CatalogIndexAction = Omit<ActionDefinition, "inputSchema" | "outputSchema"> & {
+export interface CatalogIndexAction extends ActionMetadata {
   inputSchema: null;
   outputSchema: null;
-};
+}
 
 /** A provider as the index stores it: file key order, schema-free actions. */
-export type CatalogIndexProvider = Omit<ProviderDefinition, "actions"> & {
+export interface CatalogIndexProvider extends ProviderMetadata {
   actions: CatalogIndexAction[];
-};
+}
 
 export interface CatalogIndexEntry {
   /** Basename of the provider file under the catalog directory, which still owns the action schemas. */
@@ -81,9 +81,13 @@ export function createCatalogIndex(sources: CatalogIndexSource[]): CatalogIndex 
 }
 
 function withoutSchemas(action: ActionDefinition): CatalogIndexAction {
-  const indexed: Record<string, unknown> = {};
+  const indexed: Partial<CatalogIndexAction> = {};
   for (const key of Object.keys(action)) {
-    indexed[key] = key === "inputSchema" || key === "outputSchema" ? null : action[key as keyof ActionDefinition];
+    Reflect.set(
+      indexed,
+      key,
+      key === "inputSchema" || key === "outputSchema" ? null : action[key as keyof ActionDefinition],
+    );
   }
 
   return indexed as CatalogIndexAction;

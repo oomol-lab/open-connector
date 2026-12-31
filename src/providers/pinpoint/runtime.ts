@@ -1,3 +1,5 @@
+import type { ApiKeyActionRequest } from "../provider-executors.ts";
+
 import { optionalInteger, optionalRecord, optionalString } from "../../core/cast.ts";
 import {
   createProviderTimeout,
@@ -6,12 +8,10 @@ import {
   providerInputError,
 } from "../provider-runtime.ts";
 
-interface ApiKeyProviderActionInput {
-  apiKey: string;
-  actionName: string;
-  input: Record<string, unknown>;
+interface PinpointActionInput extends ApiKeyActionRequest {
   providerMetadata: Record<string, unknown>;
 }
+
 interface ValidateCredentialResult {
   providerAccountId?: string;
   accountLabel: string;
@@ -44,13 +44,7 @@ export async function validatePinpointCredential(
   };
 }
 
-export async function executePinpointAction(
-  input: ApiKeyProviderActionInput & {
-    actionName: string;
-    input: Record<string, unknown>;
-  },
-  fetcher: typeof fetch,
-): Promise<unknown> {
+export async function executePinpointAction(input: PinpointActionInput, fetcher: typeof fetch): Promise<unknown> {
   const resource = actionResource(input.actionName);
   const id = input.actionName.startsWith("get_") ? requireString(input.input.id, "id") : undefined;
   const path = id ? `/${resource}/${encodeURIComponent(id)}` : `/${resource}`;

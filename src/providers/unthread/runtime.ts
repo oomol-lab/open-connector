@@ -1,3 +1,5 @@
+import type { ApiKeyActionRequest } from "../provider-executors.ts";
+
 import { optionalRecord, optionalString } from "../../core/cast.ts";
 import { jsonObject } from "../../core/request.ts";
 import {
@@ -7,19 +9,7 @@ import {
   providerUserAgent,
 } from "../provider-runtime.ts";
 
-interface ApiKeyProviderActionInput {
-  apiKey: string;
-  values: Record<string, string>;
-  actionName: string;
-  input: Record<string, unknown>;
-}
-
 const unthreadApiBaseUrl = "https://api.unthread.io/api";
-
-interface UnthreadActionInput extends ApiKeyProviderActionInput {
-  actionName: string;
-  input: Record<string, unknown>;
-}
 
 interface UnthreadRequestOptions {
   apiKey: string;
@@ -53,7 +43,7 @@ export async function validateUnthreadCredential(
   };
 }
 
-export async function executeUnthreadAction(input: UnthreadActionInput, fetcher: typeof fetch): Promise<unknown> {
+export async function executeUnthreadAction(input: ApiKeyActionRequest, fetcher: typeof fetch): Promise<unknown> {
   const apiKey = input.apiKey;
   if (input.actionName === "create_account") {
     return {

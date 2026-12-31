@@ -41,11 +41,14 @@ type QuentnQueryValue = string | number | boolean | undefined;
 type QuentnRequestPhase = "validation" | "execution";
 type QuentnActionHandler = (input: Record<string, unknown>, context: QuentnActionContext) => Promise<unknown>;
 
-interface QuentnActionContext {
+interface QuentnCredential {
   apiKey: string;
   systemId: string;
   serverId: string;
   apiBaseUrl: string;
+}
+
+interface QuentnActionContext extends QuentnCredential {
   fetcher: typeof fetch;
   signal?: AbortSignal;
 }
@@ -455,25 +458,18 @@ function readQuentnErrorMessage(payload: unknown): string | undefined {
   return optionalString(optionalRecord(payload)?.message);
 }
 
-function readValidationCredential(input: { apiKey: string; values: Record<string, string> }): QuentnCredentialInput & {
-  systemId: string;
-  serverId: string;
-  apiBaseUrl: string;
-} {
+function readValidationCredential(input: QuentnCredentialInput): QuentnCredential {
   const systemId = normalizeQuentnLabel(requiredInputString(input.values.systemId, "systemId"));
   const serverId = normalizeQuentnLabel(requiredInputString(input.values.serverId, "serverId"));
   return {
     apiKey: input.apiKey,
-    values: input.values,
     systemId,
     serverId,
     apiBaseUrl: buildQuentnApiBaseUrl(systemId, serverId),
   };
 }
 
-function readStoredCredential(
-  input: QuentnCredentialInput,
-): Pick<QuentnActionContext, "apiKey" | "systemId" | "serverId" | "apiBaseUrl"> {
+function readStoredCredential(input: QuentnCredentialInput): QuentnCredential {
   const systemId = normalizeQuentnLabel(
     optionalString(input.metadata?.systemId) ?? requiredInputString(input.values.systemId, "systemId"),
   );

@@ -21,10 +21,7 @@ export const helpdeskApiBaseUrl = "https://api.helpdesk.com";
 const helpdeskValidationEndpoint = "/v1/licenses";
 
 type HelpdeskRequestPhase = "validate" | "execute";
-type HelpdeskActionInput = ApiKeyActionRequest & {
-  actionName: HelpdeskActionName;
-  input: Record<string, unknown>;
-};
+type HelpdeskActionInput = ApiKeyActionRequest<HelpdeskActionName>;
 type HelpdeskActionHandler = (input: HelpdeskActionInput, fetcher: typeof fetch) => Promise<unknown>;
 
 const helpdeskActionHandlers: ProviderActionHandlers<"helpdesk", HelpdeskActionHandler> = {

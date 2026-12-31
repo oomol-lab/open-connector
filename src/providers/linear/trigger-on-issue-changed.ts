@@ -1,5 +1,6 @@
 import type { TriggerConfigOption, TriggerConfigOptionsContext } from "../../triggers/common/configOptions.ts";
-import type { PollContext, PollDefinition } from "../../triggers/common/poll.ts";
+import type { PollDefinition } from "../../triggers/common/poll.ts";
+import type { ConnectorProxyContext } from "../../triggers/common/proxy.ts";
 import type { JsonValue } from "../../triggers/common/types.ts";
 
 import { isJsonObject } from "../../triggers/common/json.ts";
@@ -173,11 +174,7 @@ function requireTeam(value: unknown, teamId: string) {
   return value;
 }
 
-async function query(
-  context: Pick<PollContext, "connector" | "signal">,
-  document: string,
-  variables: Readonly<Record<string, JsonValue>>,
-) {
+async function query(context: ConnectorProxyContext, document: string, variables: Readonly<Record<string, JsonValue>>) {
   context.signal?.throwIfAborted();
   const result = await context.connector.execute(
     { endpoint: "/graphql", method: "POST", body: { query: document, variables } },

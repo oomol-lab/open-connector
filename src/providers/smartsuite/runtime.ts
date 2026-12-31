@@ -1,3 +1,5 @@
+import type { ApiKeyActionRequest } from "../provider-executors.ts";
+
 import { optionalBoolean, optionalInteger, optionalRecord, optionalString } from "../../core/cast.ts";
 import { jsonObject } from "../../core/request.ts";
 import {
@@ -9,17 +11,10 @@ import {
   providerUserAgent,
 } from "../provider-runtime.ts";
 
-interface ApiKeyProviderActionInput {
-  apiKey: string;
-  values: Record<string, string>;
-  actionName: string;
-  input: Record<string, unknown>;
-}
-
 const smartsuiteApiBaseUrl = "https://app.smartsuite.com/api/v1";
 
-interface SmartsuiteActionInput extends ApiKeyProviderActionInput {
-  actionName: string;
+interface SmartsuiteActionInput extends ApiKeyActionRequest {
+  values: Record<string, string>;
 }
 
 interface SmartsuiteRequestInput {

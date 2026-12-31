@@ -10,12 +10,15 @@ export interface SaasConnectionReference {
   localRequestId: string;
 }
 
-export interface StoredSaasConnection {
+export interface ConnectionRevision {
+  id: string;
+  revision: string;
+}
+
+export interface StoredSaasConnection extends ConnectionRevision {
   source: "saas";
   credential?: never;
   scope?: never;
-  id: string;
-  revision: string;
   service: string;
   connectionName: string;
   reference: SaasConnectionReference;
@@ -26,10 +29,8 @@ export interface StoredSaasConnection {
 
 export type StoredConnection = StoredLocalConnection | StoredSaasConnection;
 
-export interface StoredLocalConnection {
+export interface StoredLocalConnection extends ConnectionRevision {
   source?: "local";
-  id: string;
-  revision: string;
   service: string;
   connectionName: string;
   credential: ResolvedCredential | GrantReference;
@@ -60,12 +61,7 @@ export interface IConnectionStore {
   ): Promise<StoredLocalConnection>;
   updateCredential(input: StoredLocalConnection, refresh?: boolean): Promise<boolean>;
   /** When a target is supplied, reject changes to its identity or revision without retiring the replacement. */
-  delete(
-    service: string,
-    connectionName: string,
-    target?: Pick<StoredConnection, "id" | "revision">,
-    revokeOwner?: string,
-  ): Promise<void>;
+  delete(service: string, connectionName: string, target?: ConnectionRevision, revokeOwner?: string): Promise<void>;
   /** Undefined when another scope may be affected. Never expose its credentials. */
   revocationCandidates?(services: string[], within?: ScopeFilter): Promise<StoredConnection[] | undefined>;
   list(within?: ScopeFilter): Promise<StoredConnection[]>;

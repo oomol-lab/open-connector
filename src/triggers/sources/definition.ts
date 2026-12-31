@@ -1,4 +1,8 @@
+import type { JsonValue } from "../common/types.ts";
+import type { CreateEventSource, UpdateEventSource, EventSourceView } from "./configuration.ts";
+
 import { PermanentIntegrationError } from "../common/integration.ts";
+
 type TriggerOperationRequest =
   | { operation: "sourceIdentity"; config: Readonly<Record<string, JsonValue>> }
   | {
@@ -7,7 +11,6 @@ type TriggerOperationRequest =
       headers: Readonly<Record<string, string>>;
       rawBody: string;
     };
-import type { JsonValue } from "../common/types.ts";
 
 export interface SourceConfiguration {
   readonly identity: string;
@@ -29,28 +32,26 @@ export interface SourceSubscription {
   readonly config: Readonly<Record<string, JsonValue>>;
 }
 
-export interface EventSourceDefinition<Create, Update, View> {
+export interface EventSourceDefinition {
   readonly kind: string;
   readonly provider: string;
   readonly maximumBodyBytes: number;
   readonly expiresAt?: (source: SourceConfiguration) => number | undefined;
   readonly applicationIngress?: boolean;
-  readonly initialize: (input: Create, accountId: string | undefined) => SourceConfiguration;
+  readonly initialize: (input: CreateEventSource, accountId: string | undefined) => SourceConfiguration;
   readonly verifyIdentity?: (
     source: SourceConfiguration,
     read: (config: Readonly<Record<string, JsonValue>>) => Promise<unknown>,
   ) => Promise<SourceConfiguration>;
-  readonly update: (source: SourceConfiguration, input: Update) => SourceConfiguration;
-  readonly view: (source: SourceConfiguration, now?: number) => View;
+  readonly update: (source: SourceConfiguration, input: UpdateEventSource) => SourceConfiguration;
+  readonly view: (source: SourceConfiguration, now?: number) => EventSourceView;
   readonly ready: (source: SourceConfiguration, now?: number) => boolean;
   readonly receive: (
     source: SourceConfiguration,
     bytes: Uint8Array,
     headers: Headers,
     now: number,
-    execute?: (
-      request: Extract<TriggerOperationRequest, { operation: "sourceIdentity" | "sourceReceive" }>,
-    ) => Promise<unknown>,
+    execute?: (request: TriggerOperationRequest) => Promise<unknown>,
   ) => Promise<
     | { readonly response: Response; readonly state: SourceConfiguration["state"] }
     | { readonly event: SourceEvent; readonly state?: SourceConfiguration["state"] }
