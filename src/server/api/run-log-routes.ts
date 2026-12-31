@@ -5,6 +5,7 @@ import type { Context } from "hono";
 import { Hono } from "hono";
 import { optionalString } from "../../core/cast.ts";
 import { isScope } from "../../core/scope.ts";
+import { runLogCalendar } from "../actions/run-log-calendar.ts";
 import { decodeRunLogCursor } from "../storage/runtime-store.ts";
 import { jsonError } from "./http-utils.ts";
 
@@ -102,6 +103,26 @@ export function createRunLogRoutes({ actions }: RunLogRoutesOptions): Hono {
       return jsonError(context, 400, "invalid_input", "scope is required.");
     }
     return context.json({ scope, deleted: await actions.deleteRunsByScope(scope) });
+  });
+
+  app.get("/runs/stats", async (context) => {
+    const days = Number(context.req.query("days") ?? 30);
+    if (!Number.isInteger(days) || days < 1 || days > 365) {
+      return jsonError(context, 400, "invalid_input", "days must be an integer between 1 and 365.");
+    }
+    const scope = context.req.query("scope");
+    if (scope !== undefined && !isScope(scope)) {
+      return jsonError(context, 400, "invalid_input", "scope is invalid.");
+    }
+    const timeZone = context.req.query("timeZone") ?? "UTC";
+    let calendar;
+    try {
+      calendar = runLogCalendar(days, timeZone);
+    } catch (error) {
+      if (!(error instanceof RangeError)) throw error;
+      return jsonError(context, 400, "invalid_input", "timeZone is invalid.");
+    }
+    return context.json(await actions.runStats({ days: calendar, scope }));
   });
 
   app.get("/runs/:id", async (context) => {

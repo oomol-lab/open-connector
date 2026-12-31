@@ -245,6 +245,20 @@
   color: var(--warning);
 }
 
+.overview-call-trend-panel .table-panel-heading {
+  flex-wrap: wrap;
+  padding-block: 8px;
+}
+
+.overview-call-trend-summary {
+  display: grid;
+  gap: 4px;
+  padding: 0 18px 14px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
 .overview-call-trend-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(176px, 220px);
@@ -423,7 +437,7 @@
 
 @media (min-width: 1121px) {
   .overview-activity-grid {
-    height: clamp(320px, calc(100svh - 418px), 740px);
+    height: clamp(380px, calc(100svh - 418px), 740px);
   }
 
   .overview-call-trend-panel,
@@ -438,7 +452,7 @@
 
   .overview-activity-grid .overview-call-trend-chart {
     height: 100%;
-    min-height: 260px;
+    min-height: 180px;
   }
 }
 

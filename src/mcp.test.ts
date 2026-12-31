@@ -1137,6 +1137,7 @@ class MemoryConnectionStore implements IConnectionStore {
 }
 
 class MemoryRunLogStore implements IRunLogStore {
+  readonly stats = vi.fn<IRunLogStore["stats"]>();
   readonly runs: RunLog[] = [];
 
   async add(run: RunLog): Promise<{ retentionApplied: boolean }> {

@@ -8,7 +8,15 @@ import type { ExecutionTarget } from "../../execution-target.ts";
 import type { MarketplaceService } from "../../marketplace/marketplace-service.ts";
 import type { IProviderLoader } from "../../providers/provider-loader.ts";
 import type { SaasExecutionService } from "../../saas/saas-execution-service.ts";
-import type { IRunLogStore, RunLog, RunLogCaller, RunLogListInput, RunLogPage } from "../storage/runtime-store.ts";
+import type {
+  IRunLogStore,
+  RunLog,
+  RunLogCaller,
+  RunLogListInput,
+  RunLogPage,
+  RunLogStats,
+  RunLogStatsInput,
+} from "../storage/runtime-store.ts";
 
 import { ConnectionError } from "../../connection-error.ts";
 import { ExecutionError, ExecutionPolicyError } from "../../core/execution-error.ts";
@@ -286,6 +294,10 @@ export class ActionRunner {
 
   listRuns(input?: RunLogListInput): Promise<RunLogPage> {
     return this.options.runs.list(input);
+  }
+
+  runStats(input: RunLogStatsInput): Promise<RunLogStats> {
+    return this.options.runs.stats(input);
   }
 
   getRun(id: string): Promise<RunLog | undefined> {

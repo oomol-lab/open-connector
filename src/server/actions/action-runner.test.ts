@@ -645,6 +645,7 @@ class MemoryConnectionStore implements IConnectionStore {
 }
 
 class MemoryRunLogStore implements IRunLogStore {
+  readonly stats = vi.fn<IRunLogStore["stats"]>();
   readonly items: RunLog[] = [];
   addError?: Error;
 

@@ -17,7 +17,15 @@ import type {
 } from "./idempotency-store.ts";
 import type { IRuntimePolicyStore, RuntimePolicyRecord } from "./runtime-policy-store.ts";
 import type { SqlStoreExecutor } from "./runtime-sql.ts";
-import type { IRunLogStore, RunLog, RunLogListInput, RunLogPage, RunLogWriteResult } from "./runtime-store.ts";
+import type {
+  IRunLogStore,
+  RunLog,
+  RunLogListInput,
+  RunLogPage,
+  RunLogStats,
+  RunLogStatsInput,
+  RunLogWriteResult,
+} from "./runtime-store.ts";
 import type { IRuntimeTokenStore, RuntimeTokenRecord } from "./runtime-token-service.ts";
 
 import { parseRuntimeActionHttpResult } from "../api/runtime-api.ts";
@@ -347,6 +355,43 @@ export class SqlRunLogStore implements IRunLogStore {
       () => "?",
       (sql, values) => this.sql.all(sql, values),
     );
+  }
+
+  async stats({ days, scope }: RunLogStatsInput): Promise<RunLogStats> {
+    // One bound calendar keeps even a year below D1's parameter limit. Drive indexed
+    // started_at ranges from the calendar, without reading the serialized audit payload.
+    const postgres = this.sql.dialect === "postgres";
+    const calendar = postgres ? "json_array_elements(?::json)" : "json_each(?)";
+    const duration = postgres
+      ? "extract(epoch from (completed_at::timestamptz - started_at::timestamptz)) * 1000"
+      : "round((julianday(completed_at) - julianday(started_at)) * 86400000)";
+    const values = [JSON.stringify(days)];
+    if (scope !== undefined) values.push(scope);
+    const rows = await this.sql.all(
+      `
+        with days as (
+          select value ->> 'date' as day, value ->> 'start' as start_at, value ->> 'end' as end_at
+          from ${calendar}
+        )
+        select day, service, count(*) as total, sum(1 - ok) as failed, sum(${duration}) as duration_ms
+        from days cross join runs
+        where started_at >= start_at and started_at < end_at ${scope === undefined ? "" : "and scope = ?"}
+        group by day, service
+        order by day, service
+      `,
+      values,
+    );
+    return {
+      dates: days.map((day) => day.date),
+      retentionLimit: this.limit,
+      buckets: rows.map((row) => ({
+        date: readString(row, "day"),
+        service: readString(row, "service"),
+        total: Number(row.total),
+        failed: Number(row.failed),
+        durationMs: Number(row.duration_ms),
+      })),
+    };
   }
 
   async deleteByScope(scope: string): Promise<number> {

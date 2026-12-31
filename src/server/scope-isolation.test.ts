@@ -186,9 +186,19 @@ describe("scope isolation", () => {
     expect(listA.items.every((run: { scope: string }) => run.scope === "tenant-a")).toBe(true);
     expect((await (await call("/api/runs?scope=tenant-b", undefined, "admin-token")).json()).items).toHaveLength(1);
 
+    const statsTotal = async (scope: string) => {
+      const { buckets } = await (await call(`/api/runs/stats?scope=${scope}`)).json();
+      return buckets.reduce((sum: number, bucket: { total: number }) => sum + bucket.total, 0);
+    };
+    expect((await call("/api/runs/stats", undefined, a.token)).status).toBe(401);
+    expect(await statsTotal("tenant-a")).toBe(2);
+    expect(await statsTotal("tenant-b")).toBe(1);
+
     expect((await call("/api/runs", undefined, "admin-token", "DELETE")).status).toBe(400);
     const purge = await call("/api/runs?scope=tenant-a", undefined, "admin-token", "DELETE");
     expect(await purge.json()).toEqual({ scope: "tenant-a", deleted: 2 });
+    expect(await statsTotal("tenant-a")).toBe(0);
+    expect(await statsTotal("tenant-b")).toBe(1);
     expect((await (await call("/api/runs?scope=tenant-a", undefined, "admin-token")).json()).items).toEqual([]);
     expect((await (await call("/api/runs?scope=tenant-b", undefined, "admin-token")).json()).items).toHaveLength(1);
   });
