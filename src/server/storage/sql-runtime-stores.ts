@@ -377,7 +377,7 @@ export class SqlRunLogStore implements IRunLogStore {
         from days cross join runs
         where started_at >= start_at and started_at < end_at ${scope === undefined ? "" : "and scope = ?"}
         group by day, service
-        order by day, service
+        order by max(started_at) desc, service
       `,
       values,
     );

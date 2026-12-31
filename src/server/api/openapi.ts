@@ -1920,6 +1920,7 @@ function createRunStatsPath(): Record<string, unknown> {
             dates: jsonSchema.array("All requested dates, oldest first.", jsonSchema.string({ format: "date" })),
             retentionLimit: jsonSchema.integer("Configured run retention limit across all scopes."),
             buckets: jsonSchema.array(
+              "Groups ordered by latest run start time, newest first, then by service.",
               jsonSchema.requiredObject("One nonempty date and service group.", {
                 date: jsonSchema.string({ format: "date" }),
                 service: jsonSchema.string(),

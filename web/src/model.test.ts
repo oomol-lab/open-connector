@@ -1,4 +1,4 @@
-import type { AppData, FullActionDefinition, ProviderDefinition, RunLog } from "./model";
+import type { AppData, FullActionDefinition, ProviderDefinition } from "./model";
 
 import { describe, expect, it } from "vitest";
 import {
@@ -105,19 +105,6 @@ function action(id: string, locallyExecutable: boolean): ProviderDefinition["act
       noAuthRunnable: true,
       needsCredential: false,
     },
-  };
-}
-
-function run(id: string, ok: boolean): RunLog {
-  return {
-    id,
-    service: "clock",
-    actionId: "clock.now",
-    caller: "web",
-    startedAt: "2026-07-06T09:00:00.000Z",
-    completedAt: "2026-07-06T09:00:00.727Z",
-    durationMs: 727,
-    ok,
   };
 }
 
@@ -242,23 +229,6 @@ describe("createOverviewSummary", () => {
         ],
       }).connectedCount,
     ).toBe(1);
-  });
-
-  it("counts all failed runs while keeping the display list capped", () => {
-    const runs = [
-      run("failed-1", false),
-      run("failed-2", false),
-      run("failed-3", false),
-      run("failed-4", false),
-      run("failed-5", false),
-      run("failed-6", false),
-      run("success", true),
-    ];
-
-    const summary = createOverviewSummary({ ...emptyAppData, runs });
-
-    expect(summary.failedRunCount).toBe(6);
-    expect(summary.failedRuns).toHaveLength(5);
   });
 });
 

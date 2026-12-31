@@ -565,6 +565,7 @@ describe("SqliteRuntimeDatabase", () => {
     });
     await runLogStore.add(createRun("before", "2026-03-08T04:59:59.999Z"));
     await runLogStore.add(createRun("start", "2026-03-08T05:00:00.000Z"));
+    await runLogStore.add(createRun("mid", "2026-03-08T08:00:00.000Z", "clock.now", "clock"));
     await runLogStore.add({
       ...createRun("failed", "2026-03-09T03:59:59.999Z"),
       completedAt: "2026-03-09T04:00:00.123Z",
@@ -574,8 +575,9 @@ describe("SqliteRuntimeDatabase", () => {
     await runLogStore.add(createRun("next", "2026-03-09T04:00:00.000Z", "gmail.send", "gmail"));
     await runLogStore.add(createRun("end", "2026-03-10T04:00:00.000Z"));
     expect((await runLogStore.stats({ days })).buckets).toEqual([
-      { date: "2026-03-08", service: "hackernews", total: 2, failed: 1, durationMs: 124 },
       { date: "2026-03-09", service: "gmail", total: 1, failed: 0, durationMs: 0 },
+      { date: "2026-03-08", service: "hackernews", total: 2, failed: 1, durationMs: 124 },
+      { date: "2026-03-08", service: "clock", total: 1, failed: 0, durationMs: 0 },
     ]);
     database.close();
   });
