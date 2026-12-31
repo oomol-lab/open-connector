@@ -24,4 +24,7 @@ export const mailActionNames = [
   "batch_mark_emails_read",
   "batch_mark_emails_unread",
   "set_email_flag",
+  "batch_move_emails",
+  "batch_copy_emails",
+  "batch_trash_emails",
 ] as const;

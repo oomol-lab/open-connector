@@ -482,6 +482,56 @@ export function createMailActions<const TService extends string>(
     }),
   });
 
+  const transferOutput = s.requiredObject(
+    "Per-UID transfer results. Check both folders before retrying unknown outcomes.",
+    {
+      folder: nonEmptyStringSchema("The source folder."),
+      uidValidity,
+      targetFolder: nonEmptyStringSchema("The resolved destination folder."),
+      targetUidValidity: nullableStringSchema("UIDVALIDITY of the destination when confirmed by COPYUID."),
+      results: s.array(
+        "One result for each requested UID.",
+        s.requiredObject("A transfer outcome.", {
+          ...batchResultFields,
+          targetUid: s.nullableInteger("The destination UID when confirmed by the server."),
+        }),
+      ),
+    },
+  );
+  const transferAction = (
+    name: "batch_move_emails" | "batch_copy_emails" | "batch_trash_emails",
+    description: string,
+  ) =>
+    defineProviderAction(service, {
+      name,
+      operationType: name === "batch_copy_emails" ? "write" : "destructive",
+      description: mailText(description),
+      requiredScopes: [],
+      inputSchema:
+        name === "batch_trash_emails"
+          ? s.object(
+              "Messages to move to Trash.",
+              {
+                ...batchFields,
+                trashFolder: nonEmptyStringSchema(
+                  "Explicit Trash path from list_folders if automatic discovery is ambiguous.",
+                ),
+              },
+              { required: ["uids"] },
+            )
+          : s.object(
+              "Messages to transfer.",
+              {
+                ...batchFields,
+                targetFolder: nonEmptyStringSchema(
+                  "An existing destination path from list_folders, different from the source.",
+                ),
+              },
+              { required: ["uids", "targetFolder"] },
+            ),
+      outputSchema: transferOutput,
+    });
+
   return [
     sendEmailAction,
     listFoldersAction,
@@ -499,5 +549,14 @@ export function createMailActions<const TService extends string>(
     markBatch("batch_mark_emails_read", "read"),
     markBatch("batch_mark_emails_unread", "unread"),
     setFlagAction,
+    transferAction(
+      "batch_move_emails",
+      "Move Mail Service messages using MOVE or confirmed copies with UID-scoped removal.",
+    ),
+    transferAction("batch_copy_emails", "Copy Mail Service messages to another folder without removing the originals."),
+    transferAction(
+      "batch_trash_emails",
+      "Move Mail Service messages into Trash without permanently deleting other messages.",
+    ),
   ];
 }

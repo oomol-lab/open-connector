@@ -302,6 +302,21 @@ export async function executeMailAction(
           "\\Seen",
           actionName === "batch_mark_emails_read",
         );
+      case "batch_copy_emails":
+      case "batch_move_emails":
+        return await protocol.transfer(
+          credential,
+          readBatch(input, context.signal),
+          actionName === "batch_copy_emails" ? "copy" : "move",
+          readFolder(input.targetFolder, "targetFolder"),
+        );
+      case "batch_trash_emails":
+        return await protocol.transfer(
+          credential,
+          readBatch(input, context.signal),
+          "trash",
+          input.trashFolder === undefined ? undefined : readFolder(input.trashFolder, "trashFolder"),
+        );
       case "set_email_flag": {
         const flagged = requiredBoolean(input.flagged, "flagged", providerInputError);
         const batch = readBatch({ ...input, uids: [input.uid] }, context.signal);

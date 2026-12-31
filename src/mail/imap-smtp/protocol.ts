@@ -1,5 +1,5 @@
 import type { GuardedFetchDnsLookup } from "../../core/guarded-fetch.ts";
-import type { BatchResult, MailBatch, UidResult } from "./batch.ts";
+import type { BatchResult, MailBatch, TransferResult, UidResult } from "./batch.ts";
 import type {
   FetchMessageObject,
   ImapFlowOptions,
@@ -26,9 +26,14 @@ import { resolveGuardedEgressTarget } from "../../core/guarded-fetch.ts";
 import { createPinnedLookup } from "../../core/guarded-socket.ts";
 import { isIpAddress, isPrivateNetworkAccessAllowed } from "../../core/request.ts";
 import { isCloudflareWorkerRuntime } from "../../core/runtime-execution.ts";
-import { checkMailSignal, requireWritable, updateFlags } from "./batch.ts";
-import { mailAttachmentDownloadByteLimit, mailConnectionTimeoutMs, mailImapPort, mailSmtpPort } from "./config.ts";
-import { mailMessageFetchByteLimit } from "./config.ts";
+import { checkMailSignal, requireWritable, transferMessages, updateFlags } from "./batch.ts";
+import {
+  mailAttachmentDownloadByteLimit,
+  mailConnectionTimeoutMs,
+  mailImapPort,
+  mailSmtpPort,
+  mailMessageFetchByteLimit,
+} from "./config.ts";
 import { MailProtocolError } from "./errors.ts";
 import { sanitizeTempFileName } from "./temp-files.ts";
 
@@ -182,6 +187,12 @@ interface BatchReadItem extends UidResult {
 }
 
 export interface MailProtocol {
+  transfer(
+    credential: MailCredential,
+    batch: MailBatch,
+    operation: "copy" | "move" | "trash",
+    target?: string,
+  ): Promise<TransferResult>;
   fetchBatch(credential: MailCredential, batch: MailBatch, includeBody: boolean): Promise<BatchResult<BatchReadItem>>;
   updateFlags(
     credential: MailCredential,
@@ -352,6 +363,14 @@ export function createMailProtocol(config: MailProtocolConfig, deps: MailProtoco
           }
         }
         return { folder, uidValidity, results };
+      });
+    },
+    async transfer(credential, batch, operation, target) {
+      const readOnly = operation === "copy";
+      return await withMailbox(config, deps, credential, batch.folder, readOnly, async (client, mailbox) => {
+        const uidValidity = checkUidValidity(mailbox, batch.expectedUidValidity);
+        if (!readOnly) requireWritable(mailbox);
+        return await transferMessages(client, batch, uidValidity, operation, target);
       });
     },
     async updateFlags(credential, batch, flag, enabled) {
@@ -810,7 +829,7 @@ async function searchUidsInMailbox(client: ImapFlow, criteria: MailSearchCriteri
 
 async function fetchMetadata(client: ImapFlow, uids: number[]) {
   return await client.fetchAll(
-    uids,
+    [...uids],
     { uid: true, envelope: true, flags: true, size: true, bodyStructure: true },
     { uid: true },
   );
