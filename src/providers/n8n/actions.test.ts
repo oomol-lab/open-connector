@@ -1107,6 +1107,7 @@ describe("n8n public API", () => {
     ["get_workflow_dependencies", { workflowId: "wf", limit: 251 }],
     ["list_credentials", { projectId: "p" }],
     ["create_credential", { credential: { name: "n", type: "t" } }],
+    ["create_credential", { credential: { ...credential, isGlobal: true } }],
     ["update_credential", { credentialId: "c", credential: {} }],
     ["update_credential", { credentialId: "c", credential: { isPartialData: true } }],
     ["update_credential", { credentialId: "c", credential: { type: "new" } }],

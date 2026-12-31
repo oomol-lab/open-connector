@@ -494,7 +494,6 @@ const credentialFields = {
   name: credentialNameSchema,
   type: credentialTypeSchema,
   description: credentialDescriptionSchema,
-  isGlobal: s.boolean("Whether the credential is available globally."),
   isResolvable: s.boolean("Whether n8n may resolve this credential dynamically."),
   data: {
     ...s.looseObject("Write-only credential fields matching get_credential_schema. Never embed these in a workflow."),
@@ -520,6 +519,7 @@ const credentialUpdateInputSchema = s.requiredObject("Input for updating an n8n 
     "Only include fields to change. Supplying data replaces stored values unless isPartialData is true.",
     {
       ...credentialFields,
+      isGlobal: s.boolean("Whether the credential is available globally."),
       isPartialData: s.boolean("Merge the supplied fields into the stored data instead of replacing it."),
     },
     { minProperties: 1, dependentRequired: { type: ["data"], isPartialData: ["data"] } },
