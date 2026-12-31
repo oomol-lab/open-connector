@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { createSecureContext, createServer as createTlsServer, TLSSocket } from "node:tls";
+import { imapFixture } from "./imap-fixture.ts";
 
 function onLine(socket: Socket, handle: (line: string) => void): void {
   let input = "";
@@ -21,6 +22,7 @@ function onLine(socket: Socket, handle: (line: string) => void): void {
 }
 
 interface TestMailServers {
+  reset(): void;
   imap: Server;
   implicit: Server;
   upgrade: Server;
@@ -54,17 +56,13 @@ export function createMailServers(directory: string): TestMailServers {
   const cert = { key: readFileSync(join(directory, "mail.key")), cert: readFileSync(join(directory, "mail.pem")) };
   const commands: string[] = [];
   const messages: string[] = [];
-  const imap = createTlsServer(cert, (socket) => {
-    socket.write("* OK IMAP4rev1 ready\r\n");
-    onLine(socket, (line) => {
-      const [tag, command] = line.split(" ");
-      commands.push(command);
-      if (command === "CAPABILITY") socket.write("* CAPABILITY IMAP4rev1\r\n");
-      if (command === "LIST") socket.write('* LIST (\\HasNoChildren) "/" "INBOX"\r\n');
-      if (command === "LOGOUT") socket.write("* BYE\r\n");
-      socket.write(`${tag} OK ${command} completed\r\n`);
-    });
-  });
+  let openImap = imapFixture(commands);
+  function reset() {
+    commands.length = 0;
+    messages.length = 0;
+    openImap = imapFixture(commands);
+  }
+  const imap = createTlsServer(cert, (socket) => onLine(socket, openImap(socket)));
 
   function smtp(socket: Socket, greet = true, refuseUpgrade = false): void {
     let message: string | undefined;
@@ -112,5 +110,13 @@ export function createMailServers(directory: string): TestMailServers {
     });
   }
   const refused = createServer((socket) => smtp(socket, true, true));
-  return { imap, implicit: createTlsServer(cert, smtp), upgrade: createServer(smtp), refused, commands, messages };
+  return {
+    reset,
+    imap,
+    implicit: createTlsServer(cert, smtp),
+    upgrade: createServer(smtp),
+    refused,
+    commands,
+    messages,
+  };
 }
