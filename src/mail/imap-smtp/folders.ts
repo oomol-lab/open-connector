@@ -5,18 +5,22 @@ import { checkMailSignal, MailProtocolError } from "./errors.ts";
 
 const specialFlags = ["\\Inbox", "\\All", "\\Archive", "\\Drafts", "\\Flagged", "\\Junk", "\\Sent", "\\Trash"];
 
-function hasFlag(entry: ListResponse, flag: string) {
-  return Array.from(entry.flags).some((value) => value.toLowerCase() === flag.toLowerCase());
+export function hasMailFlag(flags: Iterable<string> | undefined, flag: string): boolean {
+  const key = flag.toLowerCase();
+  for (const value of flags ?? []) if (value.toLowerCase() === key) return true;
+  return false;
 }
 
 function selectable(entry: ListResponse) {
-  return !hasFlag(entry, "\\Noselect") && !hasFlag(entry, "\\NonExistent") && entry.listed !== false;
+  return (
+    !hasMailFlag(entry.flags, "\\Noselect") && !hasMailFlag(entry.flags, "\\NonExistent") && entry.listed !== false
+  );
 }
 
 function roles(entry: ListResponse) {
   return specialFlags.filter(
     (flag) =>
-      hasFlag(entry, flag) ||
+      hasMailFlag(entry.flags, flag) ||
       entry.specialUse?.toLowerCase() === flag.toLowerCase() ||
       (flag === "\\Inbox" && entry.path.toUpperCase() === "INBOX"),
   );
@@ -46,7 +50,9 @@ export async function resolveFolder(
   // guess a literal path or silently substitute INBOX.
   if (role) {
     const candidates = folders.filter((entry) => selectable(entry) && roles(entry).includes(role));
-    const declared = candidates.filter((entry) => hasFlag(entry, role) || entry.specialUseSource === "extension");
+    const declared = candidates.filter(
+      (entry) => hasMailFlag(entry.flags, role) || entry.specialUseSource === "extension",
+    );
     const matches = declared.length ? declared : candidates;
     if (matches.length === 1 && matches[0] && roles(matches[0]).length === 1) return matches[0].path;
   }
@@ -104,7 +110,7 @@ export async function changeFolder(
   const entry = listedFolder(folders, folder);
   if (roles(entry).length) throw new MailProtocolError("invalid_input", "INBOX and special-use folders are protected.");
   if (
-    hasFlag(entry, "\\HasChildren") ||
+    hasMailFlag(entry.flags, "\\HasChildren") ||
     folders.some(
       (other) => other.parentPath === folder || (entry.delimiter && other.path.startsWith(folder + entry.delimiter)),
     )

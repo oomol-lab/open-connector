@@ -39,7 +39,7 @@ import {
 } from "./config.ts";
 import { openDrafts, outgoingMessage, requireDraft, saveDraft } from "./drafts.ts";
 import { checkMailSignal, MailProtocolError } from "./errors.ts";
-import { changeFolder, checkUidValidity } from "./folders.ts";
+import { changeFolder, checkUidValidity, hasMailFlag } from "./folders.ts";
 import { submitDraft } from "./submit-draft.ts";
 import { sanitizeTempFileName } from "./temp-files.ts";
 
@@ -318,13 +318,11 @@ export function createMailProtocol(config: MailProtocolConfig, deps: MailProtoco
       return await withImapClient(config, deps, credential, async (client) => {
         const { folder, uidValidity, readOnly } = await openDrafts(client, ref, false);
         requireWritable({ readOnly });
-        const message = await client.fetchOne(ref.uid, { uid: true, flags: true }, { uid: true });
-        requireDraft(message, ref.uid);
         return await transferMessages(
           client,
           { folder, uids: [ref.uid], signal: ref.signal },
           uidValidity,
-          "trash",
+          "discard",
           trashFolder,
         );
       });
@@ -730,7 +728,7 @@ async function createImapClient(
     const client = new ImapFlow(clientConfig as ImapFlowOptions);
     // Socket errors also reject the pending command. Do not let an unhandled
     // EventEmitter error terminate the process before the caller can handle it.
-    client.on("error", () => client.close());
+    client.on("error", () => closeImapClient(client));
     return client;
   } catch (error) {
     socket?.destroy();
@@ -809,6 +807,15 @@ function openMailSocket(
   });
 }
 
+function closeImapClient(client: MailImapClient) {
+  try {
+    client.close?.();
+  } catch {
+    // Never replace the original result (especially confirmed SMTP acceptance)
+    // or command error with a second error from a broken socket.
+  }
+}
+
 async function withImapClient<T>(
   config: MailProtocolConfig,
   deps: MailProtocolDependencies,
@@ -828,10 +835,10 @@ async function withImapClient<T>(
       try {
         await client.logout();
       } catch {
-        client.close?.();
+        closeImapClient(client);
       }
     } else {
-      client.close?.();
+      closeImapClient(client);
     }
   }
 }
@@ -980,7 +987,7 @@ function normalizeSummary(value: unknown): MailSummary {
     to: normalizeEnvelopeAddresses(value, "to"),
     date: normalizeDate(envelope?.date ?? record?.internalDate),
     flags,
-    seen: flags.includes("\\Seen"),
+    seen: hasMailFlag(flags, "\\Seen"),
     hasAttachments: collectAttachmentMetadata(record?.bodyStructure).length > 0,
     size: readInteger(record?.size),
   };

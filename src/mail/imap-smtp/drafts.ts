@@ -6,7 +6,7 @@ import { Buffer } from "node:buffer";
 import MailComposer from "nodemailer/lib/mail-composer";
 import { mailDraftByteLimit, maxImapUid } from "./config.ts";
 import { checkMailSignal, MailProtocolError } from "./errors.ts";
-import { checkUidValidity, resolveFolder } from "./folders.ts";
+import { checkUidValidity, hasMailFlag, resolveFolder } from "./folders.ts";
 
 export interface DraftRef {
   folder?: string;
@@ -27,7 +27,11 @@ export function requireDraft(
   uid: number,
 ): asserts message is FetchMessageObject {
   if (!message || message.uid !== uid) throw new MailProtocolError("uid_not_found", "Draft UID not found.");
-  if (!message.flags?.has("\\Draft") || message.flags.has("\\Deleted")) {
+  requireDraftFlags(message.flags);
+}
+
+export function requireDraftFlags(flags: Set<string> | undefined): void {
+  if (!hasMailFlag(flags, "\\Draft") || hasMailFlag(flags, "\\Deleted")) {
     throw new MailProtocolError("invalid_input", "The UID must identify a non-deleted message marked as a draft.");
   }
 }

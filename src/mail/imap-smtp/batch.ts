@@ -2,8 +2,9 @@ import type { ImapFlow, MailboxObject } from "imapflow";
 
 import { hasCapability, normalizePath } from "imapflow/lib/tools";
 import { maxImapUid } from "./config.ts";
+import { requireDraftFlags } from "./drafts.ts";
 import { checkMailSignal, MailProtocolError } from "./errors.ts";
-import { resolveFolder } from "./folders.ts";
+import { hasMailFlag, resolveFolder } from "./folders.ts";
 
 export interface MailBatch {
   folder: string;
@@ -37,7 +38,7 @@ export async function updateFlags(
   enabled: boolean,
 ): Promise<UidResult[]> {
   const before = await fetchFlags(client, batch.uids);
-  const changed = batch.uids.filter((uid) => before.has(uid) && before.get(uid)?.has(flag) !== enabled);
+  const changed = batch.uids.filter((uid) => before.has(uid) && hasMailFlag(before.get(uid), flag) !== enabled);
   checkMailSignal(batch.signal);
   let after: Map<number, Set<string> | undefined> | undefined;
   if (changed.length) {
@@ -53,7 +54,7 @@ export async function updateFlags(
     if (!before.has(uid)) return { uid, status: "failed", reason: "not_found" };
     const flags = changed.includes(uid) ? after?.get(uid) : before.get(uid);
     if (!flags) return { uid, status: "unknown", reason: "unconfirmed" };
-    if (flags.has(flag) !== enabled) return { uid, status: "failed", reason: "flag_unchanged" };
+    if (hasMailFlag(flags, flag) !== enabled) return { uid, status: "failed", reason: "flag_unchanged" };
     return { uid, status: "success", reason: null };
   });
 }
@@ -76,10 +77,14 @@ export async function transferMessages(
   client: ImapFlow,
   batch: MailBatch,
   uidValidity: string | null,
-  operation: "copy" | "move" | "trash",
+  operation: "copy" | "move" | "trash" | "discard",
   target?: string,
 ): Promise<TransferResult> {
-  const targetFolder = await resolveFolder(client, target, operation === "trash" ? "\\Trash" : undefined);
+  const targetFolder = await resolveFolder(
+    client,
+    target,
+    operation === "trash" || operation === "discard" ? "\\Trash" : undefined,
+  );
   if (normalizePath(client, batch.folder) === targetFolder) {
     throw new MailProtocolError("invalid_input", "Source and destination folders must differ.");
   }
@@ -93,6 +98,9 @@ export async function transferMessages(
 
   const present = await fetchFlags(client, batch.uids);
   const selected = batch.uids.filter((uid) => present.has(uid));
+  if (operation === "discard") {
+    for (const uid of selected) requireDraftFlags(present.get(uid));
+  }
   checkMailSignal(batch.signal);
   const mapped = new Map<number, number>();
   let targetUidValidity: string | null = null;

@@ -50,6 +50,7 @@ function fixture(caps = ["UIDPLUS"]) {
   const createSmtp = vi.fn(() => smtp);
   const { client, run } = mailFixture(
     {
+      close: vi.fn(),
       capabilities: new Map(caps.map((cap) => [cap, true])),
       list: async () => ["Drafts", "Sent", "Trash"].map((path) => ({ path, flags: new Set(["\\" + path]) })),
       fetchOne: vi.fn().mockResolvedValue({ ...draft, source, size: source.length }),
@@ -119,7 +120,12 @@ describe("draft submission", () => {
       smtp.close.mockImplementationOnce(() => {
         throw failure;
       });
-    if (step === "logout") vi.mocked(client.logout).mockRejectedValueOnce(failure);
+    if (step === "logout") {
+      vi.mocked(client.logout).mockRejectedValueOnce(failure);
+      client.close.mockImplementationOnce(() => {
+        throw failure;
+      });
+    }
     const result = await run("send_draft", { ...ref, saveToSent: true });
     expect(result).toMatchObject({
       delivery: "sent",
@@ -201,9 +207,9 @@ describe("draft submission", () => {
 
   it("moves only verified drafts to Trash and never invokes SMTP", async () => {
     const { client, createSmtp, run } = fixture(["MOVE"]);
-    client.fetchOne.mockResolvedValueOnce({ uid: 7, flags: new Set() });
+    client.fetchAll.mockResolvedValueOnce([{ uid: 7, flags: new Set() }]);
     await expect(run("delete_draft", ref)).rejects.toMatchObject({ status: 400 });
-    client.fetchAll.mockResolvedValueOnce([draft]);
+    client.fetchAll.mockResolvedValueOnce([{ uid: 7, flags: new Set(["\\draft"]) }]);
     await expect(run("delete_draft", ref)).resolves.toMatchObject({
       targetFolder: "Trash",
       results: [{ uid: 7, targetUid: 19, status: "success" }],

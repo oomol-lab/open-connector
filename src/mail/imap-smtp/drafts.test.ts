@@ -115,7 +115,7 @@ describe("IMAP draft storage", () => {
     false,
     { uid: 8, flags: new Set(["\\Draft"]) },
     { uid: 7, flags: new Set() },
-    { uid: 7, flags: new Set(["\\Draft", "\\Deleted"]) },
+    { uid: 7, flags: new Set(["\\Draft", "\\deleted"]) },
   ])("refuses a missing, mismatched, non-draft or deleted message", async (message) => {
     const { client, run } = mailFixture({ list, fetchOne: vi.fn(async () => message) });
     await expect(run("get_draft", { uid: 7 })).rejects.toMatchObject({ status: 400 });

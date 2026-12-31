@@ -8,7 +8,7 @@ const message = (uid: number, ...flags: string[]) => ({ uid, flags: new Set(flag
 describe("IMAP batch access", () => {
   it("fetches summaries in a single read-only UID set, restoring order and accounting for absent messages", async () => {
     const { client, run } = mailFixture({
-      fetchAll: vi.fn(async () => [message(1), message(3, "\\Seen"), message(99)]),
+      fetchAll: vi.fn(async () => [message(1), message(3, "\\seen"), message(99)]),
       fetchOne: vi.fn(),
     });
     await expect(
@@ -78,7 +78,7 @@ describe("IMAP batch access", () => {
     const { client, run } = mailFixture({
       fetchAll: vi
         .fn()
-        .mockResolvedValueOnce([message(1), message(2, "\\Seen"), message(3), message(4)])
+        .mockResolvedValueOnce([message(1), message(2, "\\SEEN"), message(3), message(4)])
         .mockResolvedValueOnce([message(1, "\\Seen"), message(3)]),
       messageFlagsAdd: vi.fn(async () => true),
     });

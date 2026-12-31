@@ -151,8 +151,8 @@ export async function submitDraft(
     }
     if (response.sentCopy !== "saved") return response;
   }
-  if (readOnly || ref.signal?.aborted || !hasCapability(client, "UIDPLUS")) return response;
   try {
+    if (readOnly || ref.signal?.aborted || !hasCapability(client, "UIDPLUS")) return response;
     const current = await client.fetchOne(ref.uid, { uid: true, flags: true }, { uid: true });
     requireDraft(current, ref.uid);
     if (ref.signal?.aborted) return response;
