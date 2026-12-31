@@ -181,7 +181,7 @@ interface EmbeddedSheet {
 }
 
 function readEmbeddedSheets(content: string | undefined, format: string): EmbeddedSheet[] {
-  if (!content?.includes("<sheet")) return [];
+  if (!content || !/<sheet/i.test(content)) return [];
   const sheets: EmbeddedSheet[] = [];
   const parser = new XMLParser({
     ignoreAttributes: false,
@@ -199,7 +199,11 @@ function readEmbeddedSheets(content: string | undefined, format: string): Embedd
     if (format === "markdown") {
       const markup: string[] = [];
       function visit(node: Nodes) {
-        if (node.type === "html") markup.push(node.value);
+        if (node.type === "html") {
+          // Keep only sheet and code tags so HTML void elements cannot unbalance the XML stack.
+          const tag = /^<\/?(?:sheet|code|pre|code-block|code_block)(?=[\s/>])/i.exec(node.value);
+          if (tag) markup.push(tag[0].toLowerCase() + node.value.slice(tag[0].length));
+        }
         if ("children" in node) node.children.forEach(visit);
       }
       // Block HTML consumes lines until a blank line, including code after a standalone <sheet />.

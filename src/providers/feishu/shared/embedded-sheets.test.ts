@@ -21,6 +21,10 @@ describe("embedded Feishu sheets", () => {
     ["markdown", [first, "", "```xml", example, "```", "", "`" + example + "`", "", second].join("\n")],
     ["markdown", [first, "", second, "```xml", example, "```"].join("\n")],
     ["markdown", [first, "", second, "`" + example + "`"].join("\n")],
+    ["markdown", first + "<CODE>" + example + "</code>" + second],
+    ["markdown", first + "<pre>a<br>b" + example + "</pre>" + second],
+    ["markdown", first + '<code><img src="a"/><BR/>' + example + "</code>" + second],
+    ["xml", "<doc><CODE>" + first + "</CODE>" + second + "</doc>"],
     ["xml", "<doc>" + first + "<code>" + example + "</code>" + second + "</doc>"],
   ])("preserves %s content and skips code examples", async (format, content) => {
     const docs = createFeishuDocsActionHandlers(async () => ({ document: { content, revision_id: 7 } }));
