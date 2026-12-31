@@ -20,7 +20,7 @@ const blockAds = s.boolean("Block ads and trackers. Needs the Starter plan or hi
 export const screenshotrunActions: ActionDefinition[] = [
   defineProviderAction(service, {
     name: "capture_screenshot",
-    operationType: "read",
+    operationType: "write",
     description:
       "Capture a public web page as an image or PDF and return it as a file. Each new capture uses one screenshot of the monthly quota.",
     inputSchema: s.actionInput(

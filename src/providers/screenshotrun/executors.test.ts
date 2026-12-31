@@ -25,7 +25,10 @@ const transitFiles = {
       mimeType: file.type,
     };
   },
-} as TransitFileWriter;
+  async delete() {
+    return stored.pop() !== undefined;
+  },
+} as Partial<TransitFileWriter> as TransitFileWriter;
 const context: ExecutionContext = { getCredential: async () => credential, transitFiles };
 const run = (name: string, input: Record<string, unknown> = {}, executionContext = context) =>
   executors[`screenshotrun.${name}`]!(input, executionContext);
@@ -111,6 +114,15 @@ describe("screenshotrun", () => {
     await expect(run("capture_screenshot", { url: "https://example.com" })).resolves.toMatchObject({
       ok: false,
       error: { code: "provider_error", message: expect.stringContaining("application/json") },
+    });
+    expect(stored).toEqual([]);
+  });
+
+  it("removes an empty capture and reports it", async () => {
+    mockApi(new Response(new Uint8Array(), { headers: { "content-type": "image/png" } }));
+    await expect(run("capture_screenshot", { url: "https://example.com" })).resolves.toMatchObject({
+      ok: false,
+      error: { code: "provider_error", message: "ScreenshotRun returned an empty capture" },
     });
     expect(stored).toEqual([]);
   });

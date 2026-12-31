@@ -143,6 +143,10 @@ const screenshotRunActionHandlers: ProviderActionHandlers<typeof service, Screen
           createError: (message) => new ProviderRequestError(413, message),
           signal,
         });
+        if (upload.sizeBytes === 0) {
+          await transitFiles.delete(upload.fileId).catch(() => undefined);
+          throw providerResponseError(`${providerName} returned an empty capture`);
+        }
         return {
           file: {
             fileId: upload.fileId,
