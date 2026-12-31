@@ -229,12 +229,7 @@ export type ProviderAuthDefinition =
 /** How an action affects provider state. */
 export type ActionOperationType = "read" | "write" | "destructive";
 
-/**
- * Schema-free catalog metadata for one action.
- *
- * Action definitions are catalog data. They must not depend on credentials,
- * network calls, or executor code.
- */
+/** Action fields available to catalog listings without loading input and output schemas. */
 export interface ActionMetadata {
   /** Globally unique action id, usually `<service>.<name>`. */
   id: string;
@@ -265,6 +260,10 @@ export interface ActionMetadata {
   };
 }
 
+/**
+ * Complete catalog definition for one action, including its input and output schemas.
+ * Definitions must be independent of credentials, network calls and executor code.
+ */
 export interface ActionDefinition extends ActionMetadata {
   /** JSON Schema used to validate HTTP/tool input before executor invocation. */
   inputSchema: JsonSchema;
@@ -272,9 +271,7 @@ export interface ActionDefinition extends ActionMetadata {
   outputSchema: JsonSchema;
 }
 
-/**
- * Public catalog definition for one provider or app.
- */
+/** Provider identity, display information, auth and triggers. Each catalog view supplies its own action list. */
 export interface ProviderMetadata {
   /** Stable lowercase service id used in action ids, routes, and catalog filenames. */
   service: string;
@@ -296,8 +293,8 @@ export interface ProviderMetadata {
   triggerPermissions?: readonly TriggerPermission[];
 }
 
+/** Complete catalog entry for a provider, including the definitions of all its actions. */
 export interface ProviderDefinition extends ProviderMetadata {
-  /** Public action catalog for this provider. */
   actions: readonly ActionDefinition[];
 }
 

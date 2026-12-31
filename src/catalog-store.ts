@@ -27,19 +27,15 @@ export type ActionExecutionStatus = {
   needsCredential: boolean;
 };
 
-/**
- * Action without its JSON schemas.
- *
- * `inputSchema`/`outputSchema` are ~85% of the serialized catalog but are only
- * needed by the single action detail view, which fetches the full action from
- * `/api/actions/:actionId`. List views read metadata only.
- */
+/** Action metadata with execution and authentication requirements for this runtime. */
 export interface RuntimeActionSummary extends ActionMetadata {
   execution: ActionExecutionStatus;
 }
 
+/** Full action returned by CatalogStore.getAction, including schemas and runtime execution status. */
 export interface RuntimeActionDefinition extends ActionDefinition, RuntimeActionSummary {}
 
+/** Provider with action summaries and execution counts for this runtime. */
 export interface RuntimeProviderDefinition extends ProviderMetadata {
   actions: RuntimeActionSummary[];
   /** Stable task-oriented category supplied to local catalog clients. */
@@ -51,54 +47,41 @@ export interface RuntimeProviderDefinition extends ProviderMetadata {
   };
 }
 
+/** Provider and action metadata used to build the runtime catalog before execution status is computed. */
 export interface CatalogProviderMetadata extends ProviderMetadata {
   actions: readonly ActionMetadata[];
 }
 
-/** One provider as `/api/providers` serves it to list views: metadata plus schema-free actions. */
+/** Provider list entry for `/api/providers`, including setup requirements for each auth mode. */
 export interface ProviderSummaryDefinition extends RuntimeProviderDefinition {
-  /** Host form metadata derived from the same provider definitions. */
   setup: ProviderAuthSetup[];
 }
 
+/** Runtime provider with localized display text and optional translations for category IDs. */
 export interface DisplayProvider extends RuntimeProviderDefinition {
   categoryDisplayNames?: Record<string, string>;
 }
 
+/** Provider display data and the cached `/api/providers` response for one locale. */
 export interface ProviderDisplayCatalog {
   providers: DisplayProvider[];
+  /** Cache UTF-8 bytes so the console can serve the list without serializing it on each request. */
   providerSummariesJson: Uint8Array<ArrayBuffer>;
+  /** Weak ETag for conditional requests to `/api/providers` in this locale. */
   providerSummariesEtag: string;
 }
 
-/**
- * In-memory view of generated catalog JSON.
- *
- * `actionsById` is built at load time so request handlers do not repeatedly
- * scan every provider.
- */
+/** Catalog lists and lookups use action summaries. Call getAction to load a full definition. */
 export type CatalogStore = {
   providers: RuntimeProviderDefinition[];
   getProviderDisplay(locale: CatalogLocale): ProviderDisplayCatalog;
-  /**
-   * Schema-free view of `providers`, serialized once as UTF-8 bytes because the
-   * catalog is immutable at runtime. Served verbatim by `/api/providers` so the
-   * dashboard does not download every action schema on load, and so the
-   * response is neither re-serialized per request nor able to drift from
-   * {@link providerSummariesEtag}. Bytes rather than a string: the catalog
-   * contains code points above U+00FF, which makes the engine keep a JS string
-   * of it as UTF-16 at twice the size.
-   */
+  /** UTF-8 JSON for the English provider list. Use getProviderDisplay for other locales. */
   providerSummariesJson: Uint8Array<ArrayBuffer>;
-  /**
-   * Stable ETag for `providerSummariesJson`, computed from the JSON string
-   * before it is encoded so it stays what earlier releases sent. The catalog is
-   * immutable at runtime, so this is computed once and lets `/api/providers`
-   * answer conditional requests with `304 Not Modified`.
-   */
+  /** Weak ETag for the English provider list. */
   providerSummariesEtag: string;
   actions: RuntimeActionSummary[];
   actionsById: Map<string, RuntimeActionSummary>;
+  /** Look up an action and load its schemas on demand when the catalog uses lazy loading. */
   getAction(id: string): Promise<RuntimeActionDefinition | undefined>;
   executableActionIds: Set<string>;
 };
@@ -225,7 +208,7 @@ export function createCatalogFromMetadata(
 /**
  * Content-derived ETag using a pure-JS FNV-1a hash. Runtime-agnostic (no
  * `node:crypto`, so the Cloudflare Workers build shares this path) and computed
- * once per catalog. Emitted as a weak validator because the response body may
+ * once per locale. Emitted as a weak validator because the response body may
  * be gzip-transformed downstream. It hashes UTF-16 code units and reports the
  * UTF-16 length, so it takes the JSON string rather than the UTF-8 bytes the
  * store keeps; hashing the bytes would change every ETag clients have cached.
@@ -251,7 +234,7 @@ function toProviderSummary(
   };
 }
 
-/** Load metadata eagerly; schema reads are explicit through getAction. */
+/** Load the catalog from disk. With lazySchemas enabled, getAction reads the provider file on a cache miss. */
 export async function loadCatalog(catalogDir: string, options: LoadCatalogOptions = {}): Promise<CatalogStore> {
   const entries = await readdir(catalogDir, { withFileTypes: true });
   const fileNames = entries

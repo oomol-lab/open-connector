@@ -4,12 +4,9 @@ import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 
 /**
- * Startup index of the generated catalog: every provider file without its action schemas.
- *
- * `npm run generate:catalog` writes it next to `catalog/apps/` as `catalog/apps-index.json`, and the
- * single-file executable embeds it beside `apps/`. With `OOMOL_CONNECT_CATALOG_LAZY_SCHEMAS` the
- * server reads this one file at startup instead of every provider file; the schemas are still read
- * from the provider files on access. Default mode never reads it.
+ * Startup index written by `npm run generate:catalog` to `catalog/apps-index.json`.
+ * When lazy loading uses this index, startup reads provider metadata here and
+ * getAction loads schemas from the corresponding provider files on demand.
  */
 export interface CatalogIndex {
   version: 1;
@@ -19,16 +16,13 @@ export interface CatalogIndex {
 /** Name of the index file inside the catalog directory that holds `apps/`. */
 export const catalogIndexFileName = "apps-index.json";
 
-/**
- * Startup metadata retains null schema placeholders in the generated index format.
- * The runtime strips them when loading metadata; getAction reads the complete provider file.
- */
+/** The index preserves action field order with null schema placeholders. Loading metadata removes both keys. */
 export interface CatalogIndexAction extends ActionMetadata {
   inputSchema: null;
   outputSchema: null;
 }
 
-/** A provider as the index stores it: file key order, schema-free actions. */
+/** Provider entry in the startup index, including the indexed actions in catalog order. */
 export interface CatalogIndexProvider extends ProviderMetadata {
   actions: CatalogIndexAction[];
 }
@@ -36,10 +30,7 @@ export interface CatalogIndexProvider extends ProviderMetadata {
 export interface CatalogIndexEntry {
   /** Basename of the provider file under the catalog directory, which still owns the action schemas. */
   file: string;
-  /**
-   * UTF-8 length of that file as the generator wrote it. Compared with the directory at load time so
-   * an index left beside a regenerated or hand-edited catalog is refused instead of served.
-   */
+  /** Provider file size in bytes at generation time. The loader rejects a size mismatch. */
   bytes: number;
   provider: CatalogIndexProvider;
 }
@@ -95,13 +86,7 @@ function withoutSchemas(action: ActionDefinition): CatalogIndexAction {
 
 const regenerate = "run npm run generate:catalog";
 
-/**
- * Read the index and check it against the provider files actually present in the catalog directory.
- *
- * The index must list exactly the given files with the byte lengths they have now; anything else means
- * the two were not written by the same `npm run generate:catalog` run, and serving one generation's
- * metadata with another's schemas would produce responses no generation ever had.
- */
+/** Verify that the index lists each provider file exactly once and that its recorded size still matches. */
 export async function readCatalogIndex(options: ReadCatalogIndexOptions): Promise<IndexedProvider[]> {
   const { indexFile, catalogDir, fileNames } = options;
   const content = await readFile(indexFile, "utf8");

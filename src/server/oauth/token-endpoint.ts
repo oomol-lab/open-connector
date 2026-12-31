@@ -15,15 +15,6 @@ import { offlineAccessScope } from "./config.ts";
 import { hashToken, randomToken, signAccessToken, verifyAccessToken } from "./jwks.ts";
 import { verifyPkceS256 } from "./pkce.ts";
 
-/**
- * The token endpoint (RFC 6749 section 3.2): `authorization_code` and
- * `refresh_token` grants. Access tokens are ES256 JWTs whose `aud` carries the
- * RFC 8707 `resource` (defaulting to this server's MCP resource URI); refresh
- * tokens are opaque and stored hashed. Every issued token is anchored to a
- * backing runtime token (`runtimeTokenId`) so revocation, policy, and audit
- * stay in the single existing enforcement engine.
- */
-
 interface AccessTokenDependencies {
   config: OAuthServerConfig;
   clients: IOAuthClientStore;
@@ -56,6 +47,14 @@ export class TokenError extends Error {
   }
 }
 
+/**
+ * The token endpoint (RFC 6749 section 3.2): `authorization_code` and
+ * `refresh_token` grants. Access tokens are ES256 JWTs whose `aud` carries the
+ * RFC 8707 `resource` (defaulting to this server's MCP resource URI); refresh
+ * tokens are opaque and stored hashed. Every issued token is anchored to a
+ * backing runtime token (`runtimeTokenId`) so revocation, policy, and audit
+ * stay in the single existing enforcement engine.
+ */
 export async function handleTokenPost(
   form: URLSearchParams,
   deps: TokenDependencies,

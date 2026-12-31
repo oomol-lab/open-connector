@@ -130,18 +130,16 @@ export interface ApiKeyProviderContext extends ProviderRequestContext {
 }
 
 /**
- * Request an API-key provider action handler receives: the resolved key, the
- * provider-local action name, the schema-validated action input, the full
- * credential field map (`values` also carries `apiKey`) and the runtime
- * metadata the credential validator stored on the connection. Executors pass
- * every field; the optional markers only let provider-local helpers accept a
- * narrower request.
+ * API key and validated input for a provider-local action. TName can restrict
+ * the action name to the set handled by a provider.
  */
 export interface ApiKeyActionRequest<TName extends string = string> {
   apiKey: string;
   actionName: TName;
   input: Record<string, unknown>;
+  /** Connection metadata supplied by the credential validator, when forwarded by the executor. */
   providerMetadata?: Record<string, unknown>;
+  /** Credential fields forwarded by the executor. The resolved key is always available as apiKey. */
   values?: Record<string, string>;
 }
 

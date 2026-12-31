@@ -25,13 +25,6 @@ import { accessScope, parseScope } from "./config.ts";
 import { hashToken, randomToken } from "./jwks.ts";
 import { isValidCodeChallenge } from "./pkce.ts";
 
-/**
- * The authorization endpoint (RFC 6749 section 3.1) with an admin-gated consent
- * page, mirroring the Workers AS: the administrator approves a client by
- * submitting the deployment admin token, and approval mints a backing runtime
- * token plus a single-use authorization code bound to that token.
- */
-
 const consentTtlSeconds = 600;
 const consentAudience = "consent";
 
@@ -306,6 +299,10 @@ export async function handleAuthorizeGet(context: Context, deps: AuthorizeDepend
   });
 }
 
+/**
+ * Process the administrator's consent decision. Approval creates a runtime
+ * token and a single-use authorization code bound to that token.
+ */
 export async function handleAuthorizePost(context: Context, deps: AuthorizeDependencies): Promise<Response> {
   const htmlError = (status: number, message: string): Response =>
     new Response(

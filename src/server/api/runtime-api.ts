@@ -91,7 +91,7 @@ export interface RuntimeConnectedApp extends RuntimeConnectionDetails {
   status: "active" | "disconnected";
 }
 
-/** Management view adds stored account metadata without exposing credentials. */
+/** Connection management exposes the stored status and comment, including accounts that need reauthorization. */
 interface ManagedRuntimeConnection extends RuntimeConnectionDetails {
   status: ManagedConnectionSummary["status"];
   comment: string | null;

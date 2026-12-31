@@ -11,7 +11,10 @@ interface FileCatalog {
   readAction(id: string): Promise<ActionDefinition>;
 }
 
-/** Metadata has no accessors; only readAction performs file I/O. Failed reads are retryable. */
+/**
+ * Build metadata from the index or, when absent, by reading each provider file.
+ * After startup, only readAction performs file I/O. Failed reads can be retried.
+ */
 export async function loadFileCatalog(
   filePaths: string[],
   indexed?: IndexedProvider[],
