@@ -1,111 +1,21 @@
 import type { RunLogStats } from "../../src/server/storage/runtime-store";
-import type { AppData, ProviderDefinition } from "./model";
+import type { ProviderDefinition } from "./model";
 import type { ChartConfig } from "@/components/ui/chart";
 import type { ReactNode } from "react";
 
 import { useTranslate } from "@embra/i18n/react";
-import { ArrowUpRight, Loader2 } from "lucide-react";
-import { useEffect, useState } from "react";
-import { Link } from "react-router";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
-import { apiGet } from "./api";
-import { EmptyState, InlineError } from "./shared-ui";
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
-const ranges = [7, 30, 90, 365];
 const colors = ["var(--chart-1)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)"];
 
-export function CallTrendPanel({ data }: { data: AppData }): ReactNode {
+export function CallTrendChart({ activity }: { activity: OverviewActivity }): ReactNode {
   const t = useTranslate();
-  const [days, setDays] = useState(30);
-  const [stats, setStats] = useState<RunLogStats | null>();
-
-  // Each completed console refresh replaces data. Other pages never mount this panel.
-  useEffect(() => {
-    let cancelled = false;
-    setStats(undefined);
-    const params = new URLSearchParams({
-      days: String(days),
-      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-    });
-    void apiGet<RunLogStats>(`/api/runs/stats?${params}`).then(
-      (result) => {
-        if (!cancelled) setStats(result);
-      },
-      () => {
-        if (!cancelled) setStats(null);
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [data, days]);
-
-  return (
-    <Card className="list-panel overview-call-trend-panel">
-      <div className="table-panel-heading">
-        <h2>{t("overview.callTrend")}</h2>
-        <div className="flex items-center gap-2">
-          <Select value={String(days)} onValueChange={(value) => setDays(Number(value))}>
-            <SelectTrigger size="sm" aria-label={t("overview.trendRange")}>
-              <SelectValue>{t("overview.trendDays", { count: days })}</SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              {ranges.map((count) => (
-                <SelectItem key={count} value={String(count)}>
-                  {t("overview.trendDays", { count })}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Button asChild variant="outline" size="sm">
-            <Link to="/runs">
-              {t("overview.viewRuns")}
-              <ArrowUpRight size={15} />
-            </Link>
-          </Button>
-        </div>
-      </div>
-      {stats === undefined ? (
-        <div className="loading-panel px-4" role="status">
-          <Loader2 className="spin" size={16} />
-          {t("overview.trendLoading")}
-        </div>
-      ) : stats === null ? (
-        <InlineError message={t("overview.trendFailed")} />
-      ) : (
-        <CallTrendChart stats={stats} providers={data.providers} />
-      )}
-    </Card>
-  );
-}
-
-interface CallTrendChartProps {
-  stats: RunLogStats;
-  providers: ProviderDefinition[];
-}
-
-export function CallTrendChart({ stats, providers }: CallTrendChartProps): ReactNode {
-  const t = useTranslate();
-  if (stats.buckets.length === 0) {
-    return (
-      <EmptyState
-        title={t("overview.noCallTrendTitle")}
-        description={t("overview.noCallTrendDescription")}
-        icon={null}
-        density="compact"
-      />
-    );
-  }
-  const callTrend = createCallTrend(stats, providers, t("overview.trendOther"));
   return (
     <>
       <div className="overview-call-trend-body">
-        <ChartContainer config={callTrend.config} className="overview-call-trend-chart">
-          <BarChart data={callTrend.days} margin={{ top: 12, right: 8, left: 0, bottom: 0 }}>
+        <ChartContainer config={activity.config} className="overview-call-trend-chart">
+          <BarChart data={activity.days} margin={{ top: 12, right: 8, left: 0, bottom: 0 }}>
             <CartesianGrid vertical={false} />
             <XAxis dataKey="tick" axisLine={false} tickLine={false} tickMargin={10} minTickGap={18} />
             <YAxis allowDecimals={false} axisLine={false} tickLine={false} tickMargin={10} width="auto" />
@@ -123,7 +33,7 @@ export function CallTrendChart({ stats, providers }: CallTrendChartProps): React
                 />
               }
             />
-            {callTrend.series.map((series) => (
+            {activity.series.map((series) => (
               <Bar
                 key={series.dataKey}
                 dataKey={series.dataKey}
@@ -137,7 +47,7 @@ export function CallTrendChart({ stats, providers }: CallTrendChartProps): React
           </BarChart>
         </ChartContainer>
         <div className="overview-call-trend-legend" aria-label={t("overview.callTrendLegend")}>
-          {callTrend.series.map((series) => (
+          {activity.series.map((series) => (
             <div key={series.dataKey} className="overview-call-trend-legend-row">
               <span className="overview-call-trend-swatch" style={{ backgroundColor: series.color }} />
               <span>{series.name}</span>
@@ -154,13 +64,13 @@ export function CallTrendChart({ stats, providers }: CallTrendChartProps): React
       <div className="overview-call-trend-summary">
         <span>
           {t("overview.trendSummary", {
-            total: callTrend.total,
-            failed: callTrend.failed,
-            duration: callTrend.averageMs,
+            total: activity.total,
+            failed: activity.failed,
+            duration: activity.averageMs,
           })}
         </span>
-        {callTrend.total >= stats.retentionLimit && (
-          <span>{t("overview.trendRetention", { count: stats.retentionLimit })}</span>
+        {activity.total >= activity.retentionLimit && (
+          <span>{t("overview.trendRetention", { count: activity.retentionLimit })}</span>
         )}
       </div>
     </>
@@ -174,7 +84,9 @@ interface TrendSeries {
   color: string;
 }
 
-interface CallTrend {
+export interface OverviewActivity {
+  recentCalls: { service: string; name: string; total: number; provider?: ProviderDefinition }[];
+  retentionLimit: number;
   days: { tick: string; [key: string]: string | number }[];
   series: TrendSeries[];
   config: ChartConfig;
@@ -184,8 +96,12 @@ interface CallTrend {
 }
 
 /** Rank services over the whole window and keep the long tail in the same stack. */
-export function createCallTrend(stats: RunLogStats, providers: ProviderDefinition[], otherLabel: string): CallTrend {
-  const names = new Map(providers.map((provider) => [provider.service, provider.displayName]));
+export function createOverviewActivity(
+  stats: RunLogStats,
+  providers: ProviderDefinition[],
+  otherLabel: string,
+): OverviewActivity {
+  const byService = new Map(providers.map((provider) => [provider.service, provider]));
   const totals = new Map<string, number>();
   let total = 0;
   let failed = 0;
@@ -197,9 +113,12 @@ export function createCallTrend(stats: RunLogStats, providers: ProviderDefinitio
     durationMs += bucket.durationMs;
   }
 
-  const ranked = [...totals]
-    .map(([service, count]) => ({ service, name: names.get(service) ?? service, total: count }))
-    .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
+  // Buckets arrive newest first. Keep that order for recent services, but rank the chart by volume.
+  const services = [...totals].map(([service, total]) => {
+    const provider = byService.get(service);
+    return { service, name: provider?.displayName ?? service, provider, total };
+  });
+  const ranked = services.toSorted((a, b) => b.total - a.total || a.name.localeCompare(b.name));
   const top = ranked.slice(0, colors.length);
   const series: TrendSeries[] = top.map(({ name, total }, index) => ({
     name,
@@ -225,6 +144,8 @@ export function createCallTrend(stats: RunLogStats, providers: ProviderDefinitio
     point[key] = (point[key] ?? 0) + bucket.total;
   }
   return {
+    recentCalls: services.slice(0, 7),
+    retentionLimit: stats.retentionLimit,
     days: [...points].map(([tick, counts]) => ({ tick, ...counts })),
     series,
     config: Object.fromEntries(series.map((item) => [item.dataKey, { label: item.name, color: item.color }])),

@@ -61,6 +61,7 @@ export interface RunLogStatsInput {
 export interface RunLogStats {
   dates: string[];
   retentionLimit: number;
+  /** Newest run first, so the first occurrence of each service gives its recency. */
   buckets: {
     date: string;
     service: string;

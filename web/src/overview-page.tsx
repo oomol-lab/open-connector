@@ -1,15 +1,19 @@
+import type { RunLogStats } from "../../src/server/storage/runtime-store";
 import type { AppData, ProviderDefinition } from "./model";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { useTranslate } from "@embra/i18n/react";
-import { Activity, ArrowRight, ArrowUpRight, Cable, RefreshCw, TerminalSquare } from "lucide-react";
+import { Activity, ArrowRight, ArrowUpRight, Cable, Loader2, RefreshCw, TerminalSquare } from "lucide-react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router";
+import { apiGet } from "./api";
 import { createOverviewSummary, sortProviders } from "./model";
-import { CallTrendPanel } from "./overview-call-trend";
-import { EmptyState, ProviderIcon } from "./shared-ui";
+import { CallTrendChart, createOverviewActivity } from "./overview-call-trend";
+import { EmptyState, InlineError, ProviderIcon } from "./shared-ui";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 interface OverviewPageProps {
   data: AppData;
@@ -27,15 +31,59 @@ interface CapabilityStatusCellProps {
   to: string;
 }
 
-type CapabilityStatusBadgeTone = "success" | "warning";
+type CapabilityStatusBadgeTone = "success" | "warning" | "neutral";
 
 const capabilityProviderIconLimit = 4;
-const recentCallLimit = 7;
+const ranges = [7, 30, 90, 365];
 
-export function OverviewPage(props: OverviewPageProps): ReactNode {
+export function OverviewPage({ data, onRefresh }: OverviewPageProps): ReactNode {
+  const [days, setDays] = useState(30);
+  const [result, setResult] = useState<{ data: AppData; days: number; stats: RunLogStats | null }>();
+
+  // Each completed console refresh replaces data. Only the overview needs run statistics.
+  useEffect(() => {
+    let cancelled = false;
+    const params = new URLSearchParams({
+      days: String(days),
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    });
+    void apiGet<RunLogStats>(`/api/runs/stats?${params}`).then(
+      (stats) => {
+        if (!cancelled) setResult({ data, days, stats });
+      },
+      () => {
+        if (!cancelled) setResult({ data, days, stats: null });
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [data, days]);
+
+  const stats = result?.data === data && result.days === days ? result.stats : undefined;
+  return <OverviewContent data={data} onRefresh={onRefresh} days={days} onDaysChange={setDays} stats={stats} />;
+}
+
+interface OverviewContentProps extends OverviewPageProps {
+  days: number;
+  onDaysChange(days: number): void;
+  stats: RunLogStats | null | undefined;
+}
+
+export function OverviewContent(props: OverviewContentProps): ReactNode {
   const t = useTranslate();
   const summary = createOverviewSummary(props.data);
-  const recentCalls = createRecentCalls(props.data);
+  const { days, stats } = props;
+  const activity = stats && createOverviewActivity(stats, props.data.providers, t("overview.trendOther"));
+  const pending =
+    stats === undefined ? (
+      <div className="loading-panel px-4" role="status">
+        <Loader2 className="spin" size={16} />
+        {t("overview.statsLoading")}
+      </div>
+    ) : stats === null ? (
+      <InlineError message={t("overview.statsFailed")} />
+    ) : null;
   const connectionsByService = new Map(props.data.connections.map((connection) => [connection.service, connection]));
   const providerIconSources = sortProviders(props.data.providers, connectionsByService).slice(
     0,
@@ -64,12 +112,16 @@ export function OverviewPage(props: OverviewPageProps): ReactNode {
     {
       icon: Activity,
       label: t("overview.metrics.runHealth"),
-      value: String(summary.failedRunCount),
-      meta: props.data.runsNextCursor
-        ? t("overview.recentFailuresWindow", { count: props.data.runs.length })
-        : t("overview.recentFailuresMeta"),
-      badgeLabel: summary.failedRunCount === 0 ? t("overview.ready") : t("overview.needsAttention"),
-      badgeTone: summary.failedRunCount === 0 ? "success" : "warning",
+      value: activity ? String(activity.failed) : "—",
+      meta: t("overview.failuresWindow", { count: days }),
+      badgeLabel: !activity
+        ? stats === null
+          ? t("overview.unavailable")
+          : t("overview.loading")
+        : activity.failed === 0
+          ? t("overview.ready")
+          : t("overview.needsAttention"),
+      badgeTone: !activity ? "neutral" : activity.failed === 0 ? "success" : "warning",
       to: "/runs",
     },
   ];
@@ -81,10 +133,24 @@ export function OverviewPage(props: OverviewPageProps): ReactNode {
           <strong>{t("overview.runtimeReady")}</strong>
           <span>{t("overview.connectedProviders", { count: summary.connectedCount })}</span>
         </div>
-        <Button variant="outline" size="sm" onClick={props.onRefresh}>
-          <RefreshCw size={15} />
-          {t("common.refresh")}
-        </Button>
+        <div className="overview-controls">
+          <Select value={String(days)} onValueChange={(value) => props.onDaysChange(Number(value))}>
+            <SelectTrigger size="sm" aria-label={t("overview.statsRange")}>
+              <SelectValue>{t("overview.trendDays", { count: days })}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {ranges.map((count) => (
+                <SelectItem key={count} value={String(count)}>
+                  {t("overview.trendDays", { count })}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Button variant="outline" size="sm" onClick={props.onRefresh}>
+            <RefreshCw size={15} />
+            {t("common.refresh")}
+          </Button>
+        </div>
       </Card>
 
       <section className="content-grid">
@@ -111,23 +177,26 @@ export function OverviewPage(props: OverviewPageProps): ReactNode {
       </section>
 
       <section className="content-grid overview-activity-grid">
-        <CallTrendPanel data={props.data} />
-
+        <Card className="list-panel overview-call-trend-panel">
+          <ActivityHeading title={t("overview.callTrend")} />
+          {!activity ? (
+            pending
+          ) : activity.total === 0 ? (
+            <EmptyState
+              title={t("overview.noCallTrendTitle")}
+              description={t("overview.noCallTrendDescription")}
+              icon={null}
+              density="compact"
+            />
+          ) : (
+            <CallTrendChart activity={activity} />
+          )}
+        </Card>
         <Card className="list-panel overview-recent-calls-panel">
-          <div className="table-panel-heading">
-            <h2>
-              {props.data.runsNextCursor
-                ? t("overview.recentCallsWindow", { count: props.data.runs.length })
-                : t("overview.recentCalls")}
-            </h2>
-            <Button asChild variant="outline" size="sm">
-              <Link to="/runs">
-                {t("overview.viewRuns")}
-                <ArrowUpRight size={15} />
-              </Link>
-            </Button>
-          </div>
-          {recentCalls.length === 0 ? (
+          <ActivityHeading title={t("overview.recentCalls")} />
+          {!activity ? (
+            pending
+          ) : activity.recentCalls.length === 0 ? (
             <EmptyState
               title={t("overview.noRecentCallsTitle")}
               description={t("overview.noRecentCallsDescription")}
@@ -136,7 +205,7 @@ export function OverviewPage(props: OverviewPageProps): ReactNode {
             />
           ) : (
             <div className="overview-recent-call-list">
-              {recentCalls.map((call) => (
+              {activity.recentCalls.map((call) => (
                 <Link
                   key={call.service}
                   className="overview-recent-call-row"
@@ -153,13 +222,13 @@ export function OverviewPage(props: OverviewPageProps): ReactNode {
                     <span className="overview-recent-call-copy">
                       <strong>{call.name}</strong>
                       <span>
-                        {call.count === 1
-                          ? t("overview.callCountOne", { count: call.count })
-                          : t("overview.callCountMany", { count: call.count })}
+                        {call.total === 1
+                          ? t("overview.callCountOne", { count: call.total })
+                          : t("overview.callCountMany", { count: call.total })}
                       </span>
                     </span>
                   </span>
-                  <span className="overview-recent-call-count">{call.count}</span>
+                  <span className="overview-recent-call-count">{call.total}</span>
                   <span className="overview-recent-call-arrow" aria-hidden="true">
                     <ArrowRight size={18} />
                   </span>
@@ -173,35 +242,19 @@ export function OverviewPage(props: OverviewPageProps): ReactNode {
   );
 }
 
-interface RecentCall {
-  service: string;
-  name: string;
-  count: number;
-  provider?: ProviderDefinition;
-}
-
-function createRecentCalls(data: AppData): RecentCall[] {
-  const providers = new Map(data.providers.map((provider) => [provider.service, provider]));
-  const calls = new Map<string, RecentCall>();
-
-  for (const run of data.runs) {
-    const service = run.service;
-    const existing = calls.get(service);
-    if (existing) {
-      existing.count += 1;
-      continue;
-    }
-
-    const provider = providers.get(service);
-    calls.set(service, {
-      service,
-      name: provider?.displayName ?? service,
-      count: 1,
-      provider,
-    });
-  }
-
-  return [...calls.values()].slice(0, recentCallLimit);
+function ActivityHeading({ title }: { title: string }): ReactNode {
+  const t = useTranslate();
+  return (
+    <div className="table-panel-heading">
+      <h2>{title}</h2>
+      <Button asChild variant="outline" size="sm">
+        <Link to="/runs">
+          {t("overview.viewRuns")}
+          <ArrowUpRight size={15} />
+        </Link>
+      </Button>
+    </div>
+  );
 }
 
 function CapabilityStatusCell(props: CapabilityStatusCellProps): ReactNode {
