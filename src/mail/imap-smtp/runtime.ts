@@ -6,6 +6,7 @@ import type {
   RuntimeLogger,
   TransitFileWriter,
 } from "../../core/types.ts";
+import type { ProviderRuntimeHandler } from "../../providers/provider-executors.ts";
 import type { MailActionName } from "./actions.ts";
 import type { MailCredential, MailFetchedMessage, MailProtocol, MailSendInput } from "./protocol.ts";
 
@@ -18,9 +19,15 @@ import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { assertPublicHttpUrl } from "../../core/request.ts";
 import { requireCustomCredential } from "../../providers/provider-credentials.ts";
-import { defineProviderExecutors } from "../../providers/provider-executors.ts";
+import { defineProviderExecutors, mapProviderActionNames } from "../../providers/provider-executors.ts";
 import { ProviderRequestError } from "../../providers/provider-runtime.ts";
-import { mailConnectionTimeoutMs, mailImapPort, mailMessageFetchByteLimit, mailSmtpPort } from "./config.ts";
+import {
+  mailActionNames,
+  mailConnectionTimeoutMs,
+  mailImapPort,
+  mailMessageFetchByteLimit,
+  mailSmtpPort,
+} from "./config.ts";
 import { MailProtocolError } from "./errors.ts";
 import { sanitizeTempFileName } from "./temp-files.ts";
 
@@ -29,7 +36,7 @@ const defaultLimit = 20;
 const mailSendAttachmentByteLimit = 25 * 1024 * 1024;
 
 export interface MailRuntimeConfig {
-  service: string;
+  service: "generic_imap" | "netease_mail" | "netease_enterprise_mail" | "qq_mail";
   displayName: string;
   attachmentFallbackPrefix: string;
   connectAuthMessage: string;
@@ -50,49 +57,7 @@ export interface MailActionContext {
   signal?: AbortSignal;
 }
 
-type MailActionHandler = (input: Record<string, unknown>, context: MailActionContext) => Promise<unknown>;
 type MailProtocolLoader = () => Promise<MailProtocol> | MailProtocol;
-
-function createMailActionHandlers(): Record<MailActionName, MailActionHandler> {
-  return {
-    send_email(input, context) {
-      return executeMailAction("send_email", input, context);
-    },
-    list_folders(input, context) {
-      return executeMailAction("list_folders", input, context);
-    },
-    search_emails(input, context) {
-      return executeMailAction("search_emails", input, context);
-    },
-    get_email(input, context) {
-      return executeMailAction("get_email", input, context);
-    },
-    download_attachment(input, context) {
-      return executeMailAction("download_attachment", input, context);
-    },
-    mark_email_read(input, context) {
-      return executeMailAction("mark_email_read", input, context);
-    },
-    mark_email_unread(input, context) {
-      return executeMailAction("mark_email_unread", input, context);
-    },
-    move_email(input, context) {
-      return executeMailAction("move_email", input, context);
-    },
-    delete_email(input, context) {
-      return executeMailAction("delete_email", input, context);
-    },
-    get_folder_status(input, context) {
-      return executeMailAction("get_folder_status", input, context);
-    },
-    reply_email(input, context) {
-      return executeMailAction("reply_email", input, context);
-    },
-    forward_email(input, context) {
-      return executeMailAction("forward_email", input, context);
-    },
-  };
-}
 
 export interface MailProviderRuntime {
   executors: ProviderExecutors;
@@ -114,7 +79,13 @@ export function createMailProviderRuntime(config: MailRuntimeConfig): MailProvid
 
   const executors = defineProviderExecutors<MailActionContext>({
     service: config.service,
-    handlers: createMailActionHandlers(),
+    handlers: mapProviderActionNames(
+      config.service,
+      mailActionNames,
+      (name): ProviderRuntimeHandler<MailActionContext> =>
+        (input, context) =>
+          executeMailAction(name, input, context),
+    ),
     async createContext(context: ExecutionContext, fetcher: typeof fetch): Promise<MailActionContext> {
       const credential = await requireCustomCredential(context, config.service);
       const providerContext: MailActionContext = {

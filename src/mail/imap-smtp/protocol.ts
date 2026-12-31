@@ -1,5 +1,11 @@
 import type { GuardedFetchDnsLookup } from "../../core/guarded-fetch.ts";
-import type { FetchMessageObject, ImapFlowOptions, MessageStructureObject, SearchObject } from "imapflow";
+import type {
+  FetchMessageObject,
+  ImapFlowOptions,
+  MailboxObject,
+  MessageStructureObject,
+  SearchObject,
+} from "imapflow";
 import type { LookupFunction, Socket, TcpNetConnectOpts } from "node:net";
 
 import { ImapFlow } from "imapflow";
@@ -222,39 +228,6 @@ interface MailImapClient {
   list(): Promise<unknown[]>;
 }
 
-type RuntimeImapClient = MailImapClient & {
-  mailboxOpen(path: string, options: { readOnly: boolean }): Promise<unknown>;
-  search(query: SearchObject, options: { uid: true }): Promise<number[] | false>;
-  fetchAll(range: number[], query: Record<string, unknown>, options: { uid: true }): Promise<unknown[]>;
-  fetchOne(uid: number, query: Record<string, unknown>, options: { uid: true }): Promise<unknown | false>;
-  messageFlagsAdd(range: number[], flags: string[], options: { uid: true }): Promise<boolean>;
-  messageFlagsRemove(range: number[], flags: string[], options: { uid: true }): Promise<boolean>;
-  messageMove(range: number[], targetFolder: string, options: { uid: true }): Promise<unknown | false>;
-  messageDelete(range: number[], options: { uid: true }): Promise<boolean>;
-  status(
-    folder: string,
-    query: {
-      messages: true;
-      recent: true;
-      unseen: true;
-      uidNext: true;
-      uidValidity: true;
-    },
-  ): Promise<unknown>;
-  download(
-    uid: number,
-    attachmentId: string,
-    options: { uid: true; maxBytes: number },
-  ): Promise<{
-    meta: {
-      expectedSize?: number;
-      contentType?: string;
-      filename?: string;
-    };
-    content: AsyncIterable<unknown>;
-  }>;
-};
-
 interface BodyPart {
   part: string;
   type: string;
@@ -333,16 +306,7 @@ export function createMailProtocol(config: MailProtocolConfig, deps: MailProtoco
     },
     async fetchMessage(credential, folder, uid, options) {
       return await withMailbox(config, deps, credential, folder, true, async (client, mailbox) => {
-        if (options.expectedUidValidity !== undefined) {
-          const actual = readBigIntString(toRecord(mailbox)?.uidValidity);
-          if (!actual) throw new MailProtocolError("provider", "The mailbox did not report UIDVALIDITY.");
-          if (actual !== options.expectedUidValidity) {
-            throw new MailProtocolError(
-              "uid_validity_mismatch",
-              "Mailbox UIDVALIDITY changed. Refresh the message list before retrying.",
-            );
-          }
-        }
+        checkUidValidity(mailbox, options.expectedUidValidity);
         const metadata = await client.fetchOne(
           uid,
           {
@@ -361,33 +325,7 @@ export function createMailProtocol(config: MailProtocolConfig, deps: MailProtoco
           throw new MailProtocolError("uid_not_found", "Mail message UID does not exist in the selected folder.");
         }
 
-        const message = metadata as FetchMessageObject;
-        const selectedParts = selectBodyParts(message.bodyStructure, options.maxBytes);
-        const bodyFetch =
-          selectedParts.length === 0
-            ? false
-            : await client.fetchOne(
-                uid,
-                {
-                  bodyParts: selectedParts.map(({ part, maxLength }) => ({
-                    key: part.part,
-                    maxLength,
-                  })),
-                },
-                { uid: true },
-              );
-        const parsedBody = await parseSelectedBodyParts(selectedParts, bodyFetch);
-
-        return {
-          summary: normalizeSummary(message),
-          references: readReferences(toRecord(message)?.headers),
-          cc: normalizeEnvelopeAddresses(message, "cc"),
-          replyTo: normalizeEnvelopeAddresses(message, "replyTo"),
-          text: parsedBody.text,
-          html: parsedBody.html,
-          attachments: collectAttachmentMetadata(message.bodyStructure),
-          truncated: parsedBody.truncated,
-        };
+        return await readMessage(client, metadata, options.maxBytes);
       });
     },
     async downloadAttachment(credential, folder, uid, attachmentId) {
@@ -467,12 +405,61 @@ export function createMailProtocol(config: MailProtocolConfig, deps: MailProtoco
   };
 }
 
-async function downloadAttachmentPart(client: RuntimeImapClient, uid: number, attachmentId: string) {
+function checkUidValidity(mailbox: MailboxObject, expectedUidValidity?: string) {
+  const actual = readBigIntString(mailbox?.uidValidity);
+  if (expectedUidValidity !== undefined) {
+    if (!actual) throw new MailProtocolError("provider", "The mailbox did not report UIDVALIDITY.");
+    if (actual !== expectedUidValidity) {
+      throw new MailProtocolError(
+        "uid_validity_mismatch",
+        "Mailbox UIDVALIDITY changed. Refresh the message list before retrying.",
+      );
+    }
+  }
+  return actual;
+}
+
+async function readMessage(
+  client: ImapFlow,
+  message: FetchMessageObject,
+  maxBytes: number,
+): Promise<MailFetchedMessage> {
+  const selectedParts = selectBodyParts(message.bodyStructure, maxBytes);
+  const bodyFetch =
+    selectedParts.length === 0
+      ? false
+      : await client.fetchOne(
+          message.uid,
+          {
+            bodyParts: selectedParts.map(({ part, maxLength }) => ({
+              key: part.part,
+              maxLength,
+            })),
+          },
+          { uid: true },
+        );
+  const parsedBody = await parseSelectedBodyParts(selectedParts, bodyFetch);
+
+  return {
+    summary: normalizeSummary(message),
+    references: readReferences(toRecord(message)?.headers),
+    cc: normalizeEnvelopeAddresses(message, "cc"),
+    replyTo: normalizeEnvelopeAddresses(message, "replyTo"),
+    text: parsedBody.text,
+    html: parsedBody.html,
+    attachments: collectAttachmentMetadata(message.bodyStructure),
+    truncated: parsedBody.truncated,
+  };
+}
+
+async function downloadAttachmentPart(client: ImapFlow, uid: number, attachmentId: string) {
   try {
-    return await client.download(uid, attachmentId, {
+    const download = await client.download(uid, attachmentId, {
       uid: true,
       maxBytes: mailAttachmentDownloadByteLimit,
     });
+    if (!download.content) throw new MailProtocolError("uid_not_found", "Mail attachment not found.");
+    return download;
   } catch (error) {
     if (isFolderMissingError(error)) {
       throw new MailProtocolError("uid_not_found", "Mail message UID does not exist in the selected folder.");
@@ -481,7 +468,7 @@ async function downloadAttachmentPart(client: RuntimeImapClient, uid: number, at
   }
 }
 
-async function moveMessageToFolder(client: RuntimeImapClient, uid: number, targetFolder: string) {
+async function moveMessageToFolder(client: ImapFlow, uid: number, targetFolder: string) {
   try {
     return await client.messageMove([uid], targetFolder, { uid: true });
   } catch (error) {
@@ -594,7 +581,12 @@ async function createImapClient(
   };
 
   try {
-    return deps.createImapClient ? deps.createImapClient(clientConfig) : new ImapFlow(clientConfig as ImapFlowOptions);
+    if (deps.createImapClient) return deps.createImapClient(clientConfig);
+    const client = new ImapFlow(clientConfig as ImapFlowOptions);
+    // Socket errors also reject the pending command. Do not let an unhandled
+    // EventEmitter error terminate the process before the caller can handle it.
+    client.on("error", () => client.close());
+    return client;
   } catch (error) {
     socket?.destroy();
     throw error;
@@ -676,14 +668,14 @@ async function withImapClient<T>(
   config: MailProtocolConfig,
   deps: MailProtocolDependencies,
   credential: MailCredential,
-  callback: (client: RuntimeImapClient) => Promise<T>,
+  callback: (client: ImapFlow) => Promise<T>,
 ) {
   const client = await createImapClient(config, deps, credential);
   let connected = false;
   try {
     await client.connect();
     connected = true;
-    return await callback(client as RuntimeImapClient);
+    return await callback(client as ImapFlow);
   } catch (error) {
     throw mapLibraryError(error, config);
   } finally {
@@ -706,10 +698,10 @@ async function withMailbox<T>(
   folder: string,
   /** `true` opens the mailbox with EXAMINE; reads never set \Seen anyway because imapflow always uses BODY.PEEK. */
   readOnly: boolean,
-  callback: (client: RuntimeImapClient, mailbox: unknown) => Promise<T>,
+  callback: (client: ImapFlow, mailbox: MailboxObject) => Promise<T>,
 ) {
   return await withImapClient(config, deps, credential, async (client) => {
-    let mailbox: unknown;
+    let mailbox: MailboxObject;
     try {
       mailbox = await client.mailboxOpen(folder, { readOnly });
     } catch (error) {
@@ -750,12 +742,12 @@ function createSearchQuery(criteria: MailSearchCriteria): SearchObject {
   return Object.keys(query).length === 0 ? { all: true } : query;
 }
 
-async function searchUidsInMailbox(client: RuntimeImapClient, criteria: MailSearchCriteria) {
+async function searchUidsInMailbox(client: ImapFlow, criteria: MailSearchCriteria) {
   const result = await client.search(createSearchQuery(criteria), { uid: true });
-  return result === false ? [] : result.filter((uid) => Number.isInteger(uid) && uid > 0);
+  return !result ? [] : result.filter((uid) => Number.isInteger(uid) && uid > 0);
 }
 
-async function fetchSummariesInMailbox(client: RuntimeImapClient, uids: number[]) {
+async function fetchSummariesInMailbox(client: ImapFlow, uids: number[]) {
   if (uids.length === 0) {
     return [];
   }

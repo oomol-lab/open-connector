@@ -1,22 +1,11 @@
 import type { ProviderActionDefinition } from "../../core/provider-definition.ts";
 import type { JsonSchema } from "../../core/types.ts";
+import type { mailActionNames } from "./config.ts";
 
 import { s } from "../../core/json-schema.ts";
 import { defineProviderAction } from "../../core/provider-definition.ts";
 
-export type MailActionName =
-  | "send_email"
-  | "list_folders"
-  | "search_emails"
-  | "get_email"
-  | "download_attachment"
-  | "mark_email_read"
-  | "mark_email_unread"
-  | "move_email"
-  | "delete_email"
-  | "get_folder_status"
-  | "reply_email"
-  | "forward_email";
+export type MailActionName = (typeof mailActionNames)[number];
 
 export function createMailActions<const TService extends string>(
   service: TService,
