@@ -1,4 +1,4 @@
-import type { TransitFileWriter } from "../core/types.ts";
+import type { TransitFileUpload, TransitFileWriter } from "../core/types.ts";
 import type { ProviderRequestContext } from "./provider-runtime.ts";
 
 import { optionalRecord, optionalString, requiredString } from "../core/cast.ts";
@@ -330,7 +330,7 @@ export async function withStagedUploadSource<T>(
   // run inside runProviderRequest keep receiving their exact signal and abort reason.
   const timeout = input.timeoutMs !== undefined ? createProviderTimeout(context.signal, input.timeoutMs) : undefined;
   const downloadSignal = timeout ? timeout.signal : context.signal;
-  let staged: Awaited<ReturnType<typeof storeResponseInTransit>>;
+  let staged: TransitFileUpload;
   let contentType: string | undefined;
   try {
     const response = await createProviderFetch({ fetch: context.fetcher })(input.url, { signal: downloadSignal });

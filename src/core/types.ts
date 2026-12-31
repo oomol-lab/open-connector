@@ -298,6 +298,25 @@ export interface ProviderDefinition extends ProviderMetadata {
   actions: readonly ActionDefinition[];
 }
 
+export type OAuthCredential = {
+  /** Stored credential kind selected for execution. */
+  authType: "oauth2";
+  /** OAuth access token sent to provider APIs. */
+  accessToken: string;
+  /** Token type used in Authorization headers, usually `Bearer`. */
+  tokenType: string;
+  /** ISO timestamp when the access token expires, if the provider returned one. */
+  expiresAt?: string;
+  /** OAuth refresh token, if the provider issued one. */
+  refreshToken?: string;
+  /** Provider-owned secret state stored with the credential. */
+  providerSecret?: Record<string, unknown>;
+  /** Stable provider account identity safe to show in local APIs and MCP. */
+  profile: CredentialProfile;
+  /** Raw token metadata such as provider scope or token type. */
+  metadata: Record<string, unknown>;
+};
+
 /**
  * A credential resolved for action execution.
  */
@@ -325,24 +344,7 @@ export type ResolvedCredential =
       /** Runtime-owned metadata that is not sent by catalog definitions. */
       metadata: Record<string, unknown>;
     }
-  | {
-      /** Stored credential kind selected for execution. */
-      authType: "oauth2";
-      /** OAuth access token sent to provider APIs. */
-      accessToken: string;
-      /** Token type used in Authorization headers, usually `Bearer`. */
-      tokenType: string;
-      /** ISO timestamp when the access token expires, if the provider returned one. */
-      expiresAt?: string;
-      /** OAuth refresh token, if the provider issued one. */
-      refreshToken?: string;
-      /** Provider-owned secret state stored with the credential. */
-      providerSecret?: Record<string, unknown>;
-      /** Stable provider account identity safe to show in local APIs and MCP. */
-      profile: CredentialProfile;
-      /** Raw token metadata such as provider scope or token type. */
-      metadata: Record<string, unknown>;
-    };
+  | OAuthCredential;
 
 export interface TransitFileUpload {
   fileId: string;
@@ -491,10 +493,7 @@ export type CredentialValidators = {
     input: { values: Record<string, string> },
     options: CredentialValidatorOptions,
   ) => Promise<CredentialValidationResult | void>;
-  oauth2?: (
-    input: Extract<ResolvedCredential, { authType: "oauth2" }>,
-    options: CredentialValidatorOptions,
-  ) => Promise<CredentialValidationResult | void>;
+  oauth2?: (input: OAuthCredential, options: CredentialValidatorOptions) => Promise<CredentialValidationResult | void>;
 };
 
 /**

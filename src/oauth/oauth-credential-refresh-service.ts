@@ -1,4 +1,4 @@
-import type { OAuth2AuthDefinition, ResolvedCredential } from "../core/types.ts";
+import type { OAuth2AuthDefinition, OAuthCredential } from "../core/types.ts";
 import type { IProviderLoader } from "../providers/provider-loader.ts";
 import type { OAuthClientConfigService } from "./oauth-client-config-service.ts";
 import type { OAuthTokenErrorFactory, OAuthTokenResult } from "./oauth-token.ts";
@@ -10,8 +10,6 @@ import { providerFetch } from "../providers/provider-runtime.ts";
 import { readOAuthClientConfigMetadata, resolveOAuthClientSnapshot } from "./oauth-client-config-service.ts";
 import { readOAuthScopes } from "./oauth-scopes.ts";
 import { expiresAtFromLifetime, requestRefreshToken, requestTokenRevocation } from "./oauth-token.ts";
-
-type OAuthCredential = Extract<ResolvedCredential, { authType: "oauth2" }>;
 
 /**
  * What a disconnect did about token revocation at the provider: `done` when the

@@ -1,4 +1,4 @@
-import type { ResolvedCredential } from "../core/types.ts";
+import type { OAuthCredential } from "../core/types.ts";
 import type { OAuthClientConfigService } from "./oauth-client-config-service.ts";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -9,8 +9,6 @@ import { provider as linearMcpProvider } from "../providers/linear_mcp/definitio
 import { ProviderLoader } from "../providers/provider-loader.ts";
 import { oauth as quickbooksOAuth } from "../providers/quickbooks/oauth.ts";
 import { OAuthCredentialRefreshService } from "./oauth-credential-refresh-service.ts";
-
-type OAuthCredential = Extract<ResolvedCredential, { authType: "oauth2" }>;
 
 const clientConfigs = {
   getOAuthDefinition: () => ({

@@ -1,4 +1,4 @@
-import type { ExecutionContext, ResolvedCredential } from "../../core/types.ts";
+import type { ExecutionContext, OAuthCredential, ResolvedCredential } from "../../core/types.ts";
 
 import { Validator } from "@cfworker/json-schema";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -7,8 +7,6 @@ import { slackbotActions } from "../slackbot/actions.ts";
 import { executors as slackbotExecutors } from "../slackbot/executors.ts";
 import { slackActions } from "./actions.ts";
 import { credentialValidators, executors as slackExecutors } from "./executors.ts";
-
-type OAuthCredential = Extract<ResolvedCredential, { authType: "oauth2" }>;
 
 describe("Slack authorization paths", () => {
   it.each([

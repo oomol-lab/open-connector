@@ -246,8 +246,6 @@ const deletedTranscriptSelection = `
   organizer_email
 `;
 
-interface FirefliesActionContext extends ApiKeyProviderContext {}
-
 interface FirefliesGraphQLError {
   message?: string;
   code?: string;
@@ -263,7 +261,7 @@ interface FirefliesGraphQLResponse<T> {
   extensions?: Record<string, unknown>;
 }
 
-type FirefliesActionHandler = (input: Record<string, unknown>, context: FirefliesActionContext) => Promise<unknown>;
+type FirefliesActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
 export const firefliesActionHandlers: ProviderActionHandlers<"fireflies", FirefliesActionHandler> = {
   get_current_user(_input, context) {
@@ -356,19 +354,19 @@ export async function validateFirefliesCredential(
   };
 }
 
-async function getCurrentUser(context: FirefliesActionContext): Promise<unknown> {
+async function getCurrentUser(context: ApiKeyProviderContext): Promise<unknown> {
   return {
     user: await fetchFirefliesUser(undefined, context),
   };
 }
 
-async function getUser(input: Record<string, unknown>, context: FirefliesActionContext): Promise<unknown> {
+async function getUser(input: Record<string, unknown>, context: ApiKeyProviderContext): Promise<unknown> {
   return {
     user: await fetchFirefliesUser(requireStringInput(input, "user_id"), context),
   };
 }
 
-async function listUsers(context: FirefliesActionContext): Promise<unknown> {
+async function listUsers(context: ApiKeyProviderContext): Promise<unknown> {
   const data = await firefliesGraphqlOperation<{ users?: unknown[] }>(
     context,
     `
@@ -385,7 +383,7 @@ async function listUsers(context: FirefliesActionContext): Promise<unknown> {
   };
 }
 
-async function listChannels(context: FirefliesActionContext): Promise<unknown> {
+async function listChannels(context: ApiKeyProviderContext): Promise<unknown> {
   const data = await firefliesGraphqlOperation<{ channels?: unknown[] }>(
     context,
     `
@@ -402,7 +400,7 @@ async function listChannels(context: FirefliesActionContext): Promise<unknown> {
   };
 }
 
-async function listUserGroups(input: Record<string, unknown>, context: FirefliesActionContext): Promise<unknown> {
+async function listUserGroups(input: Record<string, unknown>, context: ApiKeyProviderContext): Promise<unknown> {
   const data = await firefliesGraphqlOperation<{ user_groups?: unknown[] }>(
     context,
     `
@@ -422,7 +420,7 @@ async function listUserGroups(input: Record<string, unknown>, context: Fireflies
   };
 }
 
-async function listTranscripts(input: Record<string, unknown>, context: FirefliesActionContext): Promise<unknown> {
+async function listTranscripts(input: Record<string, unknown>, context: ApiKeyProviderContext): Promise<unknown> {
   rejectInputAliasKeys(input, [
     ["organizer_email", "organizers"],
     ["participant_email", "participants"],
@@ -478,7 +476,7 @@ async function listTranscripts(input: Record<string, unknown>, context: Fireflie
   };
 }
 
-async function getTranscript(input: Record<string, unknown>, context: FirefliesActionContext): Promise<unknown> {
+async function getTranscript(input: Record<string, unknown>, context: ApiKeyProviderContext): Promise<unknown> {
   const data = await firefliesGraphqlOperation<{ transcript?: unknown | null }>(
     context,
     `
@@ -498,7 +496,7 @@ async function getTranscript(input: Record<string, unknown>, context: FirefliesA
   };
 }
 
-async function listBites(input: Record<string, unknown>, context: FirefliesActionContext): Promise<unknown> {
+async function listBites(input: Record<string, unknown>, context: ApiKeyProviderContext): Promise<unknown> {
   requireAtLeastOneInputKey(
     input,
     ["mine", "my_team", "transcript_id"],
@@ -540,7 +538,7 @@ async function listBites(input: Record<string, unknown>, context: FirefliesActio
   };
 }
 
-async function getBite(input: Record<string, unknown>, context: FirefliesActionContext): Promise<unknown> {
+async function getBite(input: Record<string, unknown>, context: ApiKeyProviderContext): Promise<unknown> {
   const data = await firefliesGraphqlOperation<{ bite?: unknown | null }>(
     context,
     `
@@ -560,7 +558,7 @@ async function getBite(input: Record<string, unknown>, context: FirefliesActionC
   };
 }
 
-async function createBite(input: Record<string, unknown>, context: FirefliesActionContext): Promise<unknown> {
+async function createBite(input: Record<string, unknown>, context: ApiKeyProviderContext): Promise<unknown> {
   if (
     typeof input.start_time === "number" &&
     typeof input.end_time === "number" &&
@@ -612,7 +610,7 @@ async function createBite(input: Record<string, unknown>, context: FirefliesActi
   };
 }
 
-async function listAiAppOutputs(input: Record<string, unknown>, context: FirefliesActionContext): Promise<unknown> {
+async function listAiAppOutputs(input: Record<string, unknown>, context: ApiKeyProviderContext): Promise<unknown> {
   const data = await firefliesGraphqlOperation<{ apps?: unknown }>(
     context,
     `
@@ -647,7 +645,7 @@ async function listAiAppOutputs(input: Record<string, unknown>, context: Firefli
   };
 }
 
-async function listAskFredThreads(input: Record<string, unknown>, context: FirefliesActionContext): Promise<unknown> {
+async function listAskFredThreads(input: Record<string, unknown>, context: ApiKeyProviderContext): Promise<unknown> {
   const data = await firefliesGraphqlOperation<{ askfred_threads?: unknown[] }>(
     context,
     `
@@ -667,7 +665,7 @@ async function listAskFredThreads(input: Record<string, unknown>, context: Firef
   };
 }
 
-async function getAskFredThread(input: Record<string, unknown>, context: FirefliesActionContext): Promise<unknown> {
+async function getAskFredThread(input: Record<string, unknown>, context: ApiKeyProviderContext): Promise<unknown> {
   const data = await firefliesGraphqlOperation<{ askfred_thread?: unknown | null }>(
     context,
     `
@@ -694,7 +692,7 @@ async function getAskFredThread(input: Record<string, unknown>, context: Firefli
   };
 }
 
-async function createAskFredThread(input: Record<string, unknown>, context: FirefliesActionContext): Promise<unknown> {
+async function createAskFredThread(input: Record<string, unknown>, context: ApiKeyProviderContext): Promise<unknown> {
   const data = await firefliesGraphqlOperation<{ createAskFredThread?: unknown | null }>(
     context,
     `
@@ -727,10 +725,7 @@ async function createAskFredThread(input: Record<string, unknown>, context: Fire
   };
 }
 
-async function continueAskFredThread(
-  input: Record<string, unknown>,
-  context: FirefliesActionContext,
-): Promise<unknown> {
+async function continueAskFredThread(input: Record<string, unknown>, context: ApiKeyProviderContext): Promise<unknown> {
   const data = await firefliesGraphqlOperation<{ continueAskFredThread?: unknown | null }>(
     context,
     `
@@ -762,7 +757,7 @@ async function continueAskFredThread(
   };
 }
 
-async function deleteAskFredThread(input: Record<string, unknown>, context: FirefliesActionContext): Promise<unknown> {
+async function deleteAskFredThread(input: Record<string, unknown>, context: ApiKeyProviderContext): Promise<unknown> {
   const data = await firefliesGraphqlOperation<{ deleteAskFredThread?: unknown | null }>(
     context,
     `
@@ -786,7 +781,7 @@ async function deleteAskFredThread(input: Record<string, unknown>, context: Fire
   };
 }
 
-async function setUserRole(input: Record<string, unknown>, context: FirefliesActionContext): Promise<unknown> {
+async function setUserRole(input: Record<string, unknown>, context: ApiKeyProviderContext): Promise<unknown> {
   const data = await firefliesGraphqlOperation<{ setUserRole?: unknown | null }>(
     context,
     `
@@ -807,7 +802,7 @@ async function setUserRole(input: Record<string, unknown>, context: FirefliesAct
   };
 }
 
-async function updateMeetingChannel(input: Record<string, unknown>, context: FirefliesActionContext): Promise<unknown> {
+async function updateMeetingChannel(input: Record<string, unknown>, context: ApiKeyProviderContext): Promise<unknown> {
   const data = await firefliesGraphqlOperation<{ updateMeetingChannel?: unknown }>(
     context,
     `
@@ -834,7 +829,7 @@ async function updateMeetingChannel(input: Record<string, unknown>, context: Fir
   };
 }
 
-async function updateMeetingPrivacy(input: Record<string, unknown>, context: FirefliesActionContext): Promise<unknown> {
+async function updateMeetingPrivacy(input: Record<string, unknown>, context: ApiKeyProviderContext): Promise<unknown> {
   const data = await firefliesGraphqlOperation<{ updateMeetingPrivacy?: unknown | null }>(
     context,
     `
@@ -863,7 +858,7 @@ async function updateMeetingPrivacy(input: Record<string, unknown>, context: Fir
   };
 }
 
-async function updateMeetingTitle(input: Record<string, unknown>, context: FirefliesActionContext): Promise<unknown> {
+async function updateMeetingTitle(input: Record<string, unknown>, context: ApiKeyProviderContext): Promise<unknown> {
   const data = await firefliesGraphqlOperation<{ updateMeetingTitle?: unknown | null }>(
     context,
     `
@@ -887,7 +882,7 @@ async function updateMeetingTitle(input: Record<string, unknown>, context: Firef
   };
 }
 
-async function deleteTranscript(input: Record<string, unknown>, context: FirefliesActionContext): Promise<unknown> {
+async function deleteTranscript(input: Record<string, unknown>, context: ApiKeyProviderContext): Promise<unknown> {
   const data = await firefliesGraphqlOperation<{ deleteTranscript?: unknown | null }>(
     context,
     `
@@ -911,7 +906,7 @@ async function deleteTranscript(input: Record<string, unknown>, context: Firefli
   };
 }
 
-async function executeGraphqlQuery(input: Record<string, unknown>, context: FirefliesActionContext): Promise<unknown> {
+async function executeGraphqlQuery(input: Record<string, unknown>, context: ApiKeyProviderContext): Promise<unknown> {
   const query = requireStringInput(input, "query");
   if (!isReadOnlyGraphqlQuery(query)) {
     throw new ProviderRequestError(400, "execute_graphql_query only allows read-only query operations");
@@ -933,7 +928,7 @@ async function executeGraphqlQuery(input: Record<string, unknown>, context: Fire
 
 async function fetchFirefliesUser(
   userId: string | undefined,
-  context: FirefliesActionContext,
+  context: ApiKeyProviderContext,
 ): Promise<Record<string, unknown>> {
   const data = await firefliesGraphqlOperation<{ user?: unknown | null }>(
     context,
@@ -953,7 +948,7 @@ async function fetchFirefliesUser(
 }
 
 async function firefliesGraphqlRequest<T>(
-  context: FirefliesActionContext,
+  context: ApiKeyProviderContext,
   query: string,
   variables?: Record<string, unknown>,
   operationName?: string,
@@ -991,7 +986,7 @@ async function firefliesGraphqlRequest<T>(
 }
 
 async function firefliesGraphqlOperation<T>(
-  context: FirefliesActionContext,
+  context: ApiKeyProviderContext,
   query: string,
   variables?: Record<string, unknown>,
 ): Promise<T> {

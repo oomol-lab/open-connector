@@ -1,7 +1,7 @@
 import type {
   CredentialValidatorOptions,
   CredentialValidationResult,
-  ResolvedCredential,
+  OAuthCredential,
   TransitFileWriter,
 } from "../../core/types.ts";
 import type { ProviderActionHandlers } from "../provider-executors.ts";
@@ -553,7 +553,7 @@ export function validateTrelloCredential(
 }
 
 export function validateTrelloOAuthCredential(
-  input: Extract<ResolvedCredential, { authType: "oauth2" }>,
+  input: OAuthCredential,
   options: CredentialValidatorOptions,
 ): Promise<CredentialValidationResult> {
   return validateTrelloAuth({ auth: trelloBearerAuth(input), fetcher: options.fetcher });

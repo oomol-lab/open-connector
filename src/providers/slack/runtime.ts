@@ -1,6 +1,6 @@
 import type { CredentialValidators, ProviderExecutors } from "../../core/types.ts";
 import type { ProviderActionHandlers } from "../provider-executors.ts";
-import type { OAuthProviderContext } from "../provider-executors.ts";
+import type { BearerProviderContext } from "../provider-executors.ts";
 import type { SlackNormalizedConversationType } from "./constants.ts";
 
 import {
@@ -33,7 +33,7 @@ import { slackConversationTypes } from "./constants.ts";
 export const slackApiBaseUrl = "https://slack.com/api";
 const slackFileUrlMaxBytes = 100 * 1024 * 1024;
 
-interface SlackActionContext extends Omit<OAuthProviderContext, "providerSecret" | "tokenType"> {
+interface SlackActionContext extends BearerProviderContext {
   /** Stored OAuth response metadata; empty for API-key credentials. */
   metadata: Record<string, unknown>;
 }

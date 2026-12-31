@@ -1,4 +1,4 @@
-import type { ExecutionContext, ResolvedCredential } from "../core/types.ts";
+import type { ExecutionContext, OAuthCredential, ResolvedCredential } from "../core/types.ts";
 
 import { ProviderRequestError } from "./provider-runtime.ts";
 
@@ -27,10 +27,7 @@ export async function requireApiKeyCredential(
  * Return a configured OAuth credential for a provider or throw an execution
  * error before making provider API calls.
  */
-export async function requireOAuthCredential(
-  context: ExecutionContext,
-  service: string,
-): Promise<Extract<ResolvedCredential, { authType: "oauth2" }>> {
+export async function requireOAuthCredential(context: ExecutionContext, service: string): Promise<OAuthCredential> {
   const credential = await context.getCredential(service);
   if (credential?.authType === "oauth2") {
     return credential;

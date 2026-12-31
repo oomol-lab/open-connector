@@ -1,5 +1,5 @@
-import type { ProviderActionHandlerSubset } from "../provider-executors.ts";
-import type { AsanaActionHandler, AsanaContext } from "./runtime.ts";
+import type { BearerProviderContext, ProviderActionHandlerSubset } from "../provider-executors.ts";
+import type { AsanaActionHandler } from "./runtime.ts";
 
 import {
   booleanString,
@@ -380,7 +380,7 @@ export const taskActionHandlers: ProviderActionHandlerSubset<"asana", AsanaActio
 function listTaskCollection(
   path: string,
   input: Record<string, unknown>,
-  context: AsanaContext,
+  context: BearerProviderContext,
   supportsCompletedSince = false,
 ): Promise<Record<string, unknown>> {
   return listAsanaResources(
@@ -488,7 +488,7 @@ async function writeTaskAssociation(
   path: string,
   body: Record<string, unknown>,
   input: Record<string, unknown>,
-  context: AsanaContext,
+  context: BearerProviderContext,
 ): Promise<Record<string, unknown>> {
   const payload = await requestAsana({
     path,

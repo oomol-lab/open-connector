@@ -1,9 +1,9 @@
+import type { OAuthCredential } from "../../core/types.ts";
 import type {
   GrantBinding,
   GrantMember,
   GrantReference,
   GrantRenewal,
-  OAuthCredential,
   ProviderGrant,
   ProviderGrantStore,
 } from "../../oauth/provider-grant.ts";

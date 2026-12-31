@@ -33,7 +33,9 @@ export interface RuntimeActionSummary extends ActionMetadata {
 }
 
 /** Full action returned by CatalogStore.getAction, including schemas and runtime execution status. */
-export interface RuntimeActionDefinition extends ActionDefinition, RuntimeActionSummary {}
+export interface RuntimeActionDefinition extends ActionDefinition {
+  execution: ActionExecutionStatus;
+}
 
 /** Provider with action summaries and execution counts for this runtime. */
 export interface RuntimeProviderDefinition extends ProviderMetadata {

@@ -21,15 +21,12 @@ export const asanaApiBaseUrl = "https://app.asana.com/api/1.0";
 type AsanaRequestPhase = "validate" | "execute";
 type AsanaRequestMethod = "GET" | "POST" | "PUT" | "DELETE";
 
-/** The authenticated transport shared by Asana API helpers. */
-export interface AsanaContext extends BearerProviderContext {}
-
 /** One Asana action handler backed by an authenticated Asana context. */
-export type AsanaActionHandler = (input: Record<string, unknown>, context: AsanaContext) => Promise<unknown>;
+export type AsanaActionHandler = (input: Record<string, unknown>, context: BearerProviderContext) => Promise<unknown>;
 
 /** Options for one request to the Asana REST API. */
 interface AsanaRequestOptions {
-  context: AsanaContext;
+  context: BearerProviderContext;
   path: string;
   phase?: AsanaRequestPhase;
   method?: AsanaRequestMethod;
@@ -136,7 +133,7 @@ export async function listAsanaResources(
   path: string,
   query: Record<string, string | undefined>,
   outputKey: string,
-  context: AsanaContext,
+  context: BearerProviderContext,
 ): Promise<Record<string, unknown>> {
   const payload = await requestAsana({ path, context, query });
   return {
@@ -153,7 +150,7 @@ export async function listAsanaUnpaginatedResources(
   path: string,
   query: Record<string, string | undefined>,
   outputKey: string,
-  context: AsanaContext,
+  context: BearerProviderContext,
 ): Promise<Record<string, unknown>> {
   const payload = await requestAsana({ path, context, query });
   return { [outputKey]: readDataArray(payload) };
@@ -164,7 +161,7 @@ export async function getAsanaResource(
   path: string,
   query: Record<string, string | undefined>,
   outputKey: string,
-  context: AsanaContext,
+  context: BearerProviderContext,
 ): Promise<Record<string, unknown>> {
   const payload = await requestAsana({ path, context, query, notFoundAsInvalidInput: true });
   return { [outputKey]: readDataObject(payload, outputKey) };
@@ -175,7 +172,7 @@ export async function writeAsanaResource(
   path: string,
   body: Record<string, unknown> | BodyInit,
   outputKey: string,
-  context: AsanaContext,
+  context: BearerProviderContext,
   options: AsanaWriteResourceOptions,
 ): Promise<Record<string, unknown>> {
   const payload = await requestAsana({
@@ -192,7 +189,7 @@ export async function writeAsanaResource(
 /** Delete one Asana resource and normalize the successful empty response. */
 export async function deleteAsanaResource(
   path: string,
-  context: AsanaContext,
+  context: BearerProviderContext,
   notFoundAsInvalidInput = false,
 ): Promise<{ success: true }> {
   await requestAsana({ path, context, method: "DELETE", notFoundAsInvalidInput });

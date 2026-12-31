@@ -1,6 +1,6 @@
 import type { ConnectionService } from "../connection-service.ts";
 import type { StoredConnection } from "../connection-store.ts";
-import type { ResolvedCredential } from "../core/types.ts";
+import type { OAuthCredential } from "../core/types.ts";
 import type { IProviderLoader } from "../providers/provider-loader.ts";
 import type { SaasOAuthService } from "../saas/saas-oauth-service.ts";
 import type { ISecretCodec } from "../server/secrets/secret-codec-core.ts";
@@ -151,8 +151,6 @@ export interface OAuthAuthorizationState extends OAuthAuthorizationTarget {
    */
   redirectUri?: string;
 }
-
-type OAuthCredential = Extract<ResolvedCredential, { authType: "oauth2" }>;
 
 interface OAuthFlowServiceOptions {
   clientConfigs: OAuthClientConfigService;

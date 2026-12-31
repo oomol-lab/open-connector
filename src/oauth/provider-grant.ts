@@ -1,4 +1,4 @@
-import type { ResolvedCredential } from "../core/types.ts";
+import type { CredentialProfile, OAuthCredential } from "../core/types.ts";
 
 import { ConnectionError } from "../connection-error.ts";
 
@@ -8,13 +8,11 @@ export class GrantRefreshInProgress extends ConnectionError {
   }
 }
 
-export type OAuthCredential = Extract<ResolvedCredential, { authType: "oauth2" }>;
-
 export interface GrantReference {
   authType: "oauth_grant";
   requestedScopes?: string[];
   grantId: string;
-  profile: OAuthCredential["profile"];
+  profile: CredentialProfile;
   metadata: Record<string, unknown>;
 }
 
@@ -23,7 +21,7 @@ export interface GrantMember {
   name: string;
   generation: string;
   requestedScopes?: string[];
-  profile: OAuthCredential["profile"];
+  profile: CredentialProfile;
   subject: string;
 }
 

@@ -17,6 +17,7 @@ import type {
   CredentialValidationResult,
   CredentialValidatorOptions,
   CustomCredentialAuthDefinition,
+  OAuthCredential,
   ResolvedCredential,
   RuntimeLogger,
 } from "./core/types.ts";
@@ -156,7 +157,6 @@ interface PreviousCredentialRuntimeData {
 }
 
 type CredentialValidatorCall = () => Promise<CredentialValidationResult | void> | undefined;
-type OAuthCredential = Extract<ResolvedCredential, { authType: "oauth2" }>;
 
 /**
  * Coordinates local provider connection state.
@@ -465,7 +465,7 @@ export class ConnectionService {
 
   async setOAuthCredential(
     service: string,
-    credential: Extract<ResolvedCredential, { authType: "oauth2" }>,
+    credential: OAuthCredential,
     connectionNameInput?: string,
     signal?: AbortSignal,
     retirementGeneration?: string,
@@ -772,11 +772,7 @@ export class ConnectionService {
 
   // Google revocation can affect other clients in the same project. Client IDs alone
   // cannot prove isolation. Skip if another local Google connection might be the same user.
-  private async hasGoogleSibling(
-    service: string,
-    credential: Extract<ResolvedCredential, { authType: "oauth2" }>,
-    within?: ScopeFilter,
-  ): Promise<boolean> {
+  private async hasGoogleSibling(service: string, credential: OAuthCredential, within?: ScopeFilter): Promise<boolean> {
     const services = this.catalog.providers
       .filter((p) =>
         p.auth?.some((auth) => auth.type === "oauth2" && auth.tokenUrl === "https://oauth2.googleapis.com/token"),
@@ -1027,7 +1023,7 @@ export class ConnectionService {
 
   private async validateOAuthCredential(
     service: string,
-    credential: Extract<ResolvedCredential, { authType: "oauth2" }>,
+    credential: OAuthCredential,
     signal?: AbortSignal,
   ): Promise<CredentialValidationResult> {
     this.assertNotCancelled(signal);
@@ -1103,7 +1099,7 @@ export class ConnectionService {
   private mergeCredentialRuntimeData(
     provider: RuntimeProviderDefinition,
     authType: Exclude<AuthType, "no_auth">,
-    credential: Extract<ResolvedCredential, { authType: "oauth2" }>,
+    credential: OAuthCredential,
     validation: CredentialValidationResult,
   ): CredentialRuntimeData {
     return {

@@ -13,9 +13,7 @@ import {
 export const zenkitApiBaseUrl = "https://base.zenkit.com/api/v1";
 const zenkitValidationPath = "/auth/currentuser";
 
-interface ZenkitActionContext extends ApiKeyProviderContext {}
-
-interface ZenkitRequestOptions extends ZenkitActionContext {
+interface ZenkitRequestOptions extends ApiKeyProviderContext {
   path: string;
   phase: "validate" | "execute";
   method?: "GET" | "POST" | "PUT" | "DELETE";
@@ -23,7 +21,7 @@ interface ZenkitRequestOptions extends ZenkitActionContext {
   body?: unknown;
 }
 
-type ZenkitActionHandler = (input: Record<string, unknown>, context: ZenkitActionContext) => Promise<unknown>;
+type ZenkitActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
 
 export const zenkitActionHandlers: ProviderActionHandlers<"zenkit", ZenkitActionHandler> = {
   list_workspaces_and_lists(_input, context) {
@@ -80,7 +78,7 @@ export async function validateZenkitCredential(
   };
 }
 
-async function listWorkspacesAndLists(context: ZenkitActionContext) {
+async function listWorkspacesAndLists(context: ApiKeyProviderContext) {
   const payload = await requestZenkitJson({
     ...context,
     path: "/users/me/workspacesWithLists",
@@ -96,7 +94,7 @@ async function getResource(
   resource: "workspaces" | "lists",
   value: unknown,
   fieldName: string,
-  context: ZenkitActionContext,
+  context: ApiKeyProviderContext,
 ) {
   const id = requireAllId(value, fieldName);
   const payload = await requestZenkitJson({
@@ -107,7 +105,7 @@ async function getResource(
   return { resource: requiredResponseRecord(payload, `Zenkit ${resource} response`) };
 }
 
-async function getEntry(input: Record<string, unknown>, context: ZenkitActionContext) {
+async function getEntry(input: Record<string, unknown>, context: ApiKeyProviderContext) {
   const listId = requireAllId(input.listId, "listId");
   const entryId = requireAllId(input.entryId, "entryId");
   const payload = await requestZenkitJson({
@@ -118,7 +116,7 @@ async function getEntry(input: Record<string, unknown>, context: ZenkitActionCon
   return { entry: requiredResponseRecord(payload, "Zenkit entry response") };
 }
 
-async function searchEntries(input: Record<string, unknown>, context: ZenkitActionContext) {
+async function searchEntries(input: Record<string, unknown>, context: ApiKeyProviderContext) {
   const payload = await requestZenkitJson({
     ...context,
     path: "/entries/search",
@@ -137,7 +135,7 @@ async function searchEntries(input: Record<string, unknown>, context: ZenkitActi
   return { results: requiredResponseRecord(payload, "Zenkit entry search response") };
 }
 
-async function createEntry(input: Record<string, unknown>, context: ZenkitActionContext) {
+async function createEntry(input: Record<string, unknown>, context: ApiKeyProviderContext) {
   const listId = requirePositiveInteger(input.listId, "listId");
   const body = {
     ...requireInputObject(input.data, "data"),
@@ -153,7 +151,7 @@ async function createEntry(input: Record<string, unknown>, context: ZenkitAction
   return { entry: requiredResponseRecord(payload, "Zenkit create entry response") };
 }
 
-async function updateEntry(input: Record<string, unknown>, context: ZenkitActionContext) {
+async function updateEntry(input: Record<string, unknown>, context: ApiKeyProviderContext) {
   const listId = requirePositiveInteger(input.listId, "listId");
   const entryId = requirePositiveInteger(input.entryId, "entryId");
   const body = {
@@ -170,7 +168,7 @@ async function updateEntry(input: Record<string, unknown>, context: ZenkitAction
   return { entry: requiredResponseRecord(payload, "Zenkit update entry response") };
 }
 
-async function deleteEntry(input: Record<string, unknown>, context: ZenkitActionContext) {
+async function deleteEntry(input: Record<string, unknown>, context: ApiKeyProviderContext) {
   const listId = requireAllId(input.listId, "listId");
   const entryId = requireAllId(input.entryId, "entryId");
   const response = await requestZenkitJson({
