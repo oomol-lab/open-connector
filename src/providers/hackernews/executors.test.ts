@@ -1,5 +1,6 @@
 import { Validator } from "@cfworker/json-schema";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { validateActionInput } from "../../core/validation.ts";
 import { setupProviderFetchTest, stubFetch } from "../provider-test-fetch.ts";
 import { hackernewsActions } from "./actions.ts";
 import { executors } from "./executors.ts";
@@ -42,5 +43,17 @@ describe("Hacker News search output", () => {
 
     expect(result).toMatchObject({ ok: true });
     if (result.ok) expect(new Validator(action.outputSchema).validate(result.output).errors).toEqual([]);
+  });
+});
+
+describe("Hacker News input", () => {
+  it.each([
+    ["search_posts", { query: "example" }],
+    ["get_latest_posts", {}],
+    ["get_item_with_id", { item_id: 8863 }],
+  ])("does not require the defaulted inputs of %s", (name, input) => {
+    const action = hackernewsActions.find((candidate) => candidate.name === name)!;
+
+    expect(validateActionInput(action, input)).toEqual({ valid: true, errors: [] });
   });
 });
