@@ -257,6 +257,68 @@ connection; that endpoint accepts `gmail.compose` and `gmail.readonly`, but not 
 For a connection used to send new messages, request `gmail.readonly` alongside `gmail.send`, or use
 `gmail.compose` or `gmail.modify`.
 
+## 8. Read, Trash, Or Restore A Batch
+
+Pass 1–50 distinct Gmail message IDs, not thread IDs or RFC `Message-ID` headers. Each item counts
+against Gmail quota. The three batch actions use the same ordered results and counters:
+
+```ts
+const batch = await open.execute("gmail.batch_get_messages", {
+  messageIds: [firstMessageId, secondMessageId],
+  detail: "summary",
+});
+
+for (const item of batch.results) {
+  if (item.outcome === "succeeded") console.log(item.messageId, item.message?.subject);
+  else console.warn(item.messageId, item.outcome, item.status, item.code, item.retryAfterSeconds);
+}
+```
+
+- `gmail.batch_get_messages` requires read access (`gmail.readonly` or `gmail.modify`). The default
+  `summary` includes the subject, sender and labels. Use `full` for extracted text or HTML and
+  attachment metadata, without attachment bytes. If the Gmail reply exceeds 4 MiB, request fewer
+  messages or use summaries.
+- `gmail.batch_move_to_trash` moves the selected messages to Trash. It is a destructive action but
+  does not permanently delete mail. `gmail.batch_untrash_messages` removes messages from Trash.
+  Both require `gmail.modify` and accept only `messageIds`.
+
+Check `succeeded`, `failed`, `unknown` and the corresponding `results` even when the action succeeds.
+An unknown outcome means Gmail did not confirm that item's state. If the connector times out after
+dispatching a trash or restore batch, it returns `unknown` for each message. Caller cancellation
+can leave you without a result even if Gmail applied the changes. In either case, check the mailbox
+before retrying. The connector does not replay the batch.
+
+## 9. Forward An Email Or Download Its Original
+
+```ts
+const forward = await open.execute("gmail.create_forward_draft", {
+  messageId: originalMessageId,
+  to: "reviewer@example.com",
+  body: "Please review the attached message and its files.",
+});
+console.log(forward.draftId);
+```
+
+Review the draft in Gmail before using `gmail.send_draft`. To send immediately instead of creating
+a draft, use `gmail.forward_email` with the same input. Provide `to` explicitly. Each of `to`, `cc`
+and `bcc` accepts an email address or a nonempty array of addresses. The cover note is plain text by
+default; set `isHtml: true` for HTML. Override `subject` to replace the default `Fwd:` subject.
+
+The connector builds a new message without copying recipients into its envelope or setting reply
+headers. It encloses the original as `forwarded.eml`, retaining the original From, To, Cc, Date,
+Subject and MIME content, including inline images and attachments. Top-level Bcc and delivery
+headers are omitted. **The body and attached files are not redacted.** The original may be up to
+25,000,000 bytes, with the end of its headers within the first 256 KiB. The complete outgoing
+message may be up to 35,000,000 bytes.
+
+For an unmodified copy, call `gmail.get_raw_message` with `{ messageId: originalMessageId }`.
+It returns a temporary `message.eml` transit file with `fileId`, `downloadUrl`, `name`, `mimeType`
+and `sizeBytes`. Transit storage must be enabled; its size limit, access controls and expiry apply.
+Treat this file as private: unlike the forward, it retains all headers supplied by Gmail.
+
+`gmail.modify` covers these actions. For narrower grants, use `gmail.readonly` for the original and
+add `gmail.compose` to create a forward draft or `gmail.send` to forward immediately.
+
 ## Common Issues
 
 - `redirect_uri_mismatch`: make sure the OAuth app allows the current runtime origin plus

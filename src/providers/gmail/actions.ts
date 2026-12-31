@@ -2,7 +2,13 @@ import type { ActionDefinition, JsonSchema } from "../../core/types.ts";
 
 import { s } from "../../core/json-schema.ts";
 import { defineProviderAction } from "../../core/provider-definition.ts";
-import { gmailMaxAttachmentBytes, gmailMaxAttachmentCount, gmailMaxMimeBytes } from "./limits.ts";
+import {
+  gmailBatchIdLength,
+  gmailBatchSize,
+  gmailMaxAttachmentBytes,
+  gmailMaxAttachmentCount,
+  gmailMaxMimeBytes,
+} from "./limits.ts";
 import {
   gmailComposeScopes,
   gmailLabelScopes,
@@ -269,7 +275,84 @@ const labelMutation = (): Record<string, JsonSchema> => ({
   removeLabelIds: labelIds,
 });
 
+const batchIds = s.array(
+  "Distinct Gmail message IDs from this mailbox.",
+  s.nonEmptyString("Gmail message ID.", { maxLength: gmailBatchIdLength }),
+  {
+    minItems: 1,
+    maxItems: gmailBatchSize,
+    uniqueItems: true,
+  },
+);
+
+function batchOutput(read: boolean): JsonSchema {
+  const fields: Record<string, JsonSchema> = {
+    messageId,
+    outcome: s.stringEnum(["succeeded", "failed", "unknown"], {
+      description: "Check the mailbox before retrying an unknown result.",
+    }),
+    status: s.integer("Gmail HTTP status, when available."),
+    code: s.string("Error classification when the operation was not confirmed."),
+    retryAfterSeconds: s.integer("Gmail pacing hint, when available.", { minimum: 0 }),
+  };
+  if (read)
+    fields.message = s.object(
+      "Summary, plus extracted text and attachment metadata for full detail.",
+      {
+        ...messageSummaryProperties,
+        messageText: s.string("Extracted body (HTML preferred)."),
+        attachmentList: s.array(attachmentSummary),
+      },
+      { required: ["messageId", "threadId"] },
+    );
+  return s.requiredObject("Batch results in request order. Inspect each outcome even when the action succeeds.", {
+    total: s.integer("Number of requested messages."),
+    succeeded: s.integer("Confirmed successes."),
+    failed: s.integer("Confirmed failures."),
+    unknown: s.integer("Results Gmail did not confirm."),
+    results: s.array(s.object(fields, { required: ["messageId", "outcome"] }), { maxItems: gmailBatchSize }),
+  });
+}
+
+const downloadedFile = s.object(
+  {
+    fileId: s.string(),
+    downloadUrl: s.string(),
+    sizeBytes: s.integer(),
+    name: s.string(),
+    mimeType: s.string(),
+  },
+  {
+    required: ["fileId", "downloadUrl", "sizeBytes", "name", "mimeType"],
+    description: "Completed transit file. Download bytes from downloadUrl; normal transit expiry applies.",
+  },
+);
+
+const forwardRecipient = s.email("One explicit recipient email address.", { minLength: 1 });
+const forwardRecipients = s.union([forwardRecipient, s.array(forwardRecipient, { minItems: 1 })], {
+  description: "One email address or a list of addresses.",
+});
+const forwardFields = {
+  messageId,
+  to: forwardRecipients,
+  cc: forwardRecipients,
+  bcc: forwardRecipients,
+  subject: s.string("New subject. Defaults to Fwd: and the original subject."),
+  body: s.string("Optional cover note for the forwarded message."),
+  isHtml: s.boolean("Whether the cover note is HTML."),
+};
+
 export const gmailActions: ActionDefinition[] = [
+  action({
+    name: "get_raw_message",
+    operationType: "read",
+    description:
+      "Download the original Gmail message, including its headers and attachments, as a temporary .eml file. Requires transit storage.",
+    requiredScopes: gmailReadScopes,
+    properties: { messageId },
+    required: ["messageId"],
+    outputSchema: downloadedFile,
+  }),
   action({
     name: "download_attachment",
     operationType: "read",
@@ -283,19 +366,7 @@ export const gmailActions: ActionDefinition[] = [
       mimeType: s.string({ description: "MIME type from the message part; defaults to application/octet-stream." }),
     }),
     required: ["messageId", "attachmentId"],
-    outputSchema: s.object(
-      {
-        fileId: s.string(),
-        downloadUrl: s.string(),
-        sizeBytes: s.integer(),
-        name: s.string(),
-        mimeType: s.string(),
-      },
-      {
-        required: ["fileId", "downloadUrl", "sizeBytes", "name", "mimeType"],
-        description: "Completed transit file. Download bytes from downloadUrl; normal transit expiry applies.",
-      },
-    ),
+    outputSchema: downloadedFile,
   }),
   action({
     name: "search_threads",
@@ -350,6 +421,18 @@ export const gmailActions: ActionDefinition[] = [
       },
       { required: ["messages"], description: "Message list result." },
     ),
+  }),
+  action({
+    name: "batch_get_messages",
+    operationType: "read",
+    description: `Fetch summaries for up to ${gmailBatchSize} Gmail message IDs in one batch. Full detail also returns extracted bodies and attachment metadata. Use smaller batches for large messages.`,
+    requiredScopes: gmailReadScopes,
+    properties: {
+      messageIds: batchIds,
+      detail: s.stringEnum(["summary", "full"], { default: "summary", description: "Message detail level." }),
+    },
+    required: ["messageIds"],
+    outputSchema: batchOutput(true),
   }),
   action({
     name: "get_message",
@@ -415,6 +498,27 @@ export const gmailActions: ActionDefinition[] = [
     requiredScopes: gmailSendScopes,
     properties: recipientFields(),
     outputSchema: s.object({ messageId, threadId }, { required: ["messageId"], description: "Sent message result." }),
+  }),
+  action({
+    name: "forward_email",
+    operationType: "write",
+    description: `Send a new Gmail message to explicit recipients with the original email (up to ${gmailMaxAttachmentBytes} bytes), visible headers and all its attachments enclosed as an .eml file. Does not reply to the original thread.`,
+    requiredScopes: [...gmailReadScopes, ...gmailSendScopes],
+    properties: forwardFields,
+    required: ["messageId", "to"],
+    outputSchema: s.object({ messageId, threadId }, { required: ["messageId"], description: "Sent forward." }),
+  }),
+  action({
+    name: "create_forward_draft",
+    operationType: "write",
+    description: `Draft a new Gmail message to explicit recipients with the original email (up to ${gmailMaxAttachmentBytes} bytes), visible headers and all its attachments enclosed as an .eml file. Does not send it.`,
+    requiredScopes: [...gmailReadScopes, ...gmailComposeScopes],
+    properties: forwardFields,
+    required: ["messageId", "to"],
+    outputSchema: s.object(
+      { draftId, messageId, threadId },
+      { required: ["draftId"], description: "Forward draft for review or send_draft." },
+    ),
   }),
   action({
     name: "reply_email",
@@ -637,6 +741,24 @@ export const gmailActions: ActionDefinition[] = [
     }),
     required: ["messageIds"],
     outputSchema: success,
+  }),
+  action({
+    name: "batch_move_to_trash",
+    operationType: "destructive",
+    description: `Move up to ${gmailBatchSize} Gmail messages to Trash without permanently deleting them. Check unknown outcomes before retrying.`,
+    requiredScopes: gmailModifyScopes,
+    properties: { messageIds: batchIds },
+    required: ["messageIds"],
+    outputSchema: batchOutput(false),
+  }),
+  action({
+    name: "batch_untrash_messages",
+    operationType: "write",
+    description: `Restore up to ${gmailBatchSize} Gmail messages from Trash. Check unknown outcomes before retrying.`,
+    requiredScopes: gmailModifyScopes,
+    properties: { messageIds: batchIds },
+    required: ["messageIds"],
+    outputSchema: batchOutput(false),
   }),
   action({
     name: "move_to_trash",

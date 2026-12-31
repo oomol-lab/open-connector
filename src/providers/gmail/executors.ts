@@ -1,4 +1,3 @@
-import type { ProviderErrorCode } from "../../core/provider-error-codes.ts";
 import type {
   CredentialValidators,
   ExecutionContext,
@@ -9,11 +8,11 @@ import type { ProviderOAuthRuntime } from "../../oauth/oauth-token.ts";
 import type { IntegrationDefinition } from "../../triggers/common/integration.ts";
 import type { PollDefinition } from "../../triggers/common/poll.ts";
 import type { ProviderActionHandlers } from "../provider-executors.ts";
+import type { GmailActionContext as ActionContext } from "./api.ts";
 import type { GmailDraftResource, GmailMessageResource, GmailReplyHeaders, GmailThreadResource } from "./message.ts";
 
 import { format as schemaFormat } from "@cfworker/json-schema";
 import {
-  looseArray,
   optionalBoolean,
   optionalNumberLike,
   optionalRawString,
@@ -33,17 +32,23 @@ import {
   providerInputError,
   ProviderRequestError,
   providerResponseError,
-  readProviderErrorTextBody,
   readProviderJsonBody,
-  readRetryAfterSeconds,
   requiredInputString,
   requiredResponseRecord,
   runProviderRequest,
   providerRequestErrorCode,
-  withRetryAfterSeconds,
 } from "../provider-runtime.ts";
+import {
+  gmailApiBaseUrl,
+  gmailUserUrl,
+  sendGmailRequest,
+  assertGmailResponse,
+  GmailRequestError,
+  readGmailError,
+} from "./api.ts";
 import { decodeGmailAttachment } from "./attachment-stream.ts";
-import { gmailMaxMimeBytes } from "./limits.ts";
+import { batchMessages } from "./batch.ts";
+import { gmailMaxMimeBytes, gmailTransferTimeoutMs } from "./limits.ts";
 import {
   assertMatchingReplySubject,
   buildRecipients,
@@ -56,13 +61,13 @@ import {
 } from "./message.ts";
 import { readGmailAttachments } from "./mime-attachments.ts";
 import { decodeMimeSubject, encodeMimeMessage, readMimeReplyHeaders, updateMimeMessage } from "./mime.ts";
+import { forwardMessage, getRawMessage } from "./raw-message.ts";
 import { gmailOAuthScopes } from "./scopes.ts";
 import { revokeAccessToken } from "./shared/revocation.ts";
 import { gmailMessageReceived } from "./trigger-on-message-received.ts";
 
 const service = "gmail";
 
-const gmailApiBaseUrl = "https://gmail.googleapis.com/gmail/v1";
 const detailHydrationBatchSize = 10;
 // Hydration fans out one detail request per listed id, which can exceed Gmail's per-user quota.
 // The retry below keeps hydrated rows and paces the rest instead of discarding the page.
@@ -75,19 +80,8 @@ const hydrationBaseBackoffMs = 1_000;
 // caller typically allows one action call, so a persistent limit still comes back as rate_limited
 // (which the caller can pace) rather than as a client-side timeout.
 const hydrationRetryBudgetMs = 120_000;
-// Attachments may reach Gmail's 25 MB cap, and the base64 JSON envelope is a third larger again;
-// the default 30 s request budget covers fetch, decode, and disk write, so give this transfer longer.
-const attachmentDownloadTimeoutMs = 120_000;
 
 const defaultFetchEmailsMaxResults = 20;
-
-interface ActionContext {
-  userId: string;
-  accessToken: string;
-  fetcher: typeof fetch;
-  transitFiles?: ExecutionContext["transitFiles"];
-  signal?: AbortSignal;
-}
 
 interface DraftReplyTarget {
   threadId: string;
@@ -102,6 +96,7 @@ interface DraftReplyInput {
 type ActionHandler = (input: Record<string, unknown>, context: ActionContext) => Promise<unknown>;
 
 export const gmailActionHandlers: ProviderActionHandlers<typeof service, ActionHandler> = {
+  get_raw_message: getRawMessage,
   async download_attachment(input, context) {
     const { transitFiles, fetcher, accessToken } = context;
     if (!transitFiles?.createFromStream) {
@@ -115,7 +110,7 @@ export const gmailActionHandlers: ProviderActionHandlers<typeof service, ActionH
     const userId = optionalString(input.userId) ?? context.userId;
     const url = `${gmailUserUrl(userId, "messages")}/${encodePathSegment(messageId)}/attachments/${encodePathSegment(attachmentId)}?fields=data,size`;
     return runProviderRequest(
-      { signal: context.signal, label: "Gmail attachment", timeoutMs: attachmentDownloadTimeoutMs },
+      { signal: context.signal, label: "Gmail attachment", timeoutMs: gmailTransferTimeoutMs },
       async (signal) => {
         const response = await fetcher(url, { headers: { authorization: `Bearer ${accessToken}` }, signal });
         await assertGmailResponse(response);
@@ -144,6 +139,9 @@ export const gmailActionHandlers: ProviderActionHandlers<typeof service, ActionH
   fetch_emails(input, { userId, accessToken, fetcher, signal }) {
     return fetchEmails(input, userId, accessToken, fetcher, signal);
   },
+  batch_get_messages(input, context) {
+    return batchMessages(input, context, "get");
+  },
   async get_message(input, { userId, accessToken, fetcher }) {
     const message = await getMessageResource(userId, normalizeMessageId(input.messageId), accessToken, fetcher, "full");
     const output = normalizeGmailMessage(message);
@@ -168,6 +166,12 @@ export const gmailActionHandlers: ProviderActionHandlers<typeof service, ActionH
   },
   send_email(input, context) {
     return sendEmail(input, context);
+  },
+  forward_email(input, context) {
+    return forwardMessage(input, context, "send");
+  },
+  create_forward_draft(input, context) {
+    return forwardMessage(input, context, "draft");
   },
   reply_email(input, context) {
     return replyToMessage(input, context);
@@ -219,6 +223,12 @@ export const gmailActionHandlers: ProviderActionHandlers<typeof service, ActionH
   },
   batch_modify_messages(input, { userId, accessToken, fetcher }) {
     return batchModifyMessages(input, userId, accessToken, fetcher);
+  },
+  batch_move_to_trash(input, context) {
+    return batchMessages(input, context, "trash");
+  },
+  batch_untrash_messages(input, context) {
+    return batchMessages(input, context, "untrash");
   },
   move_to_trash(input, { userId, accessToken, fetcher }) {
     return moveMessageToTrash(input, userId, accessToken, fetcher);
@@ -1182,11 +1192,6 @@ async function sendThreadMessage(
   });
 }
 
-function gmailUserUrl(userId: string, ...segments: string[]) {
-  const path = segments.map((segment) => encodeURIComponent(segment)).join("/");
-  return `${gmailApiBaseUrl}/users/${encodeURIComponent(userId)}${path ? `/${path}` : ""}`;
-}
-
 function normalizeThread(thread: GmailThreadResource) {
   return {
     threadId: thread.id,
@@ -1341,33 +1346,6 @@ async function fetchEmpty(url: string, accessToken: string, fetcher: typeof fetc
   await sendGmailRequest(url, accessToken, fetcher, init);
 }
 
-async function sendGmailRequest(
-  url: string,
-  accessToken: string,
-  fetcher: typeof fetch,
-  init: RequestInit = {},
-): Promise<Response> {
-  const requestInit = buildGmailRequestInit(accessToken, init);
-  const response = await fetcher(url, requestInit);
-  await assertGmailResponse(response);
-  return response;
-}
-
-function buildGmailRequestInit(accessToken: string, init: RequestInit) {
-  const headers: Record<string, string> = {
-    authorization: `Bearer ${accessToken}`,
-  };
-  if (init.body) {
-    headers["content-type"] = "application/json";
-  }
-  Object.assign(headers, init.headers);
-
-  return {
-    ...init,
-    headers,
-  };
-}
-
 function normalizeFormat(value: unknown, fallback: string) {
   const format = String(value ?? fallback).trim();
   return format || fallback;
@@ -1388,58 +1366,6 @@ function toStringArray(value: unknown) {
   }
 
   return value.map((item) => String(item).trim()).filter(Boolean);
-}
-
-async function assertGmailResponse(response: Response): Promise<void> {
-  if (response.ok) {
-    return;
-  }
-
-  throw await readGmailError(response);
-}
-
-// Gmail answers both of these with a 403, which would otherwise read as an authorization failure.
-// Per-user rate limits clear within seconds; exhausted daily or project quotas do not.
-const gmailRateLimitReasons = new Set(["rateLimitExceeded", "userRateLimitExceeded"]);
-
-const gmailExhaustedQuotaReasons = new Set(["dailyLimitExceeded", "quotaExceeded"]);
-
-/** A Gmail API failure that also records whether the upstream reason was an exhausted quota. */
-class GmailRequestError extends ProviderRequestError {
-  readonly quotaExhausted: boolean;
-
-  constructor(
-    status: number,
-    message: string,
-    details: unknown,
-    code: ProviderErrorCode | undefined,
-    quotaExhausted: boolean,
-  ) {
-    super(status, message, details, code);
-    this.quotaExhausted = quotaExhausted;
-  }
-}
-
-async function readGmailError(response: Response): Promise<ProviderRequestError> {
-  const text = await readProviderErrorTextBody(response, "gmail error response");
-  let error: Record<string, unknown> | undefined;
-  try {
-    error = optionalRecord(optionalRecord(JSON.parse(text))?.error);
-  } catch {
-    // A malformed response must not expose its raw body or change status classification.
-  }
-  const reasons = looseArray(error?.errors).flatMap((entry) => optionalString(optionalRecord(entry)?.reason) ?? []);
-  const quotaExhausted = reasons.some((reason) => gmailExhaustedQuotaReasons.has(reason));
-  const rateLimited =
-    response.status === 403 && (quotaExhausted || reasons.some((reason) => gmailRateLimitReasons.has(reason)));
-  const retryAfterSeconds = rateLimited ? readRetryAfterSeconds(response.headers) : undefined;
-  return new GmailRequestError(
-    response.status,
-    optionalString(error?.message) ?? `gmail request failed with ${response.status}`,
-    retryAfterSeconds === undefined ? withRetryAfterSeconds(response) : { retryAfterSeconds },
-    rateLimited ? "rate_limited" : undefined,
-    quotaExhausted,
-  );
 }
 
 export const triggers: readonly (IntegrationDefinition | PollDefinition)[] = [gmailMessageReceived];
