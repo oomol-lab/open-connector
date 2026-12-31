@@ -624,7 +624,7 @@ export function createMailActions<const TService extends string>(
     name: "send_draft",
     operationType: "write",
     description: mailText(
-      "Submit a complete Mail Service draft once via SMTP. Check delivery before retrying; a retained draft does not mean sending failed.",
+      "Submit a complete Mail Service draft via SMTP. Concurrent calls for the same draft can send duplicate emails. Check delivery before retrying, even if the draft was retained.",
     ),
     requiredScopes: [],
     inputSchema: s.object(

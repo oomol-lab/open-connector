@@ -446,8 +446,7 @@ export function createMailProtocol(config: MailProtocolConfig, deps: MailProtoco
       return await withMailbox(config, deps, credential, folder, true, async (client, mailbox) => {
         const uidValidity = checkUidValidity(mailbox, expectedUidValidity);
         checkMailSignal(signal);
-        const messages = await fetchMetadata(client, uids);
-        const byUid = new Map(messages.map((message) => [message.uid, message]));
+        const byUid = await fetchMetadata(client, uids);
         const results: BatchReadItem[] = [];
         // Bound the whole batch, even when each message has a large body.
         const budget = Math.floor(mailMessageFetchByteLimit / uids.length);
@@ -952,7 +951,13 @@ async function fetchMetadata(client: ImapFlow, uids: number[]) {
     { uid: true },
   );
   requireSelectedMailbox(client);
-  return messages;
+  // A later flags-only FETCH for the same UID must not erase the envelope or body structure.
+  const byUid = new Map<number, FetchMessageObject>();
+  for (const message of messages) {
+    const previous = byUid.get(message.uid);
+    byUid.set(message.uid, previous ? { ...previous, ...message } : message);
+  }
+  return byUid;
 }
 
 async function fetchSummariesInMailbox(client: ImapFlow, uids: number[]) {
@@ -960,16 +965,10 @@ async function fetchSummariesInMailbox(client: ImapFlow, uids: number[]) {
     return [];
   }
 
-  const messages = await fetchMetadata(client, uids);
-  const summariesByUid = new Map(
-    messages.map((message) => {
-      const summary = normalizeSummary(message);
-      return [summary.uid, summary] as const;
-    }),
-  );
+  const byUid = await fetchMetadata(client, uids);
   return uids.flatMap((uid) => {
-    const summary = summariesByUid.get(uid);
-    return summary ? [summary] : [];
+    const message = byUid.get(uid);
+    return message ? [normalizeSummary(message)] : [];
   });
 }
 
@@ -1190,6 +1189,7 @@ async function parseSelectedBodyParts(
   for (const { part } of selectedParts) {
     const content = buffers.get(part.part);
     if (!content) {
+      if (part.size !== 0) truncated = true;
       continue;
     }
     if (part.size !== null && content.length < part.size) {

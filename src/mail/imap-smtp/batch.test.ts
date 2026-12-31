@@ -32,6 +32,31 @@ describe("IMAP batch access", () => {
     expect(client.logout).toHaveBeenCalledOnce();
   });
 
+  it("preserves metadata and applies the latest flags when a UID spans multiple FETCH rows", async () => {
+    const { run } = mailFixture({
+      fetchAll: async () => [
+        { ...message(7), envelope: { subject: "Review" }, bodyStructure: { type: "text/plain", size: 5 } },
+        message(7, "\\Seen"),
+      ],
+      fetchOne: async () => ({ uid: 7, bodyParts: new Map([["1", Buffer.from("hello")]]) }),
+    });
+    await expect(run("batch_get_emails", { uids: [7], includeBody: true })).resolves.toMatchObject({
+      results: [
+        { status: "success", summary: { subject: "Review", seen: true }, body: { text: "hello", truncated: false } },
+      ],
+    });
+  });
+
+  it("marks the body as truncated when FETCH returns only flags for a requested text part", async () => {
+    const { run } = mailFixture({
+      fetchAll: async () => [{ uid: 7, bodyStructure: { type: "text/plain", size: 5 } }],
+      fetchOne: async () => message(7, "\\Seen"),
+    });
+    await expect(run("batch_get_emails", { uids: [7], includeBody: true })).resolves.toMatchObject({
+      results: [{ body: { text: null, truncated: true } }],
+    });
+  });
+
   it("bounds the entire batch of bodies and reports a disappearance between FETCHes", async () => {
     const { client, run } = mailFixture({
       fetchAll: async () =>
