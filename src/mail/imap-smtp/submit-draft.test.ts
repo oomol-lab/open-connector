@@ -134,6 +134,30 @@ describe("draft submission", () => {
     expect(parsed.attachments[0]?.content).toEqual(Buffer.from([0, 1, 2, 255]));
   });
 
+  it.each([
+    { header: "To: undisclosed-recipients:;\r\nBcc: private@example.com", expected: [blind] },
+    {
+      header: "To: Team: Reader <reader@example.com>;\r\nBcc: Hidden: private@example.com;",
+      expected: [recipient, blind],
+    },
+    {
+      header: "Cc: Team: reader@example.com, cc@example.com;\r\nBcc: Undisclosed:;",
+      expected: [recipient, "cc@example.com"],
+    },
+  ])(
+    "handles RFC address groups while keeping blind recipients out of visible headers",
+    async ({ header, expected }) => {
+      const { client, smtp, run } = fixture();
+      const raw = Buffer.from(header + "\r\n\r\nHello");
+      client.fetchOne.mockResolvedValueOnce({ ...draft, source: raw, size: raw.length });
+      smtp.sendMail.mockResolvedValueOnce({ accepted: expected, rejected: [] });
+      await expect(run("send_draft", ref)).resolves.toMatchObject({ delivery: "sent", accepted: expected });
+      const submitted = smtp.sendMail.mock.calls[0]![0];
+      expect(submitted.envelope.to).toEqual(expected);
+      expect(submitted.raw.toString()).not.toMatch(/Bcc:|private@example\.com/i);
+    },
+  );
+
   it("only appends a Sent copy on request", async () => {
     const { client, smtp, run } = fixture();
     await expect(run("send_draft", { ...ref, saveToSent: true })).resolves.toMatchObject({
@@ -238,6 +262,8 @@ describe("draft submission", () => {
     ...[
       "Subject: Missing recipient",
       "To: invalid-address",
+      "To: Undisclosed:;",
+      "To: Team: reader@example.com, invalid;",
       'To: reader@example.org\r\nContent-Disposition: attachment; filename="\xff.pdf"',
       "To: a@example.org\r\nContent-Type: text/plain\r\nContent-Type: text/html",
     ].map((headers) => {

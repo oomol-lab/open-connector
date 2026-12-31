@@ -31,7 +31,8 @@ export interface DraftSubmission extends MailSendResult {
 function addresses(field: AddressObject | AddressObject[] | undefined) {
   if (!field) return [];
   return (Array.isArray(field) ? field : [field])
-    .flatMap((group) => group.value)
+    .flatMap((field) => field.value)
+    .flatMap((entry) => entry.group ?? [entry])
     .map(({ name, address }) => {
       if (!address || !/^[^\s<>,;:"\\@]+@[^\s<>,;:"\\@]+$/.test(address) || /[\0\r\n]/.test(address + name)) {
         throw new MailProtocolError(
