@@ -15,7 +15,7 @@ export const provider: ProviderDefinition = {
       label: "API Key",
       placeholder: "xi-api-key",
       description:
-        "ElevenLabs API key sent with the xi-api-key header. Create or manage keys from Developers > API Keys.",
+        "Your ElevenLabs API key needs User Read (user_read) permission to verify your account when connecting. Create or manage keys under Developers > API Keys.",
     },
   ],
   homepageUrl: "https://elevenlabs.io",
