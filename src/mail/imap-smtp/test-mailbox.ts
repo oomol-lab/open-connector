@@ -8,6 +8,8 @@ import { executeMailAction } from "./runtime.ts";
 
 function defaultClient() {
   return {
+    usable: true,
+    mailbox: { uidValidity: 42n },
     connect: vi.fn(async () => {}),
     logout: vi.fn(async () => {}),
     mailboxOpen: vi.fn(async () => ({ uidValidity: 42n, readOnly: false })),

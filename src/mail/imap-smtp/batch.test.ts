@@ -53,6 +53,57 @@ describe("IMAP batch access", () => {
     );
   });
 
+  it.each(["metadata", "body"])("rejects an empty %s fetch when the session closed between commands", async (step) => {
+    const { client, run } = mailFixture({ fetchAll: vi.fn(), fetchOne: vi.fn() });
+    const disconnect = () => Object.assign(client, { usable: false, mailbox: false });
+    client.fetchAll.mockImplementationOnce(async () => {
+      if (step === "metadata") {
+        disconnect();
+        return [];
+      }
+      return [{ uid: 1, bodyStructure: { type: "text/plain", size: 4 } }];
+    });
+    client.fetchOne.mockImplementationOnce(async () => {
+      disconnect();
+      return undefined;
+    });
+    await expect(run("batch_get_emails", { uids: [1], includeBody: true })).rejects.toMatchObject({
+      status: 502,
+      message: expect.stringMatching(/IMAP session/),
+    });
+    expect(client.logout).toHaveBeenCalledOnce();
+  });
+
+  it.each(["get_email", "get_draft", "send_draft", "delete_draft"] as const)(
+    "does not blame a stale UID for a closed session during %s",
+    async (action) => {
+      const smtp = vi.fn();
+      const { run } = mailFixture(
+        {
+          list: async () => ["Drafts", "Trash"].map((path) => ({ path, flags: new Set(["\\" + path]) })),
+          capabilities: new Map([["MOVE", true]]),
+          usable: false,
+          mailbox: false,
+          fetchOne: async () => undefined,
+          fetchAll: async () => [],
+        },
+        smtp,
+      );
+      await expect(run(action, { uid: 7 })).rejects.toMatchObject({
+        status: 502,
+        message: expect.stringMatching(/IMAP session/),
+      });
+      expect(smtp).not.toHaveBeenCalled();
+    },
+  );
+
+  it("keeps a genuinely empty UID search distinct from a closed session", async () => {
+    const { run } = mailFixture({ fetchAll: async () => [] });
+    await expect(run("batch_get_emails", { uids: [7] })).resolves.toMatchObject({
+      results: [{ uid: 7, status: "failed", reason: "not_found" }],
+    });
+  });
+
   it.each([
     { code: "ETIMEDOUT", status: 504 },
     { code: "ECONNRESET", status: 502 },

@@ -86,6 +86,18 @@ describe("IMAP transfers", () => {
     expect(client.messageDelete).not.toHaveBeenCalled();
   });
 
+  it("does not infer removal from an empty FETCH after the session closes", async () => {
+    const { client, run } = transferFixture(["UIDPLUS"]);
+    client.messageDelete.mockImplementationOnce(async () => {
+      Object.assign(client, { usable: false, mailbox: false });
+      return true;
+    });
+    await expect(run("batch_move_emails", { ...input, uids: [3] })).resolves.toMatchObject({
+      results: [{ uid: 3, status: "unknown", reason: "copied_source_removal_unconfirmed", targetUid: 70 }],
+    });
+    expect(client.messageDelete).toHaveBeenCalledOnce();
+  });
+
   it("refuses unsafe fallback before any mutation", async () => {
     const { client, run } = transferFixture([]);
     await expect(run("batch_move_emails", input)).rejects.toMatchObject({

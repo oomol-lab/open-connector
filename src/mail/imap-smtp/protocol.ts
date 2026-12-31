@@ -39,7 +39,7 @@ import {
 } from "./config.ts";
 import { openDrafts, outgoingMessage, requireDraft, saveDraft } from "./drafts.ts";
 import { checkMailSignal, MailProtocolError } from "./errors.ts";
-import { changeFolder, checkUidValidity, hasMailFlag } from "./folders.ts";
+import { changeFolder, checkUidValidity, hasMailFlag, requireSelectedMailbox } from "./folders.ts";
 import { submitDraft } from "./submit-draft.ts";
 import { sanitizeTempFileName } from "./temp-files.ts";
 
@@ -406,7 +406,7 @@ export function createMailProtocol(config: MailProtocolConfig, deps: MailProtoco
           { uid: true, flags: true, envelope: true, size: true, bodyStructure: true },
           { uid: true },
         );
-        requireDraft(message, ref.uid);
+        requireDraft(client, message, ref.uid);
         const { summary, cc, replyTo, text, html, truncated, attachments } = await readMessage(
           client,
           message,
@@ -514,6 +514,7 @@ export function createMailProtocol(config: MailProtocolConfig, deps: MailProtoco
           { uid: true },
         );
         if (!metadata) {
+          requireSelectedMailbox(client);
           throw new MailProtocolError("uid_not_found", "Mail message UID does not exist in the selected folder.");
         }
 
@@ -617,6 +618,7 @@ async function readMessage(
           { uid: true },
         );
   if (selectedParts.length && !bodyFetch) {
+    requireSelectedMailbox(client);
     throw new MailProtocolError("uid_not_found", "The message disappeared while reading its body.");
   }
   const parsedBody = await parseSelectedBodyParts(selectedParts, bodyFetch);
@@ -944,11 +946,13 @@ async function searchUidsInMailbox(client: ImapFlow, criteria: MailSearchCriteri
 }
 
 async function fetchMetadata(client: ImapFlow, uids: number[]) {
-  return await client.fetchAll(
+  const messages = await client.fetchAll(
     [...uids],
     { uid: true, envelope: true, flags: true, size: true, bodyStructure: true },
     { uid: true },
   );
+  requireSelectedMailbox(client);
+  return messages;
 }
 
 async function fetchSummariesInMailbox(client: ImapFlow, uids: number[]) {

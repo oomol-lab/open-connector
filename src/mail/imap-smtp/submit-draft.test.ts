@@ -194,6 +194,16 @@ describe("draft submission", () => {
     expect(smtp.sendMail).toHaveBeenCalledOnce();
   });
 
+  it("does not treat an empty FETCH after disconnection as confirmed removal", async () => {
+    const { client, smtp, run } = fixture();
+    client.messageDelete.mockImplementationOnce(async () => {
+      Object.assign(client, { usable: false, mailbox: false });
+      return true;
+    });
+    await expect(run("send_draft", ref)).resolves.toMatchObject({ delivery: "sent", cleanup: "unknown" });
+    expect(smtp.sendMail).toHaveBeenCalledOnce();
+  });
+
   it("never risks an unscoped EXPUNGE when UIDPLUS is unavailable", async () => {
     const { client, run } = fixture([]);
     await expect(run("send_draft", ref)).resolves.toMatchObject({ delivery: "sent", cleanup: "retained" });

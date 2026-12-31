@@ -79,6 +79,13 @@ export async function resolveFolder(
   throw new MailProtocolError("invalid_input", "No unambiguous special folder. Supply its path from list_folders.");
 }
 
+// ImapFlow returns [] or undefined without sending FETCH once the selected
+// mailbox is gone. Never use that absence as proof a UID was removed.
+export function requireSelectedMailbox(client: ImapFlow): void {
+  if (!client.usable || !client.mailbox)
+    throw new MailProtocolError("network", "The IMAP session closed before the requested UIDs could be verified.");
+}
+
 export function checkUidValidity(mailbox: { uidValidity?: bigint }, expectedUidValidity?: string): string | null {
   const actual = mailbox?.uidValidity?.toString() ?? null;
   if (expectedUidValidity !== undefined) {

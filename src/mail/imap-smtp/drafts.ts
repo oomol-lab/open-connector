@@ -7,7 +7,7 @@ import MailComposer from "nodemailer/lib/mail-composer";
 import { recordOrEmpty } from "../../core/cast.ts";
 import { mailDraftByteLimit, maxImapUid } from "./config.ts";
 import { checkMailSignal, MailProtocolError } from "./errors.ts";
-import { checkUidValidity, hasMailFlag, resolveFolder } from "./folders.ts";
+import { checkUidValidity, hasMailFlag, requireSelectedMailbox, resolveFolder } from "./folders.ts";
 
 export interface DraftRef {
   folder?: string;
@@ -31,10 +31,14 @@ export interface DraftSaveResult {
 }
 
 export function requireDraft(
+  client: ImapFlow,
   message: FetchMessageObject | false | undefined,
   uid: number,
 ): asserts message is FetchMessageObject {
-  if (!message || message.uid !== uid) throw new MailProtocolError("uid_not_found", "Draft UID not found.");
+  if (!message || message.uid !== uid) {
+    requireSelectedMailbox(client);
+    throw new MailProtocolError("uid_not_found", "Draft UID not found.");
+  }
   requireDraftFlags(message.flags);
 }
 
@@ -141,7 +145,7 @@ export async function saveDraft(
       const uid = hits && hits.length === 1 ? hits[0] : undefined;
       if (uid && mailbox.uidValidity) {
         const match = await client.fetchOne(uid, { uid: true, envelope: true, flags: true }, { uid: true });
-        requireDraft(match, uid);
+        requireDraft(client, match, uid);
         if (match.envelope?.messageId === messageId)
           return { status: "saved", folder, uid, uidValidity: String(mailbox.uidValidity), messageId };
       }

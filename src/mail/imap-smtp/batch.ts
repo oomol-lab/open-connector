@@ -4,7 +4,7 @@ import { hasCapability, normalizePath } from "imapflow/lib/tools";
 import { maxImapUid } from "./config.ts";
 import { requireDraftFlags } from "./drafts.ts";
 import { checkMailSignal, MailProtocolError } from "./errors.ts";
-import { hasMailFlag, resolveFolder } from "./folders.ts";
+import { hasMailFlag, requireSelectedMailbox, resolveFolder } from "./folders.ts";
 
 export interface MailBatch {
   folder: string;
@@ -61,6 +61,7 @@ export async function updateFlags(
 
 export async function fetchFlags(client: ImapFlow, uids: number[]): Promise<Map<number, Set<string> | undefined>> {
   const messages = await client.fetchAll([...uids], { uid: true, flags: true }, { uid: true });
+  requireSelectedMailbox(client);
   return new Map(messages.map((message) => [message.uid, message.flags]));
 }
 

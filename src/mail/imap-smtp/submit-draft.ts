@@ -119,7 +119,7 @@ async function loadSubmission(client: ImapFlow, ref: DraftRef, sender: string) {
     },
     { uid: true },
   );
-  requireDraft(message, ref.uid);
+  requireDraft(client, message, ref.uid);
   if (!message.source || message.size !== message.source.length || message.size > mailDraftByteLimit) {
     throw new MailProtocolError("invalid_input", "Cannot send an incomplete draft or a message larger than 5 MiB.");
   }
@@ -171,7 +171,7 @@ export async function submitDraft(
     if (readOnly || ref.signal?.aborted || !hasCapability(client, "UIDPLUS")) return response;
     response.cleanup = "unknown";
     const current = await client.fetchOne(ref.uid, { uid: true, flags: true }, { uid: true });
-    requireDraft(current, ref.uid);
+    requireDraft(client, current, ref.uid);
     if (ref.signal?.aborted) return response;
     if ((await client.messageDelete([ref.uid], { uid: true })) && !(await fetchFlags(client, [ref.uid])).has(ref.uid)) {
       response.cleanup = "removed";
