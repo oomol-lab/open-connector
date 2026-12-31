@@ -156,6 +156,34 @@ describe("draft submission", () => {
     expect(smtp.sendMail).toHaveBeenCalledOnce();
   });
 
+  it.each([
+    { code: "ECONNREFUSED", status: 502 },
+    { code: "ESOCKET", originalCode: "ECONNREFUSED", command: "CONN", status: 502 },
+    { code: "EDNS", command: "CONN", status: 502 },
+    { code: "ETLS", command: "STARTTLS", status: 502 },
+    { code: "ESOCKET", originalCode: "ERR_TLS_CERT_ALTNAME_INVALID", command: "CONN", status: 502 },
+    { code: "ETIMEDOUT", timeoutType: "GREETING_TIMEOUT", status: 504 },
+    { code: "ETIMEDOUT", timeoutType: "CONNECT_TIMEOUT", status: 504 },
+    { code: "ECONNECTION", command: "EHLO", status: 502 },
+  ])("surfaces a pre-submission $code failure and retains the draft", async ({ status, ...details }) => {
+    const { client, smtp, run } = fixture();
+    smtp.sendMail.mockRejectedValueOnce(Object.assign(new Error("SMTP setup failed"), details));
+    await expect(run("send_draft", ref)).rejects.toMatchObject({ status, message: "SMTP setup failed" });
+    expect(client.messageDelete).not.toHaveBeenCalled();
+    expect(smtp.sendMail).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    { code: "ETIMEDOUT", timeoutType: "SOCKET_TIMEOUT" },
+    { code: "ECONNECTION" },
+    { code: "ESOCKET", originalCode: "ECONNRESET" },
+  ])("treats lost final acknowledgements as ambiguous even when the command is CONN", async (details) => {
+    const { client, smtp, run } = fixture();
+    smtp.sendMail.mockRejectedValueOnce(Object.assign(new Error("connection lost"), details, { command: "CONN" }));
+    await expect(run("send_draft", ref)).resolves.toMatchObject({ delivery: "unknown", cleanup: "retained" });
+    expect(client.messageDelete).not.toHaveBeenCalled();
+  });
+
   it("surfaces a definitive SMTP rejection without removing the draft", async () => {
     const { client, smtp, run } = fixture();
     smtp.sendMail.mockRejectedValueOnce(

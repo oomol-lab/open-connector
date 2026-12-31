@@ -278,6 +278,39 @@ interface BodyPart {
   size: number | null;
 }
 
+function isDefinitiveSmtpError(error: unknown): boolean {
+  if (error instanceof MailProtocolError) return true;
+  const details = toRecord(error);
+  if (!details) return false;
+  if (typeof details.responseCode === "number" && details.responseCode >= 400) return true;
+  if (details.timeoutType === "GREETING_TIMEOUT" || details.timeoutType === "CONNECT_TIMEOUT") return true;
+  // Nodemailer also labels lost final DATA replies as CONN. Only definite
+  // setup failures, not every socket error or idle timeout, are safe to surface.
+  const command = readString(details.command);
+  if (command && ["EHLO", "HELO", "STARTTLS", "MAIL FROM", "RCPT TO", "AUTH"].includes(command)) return true;
+  const setupFailures = [
+    "EAUTH",
+    "EENVELOPE",
+    "EDNS",
+    "ETLS",
+    "EREQUIRETLS",
+    "ENOTFOUND",
+    "EAI_AGAIN",
+    "ECONNREFUSED",
+    "EHOSTUNREACH",
+    "ENETUNREACH",
+    "CERT_HAS_EXPIRED",
+    "DEPTH_ZERO_SELF_SIGNED_CERT",
+    "SELF_SIGNED_CERT_IN_CHAIN",
+    "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+    "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
+    "ERR_TLS_CERT_ALTNAME_INVALID",
+    "ERR_TLS_HANDSHAKE_TIMEOUT",
+    "ERR_SSL_WRONG_VERSION_NUMBER",
+  ];
+  return [details.code, details.originalCode].some((code) => typeof code === "string" && setupFailures.includes(code));
+}
+
 function normalizeSmtpResult(result: Awaited<ReturnType<MailSmtpTransport["sendMail"]>>): MailSendResult {
   return {
     messageId: typeof result.messageId === "string" ? result.messageId : null,
@@ -337,14 +370,7 @@ export function createMailProtocol(config: MailProtocolConfig, deps: MailProtoco
           } catch (error) {
             // A negative reply or failure before delivery is definitive. A
             // disconnect after DATA, on the other hand, is not safe to retry.
-            const details = toRecord(error);
-            if (
-              error instanceof MailProtocolError ||
-              details?.code === "EAUTH" ||
-              details?.code === "EENVELOPE" ||
-              (typeof details?.responseCode === "number" && details.responseCode >= 400)
-            )
-              throw error;
+            if (isDefinitiveSmtpError(error)) throw error;
             return null;
           } finally {
             try {
@@ -794,8 +820,10 @@ function openMailSocket(
     };
     const onError = (error: Error): void => finish(error);
     const onTimeout = (): void => {
-      const error = new Error("Connection timeout") as NodeJS.ErrnoException;
-      error.code = "ETIMEDOUT";
+      const error = Object.assign(new Error("Connection timeout"), {
+        timeoutType: "CONNECT_TIMEOUT",
+        code: "ETIMEDOUT",
+      });
       socket.destroy();
       finish(error);
     };
