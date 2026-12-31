@@ -177,6 +177,14 @@ const cases: RequestCase[] = [
     output: { id: "7" },
   },
   {
+    name: "stop_executions",
+    input: { status: ["running"] },
+    path: "executions/stop",
+    method: "POST",
+    body: { status: ["running"] },
+    response: { stopped: 1 },
+  },
+  {
     name: "retry_execution",
     input: { executionId: "7" },
     path: "executions/7/retry",
@@ -706,6 +714,14 @@ const cases: RequestCase[] = [
     response: { ...metadata, description: null },
   },
   {
+    name: "update_credential",
+    input: { credentialId: "c", credential: { isGlobal: true, isResolvable: false } },
+    path: "credentials/c",
+    method: "PATCH",
+    body: { isGlobal: true, isResolvable: false },
+    response: { ...metadata, isGlobal: true, isResolvable: false },
+  },
+  {
     name: "delete_credential",
     input: { credentialId: "c" },
     path: "credentials/c",
@@ -894,6 +910,21 @@ describe("n8n public API", () => {
 
   it.each(cases)("routes $name to $path with the public API contract", checkRequest);
 
+  it("replaces an unsafe numeric delete response ID with the requested decimal ID", async () => {
+    const fetch = vi.fn(
+      async () =>
+        new Response('{"id":9007199254740993,"status":"success"}', {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+    );
+    vi.stubGlobal("fetch", fetch);
+    expect(await run("delete_execution", { executionId: "9007199254740993" })).toEqual({
+      ok: true,
+      output: { id: "9007199254740993", status: "success" },
+    });
+  });
+
   it.each(["get_data_table", "list_data_table_columns"] as const)(
     "recovers %s for imported IDs only after a path format rejection",
     async (name) => {
@@ -1071,7 +1102,6 @@ describe("n8n public API", () => {
     ["update_credential", { credentialId: "c", credential: {} }],
     ["update_credential", { credentialId: "c", credential: { isPartialData: true } }],
     ["update_credential", { credentialId: "c", credential: { type: "new" } }],
-    ["update_credential", { credentialId: "c", credential: { isGlobal: true } }],
     ["create_project", { project: {} }],
     ["update_folder", { projectId: "p", folderId: "f", folder: {} }],
     ["delete_folder", { projectId: "p", folderId: "f", transferToFolderId: "  " }],

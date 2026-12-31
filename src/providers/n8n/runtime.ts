@@ -34,6 +34,7 @@ import { credentialMetadata, credentialPage, credentialTestResult } from "./cred
 
 const n8nDiscoverPath = "/discover";
 const n8nCredentialHelpUrl = "https://docs.n8n.io/api/authentication/";
+const n8nExecutionJsonMaxResponseBytes = 64 * 1024 * 1024;
 
 type N8nRequestMode = "validate" | "execute";
 type N8nHttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -249,13 +250,18 @@ export const n8nActionHandlers: ProviderActionHandlers<"n8n", N8nActionHandler> 
     });
   },
   async delete_execution(input, context) {
+    const requestedId = executionPath(input).slice("/executions/".length);
     const payload = await requestN8nJson({
       context,
-      path: executionPath(input),
+      path: "/executions/" + requestedId,
       method: "DELETE",
       mode: "execute",
     });
-    return withFallbackObject(payload, { id: executionPath(input).slice("/executions/".length) });
+    if (!isPlainObject(payload)) return { id: requestedId };
+    if (typeof payload.id === "number" && !Number.isSafeInteger(payload.id)) {
+      return { ...payload, id: requestedId };
+    }
+    return payload;
   },
   retry_execution(input, context) {
     return requestN8nJson({
@@ -687,9 +693,10 @@ export const n8nActionHandlers: ProviderActionHandlers<"n8n", N8nActionHandler> 
     return requestN8nJson({ context, path: folderPath(input), method: "PATCH", body: input.folder, mode: "execute" });
   },
   async delete_folder(input, context) {
+    const folderId = requiredInputString(input.folderId, "folderId");
     await requestN8nJson({
       context,
-      path: folderPath(input),
+      path: projectPath(input) + "/folders/" + encodePathSegment(folderId),
       method: "DELETE",
       mode: "execute",
       query: {
@@ -699,7 +706,7 @@ export const n8nActionHandlers: ProviderActionHandlers<"n8n", N8nActionHandler> 
             : requiredInputString(input.transferToFolderId, "transferToFolderId"),
       },
     });
-    return { id: input.folderId };
+    return { id: folderId };
   },
   list_users(input, context) {
     return requestN8nJson({
@@ -1033,11 +1040,15 @@ async function requestN8nJson(input: N8nRequestOptions): Promise<unknown> {
         const payload = await readProviderErrorBody(response, "n8n", signal);
         throw createN8nError(response, payload, input.mode);
       }
-      return readProviderJsonBody(response, { emptyBody: null, invalidJsonMessage: "n8n returned invalid JSON." });
+      return readProviderJsonBody(response, {
+        emptyBody: null,
+        invalidJsonMessage: "n8n returned invalid JSON.",
+        maxBytes: input.path.startsWith("/executions") ? n8nExecutionJsonMaxResponseBytes : undefined,
+      });
     });
   } catch (error) {
     // Validation errors and transport diagnostics can echo the submitted secret fields.
-    if (input.path.startsWith("/credentials") && error instanceof ProviderRequestError) {
+    if (input.path.startsWith("/credentials") && input.method !== undefined && error instanceof ProviderRequestError) {
       throw new ProviderRequestError(
         error.status,
         `n8n credential request failed (HTTP ${error.status}).`,

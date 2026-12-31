@@ -67,6 +67,7 @@ const executionStatusSchema = s.stringEnum("An n8n execution status.", [
   "crashed",
   "error",
   "new",
+  "queued",
   "running",
   "success",
   "unknown",
@@ -472,13 +473,17 @@ const credentialSchema = s.object(
     usageScope: s.stringEnum("Credential usage scope.", ["project", "instance"]),
     shared: s.array(
       "Projects sharing this credential.",
-      s.object("Shared project metadata.", {
-        id: idSchema,
-        name: s.string("Project name."),
-        role: s.string("Sharing role."),
-        createdAt: dateTimeSchema,
-        updatedAt: dateTimeSchema,
-      }),
+      s.object(
+        "Shared project metadata.",
+        {
+          id: idSchema,
+          name: s.string("Project name."),
+          role: s.string("Sharing role."),
+          createdAt: dateTimeSchema,
+          updatedAt: dateTimeSchema,
+        },
+        { optional: ["name", "role", "createdAt", "updatedAt"] },
+      ),
     ),
   },
   { required: ["id", "name", "type"] },
@@ -489,6 +494,8 @@ const credentialFields = {
   name: credentialNameSchema,
   type: credentialTypeSchema,
   description: credentialDescriptionSchema,
+  isGlobal: s.boolean("Whether the credential is available globally."),
+  isResolvable: s.boolean("Whether n8n may resolve this credential dynamically."),
   data: {
     ...s.looseObject("Write-only credential fields matching get_credential_schema. Never embed these in a workflow."),
     writeOnly: true,
@@ -844,16 +851,20 @@ const executionIdInputSchema = s.requiredObject("Input for an execution operatio
   executionId: executionIdSchema,
 });
 
-const stopExecutionsInputSchema = s.requiredObject("Filters for stopping multiple n8n executions.", {
-  status: s.array(
-    "Execution statuses to stop.",
-    s.stringEnum("An execution status.", ["queued", "running", "waiting"]),
-    { minItems: 1 },
-  ),
-  workflowId: s.string("Limit stopping to one workflow, or use `all` for every accessible workflow."),
-  startedAfter: dateTimeSchema,
-  startedBefore: dateTimeSchema,
-});
+const stopExecutionsInputSchema = s.object(
+  "Filters for stopping multiple n8n executions.",
+  {
+    status: s.array(
+      "Execution statuses to stop.",
+      s.stringEnum("An execution status.", ["queued", "running", "waiting"]),
+      { minItems: 1 },
+    ),
+    workflowId: s.string("Limit stopping to one workflow, or use `all` for every accessible workflow."),
+    startedAfter: dateTimeSchema,
+    startedBefore: dateTimeSchema,
+  },
+  { required: ["status"], optional: ["workflowId", "startedAfter", "startedBefore"] },
+);
 
 const retryExecutionInputSchema = s.object(
   "Input for retrying one n8n execution.",
