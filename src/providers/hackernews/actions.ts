@@ -164,7 +164,7 @@ export const hackernewsActions: ActionDefinition[] = [
         }),
       },
       {
-        required: ["item_id", "max_depth", "max_children", "truncate_text"],
+        required: ["item_id"],
         description: "Nested item lookup input.",
       },
     ),
@@ -301,7 +301,7 @@ function searchInput(requireQuery: boolean): JsonSchema {
   }
 
   return s.object(properties, {
-    required: requireQuery ? ["query", "page", "size"] : ["page", "size"],
+    required: requireQuery ? ["query"] : [],
     description: "Algolia search input.",
   });
 }
