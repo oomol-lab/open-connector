@@ -86,7 +86,7 @@ export const crossrefActionHandlers: ProviderActionHandlers<"crossref", Crossref
         "query.bibliographic": readRequiredString(input.reference, "reference"),
         "sort": "score",
         "order": "desc",
-        "rows": readOptionalIntegerParam(input.rows),
+        "rows": readOptionalIntegerParam(input.rows) ?? "5",
         "mailto": readOptionalString(input.mailto),
       }),
       fetcher,
@@ -95,7 +95,7 @@ export const crossrefActionHandlers: ProviderActionHandlers<"crossref", Crossref
     return normalizeWorksList(payload);
   },
   async list_changed_works(input, fetcher, apiKey) {
-    const changeSource = readChangeSource(input.changeSource);
+    const changeSource = readChangeSource(input.changeSource ?? "indexed");
     const changeFilter = changeFilterBySource[changeSource];
     const fromDate = readCrossrefTimestamp(input.fromDate, "fromDate");
     const untilDate = readCrossrefTimestamp(input.untilDate, "untilDate");
@@ -112,8 +112,9 @@ export const crossrefActionHandlers: ProviderActionHandlers<"crossref", Crossref
       "/works",
       compactObject({
         filter: filters.join(","),
-        rows: readOptionalIntegerParam(input.rows),
-        cursor: readOptionalString(input.cursor),
+        rows: readOptionalIntegerParam(input.rows) ?? "100",
+        // Next cursors are signed, so without a signing key an implicit "*" would fail the whole request.
+        cursor: readOptionalString(input.cursor) ?? (cursorSigningSecret() ? "*" : undefined),
         mailto: readOptionalString(input.mailto),
       }),
     );
@@ -175,7 +176,7 @@ export const crossrefActionHandlers: ProviderActionHandlers<"crossref", Crossref
   },
   async export_work_citation(input, fetcher, apiKey) {
     const doi = normalizeDoi(readRequiredString(input.doi, "doi"));
-    const format = readCitationFormat(input.format);
+    const format = readCitationFormat(input.format ?? "bibtex");
     if (format !== "formatted" && (input.style !== undefined || input.locale !== undefined)) {
       throw new ProviderRequestError(400, "style and locale are only supported when format is formatted");
     }
@@ -370,8 +371,12 @@ function decodeCursor(value: string, expectedContext: string) {
   }
 }
 
+function cursorSigningSecret() {
+  return process.env.OOMOL_CONNECT_ENCRYPTION_KEY?.trim();
+}
+
 function signCursorPayload(payload: string) {
-  const secret = process.env.OOMOL_CONNECT_ENCRYPTION_KEY?.trim();
+  const secret = cursorSigningSecret();
   if (!secret) {
     throw new ProviderRequestError(500, "Crossref cursor signing is not configured");
   }
