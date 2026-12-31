@@ -2,6 +2,7 @@ import type { GuardedFetchDnsLookup } from "../../core/guarded-fetch.ts";
 import type { MailCredential } from "./protocol.ts";
 import type { LookupFunction, TcpNetConnectOpts } from "node:net";
 
+import { Buffer } from "node:buffer";
 import { Socket } from "node:net";
 import { describe, expect, it, vi } from "vitest";
 import { withProviderNetworkPolicy } from "../../core/provider-network-policy.ts";
@@ -166,6 +167,31 @@ describe("mail host pinning", () => {
     expect(connectOptions).toMatchObject({ host: "smtp.example.com", port: 465, autoSelectFamily: true });
     await expect(readLookupAddresses(connectOptions.lookup!)).resolves.toEqual([publicIpv4, secondPublicIpv4]);
     connection.destroy();
+  });
+
+  it("surfaces a reset while opening the guarded SMTP socket before any submission", async () => {
+    const source = Buffer.from("To: recipient@example.org\r\n\r\nDraft");
+    const connectSocket = vi.fn(() => {
+      const socket = new Socket();
+      queueMicrotask(() => socket.destroy(Object.assign(new Error("reset on connect"), { code: "ECONNRESET" })));
+      return socket;
+    });
+    const protocol = createMailProtocol(guardedConfig, {
+      lookup: lookup(publicIpv4),
+      connectSocket,
+      createImapClient: () => ({
+        connect: async () => {},
+        logout: async () => {},
+        list: async () => [{ path: "Drafts", flags: new Set(["\\Drafts"]) }],
+        mailboxOpen: async () => ({ uidValidity: 42n }),
+        fetchOne: async () => ({ uid: 7, flags: new Set(["\\Draft"]), source, size: source.length }),
+      }),
+    });
+    await expect(protocol.sendDraft(credential, { uid: 7, saveToSent: false })).rejects.toMatchObject({
+      kind: "network",
+      message: "reset on connect",
+    });
+    expect(connectSocket).toHaveBeenCalledOnce();
   });
 
   it("leaves providers without the policy untouched", async () => {

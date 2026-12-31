@@ -174,6 +174,7 @@ describe("draft submission", () => {
     { code: "ESOCKET", originalCode: "ERR_TLS_CERT_ALTNAME_INVALID", command: "CONN", status: 502 },
     { code: "ETIMEDOUT", timeoutType: "GREETING_TIMEOUT", status: 504 },
     { code: "ETIMEDOUT", timeoutType: "CONNECT_TIMEOUT", status: 504 },
+    { code: "ETIMEDOUT", timeoutType: "UPGRADE_TIMEOUT", command: "CONN", status: 504 },
     { code: "ECONNECTION", command: "EHLO", status: 502 },
   ])("surfaces a pre-submission $code failure and retains the draft", async ({ status, ...details }) => {
     const { client, smtp, run } = fixture();

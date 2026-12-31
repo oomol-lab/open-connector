@@ -289,7 +289,12 @@ function isDefinitiveSmtpError(error: unknown): boolean {
   const details = toRecord(error);
   if (!details) return false;
   if (typeof details.responseCode === "number" && details.responseCode >= 400) return true;
-  if (details.timeoutType === "GREETING_TIMEOUT" || details.timeoutType === "CONNECT_TIMEOUT") return true;
+  if (
+    details.timeoutType === "CONNECT_TIMEOUT" ||
+    details.timeoutType === "GREETING_TIMEOUT" ||
+    details.timeoutType === "UPGRADE_TIMEOUT"
+  )
+    return true;
   // Nodemailer also labels lost final DATA replies as CONN. Only definite
   // setup failures, not every socket error or idle timeout, are safe to surface.
   const command = readString(details.command);
@@ -700,7 +705,9 @@ async function createSmtpTransport(
     servername: target.servername,
     port,
     getSocket:
-      target.lookup || isCloudflareWorkerRuntime() ? createSmtpSocketFactory(target, port, secure, deps) : undefined,
+      target.lookup || isCloudflareWorkerRuntime()
+        ? createSmtpSocketFactory(target, port, secure, deps, config)
+        : undefined,
     // Use implicit TLS on 465 or a provider's explicit TLS port (e.g. 994).
     // Other ports start in cleartext and upgrade, so STARTTLS is demanded rather than
     // taken opportunistically: nodemailer then aborts instead of sending the
@@ -773,6 +780,7 @@ function createSmtpSocketFactory(
   port: number,
   secure: boolean,
   deps: MailProtocolDependencies,
+  config: MailProtocolConfig,
 ) {
   // Nodemailer's own resolver also replaces the host with an IP. For
   // provider-owned hosts let workerd open TLS by name. For pinned hosts
@@ -784,7 +792,8 @@ function createSmtpSocketFactory(
   ): void => {
     void openMailSocket(target, port, secured, deps).then(
       (connection) => callback(null, { connection, secured }),
-      (error: Error) => callback(error),
+      // No data can have been submitted before the socket was handed to Nodemailer.
+      (error: unknown) => callback(mapLibraryError(error, config)),
     );
   };
 }
