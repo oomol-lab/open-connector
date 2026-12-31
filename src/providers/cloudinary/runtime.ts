@@ -5,6 +5,7 @@ import type { ProviderRuntimeHandler } from "../provider-executors.ts";
 import { optionalInteger, optionalRecord, optionalString, requiredRecord, requiredString } from "../../core/cast.ts";
 import { assertPublicHttpUrl } from "../../core/request.ts";
 import {
+  basicAuthorizationHeader,
   providerInputError,
   ProviderRequestError,
   providerUserAgent,
@@ -49,26 +50,23 @@ export async function validateCloudinaryCredential(
   fetcher: typeof fetch,
   signal?: AbortSignal,
 ): Promise<CredentialValidationResult> {
-  const credential = resolveCloudinaryCredential(values);
-  const url = new URL("resources/image/upload", buildCloudinaryBaseUrl(credential.cloudName));
-  url.searchParams.set("max_results", "1");
-  await requestCloudinaryJson(
-    url,
-    {
-      method: "GET",
-      headers: cloudinaryHeaders(credential),
-      signal,
-    },
+  const context: CloudinaryContext = {
+    apiKey: requiredString(values.apiKey, "apiKey", providerInputError),
+    apiSecret: requiredString(values.apiSecret, "apiSecret", providerInputError),
+    cloudName: requiredString(values.cloudName, "cloudName", providerInputError),
     fetcher,
-    "validate",
-  );
+    signal,
+  };
+  const url = new URL("resources/image/upload", buildCloudinaryBaseUrl(context.cloudName));
+  url.searchParams.set("max_results", "1");
+  await requestCloudinaryJson(context, url, { method: "GET" }, "validate");
   return {
     profile: {
-      accountId: `cloudinary:${credential.cloudName}`,
-      displayName: `Cloudinary ${credential.cloudName}`,
+      accountId: `cloudinary:${context.cloudName}`,
+      displayName: `Cloudinary ${context.cloudName}`,
     },
     metadata: {
-      cloudName: credential.cloudName,
+      cloudName: context.cloudName,
       apiBaseUrl: cloudinaryApiBaseUrl,
       validationEndpoint: "/resources/image/upload",
     },
@@ -81,17 +79,7 @@ async function uploadAsset(input: Record<string, unknown>, context: CloudinaryCo
   const formData = new FormData();
   formData.set("file", readCloudinaryUploadSource(input));
   appendCloudinaryCommonUploadFields(formData, input);
-  const payload = await requestCloudinaryJson(
-    url,
-    {
-      method: "POST",
-      headers: cloudinaryHeaders(context),
-      body: formData,
-      signal: context.signal,
-    },
-    context.fetcher,
-    "execute",
-  );
+  const payload = await requestCloudinaryJson(context, url, { method: "POST", body: formData });
   return {
     asset: normalizeCloudinaryAsset(payload),
   };
@@ -108,17 +96,7 @@ async function updateAsset(input: Record<string, unknown>, context: CloudinaryCo
   appendOptionalFormField(formData, "display_name", optionalString(input.displayName));
   appendOptionalFormField(formData, "asset_folder", optionalString(input.assetFolder));
   appendOptionalStringList(formData, "tags", input.tags);
-  const payload = await requestCloudinaryJson(
-    url,
-    {
-      method: "POST",
-      headers: cloudinaryHeaders(context),
-      body: formData,
-      signal: context.signal,
-    },
-    context.fetcher,
-    "execute",
-  );
+  const payload = await requestCloudinaryJson(context, url, { method: "POST", body: formData });
   return {
     asset: normalizeCloudinaryAsset(payload),
   };
@@ -130,17 +108,7 @@ async function renameAsset(input: Record<string, unknown>, context: CloudinaryCo
   const formData = new FormData();
   formData.set("from_public_id", requiredString(input.fromPublicId, "fromPublicId", providerInputError));
   formData.set("to_public_id", requiredString(input.toPublicId, "toPublicId", providerInputError));
-  const payload = await requestCloudinaryJson(
-    url,
-    {
-      method: "POST",
-      headers: cloudinaryHeaders(context),
-      body: formData,
-      signal: context.signal,
-    },
-    context.fetcher,
-    "execute",
-  );
+  const payload = await requestCloudinaryJson(context, url, { method: "POST", body: formData });
   return {
     asset: normalizeCloudinaryAsset(payload),
   };
@@ -155,16 +123,7 @@ async function listAssets(input: Record<string, unknown>, context: CloudinaryCon
   appendOptionalQuery(url, "direction", optionalString(input.direction));
   appendOptionalBooleanQuery(url, "tags", input.includeTags);
   appendOptionalBooleanQuery(url, "context", input.includeContext);
-  const payload = await requestCloudinaryJson(
-    url,
-    {
-      method: "GET",
-      headers: cloudinaryHeaders(context),
-      signal: context.signal,
-    },
-    context.fetcher,
-    "execute",
-  );
+  const payload = await requestCloudinaryJson(context, url, { method: "GET" });
   const record = readCloudinaryRecord(payload, "Cloudinary list assets response");
   const resources = Array.isArray(record.resources) ? record.resources : undefined;
   if (!resources) {
@@ -179,30 +138,29 @@ async function listAssets(input: Record<string, unknown>, context: CloudinaryCon
 async function getAsset(input: Record<string, unknown>, context: CloudinaryContext): Promise<unknown> {
   const assetId = requiredString(input.assetId, "assetId", providerInputError);
   const url = new URL(`resources/${encodeURIComponent(assetId)}`, buildCloudinaryBaseUrl(context.cloudName));
-  const payload = await requestCloudinaryJson(
-    url,
-    {
-      method: "GET",
-      headers: cloudinaryHeaders(context),
-      signal: context.signal,
-    },
-    context.fetcher,
-    "execute",
-  );
+  const payload = await requestCloudinaryJson(context, url, { method: "GET" });
   return {
     asset: normalizeCloudinaryAsset(payload),
   };
 }
 
 async function requestCloudinaryJson(
+  context: CloudinaryContext,
   url: URL,
   init: RequestInit,
-  fetcher: typeof fetch,
-  phase: CloudinaryRequestPhase,
+  phase: CloudinaryRequestPhase = "execute",
 ): Promise<unknown> {
   let response: Response;
   try {
-    response = await fetcher(url, init);
+    response = await context.fetcher(url, {
+      ...init,
+      headers: {
+        "accept": "application/json",
+        "authorization": basicAuthorizationHeader(`${context.apiKey}:${context.apiSecret}`),
+        "user-agent": providerUserAgent,
+      },
+      signal: context.signal,
+    });
   } catch (error) {
     throw new ProviderRequestError(
       502,
@@ -216,28 +174,8 @@ async function requestCloudinaryJson(
   return payload;
 }
 
-function resolveCloudinaryCredential(values: Record<string, string>): {
-  apiKey: string;
-  apiSecret: string;
-  cloudName: string;
-} {
-  return {
-    apiKey: requiredString(values.apiKey, "apiKey", providerInputError),
-    apiSecret: requiredString(values.apiSecret, "apiSecret", providerInputError),
-    cloudName: requiredString(values.cloudName, "cloudName", providerInputError),
-  };
-}
-
 function buildCloudinaryBaseUrl(cloudName: string): string {
   return `${cloudinaryApiBaseUrl}/${encodeURIComponent(cloudName)}/`;
-}
-
-function cloudinaryHeaders(input: Pick<CloudinaryContext, "apiKey" | "apiSecret">): Record<string, string> {
-  return {
-    "accept": "application/json",
-    "authorization": `Basic ${Buffer.from(`${input.apiKey}:${input.apiSecret}`).toString("base64")}`,
-    "user-agent": providerUserAgent,
-  };
 }
 
 async function readCloudinaryPayload(response: Response): Promise<unknown> {

@@ -10,7 +10,6 @@ import {
 } from "../../core/cast.ts";
 import { assertPublicHttpUrl } from "../../core/request.ts";
 import {
-  providerFetch,
   ProviderRequestError,
   providerUserAgent,
   providerInputError,
@@ -30,8 +29,7 @@ type ClickupRequestMode = "validate" | "execute";
 
 type ClickupRequestOptions = {
   path: string;
-  authorizationHeader: string;
-  fetcher: typeof fetch;
+  context: ClickupActionContext;
   signal?: AbortSignal;
   mode: ClickupRequestMode;
   apiBaseUrl?: string;
@@ -57,31 +55,11 @@ export async function validateClickupCredential(
   profile: { accountId: string; displayName: string };
   metadata: Record<string, unknown>;
 }> {
-  const profile = await fetchClickupCurrentAccount(accessToken, authType, fetcher, "validate", signal);
-
-  return {
-    profile: {
-      accountId: profile.accountId,
-      displayName: profile.displayName,
-    },
-    metadata: profile.metadata,
-  };
-}
-
-async function fetchClickupCurrentAccount(
-  accessToken: string,
-  authType: "api_key" | "oauth2",
-  fetcher: typeof fetch = providerFetch,
-  mode: ClickupRequestMode = "execute",
-  signal?: AbortSignal,
-): Promise<{ accountId: string; displayName: string; metadata: Record<string, unknown> }> {
-  const authorizationHeader = buildClickupAuthorizationHeader(accessToken, authType);
   const userPayload = await requestClickupJson({
     path: "/user",
-    authorizationHeader,
-    fetcher,
+    context: { accessToken, authType, fetcher },
     signal,
-    mode,
+    mode: "validate",
   });
 
   const user = readObjectField(userPayload, "user");
@@ -90,8 +68,10 @@ async function fetchClickupCurrentAccount(
   const email = optionalString(user.email);
 
   return {
-    accountId: userId ? `clickup:user:${userId}` : "clickup",
-    displayName: username || email || (authType === "oauth2" ? "ClickUp OAuth" : "ClickUp Personal Token"),
+    profile: {
+      accountId: userId ? `clickup:user:${userId}` : "clickup",
+      displayName: username || email || (authType === "oauth2" ? "ClickUp OAuth" : "ClickUp Personal Token"),
+    },
     metadata: compactObject({
       apiBaseUrl: clickupApiV2BaseUrl,
       validationUserEndpoint: "/user",
@@ -106,8 +86,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
   async get_current_user(_input, context) {
     const payload = await requestClickupJson({
       path: "/user",
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
     });
     return {
@@ -117,8 +96,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
   async list_workspaces(_input, context) {
     const payload = await requestClickupJson({
       path: "/team",
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
     });
     return {
@@ -129,8 +107,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
     const workspaceId = requireString(input.workspaceId, "workspaceId");
     const payload = await requestClickupJson({
       path: "/team",
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
     });
     const workspaces = readArrayField(payload, "teams");
@@ -155,8 +132,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
     const userId = requireIdString(input.userId, "userId");
     const payload = await requestClickupJson({
       path: `/team/${encodeURIComponent(workspaceId)}/user/${encodeURIComponent(userId)}`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       query: compactQuery({
         include_shared: optionalBoolean(input.includeShared),
@@ -170,8 +146,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
   async list_spaces(input, context) {
     const payload = await requestClickupJson({
       path: `/team/${encodeURIComponent(requireString(input.workspaceId, "workspaceId"))}/space`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       query: compactQuery({
         archived: optionalBoolean(input.archived),
@@ -184,8 +159,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
   async get_space(input, context) {
     const payload = await requestClickupJson({
       path: `/space/${encodeURIComponent(requireString(input.spaceId, "spaceId"))}`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       notFoundAsInvalidInput: true,
     });
@@ -196,8 +170,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
   async create_space(input, context) {
     const payload = await requestClickupJson({
       path: `/team/${encodeURIComponent(requireString(input.workspaceId, "workspaceId"))}/space`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       method: "POST",
       body: buildSpaceBody(input),
@@ -209,8 +182,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
   async update_space(input, context) {
     const payload = await requestClickupJson({
       path: `/space/${encodeURIComponent(requireString(input.spaceId, "spaceId"))}`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       method: "PUT",
       body: await buildHydratedUpdateSpaceBody(input, context),
@@ -223,8 +195,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
   async delete_space(input, context) {
     await requestClickupJson({
       path: `/space/${encodeURIComponent(requireString(input.spaceId, "spaceId"))}`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       method: "DELETE",
       notFoundAsInvalidInput: true,
@@ -236,8 +207,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
   async list_folders(input, context) {
     const payload = await requestClickupJson({
       path: `/space/${encodeURIComponent(requireString(input.spaceId, "spaceId"))}/folder`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       query: compactQuery({
         archived: optionalBoolean(input.archived),
@@ -250,8 +220,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
   async get_folder(input, context) {
     const payload = await requestClickupJson({
       path: `/folder/${encodeURIComponent(requireString(input.folderId, "folderId"))}`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       notFoundAsInvalidInput: true,
     });
@@ -262,8 +231,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
   async create_folder(input, context) {
     const payload = await requestClickupJson({
       path: `/space/${encodeURIComponent(requireString(input.spaceId, "spaceId"))}/folder`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       method: "POST",
       body: buildFolderBody(input),
@@ -275,8 +243,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
   async update_folder(input, context) {
     const payload = await requestClickupJson({
       path: `/folder/${encodeURIComponent(requireString(input.folderId, "folderId"))}`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       method: "PUT",
       body: buildFolderBody(input),
@@ -289,8 +256,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
   async delete_folder(input, context) {
     await requestClickupJson({
       path: `/folder/${encodeURIComponent(requireString(input.folderId, "folderId"))}`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       method: "DELETE",
       notFoundAsInvalidInput: true,
@@ -302,8 +268,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
   async list_lists(input, context) {
     const payload = await requestClickupJson({
       path: `/folder/${encodeURIComponent(requireString(input.folderId, "folderId"))}/list`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       query: compactQuery({
         archived: optionalBoolean(input.archived),
@@ -316,8 +281,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
   async list_folderless_lists(input, context) {
     const payload = await requestClickupJson({
       path: `/space/${encodeURIComponent(requireString(input.spaceId, "spaceId"))}/list`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       query: compactQuery({
         archived: optionalBoolean(input.archived),
@@ -330,8 +294,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
   async get_list(input, context) {
     const payload = await requestClickupJson({
       path: `/list/${encodeURIComponent(requireString(input.listId, "listId"))}`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       notFoundAsInvalidInput: true,
     });
@@ -342,8 +305,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
   async get_workspace_custom_fields(input, context) {
     const payload = await requestClickupJson({
       path: `/team/${encodeURIComponent(requireString(input.workspaceId, "workspaceId"))}/field`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       notFoundAsInvalidInput: true,
     });
@@ -354,8 +316,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
   async get_space_custom_fields(input, context) {
     const payload = await requestClickupJson({
       path: `/space/${encodeURIComponent(requireString(input.spaceId, "spaceId"))}/field`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       notFoundAsInvalidInput: true,
     });
@@ -366,8 +327,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
   async get_folder_custom_fields(input, context) {
     const payload = await requestClickupJson({
       path: `/folder/${encodeURIComponent(requireString(input.folderId, "folderId"))}/field`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       notFoundAsInvalidInput: true,
     });
@@ -378,8 +338,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
   async get_list_custom_fields(input, context) {
     const payload = await requestClickupJson({
       path: `/list/${encodeURIComponent(requireString(input.listId, "listId"))}/field`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       notFoundAsInvalidInput: true,
     });
@@ -390,8 +349,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
   async set_custom_field_value(input, context) {
     await requestClickupJson({
       path: `/task/${encodeURIComponent(requireString(input.taskId, "taskId"))}/field/${encodeURIComponent(requireString(input.fieldId, "fieldId"))}`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       method: "POST",
       body: buildSetCustomFieldValueBody(input),
@@ -404,8 +362,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
   async remove_custom_field_value(input, context) {
     await requestClickupJson({
       path: `/task/${encodeURIComponent(requireString(input.taskId, "taskId"))}/field/${encodeURIComponent(requireString(input.fieldId, "fieldId"))}`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       method: "DELETE",
       notFoundAsInvalidInput: true,
@@ -417,8 +374,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
   async create_checklist(input, context) {
     const payload = await requestClickupJson({
       path: `/task/${encodeURIComponent(requireString(input.taskId, "taskId"))}/checklist`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       method: "POST",
       body: buildCreateChecklistBody(input),
@@ -431,8 +387,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
   async update_checklist(input, context) {
     await requestClickupJson({
       path: `/checklist/${encodeURIComponent(requireString(input.checklistId, "checklistId"))}`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       method: "PUT",
       body: buildUpdateChecklistBody(input),
@@ -445,8 +400,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
   async delete_checklist(input, context) {
     await requestClickupJson({
       path: `/checklist/${encodeURIComponent(requireString(input.checklistId, "checklistId"))}`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       method: "DELETE",
       notFoundAsInvalidInput: true,
@@ -458,8 +412,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
   async create_checklist_item(input, context) {
     const payload = await requestClickupJson({
       path: `/checklist/${encodeURIComponent(requireString(input.checklistId, "checklistId"))}/checklist_item`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       method: "POST",
       body: buildCreateChecklistItemBody(input),
@@ -474,8 +427,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
     const checklistItemId = requireString(input.checklistItemId, "checklistItemId");
     const payload = await requestClickupJson({
       path: `/checklist/${encodeURIComponent(checklistId)}/checklist_item/${encodeURIComponent(checklistItemId)}`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       method: "PUT",
       body: buildUpdateChecklistItemBody(input),
@@ -490,8 +442,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
     const checklistItemId = requireString(input.checklistItemId, "checklistItemId");
     await requestClickupJson({
       path: `/checklist/${encodeURIComponent(checklistId)}/checklist_item/${encodeURIComponent(checklistItemId)}`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       method: "DELETE",
       notFoundAsInvalidInput: true,
@@ -503,8 +454,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
   async get_space_tags(input, context) {
     const payload = await requestClickupJson({
       path: `/space/${encodeURIComponent(requireString(input.spaceId, "spaceId"))}/tag`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       notFoundAsInvalidInput: true,
     });
@@ -515,8 +465,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
   async add_tag_to_task(input, context) {
     await requestClickupJson({
       path: `/task/${encodeURIComponent(requireString(input.taskId, "taskId"))}/tag/${encodeURIComponent(requireString(input.tagName, "tagName"))}`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       method: "POST",
       notFoundAsInvalidInput: true,
@@ -528,8 +477,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
   async remove_tag_from_task(input, context) {
     await requestClickupJson({
       path: `/task/${encodeURIComponent(requireString(input.taskId, "taskId"))}/tag/${encodeURIComponent(requireString(input.tagName, "tagName"))}`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       method: "DELETE",
       notFoundAsInvalidInput: true,
@@ -541,8 +489,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
   async add_dependency(input, context) {
     await requestClickupJson({
       path: `/task/${encodeURIComponent(requireString(input.taskId, "taskId"))}/dependency`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       method: "POST",
       body: buildDependencyBody(input),
@@ -555,8 +502,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
   async delete_dependency(input, context) {
     await requestClickupJson({
       path: `/task/${encodeURIComponent(requireString(input.taskId, "taskId"))}/dependency`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       method: "DELETE",
       query: buildDependencyQuery(input),
@@ -571,8 +517,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
     const linksToTaskId = requireString(input.linksToTaskId, "linksToTaskId");
     const payload = await requestClickupJson({
       path: `/task/${encodeURIComponent(taskId)}/link/${encodeURIComponent(linksToTaskId)}`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       method: "POST",
       notFoundAsInvalidInput: true,
@@ -586,8 +531,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
     const linksToTaskId = requireString(input.linksToTaskId, "linksToTaskId");
     const payload = await requestClickupJson({
       path: `/task/${encodeURIComponent(taskId)}/link/${encodeURIComponent(linksToTaskId)}`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       method: "DELETE",
       notFoundAsInvalidInput: true,
@@ -599,8 +543,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
   async get_custom_task_types(input, context) {
     const payload = await requestClickupJson({
       path: `/team/${encodeURIComponent(requireString(input.workspaceId, "workspaceId"))}/custom_item`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       notFoundAsInvalidInput: true,
     });
@@ -611,8 +554,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
   async get_view(input, context) {
     const payload = await requestClickupJson({
       path: `/view/${encodeURIComponent(requireString(input.viewId, "viewId"))}`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       notFoundAsInvalidInput: true,
     });
@@ -623,8 +565,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
   async get_view_tasks(input, context) {
     const payload = await requestClickupJson({
       path: `/view/${encodeURIComponent(requireString(input.viewId, "viewId"))}/task`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       query: compactQuery({
         page: optionalInteger(input.page),
@@ -639,8 +580,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
   async get_space_views(input, context) {
     const payload = await requestClickupJson({
       path: `/space/${encodeURIComponent(requireString(input.spaceId, "spaceId"))}/view`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       notFoundAsInvalidInput: true,
     });
@@ -651,8 +591,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
   async get_folder_views(input, context) {
     const payload = await requestClickupJson({
       path: `/folder/${encodeURIComponent(requireString(input.folderId, "folderId"))}/view`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       notFoundAsInvalidInput: true,
     });
@@ -663,8 +602,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
   async get_list_views(input, context) {
     const payload = await requestClickupJson({
       path: `/list/${encodeURIComponent(requireString(input.listId, "listId"))}/view`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       notFoundAsInvalidInput: true,
     });
@@ -675,8 +613,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
   async get_workspace_everything_level_views(input, context) {
     const payload = await requestClickupJson({
       path: `/team/${encodeURIComponent(requireString(input.workspaceId, "workspaceId"))}/view`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       notFoundAsInvalidInput: true,
     });
@@ -687,8 +624,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
   async add_task_to_list(input, context) {
     await requestClickupJson({
       path: `/list/${encodeURIComponent(requireString(input.listId, "listId"))}/task/${encodeURIComponent(requireString(input.taskId, "taskId"))}`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       method: "POST",
       notFoundAsInvalidInput: true,
@@ -700,8 +636,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
   async remove_task_from_list(input, context) {
     await requestClickupJson({
       path: `/list/${encodeURIComponent(requireString(input.listId, "listId"))}/task/${encodeURIComponent(requireString(input.taskId, "taskId"))}`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       method: "DELETE",
       notFoundAsInvalidInput: true,
@@ -717,8 +652,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
     const payload = await requestClickupJson({
       apiBaseUrl: clickupApiV3BaseUrl,
       path: `/workspaces/${encodeURIComponent(workspaceId)}/tasks/${encodeURIComponent(taskId)}/home_list/${encodeURIComponent(listId)}`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       method: "PUT",
       body: buildMoveTaskToHomeListBody(input),
@@ -740,8 +674,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
 
     const payload = await requestClickupJson({
       path: `/task/${encodeURIComponent(requireString(input.taskId, "taskId"))}/attachment`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       method: "POST",
       body: formData,
@@ -754,8 +687,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
   async create_list(input, context) {
     const payload = await requestClickupJson({
       path: `/folder/${encodeURIComponent(requireString(input.folderId, "folderId"))}/list`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       method: "POST",
       body: buildCreateListBody(input),
@@ -767,8 +699,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
   async create_folderless_list(input, context) {
     const payload = await requestClickupJson({
       path: `/space/${encodeURIComponent(requireString(input.spaceId, "spaceId"))}/list`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       method: "POST",
       body: buildCreateListBody(input),
@@ -780,8 +711,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
   async update_list(input, context) {
     const payload = await requestClickupJson({
       path: `/list/${encodeURIComponent(requireString(input.listId, "listId"))}`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       method: "PUT",
       body: await buildHydratedUpdateListBody(input, context),
@@ -794,8 +724,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
   async delete_list(input, context) {
     await requestClickupJson({
       path: `/list/${encodeURIComponent(requireString(input.listId, "listId"))}`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       method: "DELETE",
       notFoundAsInvalidInput: true,
@@ -807,8 +736,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
   async get_task_templates(input, context) {
     const payload = await requestClickupJson({
       path: `/team/${encodeURIComponent(requireString(input.workspaceId, "workspaceId"))}/taskTemplate`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       query: compactQuery({
         page: optionalInteger(input.page),
@@ -822,8 +750,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
   async create_task_from_template(input, context) {
     const payload = await requestClickupJson({
       path: `/list/${encodeURIComponent(requireString(input.listId, "listId"))}/taskTemplate/${encodeURIComponent(requireString(input.templateId, "templateId"))}`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       method: "POST",
       body: compactObject({
@@ -839,8 +766,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
   async create_list_from_template(input, context) {
     const payload = await requestClickupJson({
       path: `/folder/${encodeURIComponent(requireString(input.folderId, "folderId"))}/list_template/${encodeURIComponent(requireString(input.templateId, "templateId"))}`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       method: "POST",
       body: buildCreateListFromTemplateBody(input),
@@ -853,8 +779,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
   async get_list_members(input, context) {
     const payload = await requestClickupJson({
       path: `/list/${encodeURIComponent(requireString(input.listId, "listId"))}/member`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       notFoundAsInvalidInput: true,
     });
@@ -865,8 +790,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
   async list_list_tasks(input, context) {
     const payload = await requestClickupJson({
       path: `/list/${encodeURIComponent(requireString(input.listId, "listId"))}/task`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       query: buildListTaskQuery(input),
     });
@@ -878,8 +802,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
   async list_workspace_tasks(input, context) {
     const payload = await requestClickupJson({
       path: `/team/${encodeURIComponent(requireString(input.workspaceId, "workspaceId"))}/task`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       query: buildWorkspaceTaskQuery(input),
     });
@@ -891,8 +814,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
   async get_task(input, context) {
     const payload = await requestClickupJson({
       path: `/task/${encodeURIComponent(requireString(input.taskId, "taskId"))}`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       query: compactQuery({
         include_subtasks: optionalBoolean(input.includeSubtasks),
@@ -907,8 +829,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
   async get_task_members(input, context) {
     const payload = await requestClickupJson({
       path: `/task/${encodeURIComponent(requireString(input.taskId, "taskId"))}/member`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       notFoundAsInvalidInput: true,
     });
@@ -919,8 +840,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
   async delete_task(input, context) {
     await requestClickupJson({
       path: `/task/${encodeURIComponent(requireString(input.taskId, "taskId"))}`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       method: "DELETE",
       notFoundAsInvalidInput: true,
@@ -932,8 +852,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
   async get_task_comments(input, context) {
     const payload = await requestClickupJson({
       path: `/task/${encodeURIComponent(requireString(input.taskId, "taskId"))}/comment`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       query: buildTaskCommentsQuery(input),
       notFoundAsInvalidInput: true,
@@ -945,8 +864,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
   async create_task_comment(input, context) {
     const payload = await requestClickupJson({
       path: `/task/${encodeURIComponent(requireString(input.taskId, "taskId"))}/comment`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       method: "POST",
       body: buildCreateCommentBody(input),
@@ -959,8 +877,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
   async create_threaded_comment(input, context) {
     const payload = await requestClickupJson({
       path: `/comment/${encodeURIComponent(requireIdString(input.commentId, "commentId"))}/reply`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       method: "POST",
       body: buildCreateCommentBody(input),
@@ -973,8 +890,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
   async get_threaded_comments(input, context) {
     const payload = await requestClickupJson({
       path: `/comment/${encodeURIComponent(requireIdString(input.commentId, "commentId"))}/reply`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       notFoundAsInvalidInput: true,
     });
@@ -985,8 +901,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
   async update_comment(input, context) {
     const payload = await requestClickupJson({
       path: `/comment/${encodeURIComponent(requireIdString(input.commentId, "commentId"))}`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       method: "PUT",
       body: buildUpdateCommentBody(input),
@@ -999,8 +914,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
   async delete_comment(input, context) {
     await requestClickupJson({
       path: `/comment/${encodeURIComponent(requireIdString(input.commentId, "commentId"))}`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       method: "DELETE",
       notFoundAsInvalidInput: true,
@@ -1013,8 +927,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
     const listId = requireString(input.listId, "listId");
     const payload = await requestClickupJson({
       path: `/list/${encodeURIComponent(listId)}/task`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       method: "POST",
       body: buildCreateTaskBody(input),
@@ -1027,8 +940,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
     const taskId = requireString(input.taskId, "taskId");
     const payload = await requestClickupJson({
       path: `/task/${encodeURIComponent(taskId)}`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       method: "PUT",
       body: buildUpdateTaskBody(input),
@@ -1040,7 +952,7 @@ export const clickupActionHandlers: ProviderActionHandlers<"clickup", ClickupAct
   },
 };
 
-function buildClickupAuthorizationHeader(accessToken: string, authType: "api_key" | "oauth2") {
+function buildClickupAuthorizationHeader({ accessToken, authType }: ClickupActionContext) {
   return authType === "oauth2" ? `Bearer ${accessToken}` : accessToken;
 }
 
@@ -1067,11 +979,11 @@ async function requestClickupJson(input: ClickupRequestOptions) {
     } else if (input.body) {
       requestBody = JSON.stringify(input.body);
     }
-    response = await input.fetcher(url, {
+    response = await input.context.fetcher(url, {
       method: input.method ?? "GET",
       headers: new Headers({
         "accept": "application/json",
-        "authorization": input.authorizationHeader,
+        "authorization": buildClickupAuthorizationHeader(input.context),
         "user-agent": providerUserAgent,
         ...(input.body instanceof FormData ? {} : { "content-type": "application/json" }),
       }),
@@ -1245,8 +1157,7 @@ async function readCreatedListFromTemplatePayload(payload: Record<string, unknow
 
     const hydratedPayload = await requestClickupJson({
       path: `/list/${encodeURIComponent(listId)}`,
-      authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-      fetcher: context.fetcher,
+      context,
       mode: "execute",
       notFoundAsInvalidInput: true,
     });
@@ -1613,8 +1524,7 @@ async function buildHydratedUpdateSpaceBody(input: Record<string, unknown>, cont
   const spaceId = requireString(input.spaceId, "spaceId");
   const currentSpace = await requestClickupJson({
     path: `/space/${encodeURIComponent(spaceId)}`,
-    authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-    fetcher: context.fetcher,
+    context,
     mode: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -1642,8 +1552,7 @@ async function buildHydratedUpdateListBody(input: Record<string, unknown>, conte
   const listId = requireString(input.listId, "listId");
   const currentList = await requestClickupJson({
     path: `/list/${encodeURIComponent(listId)}`,
-    authorizationHeader: buildClickupAuthorizationHeader(context.accessToken, context.authType),
-    fetcher: context.fetcher,
+    context,
     mode: "execute",
     notFoundAsInvalidInput: true,
   });

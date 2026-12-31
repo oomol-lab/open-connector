@@ -26,7 +26,7 @@ export interface TriggerSubscriptionSummary {
 interface TriggerMaintenanceOptions extends RuntimeExecutionOptions {
   store: TriggerStore;
   runner: TriggerRunner;
-  connections: Pick<ConnectionService, "getConnectionGrantTarget">;
+  connections: ConnectionService;
   tokens: IRuntimeTokenStore;
   runtimePolicy: IRuntimePolicyStore;
   deploymentPolicy: ActionPolicyService;

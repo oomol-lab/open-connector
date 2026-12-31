@@ -1,5 +1,6 @@
 import type {
   IntegrationDefinition,
+  ListenerContext,
   IntegrationReceiveContext,
   IntegrationReceiveResult,
   IntegrationReconcileContext,
@@ -35,10 +36,6 @@ interface Channel {
   readonly id: string;
   readonly resourceId?: string;
   readonly state: "active" | "creating" | "retiring" | "stopping";
-}
-
-interface ReadContext extends ConnectorProxyContext {
-  readonly config: Readonly<Record<string, JsonValue>>;
 }
 
 interface ChannelResponse {
@@ -328,7 +325,7 @@ async function stopRetiring(context: IntegrationReconcileContext, channels: Chan
   return channels;
 }
 
-async function googleDriveStartPageToken(context: ReadContext): Promise<string> {
+async function googleDriveStartPageToken(context: ListenerContext): Promise<string> {
   const config = resolveConfig(context.config);
   const result = await request(
     context,
@@ -347,7 +344,7 @@ async function googleDriveStartPageToken(context: ReadContext): Promise<string> 
   return token;
 }
 
-async function readGoogleDriveChanges(context: ReadContext, cursor: JsonValue) {
+async function readGoogleDriveChanges(context: ListenerContext, cursor: JsonValue) {
   const config = resolveConfig(context.config);
   const pageToken = checkpoint(cursor);
   const result = await request<Record<string, JsonValue>>(

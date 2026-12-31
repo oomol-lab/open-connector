@@ -374,7 +374,10 @@ async function searchActions(options: IMcpServerOptions, input: McpSearchInput):
   const matches = searchActionIndex(await actionSearch.get(), input.query, {
     service: input.service,
     limit: input.limit,
-    acceptsAction: (id) => options.catalog.actionsById.has(id) && policy.evaluate({ id }).allowed,
+    acceptsAction(id) {
+      const action = options.catalog.actionsById.get(id);
+      return action !== undefined && policy.evaluate(action).allowed;
+    },
   });
   const selected: RuntimeActionSummary[] = [];
   for (const match of matches) {

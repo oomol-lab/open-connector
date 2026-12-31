@@ -50,11 +50,9 @@ interface HabiticaActionContext extends HabiticaCredential {
 }
 
 interface HabiticaRequestOptions {
-  credential: HabiticaCredential;
+  context: HabiticaActionContext;
   path: string;
-  fetcher: typeof fetch;
   phase: HabiticaRequestPhase;
-  signal?: AbortSignal;
   method?: HabiticaMethod;
   query?: Record<string, string | undefined>;
   body?: unknown;
@@ -169,10 +167,8 @@ export const credentialValidators: CredentialValidators = {
       ...input.values,
     });
     const payload = await requestHabitica({
-      credential,
+      context: { ...credential, fetcher, signal },
       path: "/user",
-      fetcher,
-      signal,
       phase: "validate",
     });
     const user = requiredRecord(payload.data, "Habitica user response", providerResponseError);
@@ -203,13 +199,11 @@ export const credentialValidators: CredentialValidators = {
 
 async function getUserProfile(input: Record<string, unknown>, context: HabiticaActionContext): Promise<unknown> {
   const payload = await requestHabitica({
-    credential: context,
+    context,
     path: "/user",
     query: compactObject({
       userFields: optionalString(input.userFields),
     }) as Record<string, string | undefined>,
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
   });
 
@@ -220,14 +214,12 @@ async function getUserProfile(input: Record<string, unknown>, context: HabiticaA
 
 async function listMyTasks(input: Record<string, unknown>, context: HabiticaActionContext): Promise<unknown> {
   const payload = await requestHabitica({
-    credential: context,
+    context,
     path: "/tasks/user",
     query: compactObject({
       type: optionalString(input.type),
       dueDate: optionalString(input.dueDate),
     }) as Record<string, string | undefined>,
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
   });
 
@@ -239,10 +231,8 @@ async function listMyTasks(input: Record<string, unknown>, context: HabiticaActi
 async function getTask(input: Record<string, unknown>, context: HabiticaActionContext): Promise<unknown> {
   const taskId = requiredString(input.taskId, "taskId", providerInputError);
   const payload = await requestHabitica({
-    credential: context,
+    context,
     path: `/tasks/${encodeURIComponent(taskId)}`,
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
   });
 
@@ -253,12 +243,10 @@ async function getTask(input: Record<string, unknown>, context: HabiticaActionCo
 
 async function createTask(input: Record<string, unknown>, context: HabiticaActionContext): Promise<unknown> {
   const payload = await requestHabitica({
-    credential: context,
+    context,
     path: "/tasks/user",
     method: "POST",
     body: buildTaskMutationBody(input, { includeType: true }),
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
   });
 
@@ -270,12 +258,10 @@ async function createTask(input: Record<string, unknown>, context: HabiticaActio
 async function updateTask(input: Record<string, unknown>, context: HabiticaActionContext): Promise<unknown> {
   const taskId = requiredString(input.taskId, "taskId", providerInputError);
   const payload = await requestHabitica({
-    credential: context,
+    context,
     path: `/tasks/${encodeURIComponent(taskId)}`,
     method: "PUT",
     body: buildTaskMutationBody(input, { includeType: false }),
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
   });
 
@@ -287,11 +273,9 @@ async function updateTask(input: Record<string, unknown>, context: HabiticaActio
 async function deleteTask(input: Record<string, unknown>, context: HabiticaActionContext): Promise<unknown> {
   const taskId = requiredString(input.taskId, "taskId", providerInputError);
   await requestHabitica({
-    credential: context,
+    context,
     path: `/tasks/${encodeURIComponent(taskId)}`,
     method: "DELETE",
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
   });
 
@@ -305,11 +289,9 @@ async function scoreTask(input: Record<string, unknown>, context: HabiticaAction
   const taskId = requiredString(input.taskId, "taskId", providerInputError);
   const direction = requiredString(input.direction, "direction", providerInputError);
   const payload = await requestHabitica({
-    credential: context,
+    context,
     path: `/tasks/${encodeURIComponent(taskId)}/score/${encodeURIComponent(direction)}`,
     method: "POST",
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
   });
 
@@ -320,10 +302,8 @@ async function scoreTask(input: Record<string, unknown>, context: HabiticaAction
 
 async function listTags(_input: Record<string, unknown>, context: HabiticaActionContext): Promise<unknown> {
   const payload = await requestHabitica({
-    credential: context,
+    context,
     path: "/tags",
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
   });
 
@@ -334,14 +314,12 @@ async function listTags(_input: Record<string, unknown>, context: HabiticaAction
 
 async function createTag(input: Record<string, unknown>, context: HabiticaActionContext): Promise<unknown> {
   const payload = await requestHabitica({
-    credential: context,
+    context,
     path: "/tags",
     method: "POST",
     body: {
       name: requiredString(input.name, "name", providerInputError),
     },
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
   });
 
@@ -353,14 +331,12 @@ async function createTag(input: Record<string, unknown>, context: HabiticaAction
 async function updateTag(input: Record<string, unknown>, context: HabiticaActionContext): Promise<unknown> {
   const tagId = requiredString(input.tagId, "tagId", providerInputError);
   const payload = await requestHabitica({
-    credential: context,
+    context,
     path: `/tags/${encodeURIComponent(tagId)}`,
     method: "PUT",
     body: {
       name: requiredString(input.name, "name", providerInputError),
     },
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
   });
 
@@ -372,11 +348,9 @@ async function updateTag(input: Record<string, unknown>, context: HabiticaAction
 async function deleteTag(input: Record<string, unknown>, context: HabiticaActionContext): Promise<unknown> {
   const tagId = requiredString(input.tagId, "tagId", providerInputError);
   await requestHabitica({
-    credential: context,
+    context,
     path: `/tags/${encodeURIComponent(tagId)}`,
     method: "DELETE",
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
   });
 
@@ -388,12 +362,12 @@ async function deleteTag(input: Record<string, unknown>, context: HabiticaAction
 
 async function requestHabitica(input: HabiticaRequestOptions): Promise<HabiticaEnvelope> {
   const timeoutSignal = AbortSignal.timeout(defaultProviderRequestTimeoutMs);
-  const signal = input.signal ? AbortSignal.any([input.signal, timeoutSignal]) : timeoutSignal;
+  const signal = input.context.signal ? AbortSignal.any([input.context.signal, timeoutSignal]) : timeoutSignal;
 
   try {
-    const response = await input.fetcher(buildHabiticaUrl(input.path, input.query), {
+    const response = await input.context.fetcher(buildHabiticaUrl(input.path, input.query), {
       method: input.method ?? "GET",
-      headers: buildHabiticaHeaders(input.credential, input.body !== undefined),
+      headers: buildHabiticaHeaders(input.context, input.body !== undefined),
       body: input.body === undefined ? undefined : JSON.stringify(input.body),
       signal,
     });

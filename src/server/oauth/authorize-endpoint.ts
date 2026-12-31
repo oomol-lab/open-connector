@@ -28,13 +28,10 @@ import { isValidCodeChallenge } from "./pkce.ts";
 const consentTtlSeconds = 600;
 const consentAudience = "consent";
 
-interface ClientResolutionDependencies {
+export interface AuthorizeDependencies {
   config: OAuthServerConfig;
   clients: IOAuthClientStore;
   cimd?: CimdClient;
-}
-
-export interface AuthorizeDependencies extends ClientResolutionDependencies {
   adminToken?: string;
   codes: IOAuthCodeStore;
   keys: IOAuthSigningKeyStore;
@@ -64,7 +61,7 @@ export class AuthorizeError extends Error {
 /** Validates an authorization request, resolving CIMD clients on first sight. */
 export async function parseAuthorizeRequest(
   query: URLSearchParams,
-  deps: ClientResolutionDependencies,
+  deps: AuthorizeDependencies,
 ): Promise<{ request: AuthorizeRequest; client: OAuthClientRecord }> {
   const clientId = query.get("client_id") ?? "";
   const redirectUri = query.get("redirect_uri") ?? "";
@@ -135,7 +132,7 @@ export async function parseAuthorizeRequest(
 /** Looks up a registered client, auto-registering CIMD clients on first sight. */
 export async function resolveClient(
   clientId: string,
-  deps: ClientResolutionDependencies,
+  deps: AuthorizeDependencies,
 ): Promise<OAuthClientRecord | undefined> {
   const known = await deps.clients.get(clientId);
   if (known) {

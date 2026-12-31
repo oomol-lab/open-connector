@@ -205,17 +205,9 @@ async function getBarkServerInfo(context: BarkContext): Promise<Record<string, u
   };
 }
 
-async function requestBarkServerPing(input: {
-  baseUrl: string;
-  fetcher: typeof fetch;
-  signal?: AbortSignal;
-}): Promise<void> {
+async function requestBarkServerPing(context: BarkRequestContext): Promise<void> {
   await requestBarkRaw({
-    context: {
-      baseUrl: input.baseUrl,
-      fetcher: input.fetcher,
-      signal: input.signal,
-    },
+    context,
     path: "/ping",
     method: "GET",
     phase: "validate",

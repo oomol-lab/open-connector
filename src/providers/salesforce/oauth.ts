@@ -84,13 +84,11 @@ async function requestToken(input: TokenRequest): Promise<OAuthTokenResult> {
 
 export const oauth: ProviderOAuthRuntime = {
   async revokeAccessToken(input): Promise<void> {
-    const { accessToken, refreshToken, clientConfig } = input;
-
-    const revocation = selectOAuthRevocationToken({ accessToken, refreshToken });
+    const revocation = selectOAuthRevocationToken(input);
     if (!revocation) return;
 
     await requestTokenRevocation({
-      revocationUrl: new URL("/services/oauth2/revoke", loginOrigin(clientConfig)),
+      revocationUrl: new URL("/services/oauth2/revoke", loginOrigin(input.clientConfig)),
       request: {
         body: new URLSearchParams({ token: revocation.token }),
         headers: { "content-type": "application/x-www-form-urlencoded" },

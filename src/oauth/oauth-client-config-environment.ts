@@ -1,4 +1,4 @@
-import type { OAuth2AuthDefinition, ProviderDefinition } from "../core/types.ts";
+import type { OAuth2AuthDefinition, ProviderMetadata } from "../core/types.ts";
 
 /**
  * An application OAuth client a deployment sets through `OAUTH_<SERVICE>_*` variables instead of the admin API.
@@ -25,8 +25,6 @@ export interface EnvironmentOAuthClient {
   /** Client config field values set by the environment, by field key, whatever their storage location. */
   fields: Record<string, string>;
 }
-
-type ProviderEntry = Pick<ProviderDefinition, "service" | "auth">;
 
 /** What one variable name sets. */
 type VariableMeaning =
@@ -80,7 +78,7 @@ export function listOAuthClientEnvironmentVariables(environment: object): [strin
  * service. A name that two providers, or one provider twice, would read has several meanings. Only OAuth2
  * providers count, so a provider without OAuth2 never makes a name ambiguous.
  */
-export function describeOAuthClientEnvironment(providers: readonly ProviderEntry[]): {
+export function describeOAuthClientEnvironment(providers: readonly ProviderMetadata[]): {
   meanings: Map<string, VariableMeaning[]>;
   oauthPrefixes: Map<string, string>;
 } {
@@ -129,7 +127,7 @@ export function describeOAuthClientVariableAmbiguity(
   return `${name} is ambiguous: it is ${readings.join(" and ")}.`;
 }
 
-function findOAuth2(provider: ProviderEntry): OAuth2AuthDefinition | undefined {
+function findOAuth2(provider: ProviderMetadata): OAuth2AuthDefinition | undefined {
   const auth = provider.auth.find((auth) => auth.type === "oauth2");
   return auth?.type === "oauth2" ? auth : undefined;
 }
@@ -172,7 +170,7 @@ function prefixesUnder(name: string, ownPrefix: string, oauthPrefixes: Map<strin
  */
 export function readOAuthClientEnvironment(
   environment: object,
-  providers: readonly ProviderEntry[],
+  providers: readonly ProviderMetadata[],
 ): EnvironmentOAuthClient[] {
   const variables = Object.entries(environment)
     .filter(([name]) => name.startsWith("OAUTH_"))
@@ -289,7 +287,7 @@ function variableOf(client: EnvironmentOAuthClient, meaning: VariableMeaning): s
   }[meaning.part];
 }
 
-function describeUnknownReservedName(name: string, key: string, providers: readonly ProviderEntry[]): string {
+function describeUnknownReservedName(name: string, key: string, providers: readonly ProviderMetadata[]): string {
   const provider = providers.find((provider) => oauthClientEnvironmentPrefix(provider.service) === `OAUTH_${key}`);
   if (provider) return `${name}: ${provider.service} does not support oauth2.`;
   return `${name} names no provider: no OAuth2 service id maps to ${key}.`;

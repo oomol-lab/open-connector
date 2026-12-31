@@ -8,11 +8,9 @@ import {
 import { basicAuthorizationHeader } from "../provider-runtime.ts";
 
 export async function revokeAccessToken(input: OAuthTokenRevokeInput): Promise<void> {
-  const { accessToken, refreshToken, clientConfig } = input;
-
-  const revocation = selectOAuthRevocationToken({ accessToken, refreshToken });
+  const revocation = selectOAuthRevocationToken(input);
   if (!revocation) return;
-  const { clientId, clientSecret } = clientConfig;
+  const { clientId, clientSecret } = input.clientConfig;
   const hasClientSecret = Boolean(clientSecret.trim());
   const headers: Record<string, string> = { "content-type": "application/x-www-form-urlencoded" };
   if (hasClientSecret) headers.authorization = basicAuthorizationHeader(`${clientId}:${clientSecret}`);

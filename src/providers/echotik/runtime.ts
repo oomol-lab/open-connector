@@ -1,15 +1,18 @@
 import type { EchoTikContext } from "./executors.ts";
 
-import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import { compactObject, optionalRawString, optionalRecord, optionalString } from "../../core/cast.ts";
-import { createProviderTimeout, ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
+import {
+  basicAuthorizationHeader,
+  createProviderTimeout,
+  ProviderRequestError,
+  providerUserAgent,
+} from "../provider-runtime.ts";
 
 export const echotikApiBaseUrl = "https://open.echotik.live/api/v3";
 const echotikMaxResponseBytes = 4 * 1024 * 1024;
 
 type EchoTikPhase = "validate" | "execute";
-type EchoTikCredential = Pick<EchoTikContext, "username" | "password" | "signal">;
 type EchoTikActionHandler = (input: Record<string, unknown>, context: EchoTikContext) => Promise<unknown>;
 type EchoTikEnvelope = Record<string, unknown> & {
   code?: unknown;
@@ -20,8 +23,7 @@ type EchoTikEnvelope = Record<string, unknown> & {
 type EchoTikRequestInput = {
   path: string;
   query?: Record<string, string | number | undefined>;
-  credential: EchoTikCredential;
-  fetcher: typeof fetch;
+  context: EchoTikContext;
   phase: EchoTikPhase;
   riskControlRetryDelaysMs?: readonly number[];
 };
@@ -72,8 +74,7 @@ export const echotikActionHandlers: Record<string, EchoTikActionHandler> = {
         language: readRequiredString(input.language, "language"),
         parent_id: optionalRawString(input.parentCategoryId),
       }),
-      credential: context,
-      fetcher: context.fetcher,
+      context,
       phase: "execute",
     });
     return {
@@ -87,8 +88,7 @@ export const echotikActionHandlers: Record<string, EchoTikActionHandler> = {
     const envelope = await requestEchoTikJson({
       path: "/realtime/extract_product_id",
       query: { share_url: readRequiredString(input.shareUrl, "shareUrl") },
-      credential: context,
-      fetcher: context.fetcher,
+      context,
       phase: "execute",
       riskControlRetryDelaysMs: [200, 500],
     });
@@ -164,8 +164,7 @@ export const echotikActionHandlers: Record<string, EchoTikActionHandler> = {
           page_num: readPage(input),
           page_size: readPageSize(input),
         }),
-        credential: context,
-        fetcher: context.fetcher,
+        context,
         phase: "execute",
       },
       input,
@@ -186,8 +185,7 @@ export const echotikActionHandlers: Record<string, EchoTikActionHandler> = {
           page_num: readPage(input),
           page_size: readPageSize(input),
         }),
-        credential: context,
-        fetcher: context.fetcher,
+        context,
         phase: "execute",
       },
       input,
@@ -200,8 +198,7 @@ export const echotikActionHandlers: Record<string, EchoTikActionHandler> = {
     const envelope = await requestEchoTikJson({
       path: "/echotik/product/detail",
       query: { product_ids: [...new Set(productIds)].join(",") },
-      credential: context,
-      fetcher: context.fetcher,
+      context,
       phase: "execute",
     });
     return {
@@ -223,8 +220,7 @@ export const echotikActionHandlers: Record<string, EchoTikActionHandler> = {
           page_num: readPage(input),
           page_size: readPageSize(input),
         },
-        credential: context,
-        fetcher: context.fetcher,
+        context,
         phase: "execute",
       },
       input,
@@ -239,8 +235,7 @@ export const echotikActionHandlers: Record<string, EchoTikActionHandler> = {
         category_id: readRequiredString(input.categoryId, "categoryId"),
         region: readRegion(input.region),
       },
-      credential: context,
-      fetcher: context.fetcher,
+      context,
       phase: "execute",
     });
     return {
@@ -265,8 +260,7 @@ export const echotikActionHandlers: Record<string, EchoTikActionHandler> = {
           page_num: readPage(input),
           page_size: readPageSize(input),
         }),
-        credential: context,
-        fetcher: context.fetcher,
+        context,
         phase: "execute",
       },
       input,
@@ -285,8 +279,7 @@ export const echotikActionHandlers: Record<string, EchoTikActionHandler> = {
           page_num: readPage(input),
           page_size: readPageSize(input),
         }),
-        credential: context,
-        fetcher: context.fetcher,
+        context,
         phase: "execute",
       },
       input,
@@ -309,8 +302,7 @@ export const echotikActionHandlers: Record<string, EchoTikActionHandler> = {
           page_num: readPage(input),
           page_size: readPageSize(input),
         }),
-        credential: context,
-        fetcher: context.fetcher,
+        context,
         phase: "execute",
       },
       input,
@@ -332,8 +324,7 @@ export const echotikActionHandlers: Record<string, EchoTikActionHandler> = {
           page_num: readPage(input),
           page_size: readPageSize(input),
         }),
-        credential: context,
-        fetcher: context.fetcher,
+        context,
         phase: "execute",
       },
       input,
@@ -371,8 +362,7 @@ export const echotikActionHandlers: Record<string, EchoTikActionHandler> = {
           page_num: readPage(input),
           page_size: readPageSize(input),
         }),
-        credential: context,
-        fetcher: context.fetcher,
+        context,
         phase: "execute",
       },
       input,
@@ -386,8 +376,7 @@ export const echotikActionHandlers: Record<string, EchoTikActionHandler> = {
       {
         path: "/echotik/seller/detail",
         query: { seller_id: readRequiredString(input.shopId, "shopId") },
-        credential: context,
-        fetcher: context.fetcher,
+        context,
         phase: "execute",
       },
       "EchoTik shop detail data",
@@ -416,8 +405,7 @@ export const echotikActionHandlers: Record<string, EchoTikActionHandler> = {
           user_ids: userIds ? [...new Set(userIds)].join(",") : undefined,
           unique_ids: uniqueIds ? [...new Set(uniqueIds)].join(",") : undefined,
         }),
-        credential: context,
-        fetcher: context.fetcher,
+        context,
         phase: "execute",
       },
       "EchoTik creator detail data",
@@ -431,8 +419,7 @@ export const echotikActionHandlers: Record<string, EchoTikActionHandler> = {
       {
         path: "/echotik/video/detail",
         query: { video_ids: [...new Set(videoIds)].join(",") },
-        credential: context,
-        fetcher: context.fetcher,
+        context,
         phase: "execute",
       },
       "EchoTik video detail data",
@@ -446,8 +433,7 @@ export const echotikActionHandlers: Record<string, EchoTikActionHandler> = {
       {
         path: "/echotik/live/detail",
         query: { room_ids: [...new Set(roomIds)].join(",") },
-        credential: context,
-        fetcher: context.fetcher,
+        context,
         phase: "execute",
       },
       "EchoTik live detail data",
@@ -460,8 +446,7 @@ export async function requestEchoTikCredentialValidation(context: EchoTikContext
   await requestEchoTikJson({
     path: "/echotik/category/l1",
     query: { language: "en-US" },
-    credential: context,
-    fetcher: context.fetcher,
+    context,
     phase: "validate",
   });
 }
@@ -500,7 +485,7 @@ async function requestProductPage<T>(
 }
 
 async function requestEchoTikJson(input: EchoTikRequestInput): Promise<EchoTikEnvelope> {
-  const timeout = createProviderTimeout(input.credential.signal);
+  const timeout = createProviderTimeout(input.context.signal);
   const retryDelays = input.riskControlRetryDelaysMs ?? [];
   try {
     for (let attempt = 0; ; attempt += 1) {
@@ -542,11 +527,11 @@ async function fetchEchoTikEnvelope(input: EchoTikRequestInput, signal: AbortSig
     }
   }
 
-  const response = await input.fetcher(url, {
+  const response = await input.context.fetcher(url, {
     method: "GET",
     headers: {
       "accept": "application/json",
-      "authorization": `Basic ${createBasicAuthToken(input.credential)}`,
+      "authorization": basicAuthorizationHeader(`${input.context.username}:${input.context.password}`),
       "user-agent": providerUserAgent,
     },
     signal,
@@ -578,10 +563,6 @@ function wait(delayMs: number, signal: AbortSignal | undefined) {
 
 function normalizePath(value: string) {
   return value.startsWith("/") ? value : `/${value}`;
-}
-
-function createBasicAuthToken(credential: EchoTikCredential) {
-  return Buffer.from(`${credential.username}:${credential.password}`, "utf8").toString("base64");
 }
 
 async function readEchoTikEnvelope(response: Response): Promise<EchoTikEnvelope> {

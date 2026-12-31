@@ -17,7 +17,6 @@ import type {
   CredentialValidationResult,
   CredentialValidatorOptions,
   CustomCredentialAuthDefinition,
-  ProviderMetadata,
   ResolvedCredential,
   RuntimeLogger,
 } from "./core/types.ts";
@@ -637,7 +636,7 @@ export class ConnectionService {
   }
 
   private async saveCredential(
-    provider: ProviderMetadata,
+    provider: RuntimeProviderDefinition,
     credential: Exclude<ResolvedCredential, { authType: "no_auth" }>,
     input: ConnectWithCredentialInput,
   ): Promise<ConnectionSummary> {
@@ -842,7 +841,7 @@ export class ConnectionService {
   }
 
   private createConfiguredConnectionSummary(
-    provider: ProviderMetadata,
+    provider: RuntimeProviderDefinition,
     id: string,
     connectionName: string,
     credential: StoredLocalConnection["credential"],
@@ -861,7 +860,7 @@ export class ConnectionService {
   }
 
   private createStoredConnectionSummary(
-    provider: ProviderMetadata,
+    provider: RuntimeProviderDefinition,
     id: string,
     connectionName: string,
     credential: Exclude<StoredLocalConnection["credential"], { authType: "no_auth" }>,
@@ -899,7 +898,10 @@ export class ConnectionService {
     return summary;
   }
 
-  private createNoAuthConnectionSummary(provider: ProviderMetadata, connectionName: string): ConnectionSummary {
+  private createNoAuthConnectionSummary(
+    provider: RuntimeProviderDefinition,
+    connectionName: string,
+  ): ConnectionSummary {
     return {
       id: `${provider.service}:${connectionName}`,
       service: provider.service,
@@ -926,7 +928,7 @@ export class ConnectionService {
   }
 
   private createMarketplaceConnectionSummary(
-    provider: ProviderMetadata,
+    provider: RuntimeProviderDefinition,
     preferences: ReadonlyMap<string, boolean>,
     isDefault = false,
   ): ConnectionSummary | undefined {
@@ -973,11 +975,11 @@ export class ConnectionService {
     return provider;
   }
 
-  private supportsAuth(provider: ProviderMetadata, authType: AuthType): boolean {
+  private supportsAuth(provider: RuntimeProviderDefinition, authType: AuthType): boolean {
     return provider.authTypes.includes(authType);
   }
 
-  private getApiKeyDefinition(provider: ProviderMetadata): ApiKeyAuthDefinition {
+  private getApiKeyDefinition(provider: RuntimeProviderDefinition): ApiKeyAuthDefinition {
     const auth = provider.auth.find((auth) => auth.type === "api_key");
     if (!auth || auth.type !== "api_key") {
       throw new ConnectionError("unsupported_auth_type", `${provider.service} does not support api_key.`);
@@ -986,7 +988,7 @@ export class ConnectionService {
     return auth;
   }
 
-  private getCustomCredentialDefinition(provider: ProviderMetadata): CustomCredentialAuthDefinition {
+  private getCustomCredentialDefinition(provider: RuntimeProviderDefinition): CustomCredentialAuthDefinition {
     const auth = provider.auth.find((auth) => auth.type === "custom_credential");
     if (!auth || auth.type !== "custom_credential") {
       throw new ConnectionError("unsupported_auth_type", `${provider.service} does not support custom_credential.`);
@@ -1079,7 +1081,7 @@ export class ConnectionService {
   }
 
   private buildCredentialRuntimeData(
-    provider: ProviderMetadata,
+    provider: RuntimeProviderDefinition,
     authType: Exclude<AuthType, "no_auth">,
     credentialFields: CredentialDefinition[],
     credentialValues: Record<string, string>,
@@ -1099,7 +1101,7 @@ export class ConnectionService {
   }
 
   private mergeCredentialRuntimeData(
-    provider: ProviderMetadata,
+    provider: RuntimeProviderDefinition,
     authType: Exclude<AuthType, "no_auth">,
     credential: Extract<ResolvedCredential, { authType: "oauth2" }>,
     validation: CredentialValidationResult,
@@ -1125,7 +1127,7 @@ export class ConnectionService {
   }
 
   private createCredentialProfile(
-    provider: ProviderMetadata,
+    provider: RuntimeProviderDefinition,
     authType: Exclude<AuthType, "no_auth">,
     credentialFields: CredentialDefinition[],
     credentialValues: Record<string, string>,
@@ -1159,7 +1161,7 @@ export class ConnectionService {
     };
   }
 
-  private createNoAuthProfile(provider: ProviderMetadata): CredentialProfile {
+  private createNoAuthProfile(provider: RuntimeProviderDefinition): CredentialProfile {
     return {
       accountId: `${provider.service}:public`,
       displayName: `${provider.displayName} Public`,
@@ -1168,7 +1170,7 @@ export class ConnectionService {
   }
 
   private createDefaultAccountId(
-    provider: ProviderMetadata,
+    provider: RuntimeProviderDefinition,
     authType: Exclude<AuthType, "no_auth">,
     credentialFields: CredentialDefinition[],
     credentialValues: Record<string, string>,
@@ -1182,7 +1184,10 @@ export class ConnectionService {
       : `${provider.service}:${authType}`;
   }
 
-  private createDefaultDisplayName(provider: ProviderMetadata, authType: Exclude<AuthType, "no_auth">): string {
+  private createDefaultDisplayName(
+    provider: RuntimeProviderDefinition,
+    authType: Exclude<AuthType, "no_auth">,
+  ): string {
     return `${provider.displayName} ${authType === "api_key" ? "API Key" : "Credential"}`;
   }
 }

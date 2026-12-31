@@ -25,7 +25,6 @@ const regions = {
 interface RingoverContext {
   apiKey: string;
   baseUrl: string;
-  region: string;
   fetcher: ProviderFetch;
   signal?: AbortSignal;
 }
@@ -109,7 +108,6 @@ export const executors: ProviderExecutors = defineProviderExecutors<RingoverCont
     const region = normalizeRegion(credential.values.region);
     return {
       apiKey: credential.apiKey,
-      region,
       baseUrl: regions[region],
       fetcher,
       signal: context.signal,
@@ -157,7 +155,7 @@ export const credentialValidators: CredentialValidators = {
 
 function ringoverRequest(
   path: string,
-  context: Pick<RingoverContext, "apiKey" | "baseUrl" | "fetcher" | "signal">,
+  context: RingoverContext,
   query?: Record<string, string | number | undefined>,
   phase: "validate" | "execute" = "execute",
 ): Promise<unknown> {

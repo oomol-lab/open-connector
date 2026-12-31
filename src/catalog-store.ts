@@ -229,7 +229,6 @@ function toProviderSummary(
 ): ProviderSummaryDefinition {
   return {
     ...provider,
-    actions: provider.actions,
     setup: provider.auth.map((auth) => describeProviderAuth(auth, catalogSetupLabels[locale])),
   };
 }
@@ -311,8 +310,8 @@ export function resolveExecutableActionIds(
 }
 
 function createActionExecutionStatus(
-  provider: Pick<ProviderDefinition, "authTypes">,
-  action: Pick<ActionDefinition, "id" | "authTypes">,
+  provider: CatalogProviderMetadata,
+  action: ActionMetadata,
   executableActions: Set<string>,
 ): ActionExecutionStatus {
   const locallyExecutable = executableActions.has(action.id);

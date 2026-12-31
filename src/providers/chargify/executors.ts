@@ -1,11 +1,11 @@
 import type { CredentialValidators, ProviderExecutors, ProviderProxyExecutor } from "../../core/types.ts";
 import type { ProviderActionHandlers, ProviderRuntimeHandler } from "../provider-executors.ts";
 
-import { Buffer } from "node:buffer";
 import { requireApiKeyCredential } from "../provider-credentials.ts";
 import { defineProviderExecutors } from "../provider-executors.ts";
 import { defineProviderProxy } from "../provider-proxy.ts";
 import {
+  basicAuthorizationHeader,
   ProviderRequestError,
   providerUserAgent,
   readProviderErrorBody,
@@ -69,10 +69,7 @@ async function request(
   if (!response.ok) throw maxioError(response.status, response.status, payload);
   return payload;
 }
-async function fetchMaxio(
-  url: URL,
-  context: Pick<Context, "authorization" | "fetcher" | "signal">,
-): Promise<{ response: Response; payload: unknown }> {
+async function fetchMaxio(url: URL, context: Context): Promise<{ response: Response; payload: unknown }> {
   return runProviderRequest({ signal: context.signal, label: "Maxio" }, async (signal) => {
     const response = await context.fetcher(url, {
       headers: {
@@ -178,35 +175,39 @@ const handlers: ProviderActionHandlers<"chargify", ProviderRuntimeHandler<Contex
   },
 };
 
+function createMaxioContext(
+  apiKey: string,
+  site: string | undefined,
+  fetcher: typeof fetch,
+  signal?: AbortSignal,
+): Context {
+  return {
+    siteUrl: siteUrl(site),
+    authorization: basicAuthorizationHeader(`${apiKey}:x`),
+    fetcher,
+    signal,
+  };
+}
+
 export const executors: ProviderExecutors = defineProviderExecutors<Context>({
   service: "chargify",
   async createContext(context, fetcher) {
     const credential = await requireApiKeyCredential(context, "chargify");
-    return {
-      siteUrl: siteUrl(credential.values.siteUrl),
-      authorization: `Basic ${Buffer.from(`${credential.apiKey}:x`).toString("base64")}`,
-      fetcher,
-      signal: context.signal,
-    };
+    return createMaxioContext(credential.apiKey, credential.values.siteUrl, fetcher, context.signal);
   },
   handlers,
 });
 
 export const credentialValidators: CredentialValidators = {
   async apiKey(input, { fetcher, signal }) {
-    const resolvedSiteUrl = siteUrl(input.values.siteUrl);
-    const authorization = `Basic ${Buffer.from(`${input.apiKey}:x`).toString("base64")}`;
-    const { response, payload } = await fetchMaxio(new URL("/site.json", resolvedSiteUrl), {
-      authorization,
-      fetcher,
-      signal,
-    });
+    const context = createMaxioContext(input.apiKey, input.values.siteUrl, fetcher, signal);
+    const { response, payload } = await fetchMaxio(new URL("/site.json", context.siteUrl), context);
     if (!response.ok) throw maxioError(response.status < 500 ? 400 : response.status, response.status, payload);
     const site = unwrap(payload, "site");
     if (!site || typeof site !== "object") throw new ProviderRequestError(502, "Maxio response is missing site");
     const record = site as Record<string, unknown>;
     const subdomain =
-      typeof record.subdomain === "string" ? record.subdomain : new URL(resolvedSiteUrl).hostname.split(".")[0]!;
+      typeof record.subdomain === "string" ? record.subdomain : new URL(context.siteUrl).hostname.split(".")[0]!;
     const siteId = typeof record.id === "number" ? record.id : undefined;
     return {
       profile: {
@@ -214,7 +215,7 @@ export const credentialValidators: CredentialValidators = {
         displayName: typeof record.name === "string" ? record.name : `Maxio ${subdomain}`,
       },
       metadata: {
-        siteUrl: resolvedSiteUrl,
+        siteUrl: context.siteUrl,
         validationEndpoint: "/site.json",
         ...(siteId === undefined ? {} : { siteId }),
         subdomain,

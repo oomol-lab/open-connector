@@ -32,7 +32,7 @@ export class SqlProviderGrantStore implements ProviderGrantStore {
   private encodeMember(
     grantId: string,
     credential: OAuthCredential,
-    { profile, subject, requestedScopes }: Pick<GrantMember, "profile" | "subject" | "requestedScopes">,
+    { profile, subject, requestedScopes }: GrantMember,
   ) {
     return this.codec.encode(
       JSON.stringify({
