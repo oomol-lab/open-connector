@@ -192,7 +192,13 @@ const cases: RequestCase[] = [
     body: {},
     response: execution,
   },
-  { name: "stop_execution", input: { executionId: 7 }, path: "executions/7/stop", method: "POST", response: execution },
+  {
+    name: "stop_execution",
+    input: { executionId: 7 },
+    path: "executions/7/stop",
+    method: "POST",
+    response: { mode: "manual", startedAt: "2026-01-01T00:00:00Z", finished: false, status: "canceled" },
+  },
   {
     name: "stop_executions",
     input: {
@@ -1069,6 +1075,8 @@ describe("n8n public API", () => {
     ["transfer_workflow", { workflowId: "wf" }],
     ["transfer_credential", { credentialId: "c" }],
     ["stop_executions", { status: [] }],
+    ["stop_executions", { status: ["running"], workflowId: "" }],
+    ["stop_executions", { status: ["running"], workflowId: "   " }],
     ["delete_data_table_rows", { dataTableId: tableId }],
     ["list_test_runs", { status: "completed" }],
     ["get_test_run", { workflowId: "wf" }],

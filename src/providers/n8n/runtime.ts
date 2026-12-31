@@ -19,6 +19,7 @@ import {
   hasPathTraversalSegment,
   isPrivateNetworkAccessAllowed,
 } from "../../core/request.ts";
+import { isCloudflareWorkerRuntime } from "../../core/runtime-execution.ts";
 import {
   providerInputError,
   providerResponseError,
@@ -34,7 +35,7 @@ import { credentialMetadata, credentialPage, credentialTestResult } from "./cred
 
 const n8nDiscoverPath = "/discover";
 const n8nCredentialHelpUrl = "https://docs.n8n.io/api/authentication/";
-const n8nExecutionJsonMaxResponseBytes = 64 * 1024 * 1024;
+const n8nExecutionJsonMaxResponseBytes = isCloudflareWorkerRuntime() ? undefined : 64 * 1024 * 1024;
 
 type N8nRequestMode = "validate" | "execute";
 type N8nHttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -289,7 +290,7 @@ export const n8nActionHandlers: ProviderActionHandlers<"n8n", N8nActionHandler> 
       method: "POST",
       body: compactObject({
         status: requiredArray(input.status, "status", providerInputError),
-        workflowId: optionalString(input.workflowId),
+        workflowId: input.workflowId === undefined ? undefined : requiredInputString(input.workflowId, "workflowId"),
         startedAfter: optionalString(input.startedAfter),
         startedBefore: optionalString(input.startedBefore),
       }),

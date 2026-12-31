@@ -859,7 +859,9 @@ const stopExecutionsInputSchema = s.object(
       s.stringEnum("An execution status.", ["queued", "running", "waiting"]),
       { minItems: 1 },
     ),
-    workflowId: s.string("Limit stopping to one workflow, or use `all` for every accessible workflow."),
+    workflowId: s.nonWhitespaceString(
+      "Limit stopping to one workflow. Omit this field or use `all` to stop matches across all accessible workflows.",
+    ),
     startedAfter: dateTimeSchema,
     startedBefore: dateTimeSchema,
   },
@@ -1442,7 +1444,17 @@ export const n8nActions: ActionDefinition[] = [
     requiredScopes: ["execution:stop"],
     description: "Stop one running n8n execution.",
     inputSchema: executionIdInputSchema,
-    outputSchema: executionSchema,
+    outputSchema: s.looseRequiredObject(
+      "The stopped execution.",
+      {
+        mode: executionModeSchema,
+        startedAt: dateTimeSchema,
+        stoppedAt: dateTimeSchema,
+        finished: s.boolean("Whether the execution ran to completion."),
+        status: executionStatusSchema,
+      },
+      { optional: ["stoppedAt"] },
+    ),
   }),
   defineProviderAction(service, {
     name: "stop_executions",
