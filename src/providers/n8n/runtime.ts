@@ -1,16 +1,38 @@
 import type { CredentialValidationResult, ResolvedCredential } from "../../core/types.ts";
 import type { ProviderActionHandlers } from "../provider-executors.ts";
 
-import { compactObject, optionalBoolean, optionalInteger, optionalRecord, optionalString } from "../../core/cast.ts";
-import { assertPublicHttpUrl, isPrivateNetworkAccessAllowed } from "../../core/request.ts";
+import {
+  compactObject,
+  optionalBoolean,
+  optionalInteger,
+  optionalRecord,
+  optionalRawString,
+  optionalString,
+  optionalStringArray,
+  requiredArray,
+  requiredRawString,
+  requiredRecord,
+} from "../../core/cast.ts";
+import {
+  assertPublicHttpUrl,
+  encodePathSegment,
+  hasPathTraversalSegment,
+  isPrivateNetworkAccessAllowed,
+} from "../../core/request.ts";
 import {
   providerInputError,
+  providerResponseError,
   providerUserAgent,
   ProviderRequestError,
   requiredInputString,
+  requiredResponseRecord,
+  readProviderErrorBody,
+  readProviderJsonBody,
+  runProviderRequest,
 } from "../provider-runtime.ts";
+import { credentialMetadata, credentialPage, credentialTestResult } from "./credential-responses.ts";
 
-const n8nValidationPath = "/discover";
+const n8nDiscoverPath = "/discover";
 const n8nCredentialHelpUrl = "https://docs.n8n.io/api/authentication/";
 
 type N8nRequestMode = "validate" | "execute";
@@ -31,7 +53,6 @@ interface N8nRequestOptions {
   method?: N8nHttpMethod;
   query?: Record<string, string | number | boolean | undefined>;
   body?: unknown;
-  notFoundAsInvalidInput?: boolean;
 }
 
 export const n8nActionHandlers: ProviderActionHandlers<"n8n", N8nActionHandler> = {
@@ -44,27 +65,79 @@ export const n8nActionHandlers: ProviderActionHandlers<"n8n", N8nActionHandler> 
     });
   },
   get_workflow(input, context) {
-    const workflowId = requiredInputString(input.workflowId, "workflowId");
     return requestN8nJson({
       context,
-      path: `/workflows/${encodeURIComponent(workflowId)}`,
+      path: workflowPath(input),
       query: compactObject({
         excludePinnedData: optionalBoolean(input.excludePinnedData),
       }),
       mode: "execute",
-      notFoundAsInvalidInput: true,
     });
   },
-  activate_workflow(input, context) {
-    const workflowId = requiredInputString(input.workflowId, "workflowId");
+  create_workflow(input, context) {
+    return requestN8nJson({ context, path: "/workflows", method: "POST", body: input.workflow, mode: "execute" });
+  },
+  update_workflow(input, context) {
     return requestN8nJson({
       context,
-      path: `/workflows/${encodeURIComponent(workflowId)}/activate`,
-      method: "POST",
-      body: buildActivateWorkflowBody(input),
+      path: workflowPath(input),
+      method: "PUT",
+      query: { publishIfActive: optionalBoolean(input.publishIfActive) ?? false },
+      body: input.workflow,
       mode: "execute",
-      notFoundAsInvalidInput: true,
     });
+  },
+  delete_workflow(input, context) {
+    return requestN8nJson({ context, path: workflowPath(input), method: "DELETE", mode: "execute" });
+  },
+  async transfer_workflow(input, context) {
+    await requestN8nJson({
+      context,
+      path: workflowPath(input) + "/transfer",
+      method: "PUT",
+      body: { destinationProjectId: requiredInputString(input.destinationProjectId, "destinationProjectId") },
+      mode: "execute",
+    });
+    return {
+      workflowId: requiredInputString(input.workflowId, "workflowId"),
+      destinationProjectId: requiredInputString(input.destinationProjectId, "destinationProjectId"),
+    };
+  },
+  get_workflow_history(input, context) {
+    return requestN8nJson({
+      context,
+      path: workflowPath(input) + "/history",
+      query: buildPaginationQuery(input),
+      mode: "execute",
+    });
+  },
+  get_workflow_version(input, context) {
+    const version = requiredInputString(input.workflowVersionId, "workflowVersionId");
+    return requestN8nJson({
+      context,
+      path: workflowPath(input) + "/versions/" + encodePathSegment(version),
+      mode: "execute",
+    });
+  },
+  get_workflow_dependencies(input, context) {
+    return requestN8nJson({
+      context,
+      path: workflowPath(input) + "/dependencies",
+      query: buildPaginationQuery(input),
+      mode: "execute",
+    });
+  },
+  publish_workflow(input, context) {
+    return workflowCommand(input, context, "publish");
+  },
+  unpublish_workflow(input, context) {
+    return workflowCommand(input, context, "unpublish");
+  },
+  get_workflow_publication_status(input, context) {
+    return requestN8nJson({ context, path: workflowPath(input) + "/publication-status", mode: "execute" });
+  },
+  activate_workflow(input, context) {
+    return workflowCommand(input, context, "activate");
   },
   deactivate_workflow(input, context) {
     return workflowCommand(input, context, "deactivate");
@@ -75,6 +148,86 @@ export const n8nActionHandlers: ProviderActionHandlers<"n8n", N8nActionHandler> 
   unarchive_workflow(input, context) {
     return workflowCommand(input, context, "unarchive");
   },
+  async list_credentials(input, context) {
+    return credentialPage(
+      await requestN8nJson({
+        context,
+        path: "/credentials",
+        query: buildPaginationQuery(input),
+        mode: "execute",
+      }),
+    );
+  },
+  async get_credential(input, context) {
+    return credentialMetadata(await requestN8nJson({ context, path: credentialPath(input), mode: "execute" }));
+  },
+  get_credential_schema(input, context) {
+    const type = requiredInputString(input.credentialTypeName, "credentialTypeName");
+    return requestN8nJson({ context, path: "/credentials/schema/" + encodePathSegment(type), mode: "execute" });
+  },
+  get_credential_dependencies(input, context) {
+    return requestN8nJson({
+      context,
+      path: credentialPath(input) + "/dependencies",
+      query: buildPaginationQuery(input),
+      mode: "execute",
+    });
+  },
+  async create_credential(input, context) {
+    return credentialMetadata(
+      await requestN8nJson({
+        context,
+        path: "/credentials",
+        method: "POST",
+        body: input.credential,
+        mode: "execute",
+      }),
+    );
+  },
+  async update_credential(input, context) {
+    return credentialMetadata(
+      await requestN8nJson({
+        context,
+        path: credentialPath(input),
+        method: "PATCH",
+        body: input.credential,
+        mode: "execute",
+      }),
+    );
+  },
+  async test_credential(input, context) {
+    return credentialTestResult(
+      await requestN8nJson({
+        context,
+        path: credentialPath(input) + "/test",
+        method: "POST",
+        mode: "execute",
+      }),
+    );
+  },
+  async delete_credential(input, context) {
+    return credentialMetadata(
+      await requestN8nJson({
+        context,
+        path: credentialPath(input),
+        method: "DELETE",
+        mode: "execute",
+      }),
+    );
+  },
+  async transfer_credential(input, context) {
+    await requestN8nJson({
+      context,
+      path: credentialPath(input) + "/transfer",
+      method: "PUT",
+      body: { destinationProjectId: requiredInputString(input.destinationProjectId, "destinationProjectId") },
+      mode: "execute",
+    });
+    return {
+      credentialId: requiredInputString(input.credentialId, "credentialId"),
+      destinationProjectId: requiredInputString(input.destinationProjectId, "destinationProjectId"),
+    };
+  },
   list_executions(input, context) {
     return requestN8nJson({
       context,
@@ -84,39 +237,57 @@ export const n8nActionHandlers: ProviderActionHandlers<"n8n", N8nActionHandler> 
     });
   },
   get_execution(input, context) {
-    const executionId = requireNumberId(input.executionId, "executionId");
     return requestN8nJson({
       context,
-      path: `/executions/${executionId}`,
+      path: executionPath(input),
       query: compactObject({
         includeData: optionalBoolean(input.includeData),
         redactExecutionData: optionalBoolean(input.redactExecutionData),
+        ignoreDataSizeLimit: optionalBoolean(input.ignoreDataSizeLimit),
       }),
       mode: "execute",
-      notFoundAsInvalidInput: true,
     });
   },
+  async delete_execution(input, context) {
+    const payload = await requestN8nJson({
+      context,
+      path: executionPath(input),
+      method: "DELETE",
+      mode: "execute",
+    });
+    return withFallbackObject(payload, { id: executionPath(input).slice("/executions/".length) });
+  },
   retry_execution(input, context) {
-    const executionId = requireNumberId(input.executionId, "executionId");
     return requestN8nJson({
       context,
-      path: `/executions/${executionId}/retry`,
+      path: executionPath(input) + "/retry",
       method: "POST",
       body: compactObject({
         loadWorkflow: optionalBoolean(input.loadWorkflow),
       }),
       mode: "execute",
-      notFoundAsInvalidInput: true,
     });
   },
   stop_execution(input, context) {
-    const executionId = requireNumberId(input.executionId, "executionId");
     return requestN8nJson({
       context,
-      path: `/executions/${executionId}/stop`,
+      path: executionPath(input) + "/stop",
       method: "POST",
       mode: "execute",
-      notFoundAsInvalidInput: true,
+    });
+  },
+  stop_executions(input, context) {
+    return requestN8nJson({
+      context,
+      path: "/executions/stop",
+      method: "POST",
+      body: compactObject({
+        status: requiredArray(input.status, "status", providerInputError),
+        workflowId: optionalString(input.workflowId),
+        startedAfter: optionalString(input.startedAfter),
+        startedBefore: optionalString(input.startedBefore),
+      }),
+      mode: "execute",
     });
   },
   list_tags(input, context) {
@@ -126,6 +297,10 @@ export const n8nActionHandlers: ProviderActionHandlers<"n8n", N8nActionHandler> 
       query: buildPaginationQuery(input),
       mode: "execute",
     });
+  },
+  get_tag(input, context) {
+    const tagId = requiredInputString(input.tagId, "tagId");
+    return requestN8nJson({ context, path: "/tags/" + encodePathSegment(tagId), mode: "execute" });
   },
   create_tag(input, context) {
     return requestN8nJson({
@@ -148,7 +323,6 @@ export const n8nActionHandlers: ProviderActionHandlers<"n8n", N8nActionHandler> 
         name: requiredInputString(input.name, "name"),
       },
       mode: "execute",
-      notFoundAsInvalidInput: true,
     });
   },
   delete_tag(input, context) {
@@ -158,54 +332,45 @@ export const n8nActionHandlers: ProviderActionHandlers<"n8n", N8nActionHandler> 
       path: `/tags/${encodeURIComponent(tagId)}`,
       method: "DELETE",
       mode: "execute",
-      notFoundAsInvalidInput: true,
     });
   },
   async get_workflow_tags(input, context) {
-    const workflowId = requiredInputString(input.workflowId, "workflowId");
     return {
       tags: await requestN8nJson({
         context,
-        path: `/workflows/${encodeURIComponent(workflowId)}/tags`,
+        path: workflowPath(input) + "/tags",
         mode: "execute",
-        notFoundAsInvalidInput: true,
       }),
     };
   },
   async update_workflow_tags(input, context) {
-    const workflowId = requiredInputString(input.workflowId, "workflowId");
     return {
       tags: await requestN8nJson({
         context,
-        path: `/workflows/${encodeURIComponent(workflowId)}/tags`,
+        path: workflowPath(input) + "/tags",
         method: "PUT",
         body: buildTagIdsBody(input.tagIds),
         mode: "execute",
-        notFoundAsInvalidInput: true,
       }),
     };
   },
   async get_execution_tags(input, context) {
-    const executionId = requireNumberId(input.executionId, "executionId");
     return {
       tags: await requestN8nJson({
         context,
-        path: `/executions/${executionId}/tags`,
+        path: executionPath(input) + "/tags",
         mode: "execute",
-        notFoundAsInvalidInput: true,
       }),
     };
   },
   async update_execution_tags(input, context) {
-    const executionId = requireNumberId(input.executionId, "executionId");
     return {
       tags: await requestN8nJson({
         context,
-        path: `/executions/${executionId}/tags`,
+        path: executionPath(input) + "/tags",
         method: "PUT",
         body: buildTagIdsBody(input.tagIds),
         mode: "execute",
-        notFoundAsInvalidInput: true,
       }),
     };
   },
@@ -220,7 +385,7 @@ export const n8nActionHandlers: ProviderActionHandlers<"n8n", N8nActionHandler> 
   async create_variable(input, context) {
     const body = compactObject({
       key: requiredInputString(input.key, "key"),
-      value: requiredInputString(input.value, "value"),
+      value: requiredRawString(input.value, "value", providerInputError),
       projectId: optionalString(input.projectId),
     });
     const payload = await requestN8nJson({
@@ -236,7 +401,7 @@ export const n8nActionHandlers: ProviderActionHandlers<"n8n", N8nActionHandler> 
     const variableId = requiredInputString(input.variableId, "variableId");
     const body = {
       key: requiredInputString(input.key, "key"),
-      value: requiredInputString(input.value, "value"),
+      value: requiredRawString(input.value, "value", providerInputError),
     };
     const payload = await requestN8nJson({
       context,
@@ -244,7 +409,6 @@ export const n8nActionHandlers: ProviderActionHandlers<"n8n", N8nActionHandler> 
       method: "PUT",
       body,
       mode: "execute",
-      notFoundAsInvalidInput: true,
     });
     return withFallbackObject(payload, {
       id: variableId,
@@ -258,7 +422,6 @@ export const n8nActionHandlers: ProviderActionHandlers<"n8n", N8nActionHandler> 
       path: `/variables/${encodeURIComponent(variableId)}`,
       method: "DELETE",
       mode: "execute",
-      notFoundAsInvalidInput: true,
     });
     return withFallbackObject(payload, { id: variableId });
   },
@@ -284,12 +447,15 @@ export const n8nActionHandlers: ProviderActionHandlers<"n8n", N8nActionHandler> 
     });
   },
   get_data_table(input, context) {
-    const dataTableId = requiredInputString(input.dataTableId, "dataTableId");
+    return readDataTableMetadata(input, context, "table");
+  },
+  get_data_table_dependencies(input, context) {
+    const tableId = requiredInputString(input.dataTableId, "dataTableId");
     return requestN8nJson({
       context,
-      path: `/data-tables/${encodeURIComponent(dataTableId)}`,
+      path: "/data-tables/" + encodePathSegment(tableId) + "/dependencies",
       mode: "execute",
-      notFoundAsInvalidInput: true,
+      query: buildPaginationQuery(input),
     });
   },
   update_data_table(input, context) {
@@ -302,7 +468,6 @@ export const n8nActionHandlers: ProviderActionHandlers<"n8n", N8nActionHandler> 
         name: requiredInputString(input.name, "name"),
       },
       mode: "execute",
-      notFoundAsInvalidInput: true,
     });
   },
   async delete_data_table(input, context) {
@@ -312,18 +477,11 @@ export const n8nActionHandlers: ProviderActionHandlers<"n8n", N8nActionHandler> 
       path: `/data-tables/${encodeURIComponent(dataTableId)}`,
       method: "DELETE",
       mode: "execute",
-      notFoundAsInvalidInput: true,
     });
     return withFallbackObject(payload, { id: dataTableId });
   },
   list_data_table_columns(input, context) {
-    const dataTableId = requiredInputString(input.dataTableId, "dataTableId");
-    return requestN8nJson({
-      context,
-      path: `/data-tables/${encodeURIComponent(dataTableId)}/columns`,
-      mode: "execute",
-      notFoundAsInvalidInput: true,
-    });
+    return readDataTableMetadata(input, context, "columns");
   },
   create_data_table_column(input, context) {
     const dataTableId = requiredInputString(input.dataTableId, "dataTableId");
@@ -337,7 +495,6 @@ export const n8nActionHandlers: ProviderActionHandlers<"n8n", N8nActionHandler> 
         index: optionalInteger(input.index),
       }),
       mode: "execute",
-      notFoundAsInvalidInput: true,
     });
   },
   update_data_table_column(input, context) {
@@ -352,7 +509,6 @@ export const n8nActionHandlers: ProviderActionHandlers<"n8n", N8nActionHandler> 
         index: optionalInteger(input.index),
       }),
       mode: "execute",
-      notFoundAsInvalidInput: true,
     });
   },
   async delete_data_table_column(input, context) {
@@ -363,7 +519,6 @@ export const n8nActionHandlers: ProviderActionHandlers<"n8n", N8nActionHandler> 
       path: `/data-tables/${encodeURIComponent(dataTableId)}/columns/${encodeURIComponent(columnId)}`,
       method: "DELETE",
       mode: "execute",
-      notFoundAsInvalidInput: true,
     });
     return withFallbackObject(payload, { id: columnId });
   },
@@ -374,7 +529,6 @@ export const n8nActionHandlers: ProviderActionHandlers<"n8n", N8nActionHandler> 
       path: `/data-tables/${encodeURIComponent(dataTableId)}/rows`,
       query: buildDataTableRowsQuery(input),
       mode: "execute",
-      notFoundAsInvalidInput: true,
     });
   },
   insert_data_table_rows(input, context) {
@@ -388,7 +542,6 @@ export const n8nActionHandlers: ProviderActionHandlers<"n8n", N8nActionHandler> 
         returnType: optionalString(input.returnType),
       }),
       mode: "execute",
-      notFoundAsInvalidInput: true,
     });
   },
   update_data_table_rows(input, context) {
@@ -404,7 +557,6 @@ export const n8nActionHandlers: ProviderActionHandlers<"n8n", N8nActionHandler> 
         dryRun: optionalBoolean(input.dryRun),
       }),
       mode: "execute",
-      notFoundAsInvalidInput: true,
     });
   },
   upsert_data_table_row(input, context) {
@@ -420,7 +572,183 @@ export const n8nActionHandlers: ProviderActionHandlers<"n8n", N8nActionHandler> 
         dryRun: optionalBoolean(input.dryRun),
       }),
       mode: "execute",
-      notFoundAsInvalidInput: true,
+    });
+  },
+  delete_data_table_rows(input, context) {
+    const dataTableId = requiredInputString(input.dataTableId, "dataTableId");
+    return requestN8nJson({
+      context,
+      path: `/data-tables/${encodeURIComponent(dataTableId)}/rows/delete`,
+      method: "DELETE",
+      query: compactObject({
+        filter: stringifyOptionalObject(input.filter),
+        returnData: optionalBoolean(input.returnData),
+        dryRun: optionalBoolean(input.dryRun),
+      }),
+      mode: "execute",
+    });
+  },
+  clear_data_table_rows(input, context) {
+    const dataTableId = requiredInputString(input.dataTableId, "dataTableId");
+    return requestN8nJson({
+      context,
+      path: `/data-tables/${encodeURIComponent(dataTableId)}/rows/clear`,
+      method: "DELETE",
+      mode: "execute",
+    });
+  },
+  list_test_runs(input, context) {
+    return requestN8nJson({
+      context,
+      path: testRunPath(input),
+      query: compactObject({
+        status: optionalString(input.status),
+        ...buildPaginationQuery(input),
+      }),
+      mode: "execute",
+    });
+  },
+  create_test_run(input, context) {
+    return requestN8nJson({ context, path: testRunPath(input), method: "POST", mode: "execute" });
+  },
+  get_test_run(input, context) {
+    return requestN8nJson({ context, path: testRunPath(input, "run"), mode: "execute" });
+  },
+  list_test_cases(input, context) {
+    return requestN8nJson({
+      context,
+      path: testRunPath(input, "run") + "/test-cases",
+      query: buildPaginationQuery(input),
+      mode: "execute",
+    });
+  },
+  cancel_test_run(input, context) {
+    return requestN8nJson({ context, path: testRunPath(input, "run") + "/cancel", method: "POST", mode: "execute" });
+  },
+  list_projects(input, context) {
+    return requestN8nJson({ context, path: "/projects", query: buildPaginationQuery(input), mode: "execute" });
+  },
+  create_project(input, context) {
+    return requestN8nJson({ context, path: "/projects", method: "POST", body: input.project, mode: "execute" });
+  },
+  async update_project(input, context) {
+    const id = requiredInputString(input.projectId, "projectId");
+    const project = requiredRecord(input.project, "project", providerInputError);
+    const name = requiredInputString(project.name, "project.name");
+    await requestN8nJson({
+      context,
+      path: "/projects/" + encodePathSegment(id),
+      method: "PUT",
+      body: { name },
+      mode: "execute",
+    });
+    return { id, name };
+  },
+  async delete_project(input, context) {
+    const id = requiredInputString(input.projectId, "projectId");
+    await requestN8nJson({ context, path: "/projects/" + encodePathSegment(id), method: "DELETE", mode: "execute" });
+    return { id };
+  },
+  list_project_users(input, context) {
+    return requestN8nJson({
+      context,
+      path: projectPath(input) + "/users",
+      query: buildPaginationQuery(input),
+      mode: "execute",
+    });
+  },
+  list_folders(input, context) {
+    return requestN8nJson({
+      context,
+      path: projectPath(input) + "/folders",
+      mode: "execute",
+      query: {
+        filter: stringifyOptionalObject(input.filter),
+        select: JSON.stringify(optionalStringArray(input.select)),
+        sortBy: optionalString(input.sortBy),
+        skip: optionalInteger(input.skip),
+        take: optionalInteger(input.take),
+      },
+    });
+  },
+  create_folder(input, context) {
+    return requestN8nJson({
+      context,
+      path: projectPath(input) + "/folders",
+      method: "POST",
+      body: input.folder,
+      mode: "execute",
+    });
+  },
+  get_folder(input, context) {
+    return requestN8nJson({ context, path: folderPath(input), mode: "execute" });
+  },
+  update_folder(input, context) {
+    return requestN8nJson({ context, path: folderPath(input), method: "PATCH", body: input.folder, mode: "execute" });
+  },
+  async delete_folder(input, context) {
+    await requestN8nJson({
+      context,
+      path: folderPath(input),
+      method: "DELETE",
+      mode: "execute",
+      query: {
+        transferToFolderId:
+          input.transferToFolderId === undefined
+            ? undefined
+            : requiredInputString(input.transferToFolderId, "transferToFolderId"),
+      },
+    });
+    return { id: input.folderId };
+  },
+  list_users(input, context) {
+    return requestN8nJson({
+      context,
+      path: "/users",
+      mode: "execute",
+      query: {
+        ...buildPaginationQuery(input),
+        projectId: optionalString(input.projectId),
+        includeRole: optionalBoolean(input.includeRole),
+      },
+    });
+  },
+  get_user(input, context) {
+    const userId = requiredInputString(input.userId, "userId");
+    return requestN8nJson({
+      context,
+      path: "/users/" + encodePathSegment(userId),
+      mode: "execute",
+      query: { includeRole: optionalBoolean(input.includeRole) },
+    });
+  },
+  list_community_packages(_input, context) {
+    return requestN8nJson({ context, path: "/community-packages", mode: "execute" });
+  },
+  generate_audit(input, context) {
+    return requestN8nJson({
+      context,
+      path: "/audit",
+      method: "POST",
+      mode: "execute",
+      body: {
+        additionalOptions: {
+          categories: optionalStringArray(input.categories),
+          daysAbandonedWorkflow: optionalInteger(input.daysAbandonedWorkflow),
+        },
+      },
+    });
+  },
+  discover_capabilities(input, context) {
+    return requestN8nJson({
+      context,
+      path: n8nDiscoverPath,
+      mode: "execute",
+      query: {
+        include: optionalString(input.include),
+        resource: optionalString(input.resource),
+        operation: optionalString(input.operation),
+      },
     });
   },
   get_insights_summary(input, context) {
@@ -458,27 +786,29 @@ export async function validateN8nCredential(
   const instanceUrl = normalizeN8nInstanceUrl(input.values.instanceUrl);
   validatePublicN8nInstanceUrl(instanceUrl);
   const apiBaseUrl = buildN8nApiBaseUrl(instanceUrl);
-  await requestN8nJson({
+  const discovery = await requestN8nJson({
     context: {
       apiKey: input.apiKey,
       apiBaseUrl,
       fetcher,
       signal,
     },
-    path: n8nValidationPath,
+    path: n8nDiscoverPath,
     mode: "validate",
   });
   const host = new URL(instanceUrl).host;
+  const data = optionalRecord(optionalRecord(discovery)?.data);
 
   return {
     profile: {
       accountId: `n8n:${instanceUrl}`,
       displayName: `n8n ${host}`,
     },
+    grantedScopes: optionalStringArray(data?.scopes),
     metadata: compactObject({
       instanceUrl,
       apiBaseUrl,
-      validationEndpoint: n8nValidationPath,
+      validationEndpoint: n8nDiscoverPath,
       credentialHelpUrl: n8nCredentialHelpUrl,
     }),
   };
@@ -543,25 +873,46 @@ function buildN8nApiBaseUrl(instanceUrl: string): string {
   return `${trimTrailingSlash(instanceUrl)}/api/v1`;
 }
 
+function projectPath(input: Record<string, unknown>): string {
+  return "/projects/" + encodePathSegment(requiredInputString(input.projectId, "projectId"));
+}
+
+function folderPath(input: Record<string, unknown>): string {
+  return projectPath(input) + "/folders/" + encodePathSegment(requiredInputString(input.folderId, "folderId"));
+}
+
+function credentialPath(input: Record<string, unknown>): string {
+  return "/credentials/" + encodePathSegment(requiredInputString(input.credentialId, "credentialId"));
+}
+
+function workflowPath(input: Record<string, unknown>): string {
+  return "/workflows/" + encodePathSegment(requiredInputString(input.workflowId, "workflowId"));
+}
+
 function workflowCommand(
   input: Record<string, unknown>,
   context: N8nActionContext,
-  command: "deactivate" | "archive" | "unarchive",
+  command: "activate" | "publish" | "unpublish" | "deactivate" | "archive" | "unarchive",
 ): Promise<unknown> {
-  const workflowId = requiredInputString(input.workflowId, "workflowId");
   return requestN8nJson({
     context,
-    path: `/workflows/${encodeURIComponent(workflowId)}/${command}`,
+    path: workflowPath(input) + "/" + command,
     method: "POST",
+    body: command === "activate" || command === "publish" ? buildActivateWorkflowBody(input) : undefined,
     mode: "execute",
-    notFoundAsInvalidInput: true,
   });
 }
 
 function buildWorkflowListQuery(input: Record<string, unknown>): Record<string, string | number | boolean | undefined> {
   const tags = readOptionalStringArray(input.tags);
   return compactObject({
+    offset: optionalInteger(input.offset),
     active: optionalBoolean(input.active),
+    isArchived: optionalBoolean(input.isArchived),
+    includeParentFolder: optionalBoolean(input.includeParentFolder),
+    sortBy: optionalString(input.sortBy),
+    sortOrder: optionalString(input.sortOrder),
+    customFields: stringifyOptionalObject(input.customFields),
     tags: tags ? tags.join(",") : undefined,
     name: optionalString(input.name),
     projectId: optionalString(input.projectId),
@@ -579,6 +930,9 @@ function buildExecutionListQuery(
     status: optionalString(input.status),
     workflowId: optionalString(input.workflowId),
     projectId: optionalString(input.projectId),
+    startedAfter: optionalString(input.startedAfter),
+    startedBefore: optionalString(input.startedBefore),
+    ignoreDataSizeLimit: optionalBoolean(input.ignoreDataSizeLimit),
     ...buildPaginationQuery(input),
   });
 }
@@ -601,6 +955,38 @@ function buildDataTableListQuery(
   });
 }
 
+class DataTableIdFormatError extends ProviderRequestError {}
+
+async function readDataTableMetadata(
+  input: Record<string, unknown>,
+  context: N8nActionContext,
+  resource: "table" | "columns",
+): Promise<unknown> {
+  const id = requiredInputString(input.dataTableId, "dataTableId");
+  const path = "/data-tables/" + encodePathSegment(id) + (resource === "columns" ? "/columns" : "");
+  try {
+    return await requestN8nJson({ context, path, mode: "execute" });
+  } catch (error) {
+    // Some instances list imported tables with IDs their newer path validator rejects.
+    // Only recover metadata on that specific 400, never on access errors or mutations.
+    if (!(error instanceof DataTableIdFormatError)) throw error;
+    const page = await requestN8nJson({
+      context,
+      path: "/data-tables",
+      query: buildDataTableListQuery({ filter: { id }, limit: 1 }),
+      mode: "execute",
+    });
+    const rows = requiredArray(optionalRecord(page)?.data, "data tables", providerResponseError);
+    const table = optionalRecord(rows[0]);
+    if (rows.length !== 1 || table?.id !== id) throw error;
+    if (resource === "table") return table;
+    return requiredArray(table.columns, "data table columns", providerResponseError).map((column) => ({
+      ...requiredResponseRecord(column, "data table column"),
+      dataTableId: id,
+    }));
+  }
+}
+
 function buildDataTableRowsQuery(
   input: Record<string, unknown>,
 ): Record<string, string | number | boolean | undefined> {
@@ -621,7 +1007,7 @@ function buildPaginationQuery(input: Record<string, unknown>): Record<string, st
 
 function buildActivateWorkflowBody(input: Record<string, unknown>): Record<string, unknown> | undefined {
   const body = compactObject({
-    versionId: optionalString(input.versionId),
+    versionId: input.versionId === undefined ? undefined : requiredInputString(input.versionId, "versionId"),
     name: optionalString(input.name),
     description: optionalString(input.description),
   });
@@ -640,29 +1026,30 @@ function stringifyOptionalObject(value: unknown): string | undefined {
 }
 
 async function requestN8nJson(input: N8nRequestOptions): Promise<unknown> {
-  let response: Response;
-  let payload: unknown;
   try {
-    response = await n8nFetch(input);
-    payload = await readN8nPayload(response);
+    return await runProviderRequest({ signal: input.context.signal, label: "n8n" }, async (signal) => {
+      const response = await n8nFetch(input, signal);
+      if (!response.ok) {
+        const payload = await readProviderErrorBody(response, "n8n", signal);
+        throw createN8nError(response, payload, input.mode);
+      }
+      return readProviderJsonBody(response, { emptyBody: null, invalidJsonMessage: "n8n returned invalid JSON." });
+    });
   } catch (error) {
-    if (error instanceof ProviderRequestError) {
-      throw error;
+    // Validation errors and transport diagnostics can echo the submitted secret fields.
+    if (input.path.startsWith("/credentials") && error instanceof ProviderRequestError) {
+      throw new ProviderRequestError(
+        error.status,
+        `n8n credential request failed (HTTP ${error.status}).`,
+        undefined,
+        error.code,
+      );
     }
-    throw new ProviderRequestError(
-      502,
-      error instanceof Error ? `n8n request failed: ${error.message}` : "n8n request failed",
-    );
+    throw error;
   }
-
-  if (!response.ok) {
-    throw createN8nError(response, payload, input.mode, input.notFoundAsInvalidInput);
-  }
-
-  return payload;
 }
 
-function n8nFetch(input: N8nRequestOptions): Promise<Response> {
+function n8nFetch(input: N8nRequestOptions, signal: AbortSignal): Promise<Response> {
   const url = buildN8nUrl(input.context.apiBaseUrl, input.path);
   for (const [key, value] of Object.entries(input.query ?? {})) {
     if (value !== undefined) {
@@ -685,45 +1072,25 @@ function n8nFetch(input: N8nRequestOptions): Promise<Response> {
     headers,
     body: input.body === undefined ? undefined : JSON.stringify(input.body),
     redirect: "manual",
-    signal: input.context.signal,
+    signal,
   });
 }
 
-async function readN8nPayload(response: Response): Promise<unknown> {
-  const text = await response.text().catch(() => "");
-  if (!text.trim()) {
-    return null;
-  }
-
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return text;
-  }
-}
-
-function createN8nError(
-  response: Response,
-  payload: unknown,
-  mode: N8nRequestMode,
-  notFoundAsInvalidInput?: boolean,
-): ProviderRequestError {
+function createN8nError(response: Response, payload: unknown, mode: N8nRequestMode): ProviderRequestError {
   const message =
-    extractN8nErrorMessage(payload) ?? response.statusText ?? `n8n request failed with status ${response.status}`;
-
-  if (response.status === 401 || response.status === 403) {
-    return new ProviderRequestError(mode === "validate" ? 400 : response.status, message, payload);
+    extractN8nErrorMessage(payload) ??
+    optionalString(response.statusText) ??
+    `n8n request failed with status ${response.status}`;
+  if (response.status === 400 && message === 'request/params/dataTableId must match format "nanoid"') {
+    return new DataTableIdFormatError(
+      400,
+      message + ". This n8n route requires a 16-character alphanumeric table ID.",
+      payload,
+    );
   }
-  if (response.status === 404 && notFoundAsInvalidInput) {
-    return new ProviderRequestError(400, message, payload);
-  }
-  if (response.status === 400 || response.status === 404 || response.status === 409) {
-    return new ProviderRequestError(400, message, payload);
-  }
-  if (response.status === 429) {
-    return new ProviderRequestError(429, message, payload);
-  }
-  return new ProviderRequestError(response.status || 502, message, payload);
+  const invalidCredential = mode === "validate" && (response.status === 401 || response.status === 403);
+  const status = invalidCredential || response.status === 404 || response.status === 409 ? 400 : response.status;
+  return new ProviderRequestError(status, message, payload);
 }
 
 function extractN8nErrorMessage(payload: unknown): string | undefined {
@@ -752,6 +1119,7 @@ export function resolveN8nApiBaseUrl(credential: Extract<ResolvedCredential, { a
 }
 
 function buildN8nUrl(apiBaseUrl: string, path: string): URL {
+  if (hasPathTraversalSegment(path)) throw providerInputError("Invalid n8n resource path.");
   const base = apiBaseUrl.endsWith("/") ? apiBaseUrl : `${apiBaseUrl}/`;
   const relative = path.startsWith("/") ? path.slice(1) : path;
   return new URL(relative, base);
@@ -764,12 +1132,21 @@ function readOptionalStringArray(value: unknown): string[] | undefined {
   return value.filter((item): item is string => typeof item === "string");
 }
 
-function requireNumberId(value: unknown, fieldName: string): string {
-  const parsed = optionalInteger(value);
-  if (parsed === undefined) {
-    throw providerInputError(`${fieldName} must be an integer`);
+function executionPath(input: Record<string, unknown>): string {
+  // n8n returns decimal strings. Never round-trip long IDs through a JS number.
+  const value = input.executionId;
+  const id = Number.isSafeInteger(value) ? String(value) : optionalRawString(value);
+  if (!id || !/^0*[1-9][0-9]*$/.test(id)) {
+    throw providerInputError("executionId must be a positive integer or decimal ID string.");
   }
-  return String(parsed);
+  return "/executions/" + id;
+}
+
+function testRunPath(input: Record<string, unknown>, segment?: "run"): string {
+  const workflowId = requiredInputString(input.workflowId, "workflowId");
+  const path = "/workflows/" + encodePathSegment(workflowId) + "/test-runs";
+  if (!segment) return path;
+  return path + "/" + encodePathSegment(requiredInputString(input.runId, "runId"));
 }
 
 function requireArray(value: unknown, fieldName: string): unknown[] {
