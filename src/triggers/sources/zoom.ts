@@ -1,4 +1,3 @@
-import type { CreateEventSource, EventSource, UpdateEventSource } from "./configuration.ts";
 import type { EventSourceDefinition } from "./definition.ts";
 
 import { isJsonObject } from "../common/json.ts";
@@ -6,19 +5,7 @@ import { SourceIdentityError } from "./definition.ts";
 import { verifySourceHmac } from "./signature.ts";
 
 const encoder = new TextEncoder();
-export const zoomApplication: EventSourceDefinition<
-  CreateEventSource,
-  UpdateEventSource,
-  Pick<
-    EventSource,
-    | "appId"
-    | "manageSubscriptions"
-    | "verificationTokenConfigured"
-    | "encryptKeyConfigured"
-    | "signingSecretConfigured"
-    | "verifiedAt"
-  >
-> = {
+export const zoomApplication: EventSourceDefinition = {
   kind: "zoom",
   provider: "zoom",
   applicationIngress: true,

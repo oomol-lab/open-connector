@@ -1,11 +1,16 @@
 import type {
   IntegrationDefinition,
+  ListenerContext,
   IntegrationReceiveContext,
   IntegrationReceiveResult,
   IntegrationReconcileContext,
   IntegrationStateContext,
 } from "../../triggers/common/integration.ts";
-import type { ConnectorProxy, ConnectorProxyRequest, ConnectorProxyResult } from "../../triggers/common/proxy.ts";
+import type {
+  ConnectorProxyContext,
+  ConnectorProxyRequest,
+  ConnectorProxyResult,
+} from "../../triggers/common/proxy.ts";
 import type { JsonValue } from "../../triggers/common/types.ts";
 
 import { resolveTriggerConfig } from "../../triggers/common/config.ts";
@@ -31,12 +36,6 @@ interface Channel {
   readonly id: string;
   readonly resourceId?: string;
   readonly state: "active" | "creating" | "retiring" | "stopping";
-}
-
-interface ReadContext {
-  readonly config: Readonly<Record<string, JsonValue>>;
-  readonly connector: ConnectorProxy;
-  readonly signal?: AbortSignal;
 }
 
 interface ChannelResponse {
@@ -326,7 +325,7 @@ async function stopRetiring(context: IntegrationReconcileContext, channels: Chan
   return channels;
 }
 
-async function googleDriveStartPageToken(context: ReadContext): Promise<string> {
+async function googleDriveStartPageToken(context: ListenerContext): Promise<string> {
   const config = resolveConfig(context.config);
   const result = await request(
     context,
@@ -345,7 +344,7 @@ async function googleDriveStartPageToken(context: ReadContext): Promise<string> 
   return token;
 }
 
-async function readGoogleDriveChanges(context: ReadContext, cursor: JsonValue) {
+async function readGoogleDriveChanges(context: ListenerContext, cursor: JsonValue) {
   const config = resolveConfig(context.config);
   const pageToken = checkpoint(cursor);
   const result = await request<Record<string, JsonValue>>(
@@ -399,13 +398,13 @@ async function stopChannel(context: IntegrationReconcileContext, channel: Channe
   failure(result, "channels.stop");
 }
 
-async function request<T>(context: ProxyContext, input: ConnectorProxyRequest, operation: string): Promise<T> {
+async function request<T>(context: ConnectorProxyContext, input: ConnectorProxyRequest, operation: string): Promise<T> {
   const result = await execute(context, input);
   if (result.status >= 200 && result.status < 300 && isRecord(result.data)) return result.data as T;
   failure(result, operation);
 }
 
-async function execute(context: ProxyContext, input: ConnectorProxyRequest): Promise<ConnectorProxyResult> {
+async function execute(context: ConnectorProxyContext, input: ConnectorProxyRequest): Promise<ConnectorProxyResult> {
   try {
     return await context.connector.execute(input, context.signal);
   } catch (cause) {
@@ -413,8 +412,6 @@ async function execute(context: ProxyContext, input: ConnectorProxyRequest): Pro
     throw new TransientIntegrationError("Google Drive proxy request failed.", { cause });
   }
 }
-
-type ProxyContext = Pick<IntegrationReceiveContext, "connector"> & Pick<IntegrationReconcileContext, "signal">;
 
 function failure(result: ConnectorProxyResult, operation: string): never {
   const reason = googleReason(result.data);

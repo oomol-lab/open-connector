@@ -1,4 +1,4 @@
-import type { ProviderActionHandlers } from "../provider-executors.ts";
+import type { ApiKeyActionRequest, ProviderActionHandlers } from "../provider-executors.ts";
 
 import { requiredString } from "../../core/cast.ts";
 import {
@@ -20,13 +20,7 @@ const usagePath = "/v2/usage";
 const personEnrichmentPath = "/v2/enrich/persons";
 const companyEnrichmentPath = "/v2/enrich/companies";
 
-type ReversecontactActionHandler = (input: ApiKeyProviderActionInput, fetcher: typeof fetch) => Promise<unknown>;
-
-interface ApiKeyProviderActionInput {
-  apiKey: string;
-  actionName: string;
-  input: Record<string, unknown>;
-}
+type ReversecontactActionHandler = (input: ApiKeyActionRequest, fetcher: typeof fetch) => Promise<unknown>;
 
 export const reversecontactActionHandlers: ProviderActionHandlers<"reversecontact", ReversecontactActionHandler> = {
   enrich_person(input, fetcher) {

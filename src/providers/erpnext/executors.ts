@@ -21,18 +21,18 @@ const erpnextSetValueMethod = "frappe.client.set_value";
 
 type ErpnextRequestPhase = "validate" | "execute";
 
-interface ErpnextActionContext {
+interface ErpnextCredential {
   apiKey: string;
   apiSecret: string;
   baseUrl: string;
+}
+
+interface ErpnextActionContext extends ErpnextCredential {
   fetcher: typeof fetch;
   signal?: AbortSignal;
 }
 
-interface ErpnextRequestOptions {
-  baseUrl: string;
-  apiKey: string;
-  apiSecret: string;
+interface ErpnextRequestOptions extends ErpnextCredential {
   path: string;
   method: "GET" | "POST" | "PUT" | "DELETE";
   fetcher: typeof fetch;
@@ -210,9 +210,7 @@ export const proxy: ProviderProxyExecutor = defineProviderProxy({
   },
 });
 
-async function readErpnextProxyCredential(
-  context: ExecutionContext,
-): Promise<Pick<ErpnextActionContext, "apiKey" | "apiSecret" | "baseUrl">> {
+async function readErpnextProxyCredential(context: ExecutionContext): Promise<ErpnextCredential> {
   const credential = await requireApiKeyCredential(context, service);
   const baseUrl = normalizeBaseUrl(
     optionalString(credential.values.baseUrl) ?? optionalString(credential.metadata.baseUrl),

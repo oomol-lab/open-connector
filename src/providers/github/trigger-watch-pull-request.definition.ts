@@ -1,5 +1,5 @@
 import type { JsonSchema } from "../../core/types.ts";
-import type { TriggerKeySnapshot } from "../../triggers/common/types.ts";
+import type { IntegrationSnapshot } from "../../triggers/common/types.ts";
 
 import { jsonSchema as s } from "../../core/json-schema.ts";
 import { snapshot as githubRepoEventSnapshot } from "./trigger-on-repo-event.definition.ts";
@@ -21,7 +21,7 @@ const pullRequestSchema: JsonSchema = s.object(
     required: ["id", "number", "title", "url", "state", "draft", "merged", "updatedAt", "headSha", "baseSha"],
   },
 );
-export const snapshot: TriggerKeySnapshot & { readonly type: "integration" } = {
+export const snapshot: IntegrationSnapshot = {
   configInputs: [
     {
       handle: "owner",

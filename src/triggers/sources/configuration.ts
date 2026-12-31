@@ -1,89 +1,57 @@
-export interface CreateFeishuEventSource {
-  readonly kind?: "feishu";
+interface CreateSourceInput {
   readonly version: 1;
   readonly name: string;
   readonly connectionId: string;
   readonly teamId: string | null;
+  readonly eventTypes: string[];
+}
+
+export interface CreateFeishuEventSource extends CreateSourceInput {
+  readonly kind?: "feishu";
   readonly verificationToken: string;
   readonly encryptKey: string;
-  readonly eventTypes: string[];
   readonly manageSubscriptions: boolean;
 }
 
-export interface CreateSlackEventSource {
+export interface CreateSlackEventSource extends CreateSourceInput {
   readonly kind: "slack";
-  readonly version: 1;
-  readonly name: string;
-  readonly connectionId: string;
-  readonly teamId: string | null;
   readonly appId: string;
   readonly workspaceId: string;
   readonly signingSecret: string;
-  readonly eventTypes: string[];
 }
 
-export interface CreateIntercomEventSource {
+export interface CreateIntercomEventSource extends CreateSourceInput {
   readonly kind: "intercom";
-  readonly version: 1;
-  readonly name: string;
-  readonly connectionId: string;
-  readonly teamId: string | null;
   readonly appId: string;
   readonly signingSecret: string;
-  readonly eventTypes: string[];
 }
 
-export interface CreateSentryEventSource {
+export interface CreateSentryEventSource extends CreateSourceInput {
   readonly kind: "sentry";
-  readonly version: 1;
-  readonly name: string;
-  readonly connectionId: string;
-  readonly teamId: string | null;
   readonly appId: string;
   readonly installationId: string;
   readonly organizationId: string;
   readonly signingSecret: string;
-  readonly eventTypes: string[];
 }
 
-export interface CreateZoomEventSource {
+export interface CreateZoomEventSource extends CreateSourceInput {
   readonly kind: "zoom";
-  readonly version: 1;
-  readonly name: string;
-  readonly connectionId: string;
-  readonly teamId: string | null;
   readonly appId: string;
   readonly signingSecret: string;
-  readonly eventTypes: string[];
 }
 
-export interface CreateFirefliesEventSource {
+export interface CreateFirefliesEventSource extends CreateSourceInput {
   readonly kind: "fireflies";
-  readonly version: 1;
-  readonly name: string;
-  readonly connectionId: string;
-  readonly teamId: string | null;
   readonly signingSecret: string;
-  readonly eventTypes: string[];
 }
 
-export interface CreateJiraEventSource {
+export interface CreateJiraEventSource extends CreateSourceInput {
   readonly kind: "jira";
-  readonly version: 1;
-  readonly name: string;
-  readonly connectionId: string;
-  readonly teamId: string | null;
   readonly project: string;
-  readonly eventTypes: string[];
 }
 
-export interface CreateMicrosoftTeamsEventSource {
+export interface CreateMicrosoftTeamsEventSource extends CreateSourceInput {
   readonly kind: "microsoft_teams";
-  readonly version: 1;
-  readonly name: string;
-  readonly connectionId: string;
-  readonly teamId: string | null;
-  readonly eventTypes: string[];
   /** Microsoft Entra tenant whose activities this Source accepts; every tenant when omitted. */
   readonly tenantId?: string;
 }
@@ -109,7 +77,24 @@ export interface UpdateEventSource {
   readonly encryptKey?: string;
 }
 
-export interface EventSource {
+export interface EventSourceView {
+  readonly appId: string;
+  readonly workspaceId?: string;
+  readonly tenantId?: string | null;
+  readonly installationId?: string;
+  readonly organizationId?: string;
+  readonly projectId?: string;
+  readonly projectKey?: string;
+  readonly subscriptionStatus?: "idle" | "pending" | "ready" | "error";
+  readonly lastError?: string;
+  readonly signingSecretConfigured?: boolean;
+  readonly manageSubscriptions: boolean;
+  readonly verificationTokenConfigured: boolean;
+  readonly encryptKeyConfigured: boolean;
+  readonly verifiedAt: string | null;
+}
+
+export interface EventSource extends EventSourceView {
   readonly version: 1;
   readonly sourceId: string;
   readonly revision: number;
@@ -124,25 +109,11 @@ export interface EventSource {
     | "fireflies"
     | "jira"
     | "microsoft_teams_bot";
-  readonly appId: string;
-  readonly workspaceId?: string;
-  readonly tenantId?: string | null;
-  readonly installationId?: string;
-  readonly organizationId?: string;
-  readonly projectId?: string;
-  readonly projectKey?: string;
-  readonly subscriptionStatus?: "idle" | "pending" | "ready" | "error";
-  readonly lastError?: string;
-  readonly signingSecretConfigured?: boolean;
   readonly connectionId: string;
   readonly teamId: string | null;
   readonly enabled: boolean;
   readonly eventTypes: string[];
-  readonly manageSubscriptions: boolean;
-  readonly verificationTokenConfigured: boolean;
-  readonly encryptKeyConfigured: boolean;
   readonly endpointUrl: string | null;
-  readonly verifiedAt: string | null;
   readonly lastReceivedAt: string | null;
   readonly updatedAt: string;
   readonly consumers: { flowId: string; flowName: string; triggerNodeId: string }[];

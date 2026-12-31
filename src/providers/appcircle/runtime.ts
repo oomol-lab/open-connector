@@ -96,10 +96,7 @@ export async function validateAppcircleCredential(
 }
 
 export async function executeAppcircleAction(
-  input: ApiKeyActionRequest & {
-    actionName: AppcircleActionName;
-    input: Record<string, unknown>;
-  },
+  input: ApiKeyActionRequest<AppcircleActionName>,
   fetcher: typeof fetch,
   signal?: AbortSignal,
 ): Promise<unknown> {

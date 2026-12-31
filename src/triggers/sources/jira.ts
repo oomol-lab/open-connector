@@ -1,26 +1,10 @@
-import type { CreateEventSource, EventSource, UpdateEventSource } from "./configuration.ts";
 import type { EventSourceDefinition } from "./definition.ts";
 
 import { isJsonObject } from "../common/json.ts";
 import { SourceIdentityError } from "./definition.ts";
 
 const events = new Set(["jira:issue_created", "jira:issue_updated", "comment_created"]);
-export const jiraProject: EventSourceDefinition<
-  CreateEventSource,
-  UpdateEventSource,
-  Pick<
-    EventSource,
-    | "appId"
-    | "projectId"
-    | "projectKey"
-    | "subscriptionStatus"
-    | "lastError"
-    | "manageSubscriptions"
-    | "verificationTokenConfigured"
-    | "encryptKeyConfigured"
-    | "verifiedAt"
-  >
-> = {
+export const jiraProject: EventSourceDefinition = {
   kind: "jira",
   provider: "jira",
   maximumBodyBytes: 64 * 1024,

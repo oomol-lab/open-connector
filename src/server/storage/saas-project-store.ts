@@ -1,13 +1,11 @@
 import type { StoredSaasConnection } from "../../connection-store.ts";
+import type { SaasProject } from "../../saas/saas-client.ts";
 import type { ISecretCodec } from "../secrets/secret-codec-core.ts";
 import type { RequestStatement, RequestTransaction } from "./connection-request-store.ts";
 import type { RuntimeRow } from "./runtime-sql.ts";
 
-export interface ManagedProject {
+export interface ManagedProject extends SaasProject {
   id: string;
-  projectId: string;
-  baseUrl: string;
-  apiKey: string;
 }
 
 interface OAuthSourceRecord {

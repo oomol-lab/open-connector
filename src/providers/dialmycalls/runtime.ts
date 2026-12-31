@@ -168,10 +168,7 @@ export async function validateDialMyCallsCredential(
 }
 
 export async function executeDialMyCallsAction(
-  input: ApiKeyActionRequest & {
-    actionName: DialMyCallsActionName;
-    input: Record<string, unknown>;
-  },
+  input: ApiKeyActionRequest<DialMyCallsActionName>,
   fetcher: typeof fetch,
 ): Promise<unknown> {
   const handler = dialMyCallsActionHandlers[input.actionName];

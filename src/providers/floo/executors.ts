@@ -202,7 +202,7 @@ export const credentialValidators: CredentialValidators = {
 };
 
 async function flooRequestJson(
-  context: Pick<ApiKeyProviderContext, "apiKey" | "fetcher" | "signal">,
+  context: ApiKeyProviderContext,
   input: {
     path: string;
     orgId?: unknown;

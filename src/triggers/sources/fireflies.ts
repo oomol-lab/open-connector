@@ -1,4 +1,3 @@
-import type { CreateEventSource, EventSource, UpdateEventSource } from "./configuration.ts";
 import type { EventSourceDefinition } from "./definition.ts";
 
 import { isJsonObject } from "../common/json.ts";
@@ -6,19 +5,7 @@ import { SourceIdentityError } from "./definition.ts";
 import { verifySourceHmac } from "./signature.ts";
 
 const events = new Set(["meeting.transcribed", "meeting.summarized"]);
-export const firefliesAccount: EventSourceDefinition<
-  CreateEventSource,
-  UpdateEventSource,
-  Pick<
-    EventSource,
-    | "appId"
-    | "manageSubscriptions"
-    | "verificationTokenConfigured"
-    | "encryptKeyConfigured"
-    | "signingSecretConfigured"
-    | "verifiedAt"
-  >
-> = {
+export const firefliesAccount: EventSourceDefinition = {
   kind: "fireflies",
   provider: "fireflies",
   maximumBodyBytes: 64 * 1024,

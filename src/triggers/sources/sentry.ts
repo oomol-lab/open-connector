@@ -1,25 +1,10 @@
-import type { CreateEventSource, EventSource, UpdateEventSource } from "./configuration.ts";
 import type { EventSourceDefinition } from "./definition.ts";
 
 import { isJsonObject } from "../common/json.ts";
 import { SourceIdentityError } from "./definition.ts";
 import { verifySourceHmac } from "./signature.ts";
 
-export const sentryApplication: EventSourceDefinition<
-  CreateEventSource,
-  UpdateEventSource,
-  Pick<
-    EventSource,
-    | "appId"
-    | "installationId"
-    | "organizationId"
-    | "manageSubscriptions"
-    | "verificationTokenConfigured"
-    | "encryptKeyConfigured"
-    | "signingSecretConfigured"
-    | "verifiedAt"
-  >
-> = {
+export const sentryApplication: EventSourceDefinition = {
   kind: "sentry",
   provider: "sentry",
   applicationIngress: true,

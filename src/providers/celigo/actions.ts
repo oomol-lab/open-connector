@@ -5,16 +5,6 @@ import { defineProviderAction } from "../../core/provider-definition.ts";
 
 const service = "celigo";
 
-function defineAction<TName extends string>(
-  input: Omit<Parameters<typeof defineProviderAction<TName>>[1], "providerPermissions"> & {
-    service: typeof service;
-    providerPermissions?: string[];
-  },
-): ProviderActionDefinition<TName> {
-  const { service: _service, ...action } = input;
-  return defineProviderAction(service, action);
-}
-
 const noInputSchema = s.object("No input parameters are required for this action.", {});
 
 const tokenInfoSchema = s.looseRequiredObject("Celigo token metadata.", {
@@ -80,8 +70,7 @@ const connectionSchema = s.looseRequiredObject(
 );
 
 export const celigoActions: ProviderActionDefinition[] = [
-  defineAction({
-    service,
+  defineProviderAction(service, {
     name: "get_token_info",
     operationType: "read",
     description: "Get metadata for the current Celigo API token.",
@@ -91,8 +80,7 @@ export const celigoActions: ProviderActionDefinition[] = [
       tokenInfo: tokenInfoSchema,
     }),
   }),
-  defineAction({
-    service,
+  defineProviderAction(service, {
     name: "list_exports",
     operationType: "read",
     description: "List exports available in the current Celigo account.",
@@ -102,8 +90,7 @@ export const celigoActions: ProviderActionDefinition[] = [
       exports: s.array("Exports returned by Celigo.", exportSchema),
     }),
   }),
-  defineAction({
-    service,
+  defineProviderAction(service, {
     name: "get_export",
     operationType: "read",
     description: "Get one Celigo export by export ID.",
@@ -115,8 +102,7 @@ export const celigoActions: ProviderActionDefinition[] = [
       export: exportSchema,
     }),
   }),
-  defineAction({
-    service,
+  defineProviderAction(service, {
     name: "list_imports",
     operationType: "read",
     description: "List imports available in the current Celigo account.",
@@ -126,8 +112,7 @@ export const celigoActions: ProviderActionDefinition[] = [
       imports: s.array("Imports returned by Celigo.", importSchema),
     }),
   }),
-  defineAction({
-    service,
+  defineProviderAction(service, {
     name: "get_import",
     operationType: "read",
     description: "Get one Celigo import by import ID.",
@@ -139,8 +124,7 @@ export const celigoActions: ProviderActionDefinition[] = [
       import: importSchema,
     }),
   }),
-  defineAction({
-    service,
+  defineProviderAction(service, {
     name: "list_flows",
     operationType: "read",
     description: "List flows available in the current Celigo account.",
@@ -150,8 +134,7 @@ export const celigoActions: ProviderActionDefinition[] = [
       flows: s.array("Flows returned by Celigo.", flowSchema),
     }),
   }),
-  defineAction({
-    service,
+  defineProviderAction(service, {
     name: "get_flow",
     operationType: "read",
     description: "Get one Celigo flow by flow ID.",
@@ -163,8 +146,7 @@ export const celigoActions: ProviderActionDefinition[] = [
       flow: flowSchema,
     }),
   }),
-  defineAction({
-    service,
+  defineProviderAction(service, {
     name: "get_connection",
     operationType: "read",
     description: "Get one Celigo connection by connection ID.",

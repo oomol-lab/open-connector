@@ -22,17 +22,8 @@
     "local-request-timeout-constant": {},
     "local-provider-error-factory": {},
     "local-api-key-action-input": {
-      "src/providers/central_station_crm/runtime.ts": 1,
-      "src/providers/clickhelp/runtime.ts": 1,
-      "src/providers/happy_scribe/runtime.ts": 1,
       "src/providers/kobotoolbox/runtime.ts": 1,
-      "src/providers/pinpoint/runtime.ts": 1,
-      "src/providers/practitest/runtime.ts": 1,
-      "src/providers/qianfan/runtime.ts": 1,
-      "src/providers/reversecontact/runtime.ts": 1,
-      "src/providers/smartsuite/runtime.ts": 1,
-      "src/providers/teamup/runtime.ts": 1,
-      "src/providers/unthread/runtime.ts": 1
+      "src/providers/qianfan/runtime.ts": 1
     },
     "hand-written-proxy": {
       "src/providers/acuity_scheduling/executors.ts": 1,

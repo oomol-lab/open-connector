@@ -136,8 +136,9 @@ async function mondayAuthorization(context: ExecutionContext): Promise<string> {
 }
 
 export const oauth: ProviderOAuthRuntime = {
-  async revokeAccessToken({ accessToken, refreshToken, clientConfig, fetcher, createError }) {
-    const selected = selectOAuthRevocationToken({ accessToken, refreshToken });
+  async revokeAccessToken(input) {
+    const { clientConfig, fetcher, createError } = input;
+    const selected = selectOAuthRevocationToken(input);
     if (!selected) return;
     await requestTokenRevocation({
       revocationUrl: "https://auth.monday.com/oauth_ms/oauth/revoke",

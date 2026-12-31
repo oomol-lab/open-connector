@@ -1,4 +1,4 @@
-import type { ProviderDefinition, ProviderScenario } from "./types.ts";
+import type { ProviderMetadata, ProviderScenario } from "./types.ts";
 
 /**
  * Broad task-oriented group used to discover providers in catalog clients.
@@ -189,7 +189,7 @@ const scenarioKeywords: ReadonlyArray<readonly [ProviderScenario, readonly strin
 ];
 
 /** Resolve one stable discovery scenario for a provider catalog entry. */
-export function resolveProviderScenario(provider: Omit<ProviderDefinition, "actions">): ProviderScenario {
+export function resolveProviderScenario(provider: ProviderMetadata): ProviderScenario {
   const serviceScenario = scenarioByService.get(compactValue(provider.service));
   if (serviceScenario) {
     return serviceScenario;

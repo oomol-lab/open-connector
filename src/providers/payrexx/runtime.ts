@@ -29,13 +29,7 @@ export const payrexxApiBaseUrl = "https://api.payrexx.com/v1.16";
 
 type QueryValue = string | number | boolean | undefined;
 type PayrexxPhase = "validate" | "execute";
-type PayrexxHandler = (
-  input: ApiKeyActionRequest & {
-    actionName: PayrexxActionName;
-    input: Record<string, unknown>;
-  },
-  fetcher: typeof fetch,
-) => Promise<unknown>;
+type PayrexxHandler = (input: ApiKeyActionRequest<PayrexxActionName>, fetcher: typeof fetch) => Promise<unknown>;
 
 interface PayrexxResponse {
   status?: unknown;
@@ -158,10 +152,7 @@ export async function validatePayrexxCredential(
 }
 
 export async function executePayrexxAction(
-  input: ApiKeyActionRequest & {
-    actionName: PayrexxActionName;
-    input: Record<string, unknown>;
-  },
+  input: ApiKeyActionRequest<PayrexxActionName>,
   fetcher: typeof fetch,
 ): Promise<unknown> {
   return payrexxActionHandlers[input.actionName](input, fetcher);

@@ -25,24 +25,17 @@ import { accessScope, parseScope } from "./config.ts";
 import { hashToken, randomToken } from "./jwks.ts";
 import { isValidCodeChallenge } from "./pkce.ts";
 
-/**
- * The authorization endpoint (RFC 6749 section 3.1) with an admin-gated consent
- * page, mirroring the Workers AS: the administrator approves a client by
- * submitting the deployment admin token, and approval mints a backing runtime
- * token plus a single-use authorization code bound to that token.
- */
-
 const consentTtlSeconds = 600;
 const consentAudience = "consent";
 
 export interface AuthorizeDependencies {
   config: OAuthServerConfig;
-  adminToken?: string;
   clients: IOAuthClientStore;
+  cimd?: CimdClient;
+  adminToken?: string;
   codes: IOAuthCodeStore;
   keys: IOAuthSigningKeyStore;
   runtimeTokens: RuntimeTokenService;
-  cimd?: CimdClient;
 }
 
 export interface AuthorizeRequest {
@@ -68,7 +61,7 @@ export class AuthorizeError extends Error {
 /** Validates an authorization request, resolving CIMD clients on first sight. */
 export async function parseAuthorizeRequest(
   query: URLSearchParams,
-  deps: Pick<AuthorizeDependencies, "config" | "clients" | "cimd">,
+  deps: AuthorizeDependencies,
 ): Promise<{ request: AuthorizeRequest; client: OAuthClientRecord }> {
   const clientId = query.get("client_id") ?? "";
   const redirectUri = query.get("redirect_uri") ?? "";
@@ -139,7 +132,7 @@ export async function parseAuthorizeRequest(
 /** Looks up a registered client, auto-registering CIMD clients on first sight. */
 export async function resolveClient(
   clientId: string,
-  deps: Pick<AuthorizeDependencies, "config" | "clients" | "cimd">,
+  deps: AuthorizeDependencies,
 ): Promise<OAuthClientRecord | undefined> {
   const known = await deps.clients.get(clientId);
   if (known) {
@@ -303,6 +296,10 @@ export async function handleAuthorizeGet(context: Context, deps: AuthorizeDepend
   });
 }
 
+/**
+ * Process the administrator's consent decision. Approval creates a runtime
+ * token and a single-use authorization code bound to that token.
+ */
 export async function handleAuthorizePost(context: Context, deps: AuthorizeDependencies): Promise<Response> {
   const htmlError = (status: number, message: string): Response =>
     new Response(

@@ -1,13 +1,8 @@
+import type { ApiKeyActionRequest } from "../provider-executors.ts";
+
 import { optionalRecord, optionalString } from "../../core/cast.ts";
 import { jsonObject } from "../../core/request.ts";
 import { ProviderRequestError, providerUserAgent } from "../provider-runtime.ts";
-
-interface ApiKeyProviderActionInput {
-  apiKey: string;
-  values: Record<string, string>;
-  actionName: string;
-  input: Record<string, unknown>;
-}
 
 const teamupApiBaseUrl = "https://api.teamup.com";
 const teamupValidationPath = "/check-access";
@@ -49,7 +44,7 @@ export async function validateTeamupCredential(
   };
 }
 
-export async function executeTeamupAction(input: ApiKeyProviderActionInput, fetcher: typeof fetch): Promise<unknown> {
+export async function executeTeamupAction(input: ApiKeyActionRequest, fetcher: typeof fetch): Promise<unknown> {
   const apiKey = input.apiKey;
   const calendarKey = requireString(input.input.calendarKey, "calendarKey");
   const pathPrefix = `/${encodeURIComponent(calendarKey)}`;
@@ -72,7 +67,7 @@ export async function executeTeamupAction(input: ApiKeyProviderActionInput, fetc
   }
 }
 
-async function listEvents(input: ApiKeyProviderActionInput, apiKey: string, pathPrefix: string, fetcher: typeof fetch) {
+async function listEvents(input: ApiKeyActionRequest, apiKey: string, pathPrefix: string, fetcher: typeof fetch) {
   const payload = await requestTeamupJson({
     apiKey,
     path: `${pathPrefix}/events`,
@@ -87,7 +82,7 @@ async function listEvents(input: ApiKeyProviderActionInput, apiKey: string, path
   return { events: requireObjectArray(payload.events, "events") };
 }
 
-async function getEvent(input: ApiKeyProviderActionInput, apiKey: string, pathPrefix: string, fetcher: typeof fetch) {
+async function getEvent(input: ApiKeyActionRequest, apiKey: string, pathPrefix: string, fetcher: typeof fetch) {
   const eventId = requireString(input.input.eventId, "eventId");
   const payload = await requestTeamupJson({
     apiKey,
@@ -99,12 +94,7 @@ async function getEvent(input: ApiKeyProviderActionInput, apiKey: string, pathPr
   return { event: requireObject(payload.event, "event") };
 }
 
-async function createEvent(
-  input: ApiKeyProviderActionInput,
-  apiKey: string,
-  pathPrefix: string,
-  fetcher: typeof fetch,
-) {
+async function createEvent(input: ApiKeyActionRequest, apiKey: string, pathPrefix: string, fetcher: typeof fetch) {
   const payload = await requestTeamupJson({
     apiKey,
     path: `${pathPrefix}/events`,
@@ -117,12 +107,7 @@ async function createEvent(
   return { event: requireObject(payload.event, "event") };
 }
 
-async function updateEvent(
-  input: ApiKeyProviderActionInput,
-  apiKey: string,
-  pathPrefix: string,
-  fetcher: typeof fetch,
-) {
+async function updateEvent(input: ApiKeyActionRequest, apiKey: string, pathPrefix: string, fetcher: typeof fetch) {
   const eventId = requireString(input.input.eventId, "eventId");
   assertHasEventUpdate(input.input);
   const eventPath = `${pathPrefix}/events/${encodeURIComponent(eventId)}`;
@@ -153,12 +138,7 @@ async function updateEvent(
   };
 }
 
-async function deleteEvent(
-  input: ApiKeyProviderActionInput,
-  apiKey: string,
-  pathPrefix: string,
-  fetcher: typeof fetch,
-) {
+async function deleteEvent(input: ApiKeyActionRequest, apiKey: string, pathPrefix: string, fetcher: typeof fetch) {
   const eventId = requireString(input.input.eventId, "eventId");
   const payload = await requestTeamupJson({
     apiKey,
@@ -170,12 +150,7 @@ async function deleteEvent(
   return { undoId: optionalString(payload.undo_id) ?? null };
 }
 
-async function listSubcalendars(
-  input: ApiKeyProviderActionInput,
-  apiKey: string,
-  pathPrefix: string,
-  fetcher: typeof fetch,
-) {
+async function listSubcalendars(input: ApiKeyActionRequest, apiKey: string, pathPrefix: string, fetcher: typeof fetch) {
   const payload = await requestTeamupJson({
     apiKey,
     path: `${pathPrefix}/subcalendars`,

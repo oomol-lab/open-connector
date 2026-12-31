@@ -182,10 +182,7 @@ export async function validateProductlaneCredential(
 }
 
 export async function executeProductlaneAction(
-  input: ApiKeyActionRequest & {
-    actionName: ProductlaneActionName;
-    input: Record<string, unknown>;
-  },
+  input: ApiKeyActionRequest<ProductlaneActionName>,
   fetcher: typeof fetch,
 ): Promise<unknown> {
   const handler = productlaneActionHandlers[input.actionName];

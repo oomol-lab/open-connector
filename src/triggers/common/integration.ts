@@ -1,8 +1,7 @@
-import type { CreateEventSource, UpdateEventSource, EventSource } from "../sources/configuration.ts";
 import type { EventSourceDefinition } from "../sources/definition.ts";
 import type { TriggerConfigOption, TriggerConfigOptionsContext } from "./configOptions.ts";
-import type { ConnectorProxyRequest, ConnectorProxyResult, ConnectorProxy } from "./proxy.ts";
-import type { IntegrationEndpointMethod, JsonValue, TriggerKeySnapshot } from "./types.ts";
+import type { ConnectorProxyRequest, ConnectorProxyResult, ConnectorProxyContext } from "./proxy.ts";
+import type { IntegrationEndpointMethod, JsonValue, IntegrationSnapshot } from "./types.ts";
 
 import { isJsonObject, isJsonValue } from "./json.ts";
 
@@ -10,12 +9,18 @@ export const maximumIntegrationBodyBytes: number = 64 * 1024;
 
 const encoder = new TextEncoder();
 
-export interface ListenerReadContext {
-  readonly checkpoint: JsonValue;
+export interface ListenerContext extends ConnectorProxyContext {
   readonly config: Readonly<Record<string, JsonValue>>;
-  readonly connector: ConnectorProxy;
   readonly now: Date;
-  readonly signal?: AbortSignal;
+}
+
+export interface ListenerReadContext extends ListenerContext {
+  readonly checkpoint: JsonValue;
+}
+
+export interface SourceReceiveContext extends ListenerContext {
+  readonly headers: Readonly<Record<string, string>>;
+  readonly rawBody: string;
 }
 
 export interface ListenerPage {
@@ -83,16 +88,14 @@ export interface IntegrationStateContext {
   readonly saveSubscription: (subscription: Readonly<Record<string, JsonValue>>, reconcileAt: Date) => Promise<void>;
 }
 
-export interface IntegrationReceiveContext {
+export interface IntegrationReceiveContext extends ConnectorProxyContext {
   readonly endpointUrl?: string;
   readonly eventSourceId?: string;
-  readonly signal?: AbortSignal;
   readonly admit: boolean;
   readonly allow?: () => Promise<boolean>;
   readonly bindingId: string;
   readonly callbackSecret: string;
   readonly config: Readonly<Record<string, JsonValue>>;
-  readonly connector: ConnectorProxy;
   readonly current: boolean;
   readonly header: (name: string) => string | undefined;
   readonly method: IntegrationEndpointMethod;
@@ -103,15 +106,13 @@ export interface IntegrationReceiveContext {
   readonly state?: IntegrationStateContext;
 }
 
-export interface IntegrationReconcileContext {
+export interface IntegrationReconcileContext extends ConnectorProxyContext {
   readonly active: boolean;
   readonly callbackSecret: string;
   readonly config: Readonly<Record<string, JsonValue>>;
-  readonly connector: ConnectorProxy;
   readonly endpointUrl: string;
   readonly idempotencyKey: string;
   readonly now: Date;
-  readonly signal?: AbortSignal;
   readonly state?: IntegrationStateContext;
 }
 
@@ -143,16 +144,9 @@ export interface IntegrationDefinition {
     readonly query?: Readonly<Record<string, string>>;
     readonly callbackSecret?: string;
   }) => Extract<IntegrationReceiveResult, { outcome: "respond" }> | undefined;
-  readonly source?: EventSourceDefinition<CreateEventSource, UpdateEventSource, Partial<EventSource>>;
-  readonly sourceReceive?: (
-    context: Omit<ListenerReadContext, "checkpoint"> & {
-      readonly headers: Readonly<Record<string, string>>;
-      readonly rawBody: string;
-    },
-  ) => Promise<Readonly<Record<string, JsonValue>>>;
-  readonly sourceIdentity?: (
-    context: Omit<ListenerReadContext, "checkpoint">,
-  ) => Promise<Readonly<Record<string, JsonValue>>>;
+  readonly source?: EventSourceDefinition;
+  readonly sourceReceive?: (context: SourceReceiveContext) => Promise<Readonly<Record<string, JsonValue>>>;
+  readonly sourceIdentity?: (context: ListenerContext) => Promise<Readonly<Record<string, JsonValue>>>;
   readonly resources?: ResourceDefinition;
   readonly eventSource?: "feishu" | "slack" | "intercom" | "sentry" | "zoom" | "fireflies" | "jira" | "microsoft_teams";
   readonly configOptions?: (context: TriggerConfigOptionsContext) => Promise<readonly TriggerConfigOption[]>;
@@ -165,7 +159,7 @@ export interface IntegrationDefinition {
     context: IntegrationReceiveContext,
   ) => IntegrationReceiveResult | Promise<IntegrationReceiveResult>;
   readonly reconcile: (context: IntegrationReconcileContext) => Promise<IntegrationReconcileResult>;
-  readonly snapshot: TriggerKeySnapshot & { readonly type: "integration" };
+  readonly snapshot: IntegrationSnapshot;
 }
 
 export class IntegrationConnectionError extends Error {

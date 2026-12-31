@@ -1,5 +1,5 @@
 import type { CredentialValidationResult } from "../../core/types.ts";
-import type { ProviderActionHandlers } from "../provider-executors.ts";
+import type { ApiKeyActionRequest, ProviderActionHandlers } from "../provider-executors.ts";
 
 import { compactObject, optionalInteger, optionalRecord, optionalString } from "../../core/cast.ts";
 import { ProviderRequestError, providerUserAgent, runProviderRequest } from "../provider-runtime.ts";
@@ -14,16 +14,10 @@ const centralStationCrmUserEndpoint = "/user";
 type CentralStationCrmPhase = "validate" | "execute";
 type CentralStationCrmEntity = "person" | "company" | "deal";
 type CentralStationCrmCollection = "people" | "companies" | "deals";
-interface ApiKeyProviderActionInput {
-  apiKey: string;
-  providerMetadata?: Record<string, unknown>;
-  input: Record<string, unknown>;
-  actionName: string;
+interface CentralStationCrmActionInput extends ApiKeyActionRequest {
   signal?: AbortSignal;
 }
-type CentralStationCrmActionInput = ApiKeyProviderActionInput & {
-  actionName: string;
-};
+
 type CentralStationCrmActionHandler = (input: CentralStationCrmActionInput, fetcher: typeof fetch) => Promise<unknown>;
 
 interface CentralStationCrmRequestInput {

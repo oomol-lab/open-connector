@@ -669,7 +669,7 @@ async function listDrafts(
   }
 
   const payload = await fetchJson<{
-    drafts?: Array<{ id: string; message?: Pick<GmailMessageResource, "id" | "threadId"> }>;
+    drafts?: Array<{ id: string; message?: GmailMessageResource }>;
     nextPageToken?: string;
   }>(url.toString(), accessToken, fetcher);
   const drafts = payload.drafts ?? [];

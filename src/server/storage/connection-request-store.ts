@@ -1,4 +1,4 @@
-import type { StoredConnection, StoredSaasConnection } from "../../connection-store.ts";
+import type { ConnectionRevision, StoredSaasConnection } from "../../connection-store.ts";
 import type { ResolvedCredential } from "../../core/types.ts";
 import type { OAuthAuthorizationState } from "../../oauth/oauth-flow-service.ts";
 import type { ISecretCodec } from "../secrets/secret-codec-core.ts";
@@ -26,7 +26,7 @@ export interface PendingConnectionRequest extends OAuthAuthorizationState {
   owner: string;
   expiresAt: string;
   returnUri?: string;
-  target?: Pick<StoredConnection, "id" | "revision">;
+  target?: ConnectionRevision;
 }
 
 export interface RequestStatement {
@@ -46,7 +46,7 @@ export interface PendingSaasRequest {
   createdAt: string;
   expiresAt: string;
   returnUri?: string;
-  target?: Pick<StoredConnection, "id" | "revision">;
+  target?: ConnectionRevision;
   comment?: string | null;
 }
 

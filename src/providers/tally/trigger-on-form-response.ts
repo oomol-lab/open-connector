@@ -1,6 +1,10 @@
-import type { TriggerConfigOption, TriggerConfigOptionsContext } from "../../triggers/common/configOptions.ts";
+import type { TriggerConfigOption } from "../../triggers/common/configOptions.ts";
 import type { IntegrationDefinition } from "../../triggers/common/integration.ts";
-import type { ConnectorProxyRequest, ConnectorProxyResult } from "../../triggers/common/proxy.ts";
+import type {
+  ConnectorProxyContext,
+  ConnectorProxyRequest,
+  ConnectorProxyResult,
+} from "../../triggers/common/proxy.ts";
 import type { JsonValue } from "../../triggers/common/types.ts";
 
 import { PermanentIntegrationError, TransientIntegrationError } from "../../triggers/common/integration.ts";
@@ -168,10 +172,7 @@ function pageData(value: unknown, field: string, page: number): { items: JsonVal
   return { items: value[field], hasMore: value.hasMore };
 }
 
-async function request(
-  context: Pick<TriggerConfigOptionsContext, "connector" | "signal">,
-  input: ConnectorProxyRequest,
-): Promise<ConnectorProxyResult> {
+async function request(context: ConnectorProxyContext, input: ConnectorProxyRequest): Promise<ConnectorProxyResult> {
   context.signal?.throwIfAborted();
   const result = await context.connector.execute(input, context.signal);
   context.signal?.throwIfAborted();

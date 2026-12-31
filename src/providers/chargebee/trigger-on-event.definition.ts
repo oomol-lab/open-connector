@@ -1,4 +1,4 @@
-import type { TriggerKeySnapshot } from "../../triggers/common/types.ts";
+import type { PollSnapshot } from "../../triggers/common/types.ts";
 
 import { jsonSchema as s } from "../../core/json-schema.ts";
 
@@ -30,7 +30,7 @@ const eventSchema = s.object(
   { required: ["eventType", "eventId", "occurredAt", "body"], additionalProperties: false },
 );
 
-export const snapshot: TriggerKeySnapshot & { readonly type: "poll" } = {
+export const snapshot: PollSnapshot = {
   key: "chargebee.on_event",
   provider: "chargebee",
   name: "on_event",

@@ -1,6 +1,6 @@
-import type { TriggerKeySnapshot } from "../../triggers/common/types.ts";
+import type { IntegrationSnapshot } from "../../triggers/common/types.ts";
 
-export const snapshot: TriggerKeySnapshot & { readonly type: "integration" } = {
+export const snapshot: IntegrationSnapshot = {
   key: "linear.on_issue_event",
   provider: "linear",
   name: "on_issue_event",

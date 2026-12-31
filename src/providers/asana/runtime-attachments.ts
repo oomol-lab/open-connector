@@ -1,6 +1,6 @@
 import type { TransitFileRead } from "../../core/types.ts";
-import type { ProviderActionHandlerSubset } from "../provider-executors.ts";
-import type { AsanaActionHandler, AsanaContext } from "./runtime.ts";
+import type { BearerProviderContext, ProviderActionHandlerSubset } from "../provider-executors.ts";
+import type { AsanaActionHandler } from "./runtime.ts";
 
 import { optionalInteger, optionalRecord, optionalString, requiredRecord, requiredString } from "../../core/cast.ts";
 import { assertPublicHttpUrl } from "../../core/request.ts";
@@ -72,7 +72,7 @@ export const attachmentActionHandlers: ProviderActionHandlerSubset<"asana", Asan
 async function createExternalAttachment(
   input: Record<string, unknown>,
   externalUrl: string,
-  context: AsanaContext,
+  context: BearerProviderContext,
 ): Promise<Record<string, unknown>> {
   const url = assertPublicHttpUrl(externalUrl, {
     fieldName: "externalUrl",
@@ -93,7 +93,7 @@ async function createExternalAttachment(
 async function createTransitFileAttachment(
   input: Record<string, unknown>,
   fileId: string,
-  context: AsanaContext,
+  context: BearerProviderContext,
 ): Promise<Record<string, unknown>> {
   if (!context.transitFiles) {
     throw providerInputError("Transit file storage is not enabled.");
@@ -123,7 +123,7 @@ async function createTransitFileAttachment(
 async function uploadAsanaAttachment(
   formData: FormData,
   input: Record<string, unknown>,
-  context: AsanaContext,
+  context: BearerProviderContext,
 ): Promise<Record<string, unknown>> {
   const payload = await requestAsana({
     path: "/attachments",

@@ -104,10 +104,7 @@ export async function validateSupermemoryApiKey(
 }
 
 export function executeSupermemoryAction(
-  input: ApiKeyActionRequest & {
-    actionName: SupermemoryActionName;
-    input: Record<string, unknown>;
-  },
+  input: ApiKeyActionRequest<SupermemoryActionName>,
   fetcher: typeof fetch,
 ): Promise<unknown> {
   return supermemoryActionHandlers[input.actionName](input.input, {

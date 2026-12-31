@@ -1,4 +1,9 @@
-import type { CredentialValidationResult, ResolvedCredential, TransitFileWriter } from "../../core/types.ts";
+import type {
+  CredentialValidatorOptions,
+  CredentialValidationResult,
+  OAuthCredential,
+  TransitFileWriter,
+} from "../../core/types.ts";
 import type { ProviderActionHandlers } from "../provider-executors.ts";
 
 import { encodeRfc3986 } from "../../core/aws-sigv4.ts";
@@ -30,8 +35,8 @@ export type TrelloAuth =
   | { type: "bearer"; accessToken: string; tokenType: string };
 
 export interface TrelloActionContext {
-  transitFiles?: TransitFileWriter;
   auth: TrelloAuth;
+  transitFiles?: TransitFileWriter;
   fetcher: typeof fetch;
   signal?: AbortSignal;
 }
@@ -40,8 +45,7 @@ type TrelloActionHandler = (input: Record<string, unknown>, context: TrelloActio
 
 type TrelloRequestInput = {
   signal?: AbortSignal;
-  credential: Pick<TrelloActionContext, "auth">;
-  fetcher: typeof fetch;
+  context: TrelloActionContext;
   method?: "DELETE" | "GET" | "POST" | "PUT";
   path: string;
   query?: Array<[string, string | number | boolean | null | undefined]>;
@@ -69,8 +73,7 @@ export const trelloActionHandlers: ProviderActionHandlers<"trello", TrelloAction
   async get_member(input, context) {
     const memberId = readOptionalString(input.memberId) ?? "me";
     const member = await trelloRequest<Record<string, unknown>>({
-      credential: context,
-      fetcher: context.fetcher,
+      context,
       path: `/members/${encodeURIComponent(memberId)}`,
       query: [["fields", readFields(input.fields, defaultMemberFields)]],
       phase: "execute",
@@ -82,8 +85,7 @@ export const trelloActionHandlers: ProviderActionHandlers<"trello", TrelloAction
   async list_member_boards(input, context) {
     const memberId = readOptionalString(input.memberId) ?? "me";
     const boards = await trelloRequest<unknown[]>({
-      credential: context,
-      fetcher: context.fetcher,
+      context,
       path: `/members/${encodeURIComponent(memberId)}/boards`,
       query: [
         ["fields", readFields(input.fields, defaultBoardFields)],
@@ -98,8 +100,7 @@ export const trelloActionHandlers: ProviderActionHandlers<"trello", TrelloAction
   async get_board(input, context) {
     const boardId = readRequiredString(input.boardId, "boardId");
     const board = await trelloRequest<Record<string, unknown>>({
-      credential: context,
-      fetcher: context.fetcher,
+      context,
       path: `/boards/${encodeURIComponent(boardId)}`,
       query: [["fields", readFields(input.fields, defaultBoardFields)]],
       phase: "execute",
@@ -110,8 +111,7 @@ export const trelloActionHandlers: ProviderActionHandlers<"trello", TrelloAction
   },
   async create_board(input, context) {
     const board = await trelloRequest<Record<string, unknown>>({
-      credential: context,
-      fetcher: context.fetcher,
+      context,
       method: "POST",
       path: "/boards",
       body: compactObject({
@@ -131,8 +131,7 @@ export const trelloActionHandlers: ProviderActionHandlers<"trello", TrelloAction
   async list_board_lists(input, context) {
     const boardId = readRequiredString(input.boardId, "boardId");
     const lists = await trelloRequest<unknown[]>({
-      credential: context,
-      fetcher: context.fetcher,
+      context,
       path: `/boards/${encodeURIComponent(boardId)}/lists`,
       query: [["filter", readOptionalString(input.filter)]],
       phase: "execute",
@@ -143,8 +142,7 @@ export const trelloActionHandlers: ProviderActionHandlers<"trello", TrelloAction
   },
   async create_list(input, context) {
     const list = await trelloRequest<Record<string, unknown>>({
-      credential: context,
-      fetcher: context.fetcher,
+      context,
       method: "POST",
       path: "/lists",
       body: compactObject({
@@ -169,8 +167,7 @@ export const trelloActionHandlers: ProviderActionHandlers<"trello", TrelloAction
     }
 
     const list = await trelloRequest<Record<string, unknown>>({
-      credential: context,
-      fetcher: context.fetcher,
+      context,
       method: "PUT",
       path: `/lists/${encodeURIComponent(listId)}`,
       body,
@@ -183,8 +180,7 @@ export const trelloActionHandlers: ProviderActionHandlers<"trello", TrelloAction
   async archive_list(input, context) {
     const listId = readRequiredString(input.listId, "listId");
     const list = await trelloRequest<Record<string, unknown>>({
-      credential: context,
-      fetcher: context.fetcher,
+      context,
       method: "PUT",
       path: `/lists/${encodeURIComponent(listId)}`,
       body: {
@@ -200,8 +196,7 @@ export const trelloActionHandlers: ProviderActionHandlers<"trello", TrelloAction
     const boardId = readRequiredString(input.boardId, "boardId");
     const filter = readOptionalString(input.filter) ?? "visible";
     const cards = await trelloRequest<unknown[]>({
-      credential: context,
-      fetcher: context.fetcher,
+      context,
       path: `/boards/${encodeURIComponent(boardId)}/cards/${encodeURIComponent(filter)}`,
       query: [["fields", readFields(input.fields, defaultCardFields)]],
       phase: "execute",
@@ -213,8 +208,7 @@ export const trelloActionHandlers: ProviderActionHandlers<"trello", TrelloAction
   async list_board_members(input, context) {
     const boardId = readRequiredString(input.boardId, "boardId");
     const members = await trelloRequest<unknown[]>({
-      credential: context,
-      fetcher: context.fetcher,
+      context,
       path: `/boards/${encodeURIComponent(boardId)}/members`,
       query: [["fields", readFields(input.fields, defaultMemberFields)]],
       phase: "execute",
@@ -226,8 +220,7 @@ export const trelloActionHandlers: ProviderActionHandlers<"trello", TrelloAction
   async list_board_labels(input, context) {
     const boardId = readRequiredString(input.boardId, "boardId");
     const labels = await trelloRequest<unknown[]>({
-      credential: context,
-      fetcher: context.fetcher,
+      context,
       path: `/boards/${encodeURIComponent(boardId)}/labels`,
       phase: "execute",
     });
@@ -238,8 +231,7 @@ export const trelloActionHandlers: ProviderActionHandlers<"trello", TrelloAction
   async get_card(input, context) {
     const cardId = readRequiredString(input.cardId, "cardId");
     const card = await trelloRequest<Record<string, unknown>>({
-      credential: context,
-      fetcher: context.fetcher,
+      context,
       path: `/cards/${encodeURIComponent(cardId)}`,
       query: [["fields", readFields(input.fields, defaultCardFields)]],
       phase: "execute",
@@ -250,8 +242,7 @@ export const trelloActionHandlers: ProviderActionHandlers<"trello", TrelloAction
   },
   async create_card(input, context) {
     const card = await trelloRequest<Record<string, unknown>>({
-      credential: context,
-      fetcher: context.fetcher,
+      context,
       method: "POST",
       path: "/cards",
       body: buildCardMutationBody(input, "create"),
@@ -264,8 +255,7 @@ export const trelloActionHandlers: ProviderActionHandlers<"trello", TrelloAction
   async move_card(input, context) {
     const cardId = readRequiredString(input.cardId, "cardId");
     const card = await trelloRequest<Record<string, unknown>>({
-      credential: context,
-      fetcher: context.fetcher,
+      context,
       method: "PUT",
       path: `/cards/${encodeURIComponent(cardId)}`,
       body: compactObject({
@@ -281,8 +271,7 @@ export const trelloActionHandlers: ProviderActionHandlers<"trello", TrelloAction
   async archive_card(input, context) {
     const cardId = readRequiredString(input.cardId, "cardId");
     const card = await trelloRequest<Record<string, unknown>>({
-      credential: context,
-      fetcher: context.fetcher,
+      context,
       method: "PUT",
       path: `/cards/${encodeURIComponent(cardId)}`,
       body: {
@@ -297,8 +286,7 @@ export const trelloActionHandlers: ProviderActionHandlers<"trello", TrelloAction
   async update_card(input, context) {
     const cardId = readRequiredString(input.cardId, "cardId");
     const card = await trelloRequest<Record<string, unknown>>({
-      credential: context,
-      fetcher: context.fetcher,
+      context,
       method: "PUT",
       path: `/cards/${encodeURIComponent(cardId)}`,
       body: buildCardMutationBody(input, "update"),
@@ -311,8 +299,7 @@ export const trelloActionHandlers: ProviderActionHandlers<"trello", TrelloAction
   async add_card_comment(input, context) {
     const cardId = readRequiredString(input.cardId, "cardId");
     const action = await trelloRequest<Record<string, unknown>>({
-      credential: context,
-      fetcher: context.fetcher,
+      context,
       method: "POST",
       path: `/cards/${encodeURIComponent(cardId)}/actions/comments`,
       body: {
@@ -327,8 +314,7 @@ export const trelloActionHandlers: ProviderActionHandlers<"trello", TrelloAction
   async list_card_activity(input, context) {
     const cardId = readRequiredString(input.cardId, "cardId");
     const payload = await trelloRequest<unknown>({
-      credential: context,
-      fetcher: context.fetcher,
+      context,
       path: `/cards/${encodeURIComponent(cardId)}/actions`,
       query: [
         ["filter", "all"],
@@ -342,8 +328,7 @@ export const trelloActionHandlers: ProviderActionHandlers<"trello", TrelloAction
   async list_card_comments(input, context) {
     const cardId = readRequiredString(input.cardId, "cardId");
     const comments = await trelloRequest<unknown[]>({
-      credential: context,
-      fetcher: context.fetcher,
+      context,
       path: `/cards/${encodeURIComponent(cardId)}/actions`,
       query: [
         ["filter", "commentCard"],
@@ -358,8 +343,7 @@ export const trelloActionHandlers: ProviderActionHandlers<"trello", TrelloAction
   async add_card_member(input, context) {
     const cardId = readRequiredString(input.cardId, "cardId");
     await trelloRequest<unknown>({
-      credential: context,
-      fetcher: context.fetcher,
+      context,
       method: "POST",
       path: `/cards/${encodeURIComponent(cardId)}/idMembers`,
       query: [["value", readRequiredString(input.memberId, "memberId")]],
@@ -373,8 +357,7 @@ export const trelloActionHandlers: ProviderActionHandlers<"trello", TrelloAction
     const cardId = readRequiredString(input.cardId, "cardId");
     const memberId = readRequiredString(input.memberId, "memberId");
     await trelloRequest<unknown>({
-      credential: context,
-      fetcher: context.fetcher,
+      context,
       method: "DELETE",
       path: `/cards/${encodeURIComponent(cardId)}/idMembers/${encodeURIComponent(memberId)}`,
       phase: "execute",
@@ -386,8 +369,7 @@ export const trelloActionHandlers: ProviderActionHandlers<"trello", TrelloAction
   async add_card_label(input, context) {
     const cardId = readRequiredString(input.cardId, "cardId");
     await trelloRequest<unknown>({
-      credential: context,
-      fetcher: context.fetcher,
+      context,
       method: "POST",
       path: `/cards/${encodeURIComponent(cardId)}/idLabels`,
       query: [["value", readRequiredString(input.labelId, "labelId")]],
@@ -401,8 +383,7 @@ export const trelloActionHandlers: ProviderActionHandlers<"trello", TrelloAction
     const cardId = readRequiredString(input.cardId, "cardId");
     const labelId = readRequiredString(input.labelId, "labelId");
     await trelloRequest<unknown>({
-      credential: context,
-      fetcher: context.fetcher,
+      context,
       method: "DELETE",
       path: `/cards/${encodeURIComponent(cardId)}/idLabels/${encodeURIComponent(labelId)}`,
       phase: "execute",
@@ -414,8 +395,7 @@ export const trelloActionHandlers: ProviderActionHandlers<"trello", TrelloAction
   async create_checklist(input, context) {
     const cardId = readRequiredString(input.cardId, "cardId");
     const checklist = await trelloRequest<Record<string, unknown>>({
-      credential: context,
-      fetcher: context.fetcher,
+      context,
       method: "POST",
       path: `/cards/${encodeURIComponent(cardId)}/checklists`,
       body: {
@@ -430,8 +410,7 @@ export const trelloActionHandlers: ProviderActionHandlers<"trello", TrelloAction
   async list_card_checklists(input, context) {
     const cardId = readRequiredString(input.cardId, "cardId");
     const checklists = await trelloRequest<unknown[]>({
-      credential: context,
-      fetcher: context.fetcher,
+      context,
       path: `/cards/${encodeURIComponent(cardId)}/checklists`,
       phase: "execute",
     });
@@ -442,8 +421,7 @@ export const trelloActionHandlers: ProviderActionHandlers<"trello", TrelloAction
   async add_checkitem(input, context) {
     const checklistId = readRequiredString(input.checklistId, "checklistId");
     const checkItem = await trelloRequest<Record<string, unknown>>({
-      credential: context,
-      fetcher: context.fetcher,
+      context,
       method: "POST",
       path: `/checklists/${encodeURIComponent(checklistId)}/checkItems`,
       body: compactObject({
@@ -461,8 +439,7 @@ export const trelloActionHandlers: ProviderActionHandlers<"trello", TrelloAction
     const cardId = readRequiredString(input.cardId, "cardId");
     const checkItemId = readRequiredString(input.checkItemId, "checkItemId");
     const card = await trelloRequest<Record<string, unknown>>({
-      credential: context,
-      fetcher: context.fetcher,
+      context,
       method: "PUT",
       path: `/cards/${encodeURIComponent(cardId)}/checkItem/${encodeURIComponent(checkItemId)}`,
       body: {
@@ -477,8 +454,7 @@ export const trelloActionHandlers: ProviderActionHandlers<"trello", TrelloAction
   async list_card_attachments(input, context) {
     const cardId = readRequiredString(input.cardId, "cardId");
     const payload = await trelloRequest<unknown>({
-      credential: context,
-      fetcher: context.fetcher,
+      context,
       signal: context.signal,
       path: `/cards/${encodePathSegment(cardId)}/attachments`,
       phase: "execute",
@@ -526,8 +502,7 @@ export const trelloActionHandlers: ProviderActionHandlers<"trello", TrelloAction
   async add_card_attachment_url(input, context) {
     const cardId = readRequiredString(input.cardId, "cardId");
     const attachment = await trelloRequest<Record<string, unknown>>({
-      credential: context,
-      fetcher: context.fetcher,
+      context,
       method: "POST",
       path: `/cards/${encodeURIComponent(cardId)}/attachments`,
       body: compactObject({
@@ -542,8 +517,7 @@ export const trelloActionHandlers: ProviderActionHandlers<"trello", TrelloAction
   },
   async search(input, context) {
     const payload = await trelloRequest<unknown>({
-      credential: context,
-      fetcher: context.fetcher,
+      context,
       path: "/search",
       query: [
         ["query", readRequiredString(input.query, "query")],
@@ -566,29 +540,32 @@ export const trelloActionHandlers: ProviderActionHandlers<"trello", TrelloAction
 
 export function validateTrelloCredential(
   input: { values: Record<string, string> },
-  options: { fetcher: typeof fetch; signal?: AbortSignal },
+  options: CredentialValidatorOptions,
 ): Promise<CredentialValidationResult> {
-  return validateTrelloAuth(resolveTrelloCredential(input.values), options);
+  return validateTrelloAuth({
+    auth: {
+      type: "key",
+      apiKey: readRequiredString(input.values.apiKey, "apiKey"),
+      apiToken: readRequiredString(input.values.apiToken, "apiToken"),
+    },
+    fetcher: options.fetcher,
+  });
 }
 
 export function validateTrelloOAuthCredential(
-  input: Extract<ResolvedCredential, { authType: "oauth2" }>,
-  options: { fetcher: typeof fetch; signal?: AbortSignal },
+  input: OAuthCredential,
+  options: CredentialValidatorOptions,
 ): Promise<CredentialValidationResult> {
-  return validateTrelloAuth({ auth: trelloBearerAuth(input) }, options);
+  return validateTrelloAuth({ auth: trelloBearerAuth(input), fetcher: options.fetcher });
 }
 
 export function trelloBearerAuth(credential: { accessToken: string; tokenType: string }): TrelloAuth {
   return { type: "bearer", accessToken: credential.accessToken, tokenType: credential.tokenType };
 }
 
-async function validateTrelloAuth(
-  credential: Pick<TrelloActionContext, "auth">,
-  options: { fetcher: typeof fetch; signal?: AbortSignal },
-): Promise<CredentialValidationResult> {
+async function validateTrelloAuth(context: TrelloActionContext): Promise<CredentialValidationResult> {
   const member = await trelloRequest<Record<string, unknown>>({
-    credential,
-    fetcher: options.fetcher,
+    context,
     path: "/members/me",
     query: [["fields", defaultMemberFields.join(",")]],
     phase: "validate",
@@ -604,21 +581,11 @@ async function validateTrelloAuth(
       displayName: fullName ?? fallbackLabel,
     },
     metadata: compactObject({
-      apiBaseUrl: trelloBaseUrl(credential.auth),
+      apiBaseUrl: trelloBaseUrl(context.auth),
       memberId,
       username,
       validationEndpoint: "/members/me",
     }),
-  };
-}
-
-function resolveTrelloCredential(input: Record<string, string | undefined>): Pick<TrelloActionContext, "auth"> {
-  return {
-    auth: {
-      type: "key",
-      apiKey: readRequiredString(input.apiKey, "apiKey"),
-      apiToken: readRequiredString(input.apiToken, "apiToken"),
-    },
   };
 }
 
@@ -627,7 +594,7 @@ export function trelloBaseUrl(auth: TrelloAuth): string {
 }
 
 async function trelloRequest<T>(input: TrelloRequestInput): Promise<T> {
-  const { auth } = input.credential;
+  const { auth } = input.context;
   const url = new URL(`${trelloBaseUrl(auth)}${input.path}`);
   if (auth.type === "key") {
     url.searchParams.set("key", auth.apiKey);
@@ -640,7 +607,7 @@ async function trelloRequest<T>(input: TrelloRequestInput): Promise<T> {
     url.searchParams.set(key, String(value));
   }
 
-  const response = await input.fetcher(url.toString(), {
+  const response = await input.context.fetcher(url.toString(), {
     signal: input.signal,
     method: input.method ?? "GET",
     headers: {
@@ -860,8 +827,7 @@ function cardAttachmentPath(input: Record<string, unknown>): string {
 
 async function getCardAttachment(path: string, context: TrelloActionContext, signal = context.signal) {
   const payload = await trelloRequest<unknown>({
-    credential: context,
-    fetcher: context.fetcher,
+    context,
     path,
     phase: "execute",
     signal,

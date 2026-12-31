@@ -1,11 +1,11 @@
-import type { TriggerKeySnapshot } from "../../triggers/common/types.ts";
+import type { IntegrationSnapshot } from "../../triggers/common/types.ts";
 
 import { jsonSchema as s } from "../../core/json-schema.ts";
 
 const resourceTypes = ["lead", "person", "company", "opportunity", "task", "project"] as const;
 const events = ["new", "update", "delete"] as const;
 
-export const snapshot: TriggerKeySnapshot & { readonly type: "integration" } = {
+export const snapshot: IntegrationSnapshot = {
   key: "copper.on_crm_event",
   provider: "copper",
   name: "on_crm_event",

@@ -1,11 +1,11 @@
-import type { TriggerKeySnapshot } from "../../triggers/common/types.ts";
+import type { PollSnapshot } from "../../triggers/common/types.ts";
 
 import { s } from "../../core/json-schema.ts";
 import { applicationSummaryOutput, lastOperationOutput } from "./actions.ts";
 
 const applicationEvents = ["sync_succeeded", "sync_failed", "health_degraded", "became_healthy"];
 
-export const snapshot: TriggerKeySnapshot & { readonly type: "poll" } = {
+export const snapshot: PollSnapshot = {
   key: "argocd.on_application_event",
   provider: "argocd",
   name: "on_application_event",

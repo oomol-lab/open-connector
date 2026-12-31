@@ -1,4 +1,4 @@
-import type { TriggerKeySnapshot } from "../../triggers/common/types.ts";
+import type { PollSnapshot } from "../../triggers/common/types.ts";
 
 import { jsonSchema as s } from "../../core/json-schema.ts";
 
@@ -14,7 +14,7 @@ const eventSchema = s.object(
   { required: ["resourceType", "change", "objectId", "body"], additionalProperties: false },
 );
 
-export const snapshot: TriggerKeySnapshot & { readonly type: "poll" } = {
+export const snapshot: PollSnapshot = {
   key: "thehive.on_event",
   provider: "thehive",
   name: "on_event",

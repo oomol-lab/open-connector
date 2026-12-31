@@ -1,6 +1,12 @@
-import type { IConnectionStore, StoredConnection } from "./connection-store.ts";
+import type { ConnectionRevision, IConnectionStore, StoredConnection } from "./connection-store.ts";
 import type { ProviderHttpAttempt, ProviderHttpDispatchOptions } from "./core/provider-http-dispatch.ts";
-import type { ActionExecutor, CredentialValidators, ProviderDefinition, ResolvedCredential } from "./core/types.ts";
+import type {
+  ActionExecutor,
+  CredentialValidators,
+  ProviderDefinition,
+  OAuthCredential,
+  ResolvedCredential,
+} from "./core/types.ts";
 import type { MarketplaceService } from "./marketplace/marketplace-service.ts";
 import type { OAuthClientConfig } from "./oauth/oauth-client-config-service.ts";
 import type { IOAuthCredentialRefresher } from "./oauth/oauth-credential-refresh-service.ts";
@@ -864,7 +870,7 @@ describe("ConnectionService", () => {
       store,
       oauthCredentials: new OAuthCredentialRefreshService(clientConfigs),
     });
-    const credential: Extract<ResolvedCredential, { authType: "oauth2" }> = {
+    const credential: OAuthCredential = {
       authType: "oauth2",
       accessToken: "expired-token",
       tokenType: "Bearer",
@@ -901,7 +907,7 @@ describe("ConnectionService", () => {
 
   it("does not mark a newer authorization when an old refresh is rejected", async () => {
     const store = new MemoryConnectionStore();
-    const credential: Extract<ResolvedCredential, { authType: "oauth2" }> = {
+    const credential: OAuthCredential = {
       authType: "oauth2",
       accessToken: "expired-token",
       tokenType: "Bearer",
@@ -1222,7 +1228,7 @@ describe("ConnectionService", () => {
     "refreshes a new authorization with the same refresh token independently of a late %s",
     async (outcome) => {
       const store = new MemoryConnectionStore();
-      const expired: Extract<ResolvedCredential, { authType: "oauth2" }> = {
+      const expired: OAuthCredential = {
         authType: "oauth2",
         accessToken: "expired-token",
         tokenType: "Bearer",
@@ -1304,23 +1310,21 @@ describe("ConnectionService", () => {
       let started!: () => void;
       let startedPromise = new Promise<void>((resolve) => (started = resolve));
       let hold = true;
-      const refresh = vi.fn(
-        async (_service: string, credential: Extract<ResolvedCredential, { authType: "oauth2" }>) => {
-          const token = credential.refreshToken!;
-          if (spent.has(token)) throw new Error("The refresh token has been revoked.");
-          spent.add(token);
-          const generation = Number(token.split("-").at(-1)) + 1;
-          started();
-          if (hold) await new Promise<void>((resolve) => pending.push(resolve));
-          return {
-            ...credential,
-            accessToken: `fresh-token-${generation}`,
-            refreshToken: `refresh-token-${generation}`,
-            expiresAt: "2099-01-01T00:00:00.000Z",
-            metadata: { ...credential.metadata, refreshedAt: `generation-${generation}` },
-          };
-        },
-      );
+      const refresh = vi.fn(async (_service: string, credential: OAuthCredential) => {
+        const token = credential.refreshToken!;
+        if (spent.has(token)) throw new Error("The refresh token has been revoked.");
+        spent.add(token);
+        const generation = Number(token.split("-").at(-1)) + 1;
+        started();
+        if (hold) await new Promise<void>((resolve) => pending.push(resolve));
+        return {
+          ...credential,
+          accessToken: `fresh-token-${generation}`,
+          refreshToken: `refresh-token-${generation}`,
+          expiresAt: "2099-01-01T00:00:00.000Z",
+          metadata: { ...credential.metadata, refreshedAt: `generation-${generation}` },
+        };
+      });
       return {
         refresh,
         started: () => startedPromise,
@@ -1657,7 +1661,7 @@ describe("ConnectionService", () => {
 describe("ConnectionService disconnect revocation", () => {
   it("rejects a stale credential read that resumes after disconnect", async () => {
     const store = new MemoryConnectionStore();
-    const credential: Extract<ResolvedCredential, { authType: "oauth2" }> = {
+    const credential: OAuthCredential = {
       authType: "oauth2",
       accessToken: "old-access",
       refreshToken: "old-refresh",
@@ -1697,7 +1701,7 @@ describe("ConnectionService disconnect revocation", () => {
 
   it("blocks a new refresh while the selected connection is being deleted", async () => {
     const store = new MemoryConnectionStore();
-    const credential: Extract<ResolvedCredential, { authType: "oauth2" }> = {
+    const credential: OAuthCredential = {
       authType: "oauth2",
       accessToken: "old-access",
       refreshToken: "old-refresh",
@@ -1744,7 +1748,7 @@ describe("ConnectionService disconnect revocation", () => {
     const started = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
     const revoke = vi.fn(async (): Promise<"done"> => "done");
-    const credential: Extract<ResolvedCredential, { authType: "oauth2" }> = {
+    const credential: OAuthCredential = {
       authType: "oauth2",
       accessToken: "old-access",
       refreshToken: "old-refresh",
@@ -1896,7 +1900,7 @@ describe("ConnectionService disconnect revocation", () => {
   async function connectRevocable(
     provider: ProviderDefinition,
     logger = createTestLogger(),
-    credential: Partial<Extract<ResolvedCredential, { authType: "oauth2" }>> = {},
+    credential: Partial<OAuthCredential> = {},
   ) {
     const store = new MemoryConnectionStore();
     const oauthClientConfigs = createOAuthClientConfigs([provider]);
@@ -2298,11 +2302,7 @@ class MemoryConnectionStore implements IConnectionStore {
     return true;
   }
 
-  async delete(
-    service: string,
-    connectionName: string,
-    target?: Pick<StoredConnection, "id" | "revision">,
-  ): Promise<void> {
+  async delete(service: string, connectionName: string, target?: ConnectionRevision): Promise<void> {
     const current = this.store.get(createConnectionKey(service, connectionName));
     if (target && (current?.id !== target.id || current?.revision !== target.revision))
       throw new ConnectionError("connection_changed", "The connection changed before it could be disconnected.");

@@ -1,4 +1,4 @@
-import type { IntegrationDefinition, ListenerReadContext } from "../../triggers/common/integration.ts";
+import type { IntegrationDefinition, ListenerContext } from "../../triggers/common/integration.ts";
 import type { JsonValue } from "../../triggers/common/types.ts";
 
 import { canonicalJsonBytes, digestBytes } from "../../triggers/common/encoding.ts";
@@ -64,7 +64,7 @@ export const githubPullRequestListener: IntegrationDefinition = {
   },
 };
 
-async function readPullRequest(context: Pick<ListenerReadContext, "config" | "connector" | "signal">) {
+async function readPullRequest(context: ListenerContext) {
   const { owner, repo, number } = context.config;
   if (typeof owner != "string" || typeof repo != "string" || !Number.isSafeInteger(number) || Number(number) < 1)
     throw new PermanentIntegrationError("GitHub pull request configuration is invalid.");

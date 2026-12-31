@@ -368,9 +368,7 @@ function readGrantedScopes(scope: unknown): string[] {
 
 export const oauth: ProviderOAuthRuntime = {
   async revokeAccessToken(input): Promise<void> {
-    const { accessToken, refreshToken, clientConfig } = input;
-
-    const token = selectOAuthRevocationToken({ accessToken, refreshToken });
+    const token = selectOAuthRevocationToken(input);
     if (!token) return;
 
     await requestTokenRevocation({
@@ -379,7 +377,9 @@ export const oauth: ProviderOAuthRuntime = {
         body: new URLSearchParams(token),
         headers: {
           "content-type": "application/x-www-form-urlencoded",
-          "authorization": basicAuthorizationHeader(`${clientConfig.clientId}:${clientConfig.clientSecret}`),
+          "authorization": basicAuthorizationHeader(
+            `${input.clientConfig.clientId}:${input.clientConfig.clientSecret}`,
+          ),
         },
       },
       fetcher: input.fetcher,

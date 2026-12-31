@@ -229,13 +229,8 @@ export type ProviderAuthDefinition =
 /** How an action affects provider state. */
 export type ActionOperationType = "read" | "write" | "destructive";
 
-/**
- * Public metadata and schema contract for one action.
- *
- * Action definitions are catalog data. They must not depend on credentials,
- * network calls, or executor code.
- */
-export type ActionDefinition = {
+/** Action fields available to catalog listings without loading input and output schemas. */
+export interface ActionMetadata {
   /** Globally unique action id, usually `<service>.<name>`. */
   id: string;
   /** Provider service id that owns this action. */
@@ -252,10 +247,6 @@ export type ActionDefinition = {
   requiredScopes: string[];
   /** Provider-native permissions or scopes users must grant. */
   providerPermissions: string[];
-  /** JSON Schema used to validate HTTP/tool input before executor invocation. */
-  inputSchema: JsonSchema;
-  /** JSON Schema describing the executor output payload. */
-  outputSchema: JsonSchema;
   /** Related actions that are useful after this action completes. */
   followUpActions?: string[];
   /** Action ids that model a start/status/cancel async workflow. */
@@ -267,12 +258,21 @@ export type ActionDefinition = {
     /** Optional action used to cancel async provider operation. */
     cancelActionId?: string;
   };
-};
+}
 
 /**
- * Public catalog definition for one provider or app.
+ * Complete catalog definition for one action, including its input and output schemas.
+ * Definitions must be independent of credentials, network calls and executor code.
  */
-export type ProviderDefinition = {
+export interface ActionDefinition extends ActionMetadata {
+  /** JSON Schema used to validate HTTP/tool input before executor invocation. */
+  inputSchema: JsonSchema;
+  /** JSON Schema describing the executor output payload. */
+  outputSchema: JsonSchema;
+}
+
+/** Provider identity, display information, auth and triggers. Each catalog view supplies its own action list. */
+export interface ProviderMetadata {
   /** Stable lowercase service id used in action ids, routes, and catalog filenames. */
   service: string;
   /** Human-readable provider name. */
@@ -289,10 +289,32 @@ export type ProviderDefinition = {
   homepageUrl?: string;
   /** Optional linked icon URL; third-party brand rights remain with their owners. */
   iconUrl?: string;
-  /** Public action catalog for this provider. */
-  actions: readonly ActionDefinition[];
   triggers?: readonly TriggerKeySnapshot[];
   triggerPermissions?: readonly TriggerPermission[];
+}
+
+/** Complete catalog entry for a provider, including the definitions of all its actions. */
+export interface ProviderDefinition extends ProviderMetadata {
+  actions: readonly ActionDefinition[];
+}
+
+export type OAuthCredential = {
+  /** Stored credential kind selected for execution. */
+  authType: "oauth2";
+  /** OAuth access token sent to provider APIs. */
+  accessToken: string;
+  /** Token type used in Authorization headers, usually `Bearer`. */
+  tokenType: string;
+  /** ISO timestamp when the access token expires, if the provider returned one. */
+  expiresAt?: string;
+  /** OAuth refresh token, if the provider issued one. */
+  refreshToken?: string;
+  /** Provider-owned secret state stored with the credential. */
+  providerSecret?: Record<string, unknown>;
+  /** Stable provider account identity safe to show in local APIs and MCP. */
+  profile: CredentialProfile;
+  /** Raw token metadata such as provider scope or token type. */
+  metadata: Record<string, unknown>;
 };
 
 /**
@@ -322,24 +344,7 @@ export type ResolvedCredential =
       /** Runtime-owned metadata that is not sent by catalog definitions. */
       metadata: Record<string, unknown>;
     }
-  | {
-      /** Stored credential kind selected for execution. */
-      authType: "oauth2";
-      /** OAuth access token sent to provider APIs. */
-      accessToken: string;
-      /** Token type used in Authorization headers, usually `Bearer`. */
-      tokenType: string;
-      /** ISO timestamp when the access token expires, if the provider returned one. */
-      expiresAt?: string;
-      /** OAuth refresh token, if the provider issued one. */
-      refreshToken?: string;
-      /** Provider-owned secret state stored with the credential. */
-      providerSecret?: Record<string, unknown>;
-      /** Stable provider account identity safe to show in local APIs and MCP. */
-      profile: CredentialProfile;
-      /** Raw token metadata such as provider scope or token type. */
-      metadata: Record<string, unknown>;
-    };
+  | OAuthCredential;
 
 export interface TransitFileUpload {
   fileId: string;
@@ -488,10 +493,7 @@ export type CredentialValidators = {
     input: { values: Record<string, string> },
     options: CredentialValidatorOptions,
   ) => Promise<CredentialValidationResult | void>;
-  oauth2?: (
-    input: Extract<ResolvedCredential, { authType: "oauth2" }>,
-    options: CredentialValidatorOptions,
-  ) => Promise<CredentialValidationResult | void>;
+  oauth2?: (input: OAuthCredential, options: CredentialValidatorOptions) => Promise<CredentialValidationResult | void>;
 };
 
 /**

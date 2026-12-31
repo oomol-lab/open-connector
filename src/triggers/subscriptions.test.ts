@@ -1,5 +1,5 @@
 import type { TriggerStore } from "./store.ts";
-import type { SubscriptionOwner } from "./subscriptions.ts";
+import type { SubscriptionOwner } from "./store.ts";
 
 import { expect, test, vi } from "vitest";
 import { postmarkEmailEvent } from "../providers/postmark/trigger-on-email-event.ts";

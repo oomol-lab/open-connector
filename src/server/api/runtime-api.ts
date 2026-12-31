@@ -1,11 +1,10 @@
 import type { CatalogLocale } from "../../catalog-localization/localization.ts";
-import type { RuntimeActionDefinition, RuntimeProviderDefinition } from "../../catalog-store.ts";
+import type { DisplayProvider, RuntimeActionDefinition, RuntimeProviderDefinition } from "../../catalog-store.ts";
 import type { ConnectionError } from "../../connection-error.ts";
 import type { ConnectionSummary, ManagedConnectionSummary } from "../../connection-service.ts";
 import type { ExecutionFailureKind } from "../../core/execution-error.ts";
 import type { ProviderAuthSetup } from "../../core/provider-setup.ts";
 import type { ExecutionResult, ProviderScenario } from "../../core/types.ts";
-import type { OAuthClientConfigSummary } from "../../oauth/oauth-client-config-service.ts";
 import type { TriggerPermission } from "../../triggers/metadata.ts";
 import type { ProxyRunFailure } from "../proxy/proxy-runner.ts";
 import type { Context } from "hono";
@@ -72,11 +71,10 @@ export interface RuntimeActionMetadata {
   execution: RuntimeActionDefinition["execution"];
 }
 
-export interface RuntimeConnectedApp {
+interface RuntimeConnectionDetails {
   id: string;
   providerAccountId: string;
   service: string;
-  status: "active" | "disconnected";
   alias: string;
   authType: string;
   displayName: string;
@@ -87,6 +85,16 @@ export interface RuntimeConnectedApp {
   notion?: ConnectionSummary["notion"];
   /** Isolation scope of the connection; absent when unscoped. */
   scope?: string;
+}
+
+export interface RuntimeConnectedApp extends RuntimeConnectionDetails {
+  status: "active" | "disconnected";
+}
+
+/** Connection management exposes the stored status and comment, including accounts that need reauthorization. */
+interface ManagedRuntimeConnection extends RuntimeConnectionDetails {
+  status: ManagedConnectionSummary["status"];
+  comment: string | null;
 }
 
 export interface RuntimeFailureInput {
@@ -112,9 +120,7 @@ export type RuntimeActionHttpResult =
   | { status: 200; body: RuntimeSuccessEnvelope<unknown> }
   | { status: RuntimeStatus; body: RuntimeFailureEnvelope };
 
-export function serializeRuntimeProvider(
-  provider: RuntimeProviderDefinition & { categoryDisplayNames?: Record<string, string> },
-): RuntimeProviderMetadata {
+export function serializeRuntimeProvider(provider: DisplayProvider): RuntimeProviderMetadata {
   return {
     service: provider.service,
     displayName: provider.displayName,
@@ -367,19 +373,10 @@ function isRuntimeStatus(value: unknown): value is RuntimeStatus {
   );
 }
 
-/** Management view adds stored account metadata without exposing credentials. */
-export function serializeManagedConnection(connection: ManagedConnectionSummary): Omit<
-  RuntimeConnectedApp,
-  "status"
-> & {
-  status: ManagedConnectionSummary["status"];
-  providerAccountId: string;
-  comment: string | null;
-} {
+export function serializeManagedConnection(connection: ManagedConnectionSummary): ManagedRuntimeConnection {
   return {
     ...serializeRuntimeConnectedApp(connection),
     status: connection.status,
-    providerAccountId: connection.profile.accountId,
     comment: connection.comment,
   };
 }
@@ -422,10 +419,7 @@ interface RuntimeOAuthClientSetup {
 
 export function serializeRuntimeProviderSetup(
   provider: RuntimeProviderDefinition,
-  oauth?: Pick<
-    OAuthClientConfigSummary,
-    "configured" | "customClientAvailable" | "expectedRedirectUri" | "missingFields"
-  >,
+  oauth?: RuntimeOAuthClientSetup,
   locale: CatalogLocale = "en",
 ): RuntimeProviderSetup {
   return {
@@ -442,9 +436,11 @@ export function serializeRuntimeProviderSetup(
   };
 }
 
-export function serializeRuntimeTriggerPermissions(
-  provider: RuntimeProviderDefinition,
-): (TriggerPermission & { requiredScopes: readonly string[] })[] {
+interface RuntimeTriggerPermission extends TriggerPermission {
+  requiredScopes: readonly string[];
+}
+
+export function serializeRuntimeTriggerPermissions(provider: RuntimeProviderDefinition): RuntimeTriggerPermission[] {
   return (provider.triggerPermissions ?? []).map((permission) => ({
     ...permission,
     requiredScopes: permission.providerPermissions,

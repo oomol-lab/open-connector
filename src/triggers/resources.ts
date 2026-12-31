@@ -2,8 +2,7 @@ import type { IntegrationReconcileResult, ResourceDefinition } from "./common/in
 import type { ConnectorProxy } from "./common/proxy.ts";
 import type { JsonValue } from "./common/types.ts";
 import type { TriggerRequest } from "./request.ts";
-import type { TriggerSubscription, TriggerStore } from "./store.ts";
-import type { SubscriptionOwner } from "./subscriptions.ts";
+import type { SubscriptionOwner, TriggerSubscription, TriggerStore } from "./store.ts";
 
 import { isDeepStrictEqual } from "node:util";
 import { ExecutionError } from "../core/execution-error.ts";

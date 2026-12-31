@@ -1,4 +1,4 @@
-import type { TriggerKeySnapshot } from "../../triggers/common/types.ts";
+import type { IntegrationSnapshot } from "../../triggers/common/types.ts";
 export const eventTypes: readonly [
   "ORDER_STATUS_CHANGE",
   "REVERSE_STATUS_UPDATE",
@@ -40,7 +40,7 @@ export const eventTypes: readonly [
   "AFTERSALES_REQUEST_STATUS_UPDATE",
   "RMA_STATUS_UPDATE",
 ] as const;
-export const snapshot: TriggerKeySnapshot & { readonly type: "integration" } = {
+export const snapshot: IntegrationSnapshot = {
   configInputs: [
     {
       handle: "shop_cipher",
@@ -136,6 +136,4 @@ export const snapshot: TriggerKeySnapshot & { readonly type: "integration" } = {
   ],
   provider: "tiktok_shop",
   type: "integration",
-} as const satisfies TriggerKeySnapshot & {
-  readonly type: "integration";
 };

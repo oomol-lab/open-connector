@@ -5,16 +5,6 @@ import { defineProviderAction } from "../../core/provider-definition.ts";
 
 const service = "cardly";
 
-function defineAction<TName extends string>(
-  input: Omit<Parameters<typeof defineProviderAction<TName>>[1], "providerPermissions"> & {
-    service: typeof service;
-    providerPermissions?: string[];
-  },
-): ProviderActionDefinition<TName> {
-  const { service: _service, ...action } = input;
-  return defineProviderAction(service, action);
-}
-
 const nonEmptyStringSchema = (description: string) => s.string(description, { minLength: 1, pattern: "\\S" });
 
 const paginationInputSchema = {
@@ -53,8 +43,7 @@ const paginatedOutputSchema = (description: string, resultsDescription: string) 
     raw: s.looseObject("The raw Cardly response payload."),
   });
 
-const echoAction = defineAction({
-  service,
+const echoAction = defineProviderAction(service, {
   name: "echo",
   operationType: "write",
   description: "Send a JSON payload to Cardly's authenticated echo endpoint for credential and request debugging.",
@@ -78,8 +67,7 @@ const echoAction = defineAction({
   }),
 });
 
-const getBalanceAction = defineAction({
-  service,
+const getBalanceAction = defineProviderAction(service, {
   name: "get_balance",
   operationType: "read",
   description: "Retrieve the current Cardly card credit and gift credit balances.",
@@ -103,8 +91,7 @@ const getBalanceAction = defineAction({
   }),
 });
 
-const listCreditHistoryAction = defineAction({
-  service,
+const listCreditHistoryAction = defineProviderAction(service, {
   name: "list_credit_history",
   operationType: "read",
   description: "List Cardly account credit history records with pagination and time filters.",
@@ -125,8 +112,7 @@ const listCreditHistoryAction = defineAction({
   ),
 });
 
-const listGiftCreditHistoryAction = defineAction({
-  service,
+const listGiftCreditHistoryAction = defineProviderAction(service, {
   name: "list_gift_credit_history",
   operationType: "read",
   description: "List Cardly gift credit history records with pagination and time filters.",
@@ -147,8 +133,7 @@ const listGiftCreditHistoryAction = defineAction({
   ),
 });
 
-const listMediaAction = defineAction({
-  service,
+const listMediaAction = defineProviderAction(service, {
   name: "list_media",
   operationType: "read",
   description: "List Cardly media options that can be used when selecting card products.",
@@ -163,8 +148,7 @@ const listMediaAction = defineAction({
   outputSchema: paginatedOutputSchema("The normalized Cardly media listing response.", "The Cardly media records."),
 });
 
-const listFontsAction = defineAction({
-  service,
+const listFontsAction = defineProviderAction(service, {
   name: "list_fonts",
   operationType: "read",
   description: "List Cardly fonts available for handwriting and text personalization.",
@@ -179,8 +163,7 @@ const listFontsAction = defineAction({
   outputSchema: paginatedOutputSchema("The normalized Cardly font listing response.", "The Cardly font records."),
 });
 
-const listWritingStylesAction = defineAction({
-  service,
+const listWritingStylesAction = defineProviderAction(service, {
   name: "list_writing_styles",
   operationType: "read",
   description: "List Cardly writing styles available for generated handwriting.",

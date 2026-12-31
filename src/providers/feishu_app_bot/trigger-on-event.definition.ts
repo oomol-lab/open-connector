@@ -1,7 +1,7 @@
-import type { TriggerKeySnapshot } from "../../triggers/common/types.ts";
+import type { IntegrationSnapshot } from "../../triggers/common/types.ts";
 
 import { jsonSchema as s } from "../../core/json-schema.ts";
-export const additionalSnapshot0: TriggerKeySnapshot & { readonly type: "integration" } = {
+export const additionalSnapshot0: IntegrationSnapshot = {
   key: "feishu_app_bot.on_event",
   provider: "feishu_app_bot",
   name: "on_event",

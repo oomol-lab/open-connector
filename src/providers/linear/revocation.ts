@@ -7,9 +7,7 @@ import {
 } from "../../oauth/oauth-token.ts";
 
 export async function revokeAccessToken(input: OAuthTokenRevokeInput): Promise<void> {
-  const { accessToken, refreshToken } = input;
-
-  const token = selectOAuthRevocationToken({ accessToken, refreshToken });
+  const token = selectOAuthRevocationToken(input);
   if (!token) return;
 
   await requestTokenRevocation({

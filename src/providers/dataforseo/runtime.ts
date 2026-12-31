@@ -1,17 +1,14 @@
 import type { ProviderActionHandlers } from "../provider-executors.ts";
 
-import { Buffer } from "node:buffer";
 import { compactObject, optionalBoolean, optionalString } from "../../core/cast.ts";
-import { providerUserAgent, ProviderRequestError } from "../provider-runtime.ts";
+import { basicAuthorizationHeader, providerUserAgent, ProviderRequestError } from "../provider-runtime.ts";
 
 type DataForSeoPhase = "validate" | "execute";
-type DataForSeoCredential = {
+interface DataForSeoActionContext {
   login: string;
   password: string;
-};
-type DataForSeoActionContext = DataForSeoCredential & {
   fetcher: typeof fetch;
-};
+}
 type DataForSeoActionHandler = (input: Record<string, unknown>, context: DataForSeoActionContext) => Promise<unknown>;
 type DataForSeoTask = Record<string, unknown> & {
   status_code?: unknown;
@@ -25,8 +22,7 @@ type DataForSeoEnvelope = Record<string, unknown> & {
 };
 type DataForSeoRequestInput = {
   path: string;
-  credential: DataForSeoCredential;
-  fetcher: typeof fetch;
+  context: DataForSeoActionContext;
   phase: DataForSeoPhase;
   body?: Record<string, unknown>[];
   preserveTaskStatus?: boolean;
@@ -42,8 +38,7 @@ export const dataForSeoActionHandlers: ProviderActionHandlers<"dataforseo", Data
   async submit_amazon_products_task(input, context) {
     return requestDataForSeoAsyncTaskResults({
       path: "/merchant/amazon/products/task_post",
-      credential: context,
-      fetcher: context.fetcher,
+      context,
       phase: "execute",
       body: [buildAmazonProductsTaskBody(input)],
     });
@@ -51,16 +46,14 @@ export const dataForSeoActionHandlers: ProviderActionHandlers<"dataforseo", Data
   async get_amazon_products_task(input, context) {
     return requestDataForSeoAsyncTaskResults({
       path: `/merchant/amazon/products/task_get/advanced/${encodeURIComponent(readRequiredString(input.id, "id"))}`,
-      credential: context,
-      fetcher: context.fetcher,
+      context,
       phase: "execute",
     });
   },
   async submit_amazon_asins_task(input, context) {
     return requestDataForSeoAsyncTaskResults({
       path: "/merchant/amazon/asin/task_post",
-      credential: context,
-      fetcher: context.fetcher,
+      context,
       phase: "execute",
       body: [buildAmazonIdentifierTaskBody(input)],
     });
@@ -68,16 +61,14 @@ export const dataForSeoActionHandlers: ProviderActionHandlers<"dataforseo", Data
   async get_amazon_asins_task(input, context) {
     return requestDataForSeoAsyncTaskResults({
       path: `/merchant/amazon/asin/task_get/advanced/${encodeURIComponent(readRequiredString(input.id, "id"))}`,
-      credential: context,
-      fetcher: context.fetcher,
+      context,
       phase: "execute",
     });
   },
   async submit_amazon_sellers_task(input, context) {
     return requestDataForSeoAsyncTaskResults({
       path: "/merchant/amazon/sellers/task_post",
-      credential: context,
-      fetcher: context.fetcher,
+      context,
       phase: "execute",
       body: [buildAmazonIdentifierTaskBody(input)],
     });
@@ -85,8 +76,7 @@ export const dataForSeoActionHandlers: ProviderActionHandlers<"dataforseo", Data
   async get_amazon_sellers_task(input, context) {
     return requestDataForSeoAsyncTaskResults({
       path: `/merchant/amazon/sellers/task_get/advanced/${encodeURIComponent(readRequiredString(input.id, "id"))}`,
-      credential: context,
-      fetcher: context.fetcher,
+      context,
       phase: "execute",
     });
   },
@@ -94,8 +84,7 @@ export const dataForSeoActionHandlers: ProviderActionHandlers<"dataforseo", Data
     return requestDataForSeoAsyncTaskResults(
       {
         path: "/merchant/tasks_ready",
-        credential: context,
-        fetcher: context.fetcher,
+        context,
         phase: "execute",
       },
       isSupportedAmazonReadyTask,
@@ -104,8 +93,7 @@ export const dataForSeoActionHandlers: ProviderActionHandlers<"dataforseo", Data
   async google_organic_live_advanced(input, context) {
     return requestDataForSeoTaskResults({
       path: "/serp/google/organic/live/advanced",
-      credential: context,
-      fetcher: context.fetcher,
+      context,
       phase: "execute",
       body: [
         compactObject({
@@ -125,8 +113,7 @@ export const dataForSeoActionHandlers: ProviderActionHandlers<"dataforseo", Data
   async google_ads_search_volume_live(input, context) {
     return requestDataForSeoTaskResults({
       path: "/keywords_data/google_ads/search_volume/live",
-      credential: context,
-      fetcher: context.fetcher,
+      context,
       phase: "execute",
       body: [
         compactObject({
@@ -143,8 +130,7 @@ export const dataForSeoActionHandlers: ProviderActionHandlers<"dataforseo", Data
   async google_keyword_suggestions_live(input, context) {
     return requestDataForSeoTaskResults({
       path: "/dataforseo_labs/google/keyword_suggestions/live",
-      credential: context,
-      fetcher: context.fetcher,
+      context,
       phase: "execute",
       body: [
         compactObject({
@@ -163,8 +149,7 @@ export const dataForSeoActionHandlers: ProviderActionHandlers<"dataforseo", Data
   async google_keyword_overview_live(input, context) {
     return requestDataForSeoTaskResults({
       path: "/dataforseo_labs/google/keyword_overview/live",
-      credential: context,
-      fetcher: context.fetcher,
+      context,
       phase: "execute",
       body: [
         buildDataForSeoBody(input, {
@@ -182,8 +167,7 @@ export const dataForSeoActionHandlers: ProviderActionHandlers<"dataforseo", Data
   async google_keyword_ideas_live(input, context) {
     return requestDataForSeoTaskResults({
       path: "/dataforseo_labs/google/keyword_ideas/live",
-      credential: context,
-      fetcher: context.fetcher,
+      context,
       phase: "execute",
       body: [
         buildDataForSeoBody(input, {
@@ -204,8 +188,7 @@ export const dataForSeoActionHandlers: ProviderActionHandlers<"dataforseo", Data
   async google_keywords_for_site_live(input, context) {
     return requestDataForSeoTaskResults({
       path: "/dataforseo_labs/google/keywords_for_site/live",
-      credential: context,
-      fetcher: context.fetcher,
+      context,
       phase: "execute",
       body: [
         buildDataForSeoBody(input, {
@@ -225,8 +208,7 @@ export const dataForSeoActionHandlers: ProviderActionHandlers<"dataforseo", Data
   async google_serp_competitors_live(input, context) {
     return requestDataForSeoTaskResults({
       path: "/dataforseo_labs/google/serp_competitors/live",
-      credential: context,
-      fetcher: context.fetcher,
+      context,
       phase: "execute",
       body: [
         buildDataForSeoBody(input, {
@@ -242,8 +224,7 @@ export const dataForSeoActionHandlers: ProviderActionHandlers<"dataforseo", Data
   async google_domain_rank_overview_live(input, context) {
     return requestDataForSeoTaskResults({
       path: "/dataforseo_labs/google/domain_rank_overview/live",
-      credential: context,
-      fetcher: context.fetcher,
+      context,
       phase: "execute",
       body: [
         buildDataForSeoBody(input, {
@@ -262,8 +243,7 @@ export const dataForSeoActionHandlers: ProviderActionHandlers<"dataforseo", Data
   async google_relevant_pages_live(input, context) {
     return requestDataForSeoTaskResults({
       path: "/dataforseo_labs/google/relevant_pages/live",
-      credential: context,
-      fetcher: context.fetcher,
+      context,
       phase: "execute",
       body: [
         buildDataForSeoBody(input, {
@@ -282,8 +262,7 @@ export const dataForSeoActionHandlers: ProviderActionHandlers<"dataforseo", Data
   async backlinks_summary_live(input, context) {
     return requestDataForSeoTaskResults({
       path: "/backlinks/summary/live",
-      credential: context,
-      fetcher: context.fetcher,
+      context,
       phase: "execute",
       body: [buildBacklinksSummaryBody(input)],
     });
@@ -291,8 +270,7 @@ export const dataForSeoActionHandlers: ProviderActionHandlers<"dataforseo", Data
   async backlinks_list_live(input, context) {
     return requestDataForSeoTaskResults({
       path: "/backlinks/backlinks/live",
-      credential: context,
-      fetcher: context.fetcher,
+      context,
       phase: "execute",
       body: [
         buildBacklinksBody(input, {
@@ -309,8 +287,7 @@ export const dataForSeoActionHandlers: ProviderActionHandlers<"dataforseo", Data
   async backlinks_referring_domains_live(input, context) {
     return requestDataForSeoTaskResults({
       path: "/backlinks/referring_domains/live",
-      credential: context,
-      fetcher: context.fetcher,
+      context,
       phase: "execute",
       body: [buildBacklinksAggregateBody(input)],
     });
@@ -318,8 +295,7 @@ export const dataForSeoActionHandlers: ProviderActionHandlers<"dataforseo", Data
   async backlinks_anchors_live(input, context) {
     return requestDataForSeoTaskResults({
       path: "/backlinks/anchors/live",
-      credential: context,
-      fetcher: context.fetcher,
+      context,
       phase: "execute",
       body: [buildBacklinksAggregateBody(input)],
     });
@@ -332,8 +308,7 @@ export async function requestDataForSeoUserData(
 ): Promise<Record<string, unknown>> {
   const payload = await requestDataForSeoJson({
     path: "/appendix/user_data",
-    credential: context,
-    fetcher: context.fetcher,
+    context,
     phase,
   });
   const firstResult = getFirstDataForSeoResult(payload);
@@ -400,11 +375,11 @@ async function requestDataForSeoJson(input: DataForSeoRequestInput) {
 
 async function fetchDataForSeo(input: DataForSeoRequestInput) {
   try {
-    return await input.fetcher(new URL(normalizeDataForSeoPath(input.path), dataForSeoApiBase), {
+    return await input.context.fetcher(new URL(normalizeDataForSeoPath(input.path), dataForSeoApiBase), {
       method: input.body === undefined ? "GET" : "POST",
       headers: {
         "accept": "application/json",
-        "authorization": `Basic ${createBasicAuthToken(input.credential)}`,
+        "authorization": basicAuthorizationHeader(`${input.context.login}:${input.context.password}`),
         "content-type": "application/json",
         "user-agent": providerUserAgent,
       },
@@ -420,10 +395,6 @@ async function fetchDataForSeo(input: DataForSeoRequestInput) {
 
 function normalizeDataForSeoPath(path: string) {
   return path.startsWith("/") ? path.slice(1) : path;
-}
-
-function createBasicAuthToken(credential: DataForSeoCredential) {
-  return Buffer.from(`${credential.login}:${credential.password}`).toString("base64");
 }
 
 async function readJsonPayload(response: Response) {

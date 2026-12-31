@@ -21,7 +21,6 @@ const service = "mailveri";
 const apiBaseUrl = "https://api.mailveri.com";
 
 type Handler = ProviderRuntimeHandler<ApiKeyProviderContext>;
-type RequestContext = Pick<ApiKeyProviderContext, "apiKey" | "fetcher" | "signal">;
 
 const mailveriActionHandlers: ProviderActionHandlers<"mailveri", Handler> = {
   async verify_email(input, context) {
@@ -95,7 +94,7 @@ export const credentialValidators: CredentialValidators = {
 };
 
 async function mailveriRequest(
-  context: RequestContext,
+  context: ApiKeyProviderContext,
   request: { path: string; method: "GET" | "POST"; form?: Record<string, string> },
 ): Promise<Record<string, unknown>> {
   const { response, payload } = await runProviderRequest(

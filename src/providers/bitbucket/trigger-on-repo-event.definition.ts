@@ -1,4 +1,4 @@
-import type { TriggerKeySnapshot } from "../../triggers/common/types.ts";
+import type { IntegrationSnapshot } from "../../triggers/common/types.ts";
 
 import { jsonSchema as s } from "../../core/json-schema.ts";
 
@@ -25,7 +25,7 @@ const events = [
   "pullrequest:comment_deleted",
 ] as const;
 
-export const snapshot: TriggerKeySnapshot & { readonly type: "integration" } = {
+export const snapshot: IntegrationSnapshot = {
   key: "bitbucket.on_repo_event",
   provider: "bitbucket",
   name: "on_repo_event",

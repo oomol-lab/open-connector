@@ -5,16 +5,6 @@ import { defineProviderAction } from "../../core/provider-definition.ts";
 
 const service = "central_station_crm";
 
-function defineAction<TName extends string>(
-  input: Omit<Parameters<typeof defineProviderAction<TName>>[1], "providerPermissions"> & {
-    service: typeof service;
-    providerPermissions?: string[];
-  },
-): ProviderActionDefinition<TName> {
-  const { service: _service, ...action } = input;
-  return defineProviderAction(service, action);
-}
-
 const idSchema = s.positiveInteger("The CentralStationCRM numeric record identifier.");
 const pageSchema = s.positiveInteger("The 1-based CentralStationCRM result page to fetch.");
 const perpageSchema = s.positiveInteger("The maximum number of CentralStationCRM records to fetch.");
@@ -259,8 +249,7 @@ const deleteOutputSchema = s.object("The output payload for deleting one Central
   raw: rawObjectSchema,
 });
 
-const getUserAction = defineAction({
-  service,
+const getUserAction = defineProviderAction(service, {
   name: "get_user",
   operationType: "read",
   description: "Get the current CentralStationCRM API user.",
@@ -272,8 +261,7 @@ const getUserAction = defineAction({
   }),
 });
 
-const listPeopleAction = defineAction({
-  service,
+const listPeopleAction = defineProviderAction(service, {
   name: "list_people",
   operationType: "read",
   description: "List people in CentralStationCRM with optional paging and tag filters.",
@@ -294,8 +282,7 @@ const listPeopleAction = defineAction({
   }),
 });
 
-const searchPeopleAction = defineAction({
-  service,
+const searchPeopleAction = defineProviderAction(service, {
   name: "search_people",
   operationType: "read",
   description: "Search CentralStationCRM people by documented search fields.",
@@ -324,8 +311,7 @@ const searchPeopleAction = defineAction({
   }),
 });
 
-const getPersonAction = defineAction({
-  service,
+const getPersonAction = defineProviderAction(service, {
   name: "get_person",
   operationType: "read",
   description: "Get one CentralStationCRM person by identifier.",
@@ -337,8 +323,7 @@ const getPersonAction = defineAction({
   }),
 });
 
-const createPersonAction = defineAction({
-  service,
+const createPersonAction = defineProviderAction(service, {
   name: "create_person",
   operationType: "write",
   description: "Create a person in CentralStationCRM.",
@@ -359,8 +344,7 @@ const createPersonAction = defineAction({
   }),
 });
 
-const updatePersonAction = defineAction({
-  service,
+const updatePersonAction = defineProviderAction(service, {
   name: "update_person",
   operationType: "write",
   description: "Update a person in CentralStationCRM.",
@@ -380,8 +364,7 @@ const updatePersonAction = defineAction({
   }),
 });
 
-const deletePersonAction = defineAction({
-  service,
+const deletePersonAction = defineProviderAction(service, {
   name: "delete_person",
   operationType: "destructive",
   description: "Delete a person from CentralStationCRM.",
@@ -390,8 +373,7 @@ const deletePersonAction = defineAction({
   outputSchema: deleteOutputSchema,
 });
 
-const listCompaniesAction = defineAction({
-  service,
+const listCompaniesAction = defineProviderAction(service, {
   name: "list_companies",
   operationType: "read",
   description: "List companies in CentralStationCRM with optional paging and tag filters.",
@@ -412,8 +394,7 @@ const listCompaniesAction = defineAction({
   }),
 });
 
-const searchCompaniesAction = defineAction({
-  service,
+const searchCompaniesAction = defineProviderAction(service, {
   name: "search_companies",
   operationType: "read",
   description: "Search CentralStationCRM companies by documented search fields.",
@@ -437,8 +418,7 @@ const searchCompaniesAction = defineAction({
   }),
 });
 
-const getCompanyAction = defineAction({
-  service,
+const getCompanyAction = defineProviderAction(service, {
   name: "get_company",
   operationType: "read",
   description: "Get one CentralStationCRM company by identifier.",
@@ -450,8 +430,7 @@ const getCompanyAction = defineAction({
   }),
 });
 
-const createCompanyAction = defineAction({
-  service,
+const createCompanyAction = defineProviderAction(service, {
   name: "create_company",
   operationType: "write",
   description: "Create a company in CentralStationCRM.",
@@ -472,8 +451,7 @@ const createCompanyAction = defineAction({
   }),
 });
 
-const updateCompanyAction = defineAction({
-  service,
+const updateCompanyAction = defineProviderAction(service, {
   name: "update_company",
   operationType: "write",
   description: "Update a company in CentralStationCRM.",
@@ -493,8 +471,7 @@ const updateCompanyAction = defineAction({
   }),
 });
 
-const deleteCompanyAction = defineAction({
-  service,
+const deleteCompanyAction = defineProviderAction(service, {
   name: "delete_company",
   operationType: "destructive",
   description: "Delete a company from CentralStationCRM.",
@@ -503,8 +480,7 @@ const deleteCompanyAction = defineAction({
   outputSchema: deleteOutputSchema,
 });
 
-const listDealsAction = defineAction({
-  service,
+const listDealsAction = defineProviderAction(service, {
   name: "list_deals",
   operationType: "read",
   description: "List deals in CentralStationCRM with optional paging and tag filters.",
@@ -525,8 +501,7 @@ const listDealsAction = defineAction({
   }),
 });
 
-const searchDealsAction = defineAction({
-  service,
+const searchDealsAction = defineProviderAction(service, {
   name: "search_deals",
   operationType: "read",
   description: "Search CentralStationCRM deals by documented search fields.",
@@ -550,8 +525,7 @@ const searchDealsAction = defineAction({
   }),
 });
 
-const getDealAction = defineAction({
-  service,
+const getDealAction = defineProviderAction(service, {
   name: "get_deal",
   operationType: "read",
   description: "Get one CentralStationCRM deal by identifier.",
@@ -563,8 +537,7 @@ const getDealAction = defineAction({
   }),
 });
 
-const createDealAction = defineAction({
-  service,
+const createDealAction = defineProviderAction(service, {
   name: "create_deal",
   operationType: "write",
   description: "Create a deal in CentralStationCRM.",
@@ -585,8 +558,7 @@ const createDealAction = defineAction({
   }),
 });
 
-const updateDealAction = defineAction({
-  service,
+const updateDealAction = defineProviderAction(service, {
   name: "update_deal",
   operationType: "write",
   description: "Update a deal in CentralStationCRM.",
@@ -606,8 +578,7 @@ const updateDealAction = defineAction({
   }),
 });
 
-const deleteDealAction = defineAction({
-  service,
+const deleteDealAction = defineProviderAction(service, {
   name: "delete_deal",
   operationType: "destructive",
   description: "Delete a deal from CentralStationCRM.",

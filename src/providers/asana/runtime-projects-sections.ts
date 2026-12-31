@@ -1,5 +1,5 @@
-import type { ProviderActionHandlerSubset } from "../provider-executors.ts";
-import type { AsanaActionHandler, AsanaContext } from "./runtime.ts";
+import type { BearerProviderContext, ProviderActionHandlerSubset } from "../provider-executors.ts";
+import type { AsanaActionHandler } from "./runtime.ts";
 
 import {
   booleanString,
@@ -488,7 +488,7 @@ function buildScheduleDates(value: unknown): Record<string, unknown> | undefined
 
 function mutateProjectPeople(
   input: Record<string, unknown>,
-  context: AsanaContext,
+  context: BearerProviderContext,
   field: "members" | "followers",
   operation: "addMembers" | "removeMembers" | "addFollowers" | "removeFollowers",
 ): Promise<unknown> {

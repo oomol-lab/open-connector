@@ -1,5 +1,5 @@
 import type { ScopeFilter } from "./scope.ts";
-import type { ActionDefinition } from "./types.ts";
+import type { ActionMetadata } from "./types.ts";
 
 export type PolicySource = "deployment" | "runtime" | "token";
 
@@ -127,7 +127,7 @@ export class ActionPolicySnapshot {
     }
   }
 
-  evaluate(action: Pick<ActionDefinition, "id">): ActionPolicyDecision {
+  evaluate(action: ActionMetadata): ActionPolicyDecision {
     for (const layer of this.layers) {
       const blocked = layer.blockedActions.find((rule) => rule.matches(action.id));
       if (blocked) {

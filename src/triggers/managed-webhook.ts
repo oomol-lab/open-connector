@@ -1,5 +1,5 @@
 import type { IntegrationReconcileContext, IntegrationReconcileResult } from "./common/integration.ts";
-import type { ConnectorProxyRequest, ConnectorProxyResult } from "./common/proxy.ts";
+import type { ConnectorProxyContext, ConnectorProxyRequest, ConnectorProxyResult } from "./common/proxy.ts";
 import type { JsonValue } from "./common/types.ts";
 
 import { PermanentIntegrationError, TransientIntegrationError } from "./common/integration.ts";
@@ -11,7 +11,7 @@ export interface ManagedWebhook {
 }
 
 export async function webhookRequest(
-  context: Pick<IntegrationReconcileContext, "connector" | "signal">,
+  context: ConnectorProxyContext,
   request: ConnectorProxyRequest,
 ): Promise<ConnectorProxyResult> {
   context.signal?.throwIfAborted();

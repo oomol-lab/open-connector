@@ -35,10 +35,7 @@ export const credentialValidators: CredentialValidators = {
   },
 };
 
-function readKeys(
-  values: Record<string, string>,
-  status: number,
-): Pick<DarkeyeRuntimeContext, "hibrApiKey" | "breachHouseApiKey"> {
+function readKeys(values: Record<string, string>, status: number) {
   const keys = {
     hibrApiKey: optionalString(values.hibrApiKey),
     breachHouseApiKey: optionalString(values.breachHouseApiKey),

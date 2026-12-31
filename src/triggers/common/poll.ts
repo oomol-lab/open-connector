@@ -1,6 +1,6 @@
 import type { TriggerConfigOption, TriggerConfigOptionsContext } from "./configOptions.ts";
-import type { ConnectorProxy } from "./proxy.ts";
-import type { JsonValue, TriggerKeySnapshot } from "./types.ts";
+import type { ConnectorProxyContext } from "./proxy.ts";
+import type { JsonValue, PollSnapshot } from "./types.ts";
 
 export const maximumPollCheckpointBytes: number = 64 * 1024;
 export const maximumPollEventsPerPage = 100;
@@ -17,13 +17,10 @@ export interface PollResult {
   readonly hasMore?: boolean;
 }
 
-export interface PollContext {
+export interface PollContext extends ConnectorProxyContext {
   readonly checkpoint: JsonValue;
-
   readonly config: Readonly<Record<string, JsonValue>>;
-  readonly connector: ConnectorProxy;
   readonly now: Date;
-  readonly signal?: AbortSignal;
 }
 
 export function eventsPollOutputs(events: readonly PollEvent[]): Readonly<Record<string, JsonValue>> {
@@ -34,7 +31,7 @@ export interface PollDefinition {
   readonly buildOutputs: (events: readonly PollEvent[]) => Readonly<Record<string, JsonValue>>;
   readonly configOptions?: (context: TriggerConfigOptionsContext) => Promise<readonly TriggerConfigOption[]>;
   readonly poll: (context: PollContext) => Promise<PollResult>;
-  readonly snapshot: TriggerKeySnapshot & { readonly type: "poll" };
+  readonly snapshot: PollSnapshot;
 }
 
 export class PollConnectionError extends Error {

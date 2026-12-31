@@ -1,8 +1,8 @@
-import type { TriggerKeySnapshot } from "../../triggers/common/types.ts";
+import type { IntegrationSnapshot } from "../../triggers/common/types.ts";
 
 import { jsonSchema as s } from "../../core/json-schema.ts";
 export const events = ["deployment.ready", "deployment.error"] as const;
-export const snapshot: TriggerKeySnapshot & { readonly type: "integration" } = {
+export const snapshot: IntegrationSnapshot = {
   key: "vercel.on_deployment_event",
   provider: "vercel",
   name: "on_deployment_event",

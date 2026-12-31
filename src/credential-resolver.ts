@@ -1,14 +1,12 @@
 import type { IConnectionStore, StoredLocalConnection } from "./connection-store.ts";
 import type { ProviderHttpDispatchOptions } from "./core/provider-http-dispatch.ts";
-import type { ResolvedCredential } from "./core/types.ts";
+import type { OAuthCredential, ResolvedCredential } from "./core/types.ts";
 import type { IOAuthCredentialRefresher } from "./oauth/oauth-credential-refresh-service.ts";
 import type { GrantBinding, GrantReference, ProviderGrantStore } from "./oauth/provider-grant.ts";
 
 import { ConnectionError } from "./connection-error.ts";
 import { measureExecutionPhase } from "./core/execution-timing.ts";
 import { withProviderHttpDispatchResult } from "./providers/provider-runtime.ts";
-
-type OAuthCredential = Extract<ResolvedCredential, { authType: "oauth2" }>;
 
 interface CredentialResolverOptions {
   store: IConnectionStore;
@@ -309,10 +307,7 @@ function oauthRefreshKey(connectionId: string, credential: OAuthCredential): str
   return JSON.stringify([connectionId, credential.refreshToken, credential.metadata.oauthAuthorizationId]);
 }
 
-export function isOAuthCredentialExpired(
-  credential: Extract<ResolvedCredential, { authType: "oauth2" }>,
-  refreshWindowMs = 60_000,
-): boolean {
+export function isOAuthCredentialExpired(credential: OAuthCredential, refreshWindowMs = 60_000): boolean {
   if (!credential.expiresAt) {
     return false;
   }

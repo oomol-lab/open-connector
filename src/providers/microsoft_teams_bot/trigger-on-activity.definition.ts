@@ -1,5 +1,5 @@
-import type { TriggerKeySnapshot } from "../../triggers/common/types.ts";
-export const snapshot: TriggerKeySnapshot & { readonly type: "integration" } = {
+import type { IntegrationSnapshot } from "../../triggers/common/types.ts";
+export const snapshot: IntegrationSnapshot = {
   key: "microsoft_teams_bot.on_activity",
   provider: "microsoft_teams_bot",
   name: "on_activity",

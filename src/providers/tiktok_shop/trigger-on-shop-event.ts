@@ -1,10 +1,10 @@
 import type { TriggerConfigOption, TriggerConfigOptionsContext } from "../../triggers/common/configOptions.ts";
+import type { IntegrationDefinition, IntegrationStateContext } from "../../triggers/common/integration.ts";
 import type {
-  IntegrationDefinition,
-  IntegrationReconcileContext,
-  IntegrationStateContext,
-} from "../../triggers/common/integration.ts";
-import type { ConnectorProxyRequest, ConnectorProxyResult } from "../../triggers/common/proxy.ts";
+  ConnectorProxyContext,
+  ConnectorProxyRequest,
+  ConnectorProxyResult,
+} from "../../triggers/common/proxy.ts";
 import type { JsonValue } from "../../triggers/common/types.ts";
 
 import { sha256Hex } from "../../core/aws-sigv4.ts";
@@ -258,9 +258,7 @@ function resolveConfig(value: Readonly<Record<string, JsonValue>>): TikTokShopTr
     shopCipher,
   };
 }
-async function listAuthorizedShops(
-  context: Pick<IntegrationReconcileContext, "connector" | "signal">,
-): Promise<readonly AuthorizedShopSummary[]> {
+async function listAuthorizedShops(context: ConnectorProxyContext): Promise<readonly AuthorizedShopSummary[]> {
   const data = await callTikTok(context, "list authorized shops", {
     endpoint: "/authorization/202309/shops",
     method: "GET",
@@ -282,7 +280,7 @@ async function listAuthorizedShops(
   return shops;
 }
 async function listWebhooks(
-  context: Pick<IntegrationReconcileContext, "connector" | "signal">,
+  context: ConnectorProxyContext,
   shopCipher: string,
 ): Promise<readonly RemoteWebhookRecord[]> {
   const data = await callTikTok(context, "list webhooks", {
@@ -302,7 +300,7 @@ async function listWebhooks(
   return hooks;
 }
 async function upsertWebhook(
-  context: Pick<IntegrationReconcileContext, "connector" | "signal">,
+  context: ConnectorProxyContext,
   shopCipher: string,
   address: string,
   eventType: string,
@@ -314,11 +312,7 @@ async function upsertWebhook(
     query: { shop_cipher: shopCipher },
   });
 }
-async function deleteWebhook(
-  context: Pick<IntegrationReconcileContext, "connector" | "signal">,
-  shopCipher: string,
-  eventType: string,
-): Promise<void> {
+async function deleteWebhook(context: ConnectorProxyContext, shopCipher: string, eventType: string): Promise<void> {
   await callTikTok(context, `delete webhook (${eventType})`, {
     body: { event_type: eventType },
     endpoint: "/event/202309/webhooks",
@@ -327,7 +321,7 @@ async function deleteWebhook(
   });
 }
 async function callTikTok(
-  context: Pick<IntegrationReconcileContext, "connector" | "signal">,
+  context: ConnectorProxyContext,
   operation: string,
   request: ConnectorProxyRequest,
 ): Promise<Readonly<Record<string, JsonValue>>> {

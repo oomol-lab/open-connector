@@ -38,9 +38,11 @@ export interface IntegrationEndpointDeclaration {
   readonly successStatus: number;
 }
 
-export type TriggerKeySnapshot =
-  | (TriggerKeySnapshotBase & { readonly type: "poll" })
-  | (TriggerKeySnapshotBase & {
-      readonly endpoint: IntegrationEndpointDeclaration;
-      readonly type: "integration";
-    });
+export interface PollSnapshot extends TriggerKeySnapshotBase {
+  readonly type: "poll";
+}
+export interface IntegrationSnapshot extends TriggerKeySnapshotBase {
+  readonly type: "integration";
+  readonly endpoint: IntegrationEndpointDeclaration;
+}
+export type TriggerKeySnapshot = PollSnapshot | IntegrationSnapshot;

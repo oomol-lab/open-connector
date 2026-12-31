@@ -221,9 +221,7 @@ export async function validateDopplerMarketingAutomationCredential(
 }
 
 export async function executeDopplerMarketingAutomationAction(
-  input: ApiKeyActionRequest & {
-    actionName: DopplerMarketingAutomationActionName;
-  },
+  input: ApiKeyActionRequest<DopplerMarketingAutomationActionName>,
   fetcher: typeof fetch,
 ): Promise<unknown> {
   const handler = dopplerMarketingAutomationActionHandlers[input.actionName];

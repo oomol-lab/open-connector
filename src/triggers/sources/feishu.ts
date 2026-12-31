@@ -1,4 +1,3 @@
-import type { CreateEventSource, EventSource, UpdateEventSource } from "./configuration.ts";
 import type { EventSourceDefinition } from "./definition.ts";
 import type { FeishuEvent } from "./feishu-events.ts";
 
@@ -7,14 +6,7 @@ import { SourceIdentityError } from "./definition.ts";
 import { feishuSubscriptions } from "./feishu-demands.ts";
 import { receiveFeishuEvent, matchesFeishuEvent } from "./feishu-events.ts";
 
-export const feishuApplication: EventSourceDefinition<
-  CreateEventSource,
-  UpdateEventSource,
-  Pick<
-    EventSource,
-    "appId" | "manageSubscriptions" | "verificationTokenConfigured" | "encryptKeyConfigured" | "verifiedAt"
-  >
-> = {
+export const feishuApplication: EventSourceDefinition = {
   kind: "feishu",
   provider: "feishu_app_bot",
   maximumBodyBytes: 64 * 1024,

@@ -1,8 +1,8 @@
-import type { TriggerKeySnapshot } from "../../triggers/common/types.ts";
+import type { IntegrationSnapshot } from "../../triggers/common/types.ts";
 
 import { jsonSchema as s } from "../../core/json-schema.ts";
 const defaultPageSize: number = 100;
-export const snapshot: TriggerKeySnapshot & { readonly type: "integration" } = {
+export const snapshot: IntegrationSnapshot = {
   configInputs: [
     {
       handle: "driveId",
@@ -94,7 +94,7 @@ export const snapshot: TriggerKeySnapshot & { readonly type: "integration" } = {
   provider: "googledrive",
   type: "integration",
 };
-export const additionalSnapshot0: TriggerKeySnapshot & { readonly type: "integration" } = {
+export const additionalSnapshot0: IntegrationSnapshot = {
   ...snapshot,
   configInputs: snapshot.configInputs,
   key: "googledrive.watch_changes",

@@ -1,8 +1,8 @@
-import type { TriggerKeySnapshot } from "../../triggers/common/types.ts";
+import type { IntegrationSnapshot } from "../../triggers/common/types.ts";
 
 import { jsonSchema as s } from "../../core/json-schema.ts";
 const events = ["taskCreated", "taskStatusUpdated", "taskCommentPosted"] as const;
-export const snapshot: TriggerKeySnapshot & { readonly type: "integration" } = {
+export const snapshot: IntegrationSnapshot = {
   key: "clickup.on_task_event",
   provider: "clickup",
   name: "on_task_event",

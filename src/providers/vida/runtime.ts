@@ -104,10 +104,7 @@ export async function validateVidaCredential(
 }
 
 export async function executeVidaAction(
-  input: ApiKeyActionRequest & {
-    actionName: VidaActionName;
-    input: Record<string, unknown>;
-  },
+  input: ApiKeyActionRequest<VidaActionName>,
   fetcher: typeof fetch,
 ): Promise<unknown> {
   const handler = vidaActionHandlers[input.actionName];

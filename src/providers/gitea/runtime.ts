@@ -316,11 +316,8 @@ export async function validateGiteaCredential(
 ): Promise<CredentialValidationResult> {
   const baseUrl = normalizeGiteaBaseUrl(input.values.baseUrl);
   const { payload } = await requestGiteaJson<Record<string, unknown>>({
-    apiKey: input.apiKey,
-    baseUrl,
+    context: { apiKey: input.apiKey, baseUrl, fetcher, signal },
     path: giteaValidationPath,
-    fetcher,
-    signal,
     phase: "validate",
   });
 
@@ -348,11 +345,8 @@ export async function validateGiteaCredential(
 
 async function getCurrentUser(context: GiteaActionContext): Promise<unknown> {
   const { payload } = await requestGiteaJson<Record<string, unknown>>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: giteaValidationPath,
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
   });
   return payload;
@@ -360,15 +354,12 @@ async function getCurrentUser(context: GiteaActionContext): Promise<unknown> {
 
 async function listMyRepositories(input: Record<string, unknown>, context: GiteaActionContext): Promise<unknown> {
   const { items, totalCount } = await requestGiteaArray({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: "/user/repos",
     query: compactObject({
       page: readOptionalPositiveInteger(input.page, "page"),
       limit: readOptionalPositiveInteger(input.limit, "limit"),
     }),
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
   });
 
@@ -382,11 +373,8 @@ async function getRepository(input: Record<string, unknown>, context: GiteaActio
   const owner = requiredInputString(input.owner, "owner");
   const repo = requiredInputString(input.repo, "repo");
   const { payload } = await requestGiteaJson<Record<string, unknown>>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`,
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -395,8 +383,7 @@ async function getRepository(input: Record<string, unknown>, context: GiteaActio
 
 async function searchRepositories(input: Record<string, unknown>, context: GiteaActionContext): Promise<unknown> {
   const { payload, totalCount } = await requestGiteaJson<Record<string, unknown>>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: "/repos/search",
     query: compactObject({
       q: requiredInputString(input.query, "query"),
@@ -416,8 +403,6 @@ async function searchRepositories(input: Record<string, unknown>, context: Gitea
       page: readOptionalPositiveInteger(input.page, "page"),
       limit: readOptionalPositiveInteger(input.limit, "limit"),
     }),
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
   });
 
@@ -432,8 +417,7 @@ async function listRepositoryIssues(input: Record<string, unknown>, context: Git
   const owner = requiredInputString(input.owner, "owner");
   const repo = requiredInputString(input.repo, "repo");
   const { items, totalCount } = await requestGiteaArray({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues`,
     query: compactObject({
       state: optionalString(input.state),
@@ -449,8 +433,6 @@ async function listRepositoryIssues(input: Record<string, unknown>, context: Git
       page: readOptionalPositiveInteger(input.page, "page"),
       limit: readOptionalPositiveInteger(input.limit, "limit"),
     }),
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -466,11 +448,8 @@ async function getIssue(input: Record<string, unknown>, context: GiteaActionCont
   const repo = requiredInputString(input.repo, "repo");
   const issueNumber = requirePositiveInteger(input.issueNumber, "issueNumber");
   const { payload } = await requestGiteaJson<Record<string, unknown>>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues/${issueNumber}`,
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -481,8 +460,7 @@ async function createIssue(input: Record<string, unknown>, context: GiteaActionC
   const owner = requiredInputString(input.owner, "owner");
   const repo = requiredInputString(input.repo, "repo");
   const { payload } = await requestGiteaJson<Record<string, unknown>>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues`,
     method: "POST",
     body: compactObject({
@@ -495,8 +473,6 @@ async function createIssue(input: Record<string, unknown>, context: GiteaActionC
       due_date: optionalString(input.dueDate),
       closed: optionalBoolean(input.closed),
     }),
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -508,15 +484,12 @@ async function listIssueComments(input: Record<string, unknown>, context: GiteaA
   const repo = requiredInputString(input.repo, "repo");
   const issueNumber = requirePositiveInteger(input.issueNumber, "issueNumber");
   const { items, totalCount } = await requestGiteaArray({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues/${issueNumber}/comments`,
     query: compactObject({
       since: optionalString(input.since),
       before: optionalString(input.before),
     }),
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -532,15 +505,12 @@ async function createIssueComment(input: Record<string, unknown>, context: Gitea
   const repo = requiredInputString(input.repo, "repo");
   const issueNumber = requirePositiveInteger(input.issueNumber, "issueNumber");
   const { payload } = await requestGiteaJson<Record<string, unknown>>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues/${issueNumber}/comments`,
     method: "POST",
     body: {
       body: requiredInputString(input.body, "body"),
     },
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -551,8 +521,7 @@ async function listPullRequests(input: Record<string, unknown>, context: GiteaAc
   const owner = requiredInputString(input.owner, "owner");
   const repo = requiredInputString(input.repo, "repo");
   const { items, totalCount } = await requestGiteaArray({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls`,
     query: compactObject({
       state: optionalString(input.state),
@@ -564,8 +533,6 @@ async function listPullRequests(input: Record<string, unknown>, context: GiteaAc
       page: readOptionalPositiveInteger(input.page, "page"),
       limit: readOptionalPositiveInteger(input.limit, "limit"),
     }),
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -581,11 +548,8 @@ async function getPullRequest(input: Record<string, unknown>, context: GiteaActi
   const repo = requiredInputString(input.repo, "repo");
   const pullRequestNumber = requirePositiveInteger(input.pullRequestNumber, "pullRequestNumber");
   const { payload } = await requestGiteaJson<Record<string, unknown>>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls/${pullRequestNumber}`,
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -596,8 +560,7 @@ async function createPullRequest(input: Record<string, unknown>, context: GiteaA
   const owner = requiredInputString(input.owner, "owner");
   const repo = requiredInputString(input.repo, "repo");
   const { payload } = await requestGiteaJson<Record<string, unknown>>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls`,
     method: "POST",
     body: compactObject({
@@ -613,8 +576,6 @@ async function createPullRequest(input: Record<string, unknown>, context: GiteaA
       allow_maintainer_edit: optionalBoolean(input.allowMaintainerEdit),
       due_date: optionalString(input.dueDate),
     }),
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -626,8 +587,7 @@ async function updatePullRequest(input: Record<string, unknown>, context: GiteaA
   const repo = requiredInputString(input.repo, "repo");
   const pullRequestNumber = requirePositiveInteger(input.pullRequestNumber, "pullRequestNumber");
   const { payload } = await requestGiteaJson<Record<string, unknown>>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls/${pullRequestNumber}`,
     method: "PATCH",
     body: compactObject({
@@ -642,8 +602,6 @@ async function updatePullRequest(input: Record<string, unknown>, context: GiteaA
       unset_due_date: optionalBoolean(input.unsetDueDate),
       due_date: optionalString(input.dueDate),
     }),
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -656,8 +614,7 @@ async function mergePullRequest(input: Record<string, unknown>, context: GiteaAc
   const pullRequestNumber = requirePositiveInteger(input.pullRequestNumber, "pullRequestNumber");
   const mergeStyle = requiredInputString(input.do, "do");
   const { payload } = await requestGiteaJson<unknown>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls/${pullRequestNumber}/merge`,
     method: "POST",
     body: compactObject({
@@ -669,8 +626,6 @@ async function mergePullRequest(input: Record<string, unknown>, context: GiteaAc
       merge_when_checks_succeed: optionalBoolean(input.mergeWhenChecksSucceed),
       head_commit_id: optionalString(input.headCommitId),
     }),
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -685,15 +640,12 @@ async function listPullRequestFiles(input: Record<string, unknown>, context: Git
   const repo = requiredInputString(input.repo, "repo");
   const pullRequestNumber = requirePositiveInteger(input.pullRequestNumber, "pullRequestNumber");
   const { items, totalCount } = await requestGiteaArray({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls/${pullRequestNumber}/files`,
     query: compactObject({
       page: readOptionalPositiveInteger(input.page, "page"),
       limit: readOptionalPositiveInteger(input.limit, "limit"),
     }),
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -709,15 +661,12 @@ async function listPullRequestReviews(input: Record<string, unknown>, context: G
   const repo = requiredInputString(input.repo, "repo");
   const pullRequestNumber = requirePositiveInteger(input.pullRequestNumber, "pullRequestNumber");
   const { items, totalCount } = await requestGiteaArray({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls/${pullRequestNumber}/reviews`,
     query: compactObject({
       page: readOptionalPositiveInteger(input.page, "page"),
       limit: readOptionalPositiveInteger(input.limit, "limit"),
     }),
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -733,8 +682,7 @@ async function createPullRequestReview(input: Record<string, unknown>, context: 
   const repo = requiredInputString(input.repo, "repo");
   const pullRequestNumber = requirePositiveInteger(input.pullRequestNumber, "pullRequestNumber");
   const { payload } = await requestGiteaJson<Record<string, unknown>>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls/${pullRequestNumber}/reviews`,
     method: "POST",
     body: compactObject({
@@ -742,8 +690,6 @@ async function createPullRequestReview(input: Record<string, unknown>, context: 
       event: optionalString(input.event),
       commit_id: optionalString(input.commitId),
     }),
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -756,16 +702,13 @@ async function submitPullRequestReview(input: Record<string, unknown>, context: 
   const pullRequestNumber = requirePositiveInteger(input.pullRequestNumber, "pullRequestNumber");
   const reviewId = requirePositiveInteger(input.reviewId, "reviewId");
   const { payload } = await requestGiteaJson<Record<string, unknown>>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls/${pullRequestNumber}/reviews/${reviewId}`,
     method: "POST",
     body: compactObject({
       body: optionalString(input.body),
       event: optionalString(input.event),
     }),
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -777,14 +720,11 @@ async function getRepositoryContents(input: Record<string, unknown>, context: Gi
   const repo = requiredInputString(input.repo, "repo");
   const filePath = requiredInputString(input.filePath, "filePath");
   const { payload } = await requestGiteaJson<Record<string, unknown> | Record<string, unknown>[]>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${encodeFilePath(filePath)}`,
     query: compactObject({
       ref: optionalString(input.ref),
     }),
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -796,8 +736,7 @@ async function createFile(input: Record<string, unknown>, context: GiteaActionCo
   const repo = requiredInputString(input.repo, "repo");
   const filePath = requiredInputString(input.filePath, "filePath");
   const { payload } = await requestGiteaJson<Record<string, unknown>>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${encodeFilePath(filePath)}`,
     method: "POST",
     body: compactObject({
@@ -810,8 +749,6 @@ async function createFile(input: Record<string, unknown>, context: GiteaActionCo
       signoff: optionalBoolean(input.signoff),
       force_push: optionalBoolean(input.forcePush),
     }),
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -823,8 +760,7 @@ async function updateFile(input: Record<string, unknown>, context: GiteaActionCo
   const repo = requiredInputString(input.repo, "repo");
   const filePath = requiredInputString(input.filePath, "filePath");
   const { payload } = await requestGiteaJson<Record<string, unknown>>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${encodeFilePath(filePath)}`,
     method: "PUT",
     body: compactObject({
@@ -839,8 +775,6 @@ async function updateFile(input: Record<string, unknown>, context: GiteaActionCo
       signoff: optionalBoolean(input.signoff),
       force_push: optionalBoolean(input.forcePush),
     }),
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -852,8 +786,7 @@ async function deleteFile(input: Record<string, unknown>, context: GiteaActionCo
   const repo = requiredInputString(input.repo, "repo");
   const filePath = requiredInputString(input.filePath, "filePath");
   const { payload } = await requestGiteaJson<Record<string, unknown>>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${encodeFilePath(filePath)}`,
     method: "DELETE",
     body: compactObject({
@@ -865,8 +798,6 @@ async function deleteFile(input: Record<string, unknown>, context: GiteaActionCo
       committer: buildIdentity(input, "committer"),
       signoff: optionalBoolean(input.signoff),
     }),
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -875,8 +806,7 @@ async function deleteFile(input: Record<string, unknown>, context: GiteaActionCo
 
 async function createRepository(input: Record<string, unknown>, context: GiteaActionContext): Promise<unknown> {
   const { payload } = await requestGiteaJson<Record<string, unknown>>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: "/user/repos",
     method: "POST",
     body: compactObject({
@@ -893,8 +823,6 @@ async function createRepository(input: Record<string, unknown>, context: GiteaAc
       object_format_name: optionalString(input.objectFormatName),
       trust_model: optionalString(input.trustModel),
     }),
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
   });
   return payload;
@@ -904,8 +832,7 @@ async function updateRepository(input: Record<string, unknown>, context: GiteaAc
   const owner = requiredInputString(input.owner, "owner");
   const repo = requiredInputString(input.repo, "repo");
   const { payload } = await requestGiteaJson<Record<string, unknown>>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`,
     method: "PATCH",
     body: compactObject({
@@ -938,8 +865,6 @@ async function updateRepository(input: Record<string, unknown>, context: GiteaAc
       enable_prune: optionalBoolean(input.enablePrune),
       mirror_interval: optionalString(input.mirrorInterval),
     }),
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -950,12 +875,9 @@ async function deleteRepository(input: Record<string, unknown>, context: GiteaAc
   const owner = requiredInputString(input.owner, "owner");
   const repo = requiredInputString(input.repo, "repo");
   await requestGiteaJson<unknown>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`,
     method: "DELETE",
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -968,16 +890,13 @@ async function forkRepository(input: Record<string, unknown>, context: GiteaActi
   const owner = requiredInputString(input.owner, "owner");
   const repo = requiredInputString(input.repo, "repo");
   const { payload } = await requestGiteaJson<Record<string, unknown>>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/forks`,
     method: "POST",
     body: compactObject({
       name: optionalString(input.name),
       organization: optionalString(input.organization),
     }),
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -988,11 +907,8 @@ async function listRepositoryTopics(input: Record<string, unknown>, context: Git
   const owner = requiredInputString(input.owner, "owner");
   const repo = requiredInputString(input.repo, "repo");
   const { payload } = await requestGiteaJson<Record<string, unknown>>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/topics`,
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -1006,13 +922,10 @@ async function updateRepositoryTopics(input: Record<string, unknown>, context: G
   const repo = requiredInputString(input.repo, "repo");
   const topics = normalizeOptionalStringArray(input.topics, "topics") ?? [];
   await requestGiteaJson<unknown>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/topics`,
     method: "PUT",
     body: { topics },
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -1024,15 +937,12 @@ async function listBranches(input: Record<string, unknown>, context: GiteaAction
   const owner = requiredInputString(input.owner, "owner");
   const repo = requiredInputString(input.repo, "repo");
   const { items, totalCount } = await requestGiteaArray({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/branches`,
     query: compactObject({
       page: readOptionalPositiveInteger(input.page, "page"),
       limit: readOptionalPositiveInteger(input.limit, "limit"),
     }),
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -1048,11 +958,8 @@ async function getBranch(input: Record<string, unknown>, context: GiteaActionCon
   const repo = requiredInputString(input.repo, "repo");
   const branch = requiredInputString(input.branch, "branch");
   const { payload } = await requestGiteaJson<Record<string, unknown>>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/branches/${encodeFilePath(branch)}`,
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -1063,16 +970,13 @@ async function createBranch(input: Record<string, unknown>, context: GiteaAction
   const owner = requiredInputString(input.owner, "owner");
   const repo = requiredInputString(input.repo, "repo");
   const { payload } = await requestGiteaJson<Record<string, unknown>>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/branches`,
     method: "POST",
     body: compactObject({
       new_branch_name: requiredInputString(input.newBranchName, "newBranchName"),
       old_ref_name: optionalString(input.oldRefName),
     }),
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -1084,12 +988,9 @@ async function deleteBranch(input: Record<string, unknown>, context: GiteaAction
   const repo = requiredInputString(input.repo, "repo");
   const branch = requiredInputString(input.branch, "branch");
   await requestGiteaJson<unknown>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/branches/${encodeFilePath(branch)}`,
     method: "DELETE",
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -1102,8 +1003,7 @@ async function listCommits(input: Record<string, unknown>, context: GiteaActionC
   const owner = requiredInputString(input.owner, "owner");
   const repo = requiredInputString(input.repo, "repo");
   const { items, totalCount } = await requestGiteaArray({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/commits`,
     query: compactObject({
       sha: optionalString(input.sha),
@@ -1113,8 +1013,6 @@ async function listCommits(input: Record<string, unknown>, context: GiteaActionC
       page: readOptionalPositiveInteger(input.page, "page"),
       limit: readOptionalPositiveInteger(input.limit, "limit"),
     }),
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -1130,11 +1028,8 @@ async function getCommit(input: Record<string, unknown>, context: GiteaActionCon
   const repo = requiredInputString(input.repo, "repo");
   const sha = requiredInputString(input.sha, "sha");
   const { payload } = await requestGiteaJson<Record<string, unknown>>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/git/commits/${encodeFilePath(sha)}`,
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -1146,8 +1041,7 @@ async function createCommitStatus(input: Record<string, unknown>, context: Gitea
   const repo = requiredInputString(input.repo, "repo");
   const sha = requiredInputString(input.sha, "sha");
   const { payload } = await requestGiteaJson<Record<string, unknown>>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/statuses/${encodeFilePath(sha)}`,
     method: "POST",
     body: compactObject({
@@ -1156,8 +1050,6 @@ async function createCommitStatus(input: Record<string, unknown>, context: Gitea
       description: optionalString(input.description),
       target_url: optionalString(input.targetUrl),
     }),
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -1169,15 +1061,12 @@ async function listCommitStatuses(input: Record<string, unknown>, context: Gitea
   const repo = requiredInputString(input.repo, "repo");
   const ref = requiredInputString(input.ref, "ref");
   const { items, totalCount } = await requestGiteaArray({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/commits/${encodeFilePath(ref)}/statuses`,
     query: compactObject({
       page: readOptionalPositiveInteger(input.page, "page"),
       limit: readOptionalPositiveInteger(input.limit, "limit"),
     }),
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -1192,15 +1081,12 @@ async function listTags(input: Record<string, unknown>, context: GiteaActionCont
   const owner = requiredInputString(input.owner, "owner");
   const repo = requiredInputString(input.repo, "repo");
   const { items, totalCount } = await requestGiteaArray({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/tags`,
     query: compactObject({
       page: readOptionalPositiveInteger(input.page, "page"),
       limit: readOptionalPositiveInteger(input.limit, "limit"),
     }),
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -1216,11 +1102,8 @@ async function getTag(input: Record<string, unknown>, context: GiteaActionContex
   const repo = requiredInputString(input.repo, "repo");
   const tag = requiredInputString(input.tag, "tag");
   const { payload } = await requestGiteaJson<Record<string, unknown>>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/tags/${encodeFilePath(tag)}`,
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -1231,8 +1114,7 @@ async function createTag(input: Record<string, unknown>, context: GiteaActionCon
   const owner = requiredInputString(input.owner, "owner");
   const repo = requiredInputString(input.repo, "repo");
   const { payload } = await requestGiteaJson<Record<string, unknown>>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/tags`,
     method: "POST",
     body: compactObject({
@@ -1240,8 +1122,6 @@ async function createTag(input: Record<string, unknown>, context: GiteaActionCon
       target: optionalString(input.target),
       message: optionalString(input.message),
     }),
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -1253,12 +1133,9 @@ async function deleteTag(input: Record<string, unknown>, context: GiteaActionCon
   const repo = requiredInputString(input.repo, "repo");
   const tag = requiredInputString(input.tag, "tag");
   await requestGiteaJson<unknown>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/tags/${encodeFilePath(tag)}`,
     method: "DELETE",
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -1271,8 +1148,7 @@ async function listReleases(input: Record<string, unknown>, context: GiteaAction
   const owner = requiredInputString(input.owner, "owner");
   const repo = requiredInputString(input.repo, "repo");
   const { items, totalCount } = await requestGiteaArray({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/releases`,
     query: compactObject({
       "draft": optionalBoolean(input.draft),
@@ -1280,8 +1156,6 @@ async function listReleases(input: Record<string, unknown>, context: GiteaAction
       "page": readOptionalPositiveInteger(input.page, "page"),
       "limit": readOptionalPositiveInteger(input.limit, "limit"),
     }),
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -1297,11 +1171,8 @@ async function getRelease(input: Record<string, unknown>, context: GiteaActionCo
   const repo = requiredInputString(input.repo, "repo");
   const releaseId = requirePositiveInteger(input.releaseId, "releaseId");
   const { payload } = await requestGiteaJson<Record<string, unknown>>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/releases/${releaseId}`,
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -1312,8 +1183,7 @@ async function createRelease(input: Record<string, unknown>, context: GiteaActio
   const owner = requiredInputString(input.owner, "owner");
   const repo = requiredInputString(input.repo, "repo");
   const { payload } = await requestGiteaJson<Record<string, unknown>>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/releases`,
     method: "POST",
     body: compactObject({
@@ -1325,8 +1195,6 @@ async function createRelease(input: Record<string, unknown>, context: GiteaActio
       prerelease: optionalBoolean(input.prerelease),
       tag_message: optionalString(input.tagMessage),
     }),
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -1338,8 +1206,7 @@ async function updateRelease(input: Record<string, unknown>, context: GiteaActio
   const repo = requiredInputString(input.repo, "repo");
   const releaseId = requirePositiveInteger(input.releaseId, "releaseId");
   const { payload } = await requestGiteaJson<Record<string, unknown>>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/releases/${releaseId}`,
     method: "PATCH",
     body: compactObject({
@@ -1350,8 +1217,6 @@ async function updateRelease(input: Record<string, unknown>, context: GiteaActio
       draft: optionalBoolean(input.draft),
       prerelease: optionalBoolean(input.prerelease),
     }),
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -1363,12 +1228,9 @@ async function deleteRelease(input: Record<string, unknown>, context: GiteaActio
   const repo = requiredInputString(input.repo, "repo");
   const releaseId = requirePositiveInteger(input.releaseId, "releaseId");
   await requestGiteaJson<unknown>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/releases/${releaseId}`,
     method: "DELETE",
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -1381,15 +1243,12 @@ async function listRepositoryLabels(input: Record<string, unknown>, context: Git
   const owner = requiredInputString(input.owner, "owner");
   const repo = requiredInputString(input.repo, "repo");
   const { items, totalCount } = await requestGiteaArray({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/labels`,
     query: compactObject({
       page: readOptionalPositiveInteger(input.page, "page"),
       limit: readOptionalPositiveInteger(input.limit, "limit"),
     }),
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -1405,11 +1264,8 @@ async function getLabel(input: Record<string, unknown>, context: GiteaActionCont
   const repo = requiredInputString(input.repo, "repo");
   const labelId = requirePositiveInteger(input.labelId, "labelId");
   const { payload } = await requestGiteaJson<Record<string, unknown>>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/labels/${labelId}`,
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -1420,8 +1276,7 @@ async function createLabel(input: Record<string, unknown>, context: GiteaActionC
   const owner = requiredInputString(input.owner, "owner");
   const repo = requiredInputString(input.repo, "repo");
   const { payload } = await requestGiteaJson<Record<string, unknown>>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/labels`,
     method: "POST",
     body: compactObject({
@@ -1431,8 +1286,6 @@ async function createLabel(input: Record<string, unknown>, context: GiteaActionC
       exclusive: optionalBoolean(input.exclusive),
       is_archived: optionalBoolean(input.isArchived),
     }),
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -1444,8 +1297,7 @@ async function updateLabel(input: Record<string, unknown>, context: GiteaActionC
   const repo = requiredInputString(input.repo, "repo");
   const labelId = requirePositiveInteger(input.labelId, "labelId");
   const { payload } = await requestGiteaJson<Record<string, unknown>>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/labels/${labelId}`,
     method: "PATCH",
     body: compactObject({
@@ -1455,8 +1307,6 @@ async function updateLabel(input: Record<string, unknown>, context: GiteaActionC
       exclusive: optionalBoolean(input.exclusive),
       is_archived: optionalBoolean(input.isArchived),
     }),
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -1468,12 +1318,9 @@ async function deleteLabel(input: Record<string, unknown>, context: GiteaActionC
   const repo = requiredInputString(input.repo, "repo");
   const labelId = requirePositiveInteger(input.labelId, "labelId");
   await requestGiteaJson<unknown>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/labels/${labelId}`,
     method: "DELETE",
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -1486,8 +1333,7 @@ async function listMilestones(input: Record<string, unknown>, context: GiteaActi
   const owner = requiredInputString(input.owner, "owner");
   const repo = requiredInputString(input.repo, "repo");
   const { items, totalCount } = await requestGiteaArray({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/milestones`,
     query: compactObject({
       state: optionalString(input.state),
@@ -1495,8 +1341,6 @@ async function listMilestones(input: Record<string, unknown>, context: GiteaActi
       page: readOptionalPositiveInteger(input.page, "page"),
       limit: readOptionalPositiveInteger(input.limit, "limit"),
     }),
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -1512,11 +1356,8 @@ async function getMilestone(input: Record<string, unknown>, context: GiteaAction
   const repo = requiredInputString(input.repo, "repo");
   const milestoneId = requirePositiveInteger(input.milestoneId, "milestoneId");
   const { payload } = await requestGiteaJson<Record<string, unknown>>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/milestones/${milestoneId}`,
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -1527,8 +1368,7 @@ async function createMilestone(input: Record<string, unknown>, context: GiteaAct
   const owner = requiredInputString(input.owner, "owner");
   const repo = requiredInputString(input.repo, "repo");
   const { payload } = await requestGiteaJson<Record<string, unknown>>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/milestones`,
     method: "POST",
     body: compactObject({
@@ -1537,8 +1377,6 @@ async function createMilestone(input: Record<string, unknown>, context: GiteaAct
       state: optionalString(input.state),
       due_on: optionalString(input.dueOn),
     }),
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -1550,8 +1388,7 @@ async function updateMilestone(input: Record<string, unknown>, context: GiteaAct
   const repo = requiredInputString(input.repo, "repo");
   const milestoneId = requirePositiveInteger(input.milestoneId, "milestoneId");
   const { payload } = await requestGiteaJson<Record<string, unknown>>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/milestones/${milestoneId}`,
     method: "PATCH",
     body: compactObject({
@@ -1560,8 +1397,6 @@ async function updateMilestone(input: Record<string, unknown>, context: GiteaAct
       state: optionalString(input.state),
       due_on: optionalString(input.dueOn),
     }),
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -1573,12 +1408,9 @@ async function deleteMilestone(input: Record<string, unknown>, context: GiteaAct
   const repo = requiredInputString(input.repo, "repo");
   const milestoneId = requirePositiveInteger(input.milestoneId, "milestoneId");
   await requestGiteaJson<unknown>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/milestones/${milestoneId}`,
     method: "DELETE",
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -1592,8 +1424,7 @@ async function updateIssue(input: Record<string, unknown>, context: GiteaActionC
   const repo = requiredInputString(input.repo, "repo");
   const issueNumber = requirePositiveInteger(input.issueNumber, "issueNumber");
   const { payload } = await requestGiteaJson<Record<string, unknown>>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues/${issueNumber}`,
     method: "PATCH",
     body: compactObject({
@@ -1606,8 +1437,6 @@ async function updateIssue(input: Record<string, unknown>, context: GiteaActionC
       due_date: optionalString(input.dueDate),
       unset_due_date: optionalBoolean(input.unsetDueDate),
     }),
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -1619,11 +1448,8 @@ async function listIssueLabels(input: Record<string, unknown>, context: GiteaAct
   const repo = requiredInputString(input.repo, "repo");
   const issueNumber = requirePositiveInteger(input.issueNumber, "issueNumber");
   const { items, totalCount } = await requestGiteaArray({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues/${issueNumber}/labels`,
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -1639,15 +1465,12 @@ async function addIssueLabels(input: Record<string, unknown>, context: GiteaActi
   const repo = requiredInputString(input.repo, "repo");
   const issueNumber = requirePositiveInteger(input.issueNumber, "issueNumber");
   const { items, totalCount } = await requestGiteaArray({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues/${issueNumber}/labels`,
     method: "POST",
     body: {
       labels: normalizeOptionalPositiveIntegerArray(input.labels, "labels"),
     },
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -1663,15 +1486,12 @@ async function replaceIssueLabels(input: Record<string, unknown>, context: Gitea
   const repo = requiredInputString(input.repo, "repo");
   const issueNumber = requirePositiveInteger(input.issueNumber, "issueNumber");
   const { items, totalCount } = await requestGiteaArray({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues/${issueNumber}/labels`,
     method: "PUT",
     body: {
       labels: normalizeOptionalPositiveIntegerArray(input.labels, "labels"),
     },
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -1688,12 +1508,9 @@ async function removeIssueLabel(input: Record<string, unknown>, context: GiteaAc
   const issueNumber = requirePositiveInteger(input.issueNumber, "issueNumber");
   const labelId = requirePositiveInteger(input.labelId, "labelId");
   await requestGiteaJson<unknown>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues/${issueNumber}/labels/${labelId}`,
     method: "DELETE",
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -1707,12 +1524,9 @@ async function clearIssueLabels(input: Record<string, unknown>, context: GiteaAc
   const repo = requiredInputString(input.repo, "repo");
   const issueNumber = requirePositiveInteger(input.issueNumber, "issueNumber");
   await requestGiteaJson<unknown>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues/${issueNumber}/labels`,
     method: "DELETE",
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -1726,15 +1540,12 @@ async function updateIssueComment(input: Record<string, unknown>, context: Gitea
   const repo = requiredInputString(input.repo, "repo");
   const commentId = requirePositiveInteger(input.commentId, "commentId");
   const { payload } = await requestGiteaJson<Record<string, unknown>>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues/comments/${commentId}`,
     method: "PATCH",
     body: compactObject({
       body: requiredInputString(input.body, "body"),
     }),
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -1746,12 +1557,9 @@ async function deleteIssueComment(input: Record<string, unknown>, context: Gitea
   const repo = requiredInputString(input.repo, "repo");
   const commentId = requirePositiveInteger(input.commentId, "commentId");
   await requestGiteaJson<unknown>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues/comments/${commentId}`,
     method: "DELETE",
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -1764,11 +1572,8 @@ async function listIssueAssignees(input: Record<string, unknown>, context: Gitea
   const owner = requiredInputString(input.owner, "owner");
   const repo = requiredInputString(input.repo, "repo");
   const { items, totalCount } = await requestGiteaArray({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/assignees`,
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -1784,15 +1589,12 @@ async function listPullRequestCommits(input: Record<string, unknown>, context: G
   const repo = requiredInputString(input.repo, "repo");
   const pullRequestNumber = requirePositiveInteger(input.pullRequestNumber, "pullRequestNumber");
   const { items, totalCount } = await requestGiteaArray({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls/${pullRequestNumber}/commits`,
     query: compactObject({
       page: readOptionalPositiveInteger(input.page, "page"),
       limit: readOptionalPositiveInteger(input.limit, "limit"),
     }),
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -1808,11 +1610,8 @@ async function checkPullRequestMerged(input: Record<string, unknown>, context: G
   const repo = requiredInputString(input.repo, "repo");
   const pullRequestNumber = requirePositiveInteger(input.pullRequestNumber, "pullRequestNumber");
   const response = await giteaFetch({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls/${pullRequestNumber}/merge`,
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
   });
 
@@ -1839,16 +1638,13 @@ async function requestPullRequestReviewers(
   const repo = requiredInputString(input.repo, "repo");
   const pullRequestNumber = requirePositiveInteger(input.pullRequestNumber, "pullRequestNumber");
   const { items, totalCount } = await requestGiteaArray({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls/${pullRequestNumber}/requested_reviewers`,
     method: "POST",
     body: compactObject({
       reviewers: normalizeOptionalStringArray(input.reviewers, "reviewers"),
       team_reviewers: normalizeOptionalStringArray(input.teamReviewers, "teamReviewers"),
     }),
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -1867,16 +1663,13 @@ async function removePullRequestReviewers(
   const repo = requiredInputString(input.repo, "repo");
   const pullRequestNumber = requirePositiveInteger(input.pullRequestNumber, "pullRequestNumber");
   await requestGiteaJson<unknown>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls/${pullRequestNumber}/requested_reviewers`,
     method: "DELETE",
     body: compactObject({
       reviewers: normalizeOptionalStringArray(input.reviewers, "reviewers"),
       team_reviewers: normalizeOptionalStringArray(input.teamReviewers, "teamReviewers"),
     }),
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -1891,12 +1684,9 @@ async function deletePullRequestReview(input: Record<string, unknown>, context: 
   const pullRequestNumber = requirePositiveInteger(input.pullRequestNumber, "pullRequestNumber");
   const reviewId = requirePositiveInteger(input.reviewId, "reviewId");
   await requestGiteaJson<unknown>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls/${pullRequestNumber}/reviews/${reviewId}`,
     method: "DELETE",
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -1911,16 +1701,13 @@ async function dismissPullRequestReview(input: Record<string, unknown>, context:
   const pullRequestNumber = requirePositiveInteger(input.pullRequestNumber, "pullRequestNumber");
   const reviewId = requirePositiveInteger(input.reviewId, "reviewId");
   const { payload } = await requestGiteaJson<Record<string, unknown>>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls/${pullRequestNumber}/reviews/${reviewId}/dismissals`,
     method: "POST",
     body: compactObject({
       message: requiredInputString(input.message, "message"),
       priors: optionalBoolean(input.priors),
     }),
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -1936,11 +1723,8 @@ async function listPullRequestReviewComments(
   const pullRequestNumber = requirePositiveInteger(input.pullRequestNumber, "pullRequestNumber");
   const reviewId = requirePositiveInteger(input.reviewId, "reviewId");
   const { items, totalCount } = await requestGiteaArray({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls/${pullRequestNumber}/reviews/${reviewId}/comments`,
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -1956,15 +1740,12 @@ async function updatePullRequestBranch(input: Record<string, unknown>, context: 
   const repo = requiredInputString(input.repo, "repo");
   const pullRequestNumber = requirePositiveInteger(input.pullRequestNumber, "pullRequestNumber");
   await requestGiteaJson<unknown>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls/${pullRequestNumber}/update`,
     method: "POST",
     query: compactObject({
       style: optionalString(input.style),
     }),
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -1977,15 +1758,12 @@ async function listRepositoryHooks(input: Record<string, unknown>, context: Gite
   const owner = requiredInputString(input.owner, "owner");
   const repo = requiredInputString(input.repo, "repo");
   const { items, totalCount } = await requestGiteaArray({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/hooks`,
     query: compactObject({
       page: readOptionalPositiveInteger(input.page, "page"),
       limit: readOptionalPositiveInteger(input.limit, "limit"),
     }),
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -2000,8 +1778,7 @@ async function createRepositoryHook(input: Record<string, unknown>, context: Git
   const owner = requiredInputString(input.owner, "owner");
   const repo = requiredInputString(input.repo, "repo");
   const { payload } = await requestGiteaJson<Record<string, unknown>>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/hooks`,
     method: "POST",
     body: compactObject({
@@ -2012,8 +1789,6 @@ async function createRepositoryHook(input: Record<string, unknown>, context: Git
       branch_filter: optionalString(input.branchFilter),
       authorization_header: optionalString(input.authorizationHeader),
     }),
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -2025,11 +1800,8 @@ async function getRepositoryHook(input: Record<string, unknown>, context: GiteaA
   const repo = requiredInputString(input.repo, "repo");
   const hookId = requirePositiveInteger(input.hookId, "hookId");
   const { payload } = await requestGiteaJson<Record<string, unknown>>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/hooks/${hookId}`,
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -2041,8 +1813,7 @@ async function updateRepositoryHook(input: Record<string, unknown>, context: Git
   const repo = requiredInputString(input.repo, "repo");
   const hookId = requirePositiveInteger(input.hookId, "hookId");
   const { payload } = await requestGiteaJson<Record<string, unknown>>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/hooks/${hookId}`,
     method: "PATCH",
     body: compactObject({
@@ -2052,8 +1823,6 @@ async function updateRepositoryHook(input: Record<string, unknown>, context: Git
       branch_filter: optionalString(input.branchFilter),
       authorization_header: optionalString(input.authorizationHeader),
     }),
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -2065,12 +1834,9 @@ async function deleteRepositoryHook(input: Record<string, unknown>, context: Git
   const repo = requiredInputString(input.repo, "repo");
   const hookId = requirePositiveInteger(input.hookId, "hookId");
   await requestGiteaJson<unknown>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/hooks/${hookId}`,
     method: "DELETE",
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -2083,15 +1849,12 @@ async function listCollaborators(input: Record<string, unknown>, context: GiteaA
   const owner = requiredInputString(input.owner, "owner");
   const repo = requiredInputString(input.repo, "repo");
   const { items, totalCount } = await requestGiteaArray({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/collaborators`,
     query: compactObject({
       page: readOptionalPositiveInteger(input.page, "page"),
       limit: readOptionalPositiveInteger(input.limit, "limit"),
     }),
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -2107,15 +1870,12 @@ async function addCollaborator(input: Record<string, unknown>, context: GiteaAct
   const repo = requiredInputString(input.repo, "repo");
   const collaborator = requiredInputString(input.collaborator, "collaborator");
   await requestGiteaJson<unknown>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/collaborators/${encodeURIComponent(collaborator)}`,
     method: "PUT",
     body: compactObject({
       permission: optionalString(input.permission),
     }),
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -2129,12 +1889,9 @@ async function removeCollaborator(input: Record<string, unknown>, context: Gitea
   const repo = requiredInputString(input.repo, "repo");
   const collaborator = requiredInputString(input.collaborator, "collaborator");
   await requestGiteaJson<unknown>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/collaborators/${encodeURIComponent(collaborator)}`,
     method: "DELETE",
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -2151,11 +1908,8 @@ async function getCollaboratorPermission(
   const repo = requiredInputString(input.repo, "repo");
   const collaborator = requiredInputString(input.collaborator, "collaborator");
   const { payload } = await requestGiteaJson<Record<string, unknown>>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/collaborators/${encodeURIComponent(collaborator)}/permission`,
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -2164,15 +1918,12 @@ async function getCollaboratorPermission(
 
 async function listMyOrganizations(input: Record<string, unknown>, context: GiteaActionContext): Promise<unknown> {
   const { items, totalCount } = await requestGiteaArray({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: "/user/orgs",
     query: compactObject({
       page: readOptionalPositiveInteger(input.page, "page"),
       limit: readOptionalPositiveInteger(input.limit, "limit"),
     }),
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
   });
 
@@ -2185,11 +1936,8 @@ async function listMyOrganizations(input: Record<string, unknown>, context: Gite
 async function getOrganization(input: Record<string, unknown>, context: GiteaActionContext): Promise<unknown> {
   const org = requiredInputString(input.org, "org");
   const { payload } = await requestGiteaJson<Record<string, unknown>>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/orgs/${encodeURIComponent(org)}`,
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -2202,15 +1950,12 @@ async function listOrganizationRepositories(
 ): Promise<unknown> {
   const org = requiredInputString(input.org, "org");
   const { items, totalCount } = await requestGiteaArray({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/orgs/${encodeURIComponent(org)}/repos`,
     query: compactObject({
       page: readOptionalPositiveInteger(input.page, "page"),
       limit: readOptionalPositiveInteger(input.limit, "limit"),
     }),
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -2224,15 +1969,12 @@ async function listOrganizationRepositories(
 async function listOrganizationMembers(input: Record<string, unknown>, context: GiteaActionContext): Promise<unknown> {
   const org = requiredInputString(input.org, "org");
   const { items, totalCount } = await requestGiteaArray({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/orgs/${encodeURIComponent(org)}/members`,
     query: compactObject({
       page: readOptionalPositiveInteger(input.page, "page"),
       limit: readOptionalPositiveInteger(input.limit, "limit"),
     }),
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -2247,15 +1989,12 @@ async function listRepositoryStargazers(input: Record<string, unknown>, context:
   const owner = requiredInputString(input.owner, "owner");
   const repo = requiredInputString(input.repo, "repo");
   const { items, totalCount } = await requestGiteaArray({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/stargazers`,
     query: compactObject({
       page: readOptionalPositiveInteger(input.page, "page"),
       limit: readOptionalPositiveInteger(input.limit, "limit"),
     }),
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -2270,15 +2009,12 @@ async function listRepositoryWatchers(input: Record<string, unknown>, context: G
   const owner = requiredInputString(input.owner, "owner");
   const repo = requiredInputString(input.repo, "repo");
   const { items, totalCount } = await requestGiteaArray({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/subscribers`,
     query: compactObject({
       page: readOptionalPositiveInteger(input.page, "page"),
       limit: readOptionalPositiveInteger(input.limit, "limit"),
     }),
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -2293,12 +2029,9 @@ async function starRepository(input: Record<string, unknown>, context: GiteaActi
   const owner = requiredInputString(input.owner, "owner");
   const repo = requiredInputString(input.repo, "repo");
   await requestGiteaJson<unknown>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/user/starred/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`,
     method: "PUT",
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -2311,12 +2044,9 @@ async function unstarRepository(input: Record<string, unknown>, context: GiteaAc
   const owner = requiredInputString(input.owner, "owner");
   const repo = requiredInputString(input.repo, "repo");
   await requestGiteaJson<unknown>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/user/starred/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`,
     method: "DELETE",
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -2329,15 +2059,12 @@ async function listRepositoryKeys(input: Record<string, unknown>, context: Gitea
   const owner = requiredInputString(input.owner, "owner");
   const repo = requiredInputString(input.repo, "repo");
   const { items, totalCount } = await requestGiteaArray({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/keys`,
     query: compactObject({
       page: readOptionalPositiveInteger(input.page, "page"),
       limit: readOptionalPositiveInteger(input.limit, "limit"),
     }),
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -2352,8 +2079,7 @@ async function createRepositoryKey(input: Record<string, unknown>, context: Gite
   const owner = requiredInputString(input.owner, "owner");
   const repo = requiredInputString(input.repo, "repo");
   const { payload } = await requestGiteaJson<Record<string, unknown>>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/keys`,
     method: "POST",
     body: compactObject({
@@ -2361,8 +2087,6 @@ async function createRepositoryKey(input: Record<string, unknown>, context: Gite
       key: requiredInputString(input.key, "key"),
       read_only: optionalBoolean(input.readOnly),
     }),
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -2374,11 +2098,8 @@ async function getRepositoryKey(input: Record<string, unknown>, context: GiteaAc
   const repo = requiredInputString(input.repo, "repo");
   const keyId = requirePositiveInteger(input.keyId, "keyId");
   const { payload } = await requestGiteaJson<Record<string, unknown>>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/keys/${keyId}`,
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -2390,12 +2111,9 @@ async function deleteRepositoryKey(input: Record<string, unknown>, context: Gite
   const repo = requiredInputString(input.repo, "repo");
   const keyId = requirePositiveInteger(input.keyId, "keyId");
   await requestGiteaJson<unknown>({
-    apiKey: context.apiKey,
-    baseUrl: context.baseUrl,
+    context,
     path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/keys/${keyId}`,
     method: "DELETE",
-    fetcher: context.fetcher,
-    signal: context.signal,
     phase: "execute",
     notFoundAsInvalidInput: true,
   });
@@ -2439,12 +2157,9 @@ function encodeFilePath(value: string): string {
 }
 
 interface GiteaRequestInput {
-  apiKey: string;
-  baseUrl: string;
+  context: GiteaActionContext;
   path: string;
-  fetcher: typeof fetch;
   phase: GiteaRequestPhase;
-  signal?: AbortSignal;
   method?: string;
   query?: Record<string, GiteaQueryValue>;
   body?: Record<string, unknown>;
@@ -2482,7 +2197,7 @@ async function requestGiteaArray(
 async function giteaFetch(input: GiteaRequestInput): Promise<Response> {
   const headers = new Headers({
     "Accept": "application/json",
-    "Authorization": `token ${input.apiKey}`,
+    "Authorization": `token ${input.context.apiKey}`,
     "User-Agent": providerUserAgent,
   });
 
@@ -2492,11 +2207,11 @@ async function giteaFetch(input: GiteaRequestInput): Promise<Response> {
     body = JSON.stringify(input.body);
   }
 
-  return input.fetcher(buildGiteaApiUrl(input.baseUrl, input.path, input.query), {
+  return input.context.fetcher(buildGiteaApiUrl(input.context.baseUrl, input.path, input.query), {
     method: input.method ?? "GET",
     headers,
     body,
-    signal: input.signal,
+    signal: input.context.signal,
   });
 }
 

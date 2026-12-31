@@ -1,6 +1,7 @@
-import type { ProviderActionHandlers } from "../provider-executors.ts";
+import type { ApiKeyActionRequest, ProviderActionHandlers } from "../provider-executors.ts";
 import type { ClickhelpActionName } from "./actions.ts";
 
+import { createHash } from "node:crypto";
 import { compactObject, optionalRecord, optionalString, requiredString } from "../../core/cast.ts";
 import {
   basicAuthorizationHeader,
@@ -10,16 +11,6 @@ import {
   providerInputError,
 } from "../provider-runtime.ts";
 
-interface ApiKeyProviderActionInput {
-  apiKey: string;
-  actionName: string;
-  input: Record<string, unknown>;
-  providerMetadata?: Record<string, unknown>;
-  values?: Record<string, unknown>;
-}
-
-import { createHash } from "node:crypto";
-
 interface ClickhelpCredentialCheck {
   providerAccountId?: string;
   accountLabel: string;
@@ -27,10 +18,7 @@ interface ClickhelpCredentialCheck {
   providerMetadata: Record<string, unknown>;
 }
 
-interface ClickhelpActionInput extends ApiKeyProviderActionInput {
-  readonly actionName: ClickhelpActionName;
-  readonly input: Record<string, unknown>;
-}
+type ClickhelpActionInput = ApiKeyActionRequest<ClickhelpActionName>;
 
 interface ClickhelpCredential {
   readonly apiKey: string;

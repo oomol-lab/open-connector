@@ -245,7 +245,7 @@ function createRevocationRequest(input: StandardTokenRevocationRequest): TokenRe
 
 /** Prefer the refresh token so the credential cannot mint another access token after revocation. */
 export function selectOAuthRevocationToken(
-  input: Pick<OAuthTokenRevokeInput, "accessToken" | "refreshToken">,
+  input: OAuthTokenRevokeInput,
 ): { token: string; token_type_hint: string } | undefined {
   if (input.refreshToken?.trim()) return { token: input.refreshToken, token_type_hint: "refresh_token" };
   if (input.accessToken?.trim()) return { token: input.accessToken, token_type_hint: "access_token" };

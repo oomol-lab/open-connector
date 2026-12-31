@@ -1,4 +1,4 @@
-import type { ConnectorProxy } from "./proxy.ts";
+import type { ConnectorProxyContext } from "./proxy.ts";
 import type { JsonValue } from "./types.ts";
 
 export interface TriggerConfigOption {
@@ -7,9 +7,7 @@ export interface TriggerConfigOption {
   readonly color?: string;
 }
 
-export interface TriggerConfigOptionsContext {
+export interface TriggerConfigOptionsContext extends ConnectorProxyContext {
   readonly field: string;
   readonly config: Readonly<Record<string, JsonValue>>;
-  readonly connector: ConnectorProxy;
-  readonly signal?: AbortSignal;
 }

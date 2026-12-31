@@ -1,5 +1,4 @@
 import type { JsonObject, JsonValue } from "../common/json.ts";
-import type { CreateEventSource, EventSource, UpdateEventSource } from "./configuration.ts";
 import type { EventSourceDefinition } from "./definition.ts";
 
 import { rawStringOrNull } from "../../core/cast.ts";
@@ -16,20 +15,7 @@ const decoder = new TextDecoder("utf-8", { fatal: true });
  * so a Source belongs to one Teams Bot connection and is verified with the
  * Bot Framework token on each request rather than a stored secret.
  */
-export const microsoftTeamsBot: EventSourceDefinition<
-  CreateEventSource,
-  UpdateEventSource,
-  Pick<
-    EventSource,
-    | "appId"
-    | "manageSubscriptions"
-    | "verificationTokenConfigured"
-    | "encryptKeyConfigured"
-    | "signingSecretConfigured"
-    | "verifiedAt"
-    | "tenantId"
-  >
-> = {
+export const microsoftTeamsBot: EventSourceDefinition = {
   kind: "microsoft_teams",
   provider: "microsoft_teams_bot",
   // An Azure Bot has one messaging endpoint, shared by every Source of its App ID (one per tenant when a

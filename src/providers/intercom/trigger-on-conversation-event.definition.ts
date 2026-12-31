@@ -1,7 +1,7 @@
-import type { TriggerKeySnapshot } from "../../triggers/common/types.ts";
+import type { IntegrationSnapshot } from "../../triggers/common/types.ts";
 
 import { s } from "../../core/json-schema.ts";
-export const snapshot: TriggerKeySnapshot & { readonly type: "integration" } = {
+export const snapshot: IntegrationSnapshot = {
   key: "intercom.on_conversation_event",
   provider: "intercom",
   name: "on_conversation_event",

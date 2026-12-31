@@ -1,3 +1,5 @@
+import type { ApiKeyActionRequest } from "../provider-executors.ts";
+
 import { optionalRecord, optionalString } from "../../core/cast.ts";
 import { jsonObject } from "../../core/request.ts";
 import {
@@ -7,19 +9,7 @@ import {
   providerUserAgent,
 } from "../provider-runtime.ts";
 
-interface ApiKeyProviderActionInput {
-  apiKey: string;
-  values: Record<string, string>;
-  actionName: string;
-  input: Record<string, unknown>;
-}
-
 const practitestApiBaseUrl = "https://api.practitest.com/api/v2";
-
-interface PractitestActionInput extends ApiKeyProviderActionInput {
-  actionName: string;
-  input: Record<string, unknown>;
-}
 
 interface PractitestRequestOptions {
   apiKey: string;
@@ -54,7 +44,7 @@ export async function validatePractitestCredential(
   };
 }
 
-export async function executePractitestAction(input: PractitestActionInput, fetcher: typeof fetch): Promise<unknown> {
+export async function executePractitestAction(input: ApiKeyActionRequest, fetcher: typeof fetch): Promise<unknown> {
   const apiKey = input.apiKey;
   if (input.actionName === "list_projects") {
     return normalizeListResponse(
