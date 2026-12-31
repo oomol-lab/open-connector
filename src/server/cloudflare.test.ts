@@ -583,14 +583,23 @@ describe("cloudflare worker custom providers", () => {
     );
   });
 
-  it("rejects a Node-only bundled service id when the worker is created", () => {
+  it("reserves SFTP even when the Worker was built with a narrower allowlist", async () => {
     const shadow: CustomProvider = {
       ...customGreet,
       definition: { ...customGreet.definition, service: "sftp", actions: [] },
     };
-    expect(() => createCloudflareWorker({ customProviders: [shadow] })).toThrow(
-      "Provider service already registered: sftp",
-    );
+    vi.resetModules();
+    vi.doMock("../providers/registry.cloudflare.generated.ts", () => ({
+      executorModules: { github: vi.fn() },
+      excludedServices: ["sftp"],
+    }));
+    try {
+      const { createCloudflareWorker: createSubset } = await import("./cloudflare.ts");
+      expect(() => createSubset({ customProviders: [shadow] })).toThrow("Provider service already registered: sftp");
+    } finally {
+      vi.doUnmock("../providers/registry.cloudflare.generated.ts");
+      vi.resetModules();
+    }
   });
 
   it("rejects an invalid service id or a stray action when the worker is created", () => {

@@ -2,13 +2,11 @@ import type { ProviderDefinition } from "../../core/types.ts";
 
 import { sftpActions } from "./actions.ts";
 
-export const nodeOnly = true;
-
 export const provider: ProviderDefinition = {
   service: "sftp",
   displayName: "SFTP",
   description:
-    "Unavailable on Cloudflare Workers. List, inspect, download, upload, move and delete files on any SSH server that offers the SFTP subsystem.",
+    "List, inspect, download, upload, move and delete files on an SSH server that offers the SFTP subsystem.",
   categories: ["Storage", "Developer Tools"],
   authTypes: ["custom_credential"],
   auth: [

@@ -1,12 +1,16 @@
 import type { TransitFileStore } from "../core/types.ts";
 
 import { describe, expect, it, vi } from "vitest";
+import { transitFileResponse } from "../server/files/transit-file-store.ts";
 import {
   createStreamingMultipartBody,
+  fetchTransitUpload,
   fetchUploadWithRedirects,
   readTransitFileInput,
+  transitUploadChunks,
   uploadProviderUrlToTransitFile,
   withStagedUploadSource,
+  withTransitUploadSource,
   withUploadSource,
 } from "./provider-files.ts";
 
@@ -34,6 +38,90 @@ function fixture() {
   };
   return { store, remove, files };
 }
+
+describe("scoped transit uploads", () => {
+  it("keeps stored names intact even when the download header replaces unsafe ASCII characters", async () => {
+    const { store } = fixture();
+    const name = 'a"b\\c.txt';
+    store.response = async () => transitFileResponse("hello", { name, mimeType: "text/plain", sizeBytes: 5 });
+    await withTransitUploadSource({ fileId: "mine" }, { transitFiles: store }, async (source) => {
+      expect(source.name).toBe(name);
+    });
+    await withTransitUploadSource({ fileId: "mine", name: "override.txt" }, { transitFiles: store }, async (source) => {
+      expect(source.name).toBe("override.txt");
+    });
+  });
+
+  it("streams the original UTF-8 filename, reopens on redirect and never removes the caller's file", async () => {
+    const { store, remove } = fixture();
+    store.response = vi.fn(
+      async () =>
+        new Response("hello", {
+          headers: {
+            "content-length": "5",
+            "content-disposition": "attachment; filename=\"_.txt\"; filename*=UTF-8''%E6%96%87.txt",
+          },
+        }),
+    );
+    const received: string[] = [];
+    await withTransitUploadSource({ fileId: "mine" }, { transitFiles: store }, async (source) => {
+      expect(source.name).toBe("文.txt");
+      if (!(source.body instanceof ReadableStream)) throw new Error("Expected a stream");
+      await fetchTransitUpload(
+        async (_url, init) => {
+          expect(new Headers(init?.headers).get("content-length")).toBe("5");
+          received.push(await new Response(init?.body).text());
+          return received.length === 1 ? Response.redirect("https://8.8.4.4/upload", 307) : new Response();
+        },
+        "https://8.8.8.8/upload",
+        { method: "POST" },
+        {
+          initialBody: source.body,
+          openBody: source.openBody,
+          sizeBytes: source.sizeBytes,
+        },
+      );
+    });
+    expect(received).toEqual(["hello", "hello"]);
+    expect(store.response).toHaveBeenCalledTimes(2);
+    expect(remove).not.toHaveBeenCalled();
+  });
+
+  it.each(["4", "6"])("rejects a transit stream that disagrees with its declared length %s", async (length) => {
+    const { store } = fixture();
+    store.response = async () => new Response("hello", { headers: { "content-length": length } });
+    await expect(
+      withTransitUploadSource({ fileId: "mine" }, { transitFiles: store }, async (source) =>
+        Array.fromAsync(transitUploadChunks(source)),
+      ),
+    ).rejects.toThrow("recorded size");
+  });
+
+  it("cancels a stalled read when the action is aborted", async () => {
+    const { store } = fixture();
+    const cancel = vi.fn();
+    const controller = new AbortController();
+    store.response = async () => new Response(new ReadableStream({ cancel }), { headers: { "content-length": "1" } });
+    await withTransitUploadSource({ fileId: "mine" }, { transitFiles: store }, async (source) => {
+      const pending = transitUploadChunks(source, controller.signal).next();
+      controller.abort(new Error("cancelled"));
+      await expect(pending).rejects.toThrow("cancelled");
+    });
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
+  it("cancels unused streams and rejects a changed length on replay", async () => {
+    const { store } = fixture();
+    const cancel = vi.fn();
+    let size = 0;
+    store.response = async () =>
+      new Response(new ReadableStream({ cancel }), { headers: { "content-length": String(++size) } });
+    await expect(
+      withTransitUploadSource({ fileId: "mine" }, { transitFiles: store }, (source) => source.openBody()),
+    ).rejects.toThrow("size changed");
+    expect(cancel).toHaveBeenCalledTimes(2);
+  });
+});
 
 describe("staged provider uploads", () => {
   it("provides the measured stream and removes it after successful upload", async () => {

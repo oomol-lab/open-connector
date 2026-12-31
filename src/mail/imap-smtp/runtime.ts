@@ -10,14 +10,13 @@ import type { MailActionName } from "./actions.ts";
 import type { MailCredential, MailFetchedMessage, MailProtocol, MailSendInput } from "./protocol.ts";
 
 import { randomUUID } from "node:crypto";
-import { createWriteStream } from "node:fs";
+import { createReadStream, createWriteStream } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { assertPublicHttpUrl } from "../../core/request.ts";
-import { isCloudflareWorkerRuntime } from "../../core/runtime-execution.ts";
 import { requireCustomCredential } from "../../providers/provider-credentials.ts";
 import { defineProviderExecutors } from "../../providers/provider-executors.ts";
 import { ProviderRequestError } from "../../providers/provider-runtime.ts";
@@ -148,13 +147,6 @@ async function validateMailCredential(
   logger?: RuntimeLogger,
 ): Promise<CredentialValidationResult> {
   const credential = config.readCredential(values);
-  if (isCloudflareWorkerRuntime()) {
-    throw new ProviderRequestError(
-      400,
-      `${config.displayName} requires a Node.js runtime because IMAP/SMTP connections are not reliable from Cloudflare Workers.`,
-    );
-  }
-
   const protocol = await loadProtocol();
   try {
     await validateMailPhase(config, "imap", credential.imapHost, mailImapPort, logger, () =>
@@ -340,9 +332,16 @@ export async function executeMailAction(
           const name =
             attachment.filename ?? `${context.config.attachmentFallbackPrefix}-attachment-${attachment.attachmentId}`;
           const mimeType = attachment.contentType ?? "application/octet-stream";
-          const upload = await transitFiles.create(
-            new File([await readFile(attachment.filePath)], name, { type: mimeType }),
-          );
+          // The Workers temporary filesystem is memory-backed. Avoid a second
+          // full attachment buffer when the transit store supports streaming.
+          const upload = transitFiles.createFromStream
+            ? await transitFiles.createFromStream({
+                body: Readable.toWeb(createReadStream(attachment.filePath)) as ReadableStream<Uint8Array>,
+                name,
+                mimeType,
+                signal: context.signal,
+              })
+            : await transitFiles.create(new File([await readFile(attachment.filePath)], name, { type: mimeType }));
           return {
             folder,
             uid: downloadInput.uid,

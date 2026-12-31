@@ -10,10 +10,8 @@ const service = "bilibili";
  * management, and creator operation data.
  *
  * Every arcopen API request is signed with HMAC-SHA256 over an MD5 content
- * digest (signature version 2.0), which requires node:crypto.
+ * digest (signature version 2.0) using node:crypto, including on Workers.
  */
-export const nodeOnly = true;
-
 export const provider: ProviderDefinition = {
   service,
   displayName: "Bilibili",

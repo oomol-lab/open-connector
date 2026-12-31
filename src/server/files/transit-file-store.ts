@@ -1,4 +1,10 @@
-import type { TransitFileAccess, TransitFileRead, TransitFileStore, TransitFileUpload } from "../../core/types.ts";
+import type {
+  TransitFileAccess,
+  TransitFileRead,
+  TransitFileResponse,
+  TransitFileStore,
+  TransitFileUpload,
+} from "../../core/types.ts";
 
 import { extname } from "node:path";
 
@@ -29,7 +35,7 @@ export interface StagedTransitFile {
 }
 
 export interface ITransitFileService extends TransitFileStore {
-  response(fileId: string, access?: TransitFileAccess): Promise<Response>;
+  response(fileId: string, access?: TransitFileAccess): Promise<TransitFileResponse>;
   cleanupExpired(): Promise<void>;
   /** Delete every file bound to `scope` and report how many were removed. */
   deleteByScope(scope: string): Promise<number>;
@@ -207,14 +213,15 @@ export function assertFileSize(size: number, maxBytes: number): void {
 }
 
 /** Wrap a transit file's bytes in the download response every backend serves. */
-export function transitFileResponse(body: BodyInit, info: TransitFileInfo): Response {
-  return new Response(body, {
+export function transitFileResponse(body: BodyInit, info: TransitFileInfo): TransitFileResponse {
+  const response = new Response(body, {
     headers: {
       "content-length": String(info.sizeBytes),
       "content-type": info.mimeType,
       "content-disposition": contentDispositionForFileName(info.name),
     },
   });
+  return Object.assign(response, { fileName: info.name });
 }
 
 /** Materialize a transit file's bytes as the `File` the executor-facing read contract returns. */

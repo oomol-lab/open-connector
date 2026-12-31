@@ -8,7 +8,7 @@ import type {
 } from "../../core/types.ts";
 import type { ProviderActionHandlers } from "../provider-executors.ts";
 
-import AliOss from "ali-oss";
+import AliOss from "#oss-client";
 import { compactObject, optionalInteger, optionalRecord, optionalString, requiredRawString } from "../../core/cast.ts";
 import { assertGuardedEgressUrl } from "../../core/guarded-fetch.ts";
 import {
@@ -660,6 +660,8 @@ async function aliyunPutObject(input: Record<string, unknown>, context: AliyunOs
       ? Buffer.from(String(input.contentBase64), "base64")
       : Buffer.from(String(input.contentText ?? ""), "utf8"));
   const result = await client.put(objectKey, body, {
+    // The browser source defaults to skipping Content-MD5, unlike the Node SDK.
+    disabledMD5: false,
     mime: resolvedContentType,
     meta: normalizeMetadataInput(optionalRecord(input.metadata)),
     headers: compactObject({

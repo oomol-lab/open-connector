@@ -14,7 +14,7 @@ import {
   requiredString,
 } from "../../core/cast.ts";
 import { combineProviderActionHandlers, defineProviderExecutors } from "../provider-executors.ts";
-import { readTransitFileInput } from "../provider-files.ts";
+import { readTransitFileInput, withTransitUploadSource } from "../provider-files.ts";
 import {
   providerInputError,
   providerResponseError,
@@ -99,10 +99,12 @@ const bilibiliAccountActionHandlers: ProviderActionHandlerSubset<"bilibili", Bil
       throw providerInputError("source is required when copyright is 2 (reposted content).");
     }
 
-    const video = await readTransitFileInput(input.file, context);
-    const coverInput = input.cover === undefined ? undefined : await readTransitFileInput(input.cover, context);
-    const coverUrl = coverInput ? await uploadBilibiliCover(context, coverInput.file) : undefined;
-    const uploadToken = await uploadBilibiliVideo(context, video.file);
+    const { coverUrl, uploadToken } = await withTransitUploadSource(input.file, context, async (video) => {
+      const cover = input.cover === undefined ? undefined : await readTransitFileInput(input.cover, context);
+      const coverUrl = cover ? await uploadBilibiliCover(context, cover.file) : undefined;
+      const uploadToken = await uploadBilibiliVideo(context, video);
+      return { coverUrl, uploadToken };
+    });
 
     const data = requiredResponseRecord(
       await bilibiliApiRequest(context, {

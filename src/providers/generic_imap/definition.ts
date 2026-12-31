@@ -2,13 +2,10 @@ import type { ProviderDefinition } from "../../core/types.ts";
 
 import { genericImapActions } from "./actions.ts";
 
-export const nodeOnly = true;
-
 export const provider: ProviderDefinition = {
   service: "generic_imap",
   displayName: "IMAP Mailbox",
-  description:
-    "Unavailable on Cloudflare Workers. Connect any mailbox that exposes IMAP over implicit TLS on port 993, using an application password.",
+  description: "Connect a mailbox with IMAP over implicit TLS on port 993 and SMTP using an application password.",
   categories: ["Communication", "Productivity"],
   authTypes: ["custom_credential"],
   auth: [

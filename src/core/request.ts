@@ -734,7 +734,7 @@ function ipv6InCidr(value: Uint8Array, network: Uint8Array, bits: number): boole
   return (value[fullBytes]! & mask) === (network[fullBytes]! & mask);
 }
 
-function parseContentLength(value: string | null): number | undefined {
+export function parseContentLength(value: string | null): number | undefined {
   if (!value || !/^\d+$/.test(value)) {
     return undefined;
   }

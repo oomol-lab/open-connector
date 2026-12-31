@@ -13,10 +13,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { connect as connectTls } from "node:tls";
 import nodemailer from "nodemailer";
 import { resolveGuardedEgressTarget } from "../../core/guarded-fetch.ts";
 import { createPinnedLookup } from "../../core/guarded-socket.ts";
 import { isIpAddress, isPrivateNetworkAccessAllowed } from "../../core/request.ts";
+import { isCloudflareWorkerRuntime } from "../../core/runtime-execution.ts";
 import { mailAttachmentDownloadByteLimit, mailConnectionTimeoutMs, mailImapPort, mailSmtpPort } from "./config.ts";
 import { MailProtocolError } from "./errors.ts";
 import { sanitizeTempFileName } from "./temp-files.ts";
@@ -518,7 +520,7 @@ async function pinMailHost(
   }
   return {
     host: target.url.hostname,
-    ...(!isIpAddress(target.url.hostname) ? { servername: target.url.hostname } : {}),
+    servername: isIpAddress(target.url.hostname) ? undefined : target.url.hostname,
     lookup: createPinnedLookup(target.addresses),
   };
 }
@@ -533,11 +535,12 @@ async function createSmtpTransport(
   const secure = credential.smtpSecure ?? port === mailSmtpPort;
   const transportConfig = {
     host: target.host,
-    ...(target.servername ? { servername: target.servername } : {}),
+    servername: target.servername,
     port,
-    ...(target.lookup ? { getSocket: createSmtpSocketFactory(target.host, port, target.lookup, deps) } : {}),
-    // Implicit TLS is the wire convention on 465 only. Every other submission
-    // port starts in cleartext and upgrades, so STARTTLS is demanded rather than
+    getSocket:
+      target.lookup || isCloudflareWorkerRuntime() ? createSmtpSocketFactory(target, port, secure, deps) : undefined,
+    // Use implicit TLS on 465 or a provider's explicit TLS port (e.g. 994).
+    // Other ports start in cleartext and upgrade, so STARTTLS is demanded rather than
     // taken opportunistically: nodemailer then aborts instead of sending the
     // password in the clear to a server that does not offer the upgrade. The
     // flag stays off for implicit TLS, where it would only make a server whose
@@ -564,10 +567,20 @@ async function createImapClient(
   credential: MailCredential,
 ): Promise<MailImapClient> {
   const target = await pinMailHost(credential.imapHost, "IMAP host", config, deps);
+  // A direct tls.connect({ lookup }) in workerd uses the resolved IP for
+  // certificate verification. Wrap a pinned TCP socket instead, keeping
+  // the original servername for the TLS handshake. No IMAP bytes are sent
+  // until ImapFlow's implicit TLS connection is ready.
+  const socket =
+    target.lookup && isCloudflareWorkerRuntime()
+      ? await openMailSocket(target, mailImapPort, false, deps).catch((error: unknown) => {
+          throw mapLibraryError(error, config);
+        })
+      : undefined;
   const clientConfig = {
     host: target.host,
-    ...(target.servername ? { servername: target.servername } : {}),
-    ...(target.lookup ? { tls: { lookup: target.lookup, autoSelectFamily: true } } : {}),
+    servername: target.servername,
+    tls: target.lookup ? { lookup: target.lookup, autoSelectFamily: true, socket } : undefined,
     port: mailImapPort,
     secure: true,
     auth: {
@@ -580,12 +593,51 @@ async function createImapClient(
     logger: false,
   };
 
-  return deps.createImapClient ? deps.createImapClient(clientConfig) : new ImapFlow(clientConfig as ImapFlowOptions);
+  try {
+    return deps.createImapClient ? deps.createImapClient(clientConfig) : new ImapFlow(clientConfig as ImapFlowOptions);
+  } catch (error) {
+    socket?.destroy();
+    throw error;
+  }
 }
 
-function createSmtpSocketFactory(host: string, port: number, lookup: LookupFunction, deps: MailProtocolDependencies) {
-  return (_options: unknown, callback: (error: Error | null, options?: { connection: Socket }) => void): void => {
-    const socket = (deps.connectSocket ?? connectSocket)({ host, port, lookup, autoSelectFamily: true });
+function createSmtpSocketFactory(
+  target: MailHostTarget,
+  port: number,
+  secure: boolean,
+  deps: MailProtocolDependencies,
+) {
+  // Nodemailer's own resolver also replaces the host with an IP. For
+  // provider-owned hosts let workerd open TLS by name. For pinned hosts
+  // Nodemailer must negotiate TLS itself on the supplied TCP socket.
+  const secured = secure && !target.lookup;
+  return (
+    _options: unknown,
+    callback: (error: Error | null, options?: { connection: Socket; secured: boolean }) => void,
+  ): void => {
+    void openMailSocket(target, port, secured, deps).then(
+      (connection) => callback(null, { connection, secured }),
+      (error: Error) => callback(error),
+    );
+  };
+}
+
+function openMailSocket(
+  target: MailHostTarget,
+  port: number,
+  secure: boolean,
+  deps: MailProtocolDependencies,
+): Promise<Socket> {
+  return new Promise((resolve, reject) => {
+    const socket = secure
+      ? connectTls({ host: target.host, port, servername: target.host })
+      : (deps.connectSocket ?? connectSocket)({
+          host: target.host,
+          port,
+          lookup: target.lookup,
+          autoSelectFamily: true,
+        });
+    const ready = secure ? "secureConnect" : "connect";
     let settled = false;
 
     const finish = (error?: Error): void => {
@@ -593,13 +645,18 @@ function createSmtpSocketFactory(host: string, port: number, lookup: LookupFunct
         return;
       }
       settled = true;
-      socket.removeListener("connect", onConnect);
+      socket.removeListener(ready, onConnect);
       socket.removeListener("error", onError);
       socket.removeListener("timeout", onTimeout);
       socket.setTimeout(0);
-      callback(error ?? null, error ? undefined : { connection: socket });
+      if (error) reject(error);
+      else resolve(socket);
     };
-    const onConnect = (): void => finish();
+    const onConnect = (): void => {
+      // workerd cannot hand a socket to TLS while a read is pending.
+      if (!secure && isCloudflareWorkerRuntime()) socket.pause();
+      finish();
+    };
     const onError = (error: Error): void => finish(error);
     const onTimeout = (): void => {
       const error = new Error("Connection timeout") as NodeJS.ErrnoException;
@@ -608,11 +665,11 @@ function createSmtpSocketFactory(host: string, port: number, lookup: LookupFunct
       finish(error);
     };
 
-    socket.once("connect", onConnect);
+    socket.once(ready, onConnect);
     socket.once("error", onError);
     socket.once("timeout", onTimeout);
     socket.setTimeout(mailConnectionTimeoutMs);
-  };
+  });
 }
 
 async function withImapClient<T>(

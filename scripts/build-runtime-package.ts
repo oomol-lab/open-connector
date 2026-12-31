@@ -35,6 +35,10 @@ await writeFile(
       description: "Embeddable Open Connector runtime for Node.js and Bun.",
       license: source.license,
       type: "module",
+      imports: {
+        "#oss-client": source.imports["#oss-client"].default,
+        "#sftp-transport": source.imports["#sftp-transport"].default.replace(/\.ts$/, ".js"),
+      },
       exports: {
         ".": { types: "./src/server/connector-runtime.d.ts", import: "./src/server/connector-runtime.js" },
         "./build": { types: "./src/server/connector-build.d.ts", import: "./src/server/connector-build.js" },

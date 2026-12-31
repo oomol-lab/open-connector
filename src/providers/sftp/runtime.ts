@@ -2,20 +2,17 @@ import type { GuardedFetchDnsLookup } from "../../core/guarded-fetch.ts";
 import type { CredentialValidationResult, TransitFileWriter } from "../../core/types.ts";
 import type { ProviderActionHandlers } from "../provider-executors.ts";
 import type { ProviderTransitFile } from "../provider-files.ts";
+import type { SftpCredential, SftpTransport, SftpUpload } from "./transport.ts";
 import type { Socket, TcpNetConnectOpts } from "node:net";
-import type { ReadableStream as NodeReadableStream } from "node:stream/web";
-import type { SFTPWrapper } from "ssh2";
 
 import { createHash } from "node:crypto";
 import { connect as connectSocket } from "node:net";
-import { Readable } from "node:stream";
-import { pipeline } from "node:stream/promises";
-import SftpClient from "ssh2-sftp-client";
+import { connectSftp } from "#sftp-transport";
 import { optionalInteger, optionalRawString, optionalString, requiredRawString } from "../../core/cast.ts";
 import { resolveGuardedEgressTarget } from "../../core/guarded-fetch.ts";
 import { createPinnedLookup } from "../../core/guarded-socket.ts";
 import { isPrivateNetworkAccessAllowed, storeResponseInTransit } from "../../core/request.ts";
-import { readTransitFileInput } from "../provider-files.ts";
+import { transitUploadChunks, withTransitUploadSource } from "../provider-files.ts";
 import {
   createProviderTimeout,
   providerInputError,
@@ -33,17 +30,6 @@ const fingerprintPrefix = "SHA256:";
 // report an exclusive-create conflict as the generic FAILURE.
 const sftpStatusFailure = 4;
 const sftpStatusFileAlreadyExists = 11;
-
-interface SftpCredential {
-  host: string;
-  port: number;
-  username: string;
-  password?: string;
-  privateKey?: string;
-  passphrase?: string;
-  /** SHA256 host key fingerprint the user pinned, without the `SHA256:` prefix. */
-  hostKeyFingerprint?: string;
-}
 
 /** Test seams for the raw TCP egress; production uses `node:dns` and `node:net`. */
 interface SftpDependencies {
@@ -72,12 +58,6 @@ interface SftpSessionRequest {
   signal?: AbortSignal;
   timeoutMs?: number;
   dependencies: SftpDependencies;
-}
-
-interface SftpSession {
-  channel: SFTPWrapper;
-  /** Fingerprint of the host key the server presented, without the `SHA256:` prefix. */
-  hostKeyFingerprint: string;
 }
 
 interface SshConnectionState {
@@ -124,12 +104,12 @@ export async function validateSftpCredential(
       signal,
       dependencies,
     },
-    async (client, session) => {
+    async (client, _signal, hostKeyFingerprint) => {
       await client.cwd();
       const account = `${credential.username}@${credential.host}${credential.port === defaultSftpPort ? "" : `:${credential.port}`}`;
       return {
         profile: { accountId: account, displayName: account },
-        metadata: { hostKeyFingerprint: session.hostKeyFingerprint },
+        metadata: { hostKeyFingerprint },
       };
     },
   );
@@ -151,7 +131,7 @@ export const sftpActionHandlers: ProviderActionHandlers<"sftp", SftpActionHandle
           type: listingEntryType(entry.type),
           sizeBytes: entry.size,
           modifiedAt: epochMillisToIso(entry.modifyTime),
-          permissions: listingPermissions(entry.rights),
+          permissions: entry.permissions,
         })),
         truncated: listing.length > maxEntries,
       };
@@ -184,7 +164,7 @@ export const sftpActionHandlers: ProviderActionHandlers<"sftp", SftpActionHandle
     }
     return withActionSession(
       context,
-      async (client, _session, signal) => {
+      async (client, signal) => {
         const stats = await client.stat(path);
         if (!stats.isFile) {
           throw providerInputError(`${path} is not a regular file.`);
@@ -192,7 +172,7 @@ export const sftpActionHandlers: ProviderActionHandlers<"sftp", SftpActionHandle
         if (stats.size > transitFiles.maxBytes) {
           throw new ProviderRequestError(413, `${path} exceeds ${transitFiles.maxBytes} bytes.`);
         }
-        const body = Readable.toWeb(client.createReadStream(path)) as ReadableStream<Uint8Array>;
+        const body = await client.read(path);
         const stored = await storeResponseInTransit(new Response(body), transitFiles, {
           name: remoteBaseName(path),
           mimeType,
@@ -216,41 +196,33 @@ export const sftpActionHandlers: ProviderActionHandlers<"sftp", SftpActionHandle
   async upload_file(input, context) {
     const path = readRemotePath(input.path, "path");
     const overwrite = input.overwrite === true;
-    const source = await readTransitFileInput(input.file, context);
-    return withActionSession(
-      context,
-      async (client, session) => {
-        const existing = await client.exists(path);
-        if (existing === "d") {
-          throw providerInputError(`${path} is a directory; include the file name in path.`);
-        }
-        if (existing && !overwrite) {
-          throw providerInputError(`${path} already exists; set overwrite to true to replace it.`);
-        }
-        let handle: Buffer;
-        try {
-          // OPEN preserves existing permissions and applies 0600 only to new files.
-          // Supplying the handle also bypasses the write stream's implicit chmod.
-          handle = await new Promise<Buffer>((resolve, reject) => {
-            session.channel.open(path, overwrite ? "w" : "wx", 0o600, (error, handle) => {
-              if (error) reject(error);
-              else resolve(handle);
-            });
-          });
-        } catch (error) {
-          const code = (error as { code?: unknown } | null)?.code;
-          if (!overwrite && (code === sftpStatusFailure || code === sftpStatusFileAlreadyExists)) {
-            throw providerInputError(`${path} could not be created exclusively; it may already exist.`);
+    return withTransitUploadSource(input.file, context, async (source) =>
+      withActionSession(
+        context,
+        async (client, signal) => {
+          const existing = await client.exists(path);
+          if (existing === "d") {
+            throw providerInputError(`${path} is a directory; include the file name in path.`);
           }
-          throw error;
-        }
-        const body = Readable.fromWeb(source.file.stream() as NodeReadableStream<Uint8Array>);
-        const remote = session.channel.createWriteStream(path, { handle });
-        // Wait for the server's CLOSE response, including failures after the final write.
-        await pipeline(body, remote);
-        return { path, sizeBytes: source.sizeBytes, overwritten: existing !== false };
-      },
-      fileTransferTimeoutMs,
+          if (existing && !overwrite) {
+            throw providerInputError(`${path} already exists; set overwrite to true to replace it.`);
+          }
+          let upload: SftpUpload;
+          try {
+            upload = await client.openUpload(path, overwrite);
+          } catch (error) {
+            const code = (error as { code?: unknown } | null)?.code;
+            if (!overwrite && (code === sftpStatusFailure || code === sftpStatusFileAlreadyExists)) {
+              throw providerInputError(`${path} could not be created exclusively; it may already exist.`);
+            }
+            throw error;
+          }
+          // Success requires the server's CLOSE reply, not just the last write.
+          await upload(transitUploadChunks(source, signal), signal);
+          return { path, sizeBytes: source.sizeBytes, overwritten: existing !== false };
+        },
+        fileTransferTimeoutMs,
+      ),
     );
   },
 
@@ -316,7 +288,7 @@ export const sftpActionHandlers: ProviderActionHandlers<"sftp", SftpActionHandle
 
 function withActionSession<T>(
   context: SftpActionContext,
-  operation: (client: SftpClient, session: SftpSession, signal: AbortSignal) => Promise<T>,
+  operation: (client: SftpTransport, signal: AbortSignal, hostKeyFingerprint: string) => Promise<T>,
   timeoutMs?: number,
 ): Promise<T> {
   return withSftpSession(
@@ -343,7 +315,7 @@ function withActionSession<T>(
  */
 async function withSftpSession<T>(
   request: SftpSessionRequest,
-  operation: (client: SftpClient, session: SftpSession, signal: AbortSignal) => Promise<T>,
+  operation: (client: SftpTransport, signal: AbortSignal, hostKeyFingerprint: string) => Promise<T>,
 ): Promise<T> {
   const { credential, dependencies } = request;
   const timeout = createProviderTimeout(request.signal, request.timeoutMs);
@@ -353,12 +325,7 @@ async function withSftpSession<T>(
     socket?.destroy();
   };
   timeout.signal.addEventListener("abort", destroySocket, { once: true });
-  // The library logs unhandled connection events to the console by default.
-  const client = new SftpClient("oomol-connect", { error() {}, end() {}, close() {} });
-  client.on("error", (error: SshConnectionState["firstError"]) => {
-    state.firstError ??= error;
-  });
-
+  let client: SftpTransport | undefined;
   try {
     timeout.signal.throwIfAborted();
     const target = await untilAborted(
@@ -381,14 +348,14 @@ async function withSftpSession<T>(
       lookup: createPinnedLookup(target.addresses),
       autoSelectFamily: true,
     });
-    const channel = await client.connect({
-      sock: socket,
-      username: credential.username,
-      password: credential.password,
-      privateKey: credential.privateKey,
-      passphrase: credential.passphrase,
-      readyTimeout: handshakeTimeoutMs,
-      hostVerifier: (key: Buffer): boolean => {
+    client = await connectSftp({
+      socket,
+      credential,
+      handshakeTimeoutMs,
+      onError(error) {
+        state.firstError ??= error;
+      },
+      verifyHostKey(key) {
         const presented = hostKeyFingerprint(key);
         state.presentedHostKey = presented;
         if (request.expectedHostKey !== undefined && presented !== request.expectedHostKey) {
@@ -399,7 +366,8 @@ async function withSftpSession<T>(
       },
     });
     state.connected = true;
-    return await operation(client, { channel, hostKeyFingerprint: state.presentedHostKey! }, timeout.signal);
+    if (!state.presentedHostKey) throw new ProviderRequestError(502, "SFTP server did not present a host key.");
+    return await operation(client, timeout.signal, state.presentedHostKey);
   } catch (error) {
     if (error instanceof ProviderRequestError) {
       throw error;
@@ -411,7 +379,7 @@ async function withSftpSession<T>(
   } finally {
     timeout.signal.removeEventListener("abort", destroySocket);
     timeout.cleanup();
-    if (state.connected) {
+    if (client) {
       await closeGracefully(client);
     }
     destroySocket();
@@ -443,7 +411,7 @@ function untilAborted<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
   });
 }
 
-async function closeGracefully(client: SftpClient): Promise<void> {
+async function closeGracefully(client: SftpTransport): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   await Promise.race([
     client.end().catch(() => undefined),
@@ -550,7 +518,7 @@ function parseFingerprint(value: string | undefined): string | undefined {
 }
 
 /** OpenSSH-style fingerprint: unpadded base64 SHA-256 of the host key blob. */
-function hostKeyFingerprint(key: Buffer): string {
+function hostKeyFingerprint(key: Uint8Array): string {
   return createHash("sha256").update(key).digest("base64").replace(/=+$/, "");
 }
 
@@ -589,15 +557,6 @@ function listingEntryType(type: string): "file" | "directory" | "symlink" | "oth
     default:
       return "other";
   }
-}
-
-/** Rebuild the rwxr-xr-x string from the per-class rights the listing parsed out of the long name. */
-function listingPermissions(rights: SftpClient.FileInfo["rights"]): string {
-  return [rights.user, rights.group, rights.other]
-    .map(
-      (bits) => `${bits.includes("r") ? "r" : "-"}${bits.includes("w") ? "w" : "-"}${/[xsStT]/.exec(bits)?.[0] ?? "-"}`,
-    )
-    .join("");
 }
 
 function epochMillisToIso(value: number | undefined): string | null {

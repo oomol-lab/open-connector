@@ -3,7 +3,7 @@ import type { ProviderRequestContext } from "./provider-runtime.ts";
 
 import { optionalRecord, optionalString, requiredString } from "../core/cast.ts";
 import { fetchWithReplayableBody } from "../core/guarded-fetch.ts";
-import { readBoundedResponseBytes, storeResponseInTransit } from "../core/request.ts";
+import { parseContentLength, readBoundedResponseBytes, storeResponseInTransit } from "../core/request.ts";
 import {
   ProviderRequestError,
   createProviderFetch,
@@ -149,13 +149,7 @@ export async function uploadProviderUrlToTransitFile(
   };
 }
 
-/**
- * Read a user-uploaded transit file reference from action input.
- */
-export async function readTransitFileInput(
-  input: unknown,
-  context: Pick<FileTransferContext, "transitFiles">,
-): Promise<ProviderInputFile> {
+function transitFileReference(input: unknown, context: Pick<FileTransferContext, "transitFiles">) {
   if (!context.transitFiles) {
     throw new ProviderRequestError(400, "Transit file storage is not enabled.");
   }
@@ -166,7 +160,16 @@ export async function readTransitFileInput(
   }
 
   const fileId = requiredString(reference.fileId, "file.fileId", (message) => new ProviderRequestError(400, message));
-  const stored = await context.transitFiles.read(fileId);
+  return { store: context.transitFiles, fileId, reference };
+}
+
+/** Read a user-uploaded transit file reference from action input. */
+export async function readTransitFileInput(
+  input: unknown,
+  context: Pick<FileTransferContext, "transitFiles">,
+): Promise<ProviderInputFile> {
+  const { store, fileId, reference } = transitFileReference(input, context);
+  const stored = await store.read(fileId);
   const name = optionalString(reference.name) ?? stored.name;
   const mimeType = optionalString(reference.mimeType) ?? stored.mimeType;
   const file =
@@ -181,6 +184,124 @@ export async function readTransitFileInput(
     mimeType,
     sizeBytes: stored.sizeBytes,
   };
+}
+
+export interface TransitUploadSource {
+  name: string;
+  sizeBytes: number;
+  body: File | ReadableStream<Uint8Array>;
+  openBody(): Promise<ReadableStream<Uint8Array>>;
+}
+
+/** Use scoped transit responses for large uploads; stores without streaming reads still supply a File. */
+export async function withTransitUploadSource<T>(
+  input: unknown,
+  context: Pick<FileTransferContext, "transitFiles">,
+  upload: (source: TransitUploadSource) => Promise<T>,
+): Promise<T> {
+  const { store, fileId, reference } = transitFileReference(input, context);
+  const response = store.response?.bind(store);
+  if (!response) {
+    const { file } = await readTransitFileInput(input, context);
+    return upload({ name: file.name, sizeBytes: file.size, body: file, openBody: async () => file.stream() });
+  }
+
+  const streams: ReadableStream<Uint8Array>[] = [];
+  const open = async () => {
+    const { body, headers, ok, fileName } = await response(fileId);
+    const sizeBytes = parseContentLength(headers.get("content-length"));
+    if (!ok || !body || sizeBytes === undefined) {
+      await body?.cancel().catch(() => undefined);
+      throw providerResponseError("Invalid transit file response.");
+    }
+    streams.push(body);
+    return { body, headers, sizeBytes, fileName };
+  };
+  try {
+    const { body, headers, sizeBytes, fileName } = await open();
+    const name = optionalString(reference.name) ?? fileName ?? transitResponseFileName(headers) ?? fileId;
+    return await upload({
+      name,
+      sizeBytes,
+      body,
+      async openBody() {
+        const next = await open();
+        if (next.sizeBytes !== sizeBytes) throw providerResponseError("Transit file size changed during upload.");
+        return next.body;
+      },
+    });
+  } finally {
+    for (const stream of streams) {
+      if (!stream.locked) await stream.cancel().catch(() => undefined);
+    }
+  }
+}
+
+/** workerd's pipeTo can wait for a pending read after abort. Cancel the reader directly. */
+export async function* transitUploadChunks(
+  source: TransitUploadSource,
+  signal?: AbortSignal,
+): AsyncGenerator<Uint8Array> {
+  const stream = source.body instanceof File ? source.body.stream() : source.body;
+  const reader = stream.getReader();
+  const abort = () => void reader.cancel(signal?.reason).catch(() => undefined);
+  signal?.addEventListener("abort", abort, { once: true });
+  let remaining = source.sizeBytes;
+  try {
+    while (true) {
+      signal?.throwIfAborted();
+      const { done, value } = await reader.read();
+      signal?.throwIfAborted();
+      if (done) break;
+      remaining -= value.byteLength;
+      if (remaining < 0) throw providerResponseError("Transit file exceeds its recorded size.");
+      if (value.byteLength) yield value;
+    }
+    if (remaining !== 0) throw providerResponseError("Transit file ended before its recorded size.");
+  } finally {
+    signal?.removeEventListener("abort", abort);
+    void reader.cancel().catch(() => undefined);
+    reader.releaseLock();
+  }
+}
+
+interface TransitUploadBody {
+  sizeBytes: number;
+  initialBody?: ReadableStream<Uint8Array>;
+  openBody(): Promise<ReadableStream<Uint8Array>>;
+}
+
+/** Frame only HTTP request bodies, not streams read locally for hashing or chunking. */
+export async function fetchTransitUpload(
+  fetcher: typeof fetch,
+  url: string,
+  init: Omit<RequestInit, "body" | "redirect">,
+  source: TransitUploadBody,
+): Promise<Response> {
+  let initial = source.initialBody;
+  const streams: ReadableStream<Uint8Array>[] = [];
+  const open = async () => {
+    const body = initial ?? (await source.openBody());
+    initial = undefined;
+    const stream = fixedLengthUploadBody(body, source.sizeBytes);
+    streams.push(stream);
+    return stream;
+  };
+  try {
+    return await fetchUploadWithRedirects(fetcher, url, init, open, source.sizeBytes);
+  } finally {
+    for (const stream of streams) {
+      if (!stream.locked) await stream.cancel().catch(() => undefined);
+    }
+  }
+}
+
+/** Read the two filename forms emitted by transitFileResponse, preferring the original UTF-8 name. */
+function transitResponseFileName(headers: Headers): string | undefined {
+  const value = headers.get("content-disposition") ?? "";
+  const encoded = /;\s*filename\*=UTF-8''([^;]+)$/i.exec(value)?.[1];
+  if (encoded) return decodeURIComponent(encoded);
+  return /;\s*filename="([^"]*)"/i.exec(value)?.[1];
 }
 
 interface StagedUploadSourceInput {
@@ -451,17 +572,7 @@ export function createStreamingMultipartBody(
       },
     });
 
-    // Cloudflare Workers ignores a manual Content-Length on an ordinary ReadableStream;
-    // wrap with FixedLengthStream when available so Workers sends fixed-length framing.
-    const FixedLengthStreamCtor = (
-      globalThis as { FixedLengthStream?: new (expectedLength: number) => TransformStream<Uint8Array, Uint8Array> }
-    ).FixedLengthStream;
-    if (FixedLengthStreamCtor) {
-      const fixed = new FixedLengthStreamCtor(contentLength);
-      void stream.pipeTo(fixed.writable).catch(() => undefined);
-      return fixed.readable;
-    }
-    return stream;
+    return fixedLengthUploadBody(stream, contentLength);
   };
 
   return {
@@ -469,6 +580,17 @@ export function createStreamingMultipartBody(
     contentLength,
     openBody,
   };
+}
+
+/** Workers ignores manual Content-Length on ordinary streams; use fixed-length framing when available. */
+function fixedLengthUploadBody(stream: ReadableStream<Uint8Array>, contentLength: number): ReadableStream<Uint8Array> {
+  const FixedLengthStreamCtor = (
+    globalThis as { FixedLengthStream?: new (expectedLength: number) => TransformStream<Uint8Array, Uint8Array> }
+  ).FixedLengthStream;
+  if (!FixedLengthStreamCtor) return stream;
+  const fixed = new FixedLengthStreamCtor(contentLength);
+  void stream.pipeTo(fixed.writable).catch(() => undefined);
+  return fixed.readable;
 }
 
 /**

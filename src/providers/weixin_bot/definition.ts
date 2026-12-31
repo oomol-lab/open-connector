@@ -2,13 +2,10 @@ import type { ProviderDefinition } from "../../core/types.ts";
 
 import { weixinBotActions } from "./actions.ts";
 
-export const nodeOnly = true;
-
 export const provider: ProviderDefinition = {
   service: "weixin_bot",
   displayName: "Weixin Bot",
-  description:
-    "Receive and reply to Weixin messages through Tencent's iLink Bot API. Media encryption requires the Node.js runtime.",
+  description: "Receive and reply to Weixin messages through Tencent's iLink Bot API.",
   categories: ["Communication"],
   authTypes: ["custom_credential"],
   auth: [
