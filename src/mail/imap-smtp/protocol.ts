@@ -1,4 +1,5 @@
 import type { GuardedFetchDnsLookup } from "../../core/guarded-fetch.ts";
+import type { BatchResult, MailBatch, UidResult } from "./batch.ts";
 import type {
   FetchMessageObject,
   ImapFlowOptions,
@@ -25,7 +26,9 @@ import { resolveGuardedEgressTarget } from "../../core/guarded-fetch.ts";
 import { createPinnedLookup } from "../../core/guarded-socket.ts";
 import { isIpAddress, isPrivateNetworkAccessAllowed } from "../../core/request.ts";
 import { isCloudflareWorkerRuntime } from "../../core/runtime-execution.ts";
+import { checkMailSignal, requireWritable, updateFlags } from "./batch.ts";
 import { mailAttachmentDownloadByteLimit, mailConnectionTimeoutMs, mailImapPort, mailSmtpPort } from "./config.ts";
+import { mailMessageFetchByteLimit } from "./config.ts";
 import { MailProtocolError } from "./errors.ts";
 import { sanitizeTempFileName } from "./temp-files.ts";
 
@@ -173,7 +176,19 @@ export interface MailFetchedMessage {
   truncated: boolean;
 }
 
+interface BatchReadItem extends UidResult {
+  summary?: MailSummary;
+  body?: Pick<MailFetchedMessage, "cc" | "text" | "html" | "attachments" | "truncated">;
+}
+
 export interface MailProtocol {
+  fetchBatch(credential: MailCredential, batch: MailBatch, includeBody: boolean): Promise<BatchResult<BatchReadItem>>;
+  updateFlags(
+    credential: MailCredential,
+    batch: MailBatch,
+    flag: "\\Seen" | "\\Flagged",
+    enabled: boolean,
+  ): Promise<BatchResult>;
   validateImapCredential(credential: MailCredential): Promise<void>;
   validateSmtpCredential(credential: MailCredential): Promise<void>;
   sendMail(credential: MailCredential, input: MailSendInput): Promise<MailSendResult>;
@@ -302,6 +317,49 @@ export function createMailProtocol(config: MailProtocolConfig, deps: MailProtoco
           summaries: await fetchSummariesInMailbox(client, returnedUids),
           nextBeforeUid,
         };
+      });
+    },
+    async fetchBatch(credential, batch, includeBody) {
+      const { folder, uids, expectedUidValidity, signal } = batch;
+      return await withMailbox(config, deps, credential, folder, true, async (client, mailbox) => {
+        const uidValidity = checkUidValidity(mailbox, expectedUidValidity);
+        checkMailSignal(signal);
+        const messages = await fetchMetadata(client, uids);
+        const byUid = new Map(messages.map((message) => [message.uid, message]));
+        const results: BatchReadItem[] = [];
+        // Bound the whole batch, even when each message has a large body.
+        const budget = Math.floor(mailMessageFetchByteLimit / uids.length);
+        for (const uid of uids) {
+          checkMailSignal(signal);
+          const message = byUid.get(uid);
+          if (!message) {
+            results.push({ uid, status: "failed", reason: "not_found" });
+          } else if (!includeBody) {
+            results.push({ uid, status: "success", reason: null, summary: normalizeSummary(message) });
+          } else {
+            try {
+              const { summary, cc, text, html, attachments, truncated } = await readMessage(client, message, budget);
+              results.push({
+                uid,
+                status: "success",
+                reason: null,
+                summary,
+                body: { cc, text, html, attachments, truncated },
+              });
+            } catch {
+              results.push({ uid, status: "failed", reason: "body_unavailable", summary: normalizeSummary(message) });
+            }
+          }
+        }
+        return { folder, uidValidity, results };
+      });
+    },
+    async updateFlags(credential, batch, flag, enabled) {
+      return await withMailbox(config, deps, credential, batch.folder, false, async (client, mailbox) => {
+        const uidValidity = checkUidValidity(mailbox, batch.expectedUidValidity);
+        requireWritable(mailbox);
+        const results = await updateFlags(client, batch, flag, enabled);
+        return { folder: batch.folder, uidValidity, results };
       });
     },
     async fetchMessage(credential, folder, uid, options) {
@@ -438,6 +496,9 @@ async function readMessage(
           },
           { uid: true },
         );
+  if (selectedParts.length && !bodyFetch) {
+    throw new MailProtocolError("uid_not_found", "The message disappeared while reading its body.");
+  }
   const parsedBody = await parseSelectedBodyParts(selectedParts, bodyFetch);
 
   return {
@@ -747,22 +808,20 @@ async function searchUidsInMailbox(client: ImapFlow, criteria: MailSearchCriteri
   return !result ? [] : result.filter((uid) => Number.isInteger(uid) && uid > 0);
 }
 
+async function fetchMetadata(client: ImapFlow, uids: number[]) {
+  return await client.fetchAll(
+    uids,
+    { uid: true, envelope: true, flags: true, size: true, bodyStructure: true },
+    { uid: true },
+  );
+}
+
 async function fetchSummariesInMailbox(client: ImapFlow, uids: number[]) {
   if (uids.length === 0) {
     return [];
   }
 
-  const messages = await client.fetchAll(
-    uids,
-    {
-      uid: true,
-      envelope: true,
-      flags: true,
-      size: true,
-      bodyStructure: true,
-    },
-    { uid: true },
-  );
+  const messages = await fetchMetadata(client, uids);
   const summariesByUid = new Map(
     messages.map((message) => {
       const summary = normalizeSummary(message);

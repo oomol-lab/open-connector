@@ -4,6 +4,9 @@ export const mailMessageFetchByteLimit: number = 5 * 1024 * 1024;
 export const mailAttachmentDownloadByteLimit: number = 25 * 1024 * 1024;
 export const mailConnectionTimeoutMs: number = 30_000;
 
+export const maxMailBatchSize = 100;
+export const maxImapUid = 4_294_967_295;
+
 export const mailActionNames = [
   "send_email",
   "list_folders",
@@ -17,4 +20,8 @@ export const mailActionNames = [
   "get_folder_status",
   "reply_email",
   "forward_email",
+  "batch_get_emails",
+  "batch_mark_emails_read",
+  "batch_mark_emails_unread",
+  "set_email_flag",
 ] as const;

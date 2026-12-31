@@ -1,4 +1,5 @@
 export type MailProtocolErrorKind =
+  | "invalid_input"
   | "auth"
   | "folder_not_found"
   | "uid_not_found"

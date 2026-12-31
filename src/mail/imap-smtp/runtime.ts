@@ -17,12 +17,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { requiredArray, requiredBoundedInteger, requiredBoolean, requiredRawString } from "../../core/cast.ts";
 import { assertPublicHttpUrl } from "../../core/request.ts";
 import { requireCustomCredential } from "../../providers/provider-credentials.ts";
 import { defineProviderExecutors, mapProviderActionNames } from "../../providers/provider-executors.ts";
-import { ProviderRequestError } from "../../providers/provider-runtime.ts";
+import { ProviderRequestError, providerInputError, providerResponseError } from "../../providers/provider-runtime.ts";
 import {
   mailActionNames,
+  maxImapUid,
+  maxMailBatchSize,
   mailConnectionTimeoutMs,
   mailImapPort,
   mailMessageFetchByteLimit,
@@ -222,6 +225,34 @@ function describeMailValidationError(error: unknown): Record<string, unknown> {
   };
 }
 
+function readFolder(value: unknown, field = "folder") {
+  const path = requiredRawString(value, field, providerInputError);
+  if (!path.trim() || /[\0\r\n]/.test(path))
+    throw providerInputError(field + " must be a non-empty mailbox path without NUL or line breaks.");
+  return path;
+}
+
+function readExpectedUidValidity(value: unknown) {
+  if (value === undefined) return undefined;
+  if (typeof value !== "string" || !/^[1-9][0-9]{0,9}$/.test(value) || Number(value) > maxImapUid) {
+    throw providerInputError("expectedUidValidity must be a positive 32-bit decimal string.");
+  }
+  return value;
+}
+
+function readBatch(input: Record<string, unknown>, signal?: AbortSignal) {
+  const values = requiredArray(input.uids, "uids", providerInputError);
+  if (values.length < 1 || values.length > maxMailBatchSize || new Set(values).size !== values.length) {
+    throw providerInputError("Provide between 1 and " + maxMailBatchSize + " unique UIDs.");
+  }
+  return {
+    folder: input.folder === undefined ? defaultFolder : readFolder(input.folder),
+    uids: values.map((value) => requiredBoundedInteger(value, "uid", 1, maxImapUid, providerInputError)),
+    expectedUidValidity: readExpectedUidValidity(input.expectedUidValidity),
+    signal,
+  };
+}
+
 export async function executeMailAction(
   actionName: MailActionName,
   input: Record<string, unknown>,
@@ -260,6 +291,25 @@ export async function executeMailAction(
           emails: summaries,
           nextBeforeUid,
         };
+      }
+      case "batch_get_emails":
+        return await protocol.fetchBatch(credential, readBatch(input, context.signal), input.includeBody === true);
+      case "batch_mark_emails_read":
+      case "batch_mark_emails_unread":
+        return await protocol.updateFlags(
+          credential,
+          readBatch(input, context.signal),
+          "\\Seen",
+          actionName === "batch_mark_emails_read",
+        );
+      case "set_email_flag": {
+        const flagged = requiredBoolean(input.flagged, "flagged", providerInputError);
+        const batch = readBatch({ ...input, uids: [input.uid] }, context.signal);
+        const { folder, uidValidity, results } = await protocol.updateFlags(credential, batch, "\\Flagged", flagged);
+        const result = results[0];
+        if (result?.reason === "not_found") throw new MailProtocolError("uid_not_found", "Mail message not found.");
+        if (result?.status !== "success") throw providerResponseError("The server did not confirm the requested flag.");
+        return { folder, uidValidity, uid: result.uid, flagged };
       }
       case "get_email": {
         const getInput = input as { folder?: string; uid: number; expectedUidValidity?: string };
@@ -803,6 +853,7 @@ export function mapProtocolError(
           400,
           `${config.displayName} message UID does not exist in the selected folder.`,
         );
+      case "invalid_input":
       case "uid_validity_mismatch":
         return new ProviderRequestError(400, error.message);
       case "blocked_host":

@@ -4,6 +4,7 @@ import type { mailActionNames } from "./config.ts";
 
 import { s } from "../../core/json-schema.ts";
 import { defineProviderAction } from "../../core/provider-definition.ts";
+import { maxImapUid, maxMailBatchSize } from "./config.ts";
 
 export type MailActionName = (typeof mailActionNames)[number];
 
@@ -394,6 +395,93 @@ export function createMailActions<const TService extends string>(
     outputSchema: sendEmailOutputSchema,
   });
 
+  const exactUid = s.positiveInteger("A UID in this mailbox, not a sequence number.", { maximum: maxImapUid });
+  const expectedUidValidity = s.string(
+    "Require this folder's UIDVALIDITY from get_folder_status before accessing any UIDs.",
+    { pattern: "^[1-9][0-9]{0,9}$" },
+  );
+  const uidValidity = nullableStringSchema("UIDVALIDITY of the selected folder, when reported.");
+  const uids = s.array("Distinct UIDs in one folder. Results preserve this order.", exactUid, {
+    minItems: 1,
+    maxItems: maxMailBatchSize,
+    uniqueItems: true,
+  });
+  const batchFields = { folder: folderSchema, uids, expectedUidValidity };
+  const batchResultFields = {
+    uid: exactUid,
+    status: s.stringEnum("Per-UID outcome. Inspect unknown results before retrying.", ["success", "failed", "unknown"]),
+    reason: nullableStringSchema("A machine-readable reason for a failed or uncertain result."),
+  };
+  const batchResponse = (item: JsonSchema) =>
+    s.requiredObject("Results for the selected mailbox.", {
+      folder: nonEmptyStringSchema("The source folder."),
+      uidValidity,
+      results: s.array("One outcome per requested UID.", item),
+    });
+  const batchGetAction = defineProviderAction(service, {
+    name: "batch_get_emails",
+    operationType: "read",
+    description: mailText(
+      "Fetch Mail Service summaries by UID, optionally with bounded bodies and attachment metadata. Does not mark mail as read.",
+    ),
+    requiredScopes: [],
+    inputSchema: s.object(
+      "Messages to read.",
+      {
+        ...batchFields,
+        includeBody: s.boolean({
+          description: "Share a 5 MiB body fetch budget equally between all requested UIDs.",
+          default: false,
+        }),
+      },
+      { required: ["uids"] },
+    ),
+    outputSchema: batchResponse(
+      s.object(
+        "A summary and optionally the requested body.",
+        {
+          ...batchResultFields,
+          summary: messageSummarySchema,
+          body: s.requiredObject("Body parts without attachment contents.", {
+            cc: s.array("Carbon-copy recipients.", addressSchema),
+            text: nullableStringSchema("Plain text body."),
+            html: nullableStringSchema("HTML body."),
+            truncated: s.boolean("Whether the body was truncated or omitted by budget."),
+            attachments: s.array("Attachment metadata.", attachmentSchema),
+          }),
+        },
+        { optional: ["summary", "body"] },
+      ),
+    ),
+  });
+  const markBatch = (name: "batch_mark_emails_read" | "batch_mark_emails_unread", state: string) =>
+    defineProviderAction(service, {
+      name,
+      operationType: "write",
+      description: mailText("Mark Mail Service messages in one folder as " + state + " and verify each UID."),
+      requiredScopes: [],
+      inputSchema: s.object("Messages to mark.", batchFields, { required: ["uids"] }),
+      outputSchema: batchResponse(s.requiredObject("Verified flag update.", batchResultFields)),
+    });
+  const flagged = s.boolean("Whether to set the IMAP Flagged flag.");
+  const setFlagAction = defineProviderAction(service, {
+    name: "set_email_flag",
+    operationType: "write",
+    description: mailText("Star or unstar one Mail Service email without changing other flags."),
+    requiredScopes: [],
+    inputSchema: s.object(
+      "Message to star or unstar.",
+      { folder: folderSchema, uid: exactUid, expectedUidValidity, flagged },
+      { required: ["uid", "flagged"] },
+    ),
+    outputSchema: s.requiredObject("Verified star state.", {
+      folder: nonEmptyStringSchema("The selected folder."),
+      uidValidity,
+      uid: exactUid,
+      flagged,
+    }),
+  });
+
   return [
     sendEmailAction,
     listFoldersAction,
@@ -407,5 +495,9 @@ export function createMailActions<const TService extends string>(
     folderStatusAction,
     replyEmailAction,
     forwardEmailAction,
+    batchGetAction,
+    markBatch("batch_mark_emails_read", "read"),
+    markBatch("batch_mark_emails_unread", "unread"),
+    setFlagAction,
   ];
 }

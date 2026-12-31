@@ -1,0 +1,42 @@
+import type { MailActionName } from "./actions.ts";
+import type { MailProtocolDependencies } from "./protocol.ts";
+
+import { vi } from "vitest";
+import { qqMailRuntimeConfig as config } from "../../providers/qq_mail/config.ts";
+import { createMailProtocol } from "./protocol.ts";
+import { executeMailAction } from "./runtime.ts";
+
+function defaultClient() {
+  return {
+    connect: vi.fn(async () => {}),
+    logout: vi.fn(async () => {}),
+    mailboxOpen: vi.fn(async () => ({ uidValidity: 42n, readOnly: false })),
+    capabilities: new Map<string, boolean>(),
+    enabled: new Set<string>(),
+    list: vi.fn(async (): Promise<unknown[]> => []),
+  };
+}
+
+export function mailFixture<T extends object>(
+  overrides: T,
+  createSmtpTransport?: MailProtocolDependencies["createSmtpTransport"],
+): {
+  client: T & {
+    connect(): Promise<void>;
+    logout(): Promise<void>;
+    mailboxOpen(path: string, options: { readOnly: boolean }): Promise<unknown>;
+  };
+  run(name: MailActionName, input: Record<string, unknown>, signal?: AbortSignal): Promise<unknown>;
+} {
+  const client = { ...defaultClient(), ...overrides };
+  const protocol = createMailProtocol(config, { createImapClient: () => client, createSmtpTransport });
+  const run = (name: MailActionName, input: Record<string, unknown>, signal?: AbortSignal) =>
+    executeMailAction(name, input, {
+      values: { email: "fixture@qq.com", authorizationCode: "1234567890123456" },
+      config,
+      protocol,
+      fetcher: fetch,
+      signal,
+    });
+  return { client, run };
+}

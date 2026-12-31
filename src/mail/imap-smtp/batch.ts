@@ -1,0 +1,65 @@
+import type { ImapFlow, MailboxObject } from "imapflow";
+
+import { MailProtocolError } from "./errors.ts";
+
+export interface MailBatch {
+  folder: string;
+  uids: number[];
+  expectedUidValidity?: string;
+  signal?: AbortSignal;
+}
+
+export interface UidResult {
+  uid: number;
+  status: "success" | "failed" | "unknown";
+  reason: string | null;
+}
+
+export interface BatchResult<T extends UidResult = UidResult> {
+  folder: string;
+  uidValidity: string | null;
+  results: T[];
+}
+
+export function requireWritable(mailbox: MailboxObject): void {
+  if (mailbox.readOnly) throw new MailProtocolError("invalid_input", "The selected folder is read-only.");
+}
+
+export function checkMailSignal(signal?: AbortSignal): void {
+  if (signal?.aborted) throw new MailProtocolError("timeout", "The mail operation was cancelled.");
+}
+
+// A successful UID STORE ignores UIDs that do not exist. Read back the
+// requested flag, without replacing other flags or trusting a tagged OK.
+export async function updateFlags(
+  client: ImapFlow,
+  batch: MailBatch,
+  flag: "\\Seen" | "\\Flagged",
+  enabled: boolean,
+): Promise<UidResult[]> {
+  const before = await fetchFlags(client, batch.uids);
+  const changed = batch.uids.filter((uid) => before.has(uid) && before.get(uid)?.has(flag) !== enabled);
+  checkMailSignal(batch.signal);
+  let after: Map<number, Set<string> | undefined> | undefined;
+  if (changed.length) {
+    try {
+      if (enabled) await client.messageFlagsAdd(changed, [flag], { uid: true });
+      else await client.messageFlagsRemove(changed, [flag], { uid: true });
+      after = await fetchFlags(client, changed);
+    } catch {
+      // The server may already have applied some or all of the STORE.
+    }
+  }
+  return batch.uids.map((uid) => {
+    if (!before.has(uid)) return { uid, status: "failed", reason: "not_found" };
+    const flags = changed.includes(uid) ? after?.get(uid) : before.get(uid);
+    if (!flags) return { uid, status: "unknown", reason: "unconfirmed" };
+    if (flags.has(flag) !== enabled) return { uid, status: "failed", reason: "flag_unchanged" };
+    return { uid, status: "success", reason: null };
+  });
+}
+
+export async function fetchFlags(client: ImapFlow, uids: number[]): Promise<Map<number, Set<string> | undefined>> {
+  const messages = await client.fetchAll(uids, { uid: true, flags: true }, { uid: true });
+  return new Map(messages.map((message) => [message.uid, message.flags]));
+}
