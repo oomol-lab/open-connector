@@ -86,18 +86,19 @@ export function createMailActions<const TService extends string>(
     size: nullableIntegerSchema("The message size in bytes when available."),
   });
 
+  const outgoingFields = {
+    to: emailAddressArraySchema("The primary recipient email addresses."),
+    cc: emailAddressArraySchema("The carbon-copy recipient email addresses."),
+    bcc: emailAddressArraySchema("The blind-carbon-copy recipient email addresses."),
+    replyTo: emailAddressSchema,
+    subject: s.string("The email subject."),
+    text: s.string("The plain text email body."),
+    html: s.string("The HTML email body."),
+    attachments: outgoingAttachmentsSchema,
+  };
   const sendEmailInputBaseSchema = s.object(
     mailText("The input payload for sending an email through Mail Service SMTP."),
-    {
-      to: emailAddressArraySchema("The primary recipient email addresses."),
-      cc: emailAddressArraySchema("The carbon-copy recipient email addresses."),
-      bcc: emailAddressArraySchema("The blind-carbon-copy recipient email addresses."),
-      replyTo: emailAddressSchema,
-      subject: s.string("The email subject."),
-      text: s.string("The plain text email body."),
-      html: s.string("The HTML email body."),
-      attachments: outgoingAttachmentsSchema,
-    },
+    outgoingFields,
     { optional: ["cc", "bcc", "replyTo", "text", "html", "attachments"] },
   );
 
@@ -569,6 +570,53 @@ export function createMailActions<const TService extends string>(
     }),
   });
 
+  const draftFolder = nonEmptyStringSchema(
+    "Drafts folder path from list_folders. Omit to discover the special-use folder.",
+  );
+  const draftFields = { folder: draftFolder, uid: exactUid, expectedUidValidity };
+  const saveDraftAction = defineProviderAction(service, {
+    name: "save_draft",
+    operationType: "write",
+    description: mailText(
+      "Append a new Mail Service draft without sending. A recipient and subject may be added later in a mail client. Complete encoded message limit: 5 MiB.",
+    ),
+    requiredScopes: [],
+    inputSchema: {
+      ...s.object("Draft content and optional recipients.", { ...outgoingFields, folder: draftFolder }),
+      anyOf: sendEmailInputSchema.anyOf,
+    },
+    outputSchema: s.requiredObject(
+      "Saved draft. A missing UID means saved but not uniquely located; do not append again.",
+      {
+        folder: folderPath,
+        uid: nullableIntegerSchema("Confirmed draft UID, if available."),
+        uidValidity,
+        messageId: nonEmptyStringSchema("Generated Message-ID for identifying the saved draft."),
+      },
+    ),
+  });
+  const getDraftAction = defineProviderAction(service, {
+    name: "get_draft",
+    operationType: "read",
+    description: mailText(
+      "Read a non-deleted Mail Service draft by UID, including blind recipients and attachment metadata.",
+    ),
+    requiredScopes: [],
+    inputSchema: s.object("Draft to read.", draftFields, { required: ["uid"] }),
+    outputSchema: s.requiredObject("Draft contents and recipients.", {
+      folder: folderPath,
+      uidValidity,
+      summary: messageSummarySchema,
+      cc: s.array("Carbon-copy recipients.", addressSchema),
+      bcc: s.array("Blind-carbon-copy recipients.", addressSchema),
+      replyTo: s.array("Reply-To addresses.", addressSchema),
+      text: nullableStringSchema("Plain text body."),
+      html: nullableStringSchema("HTML body."),
+      truncated: s.boolean("Whether body content was limited by the fetch budget."),
+      attachments: s.array("Attachment metadata.", attachmentSchema),
+    }),
+  });
+
   return [
     sendEmailAction,
     listFoldersAction,
@@ -586,6 +634,8 @@ export function createMailActions<const TService extends string>(
     markBatch("batch_mark_emails_read", "read"),
     markBatch("batch_mark_emails_unread", "unread"),
     setFlagAction,
+    saveDraftAction,
+    getDraftAction,
     createFolderAction,
     renameFolderAction,
     deleteFolderAction,

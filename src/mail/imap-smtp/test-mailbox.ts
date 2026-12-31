@@ -20,6 +20,7 @@ function defaultClient() {
 export function mailFixture<T extends object>(
   overrides: T,
   createSmtpTransport?: MailProtocolDependencies["createSmtpTransport"],
+  fetcher: typeof fetch = vi.fn().mockRejectedValue(new Error("Unexpected attachment request")),
 ): {
   client: T & {
     connect(): Promise<void>;
@@ -35,7 +36,7 @@ export function mailFixture<T extends object>(
       values: { email: "fixture@qq.com", authorizationCode: "1234567890123456" },
       config,
       protocol,
-      fetcher: fetch,
+      fetcher,
       signal,
     });
   return { client, run };

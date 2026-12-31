@@ -10,6 +10,7 @@ import type { ProviderRuntimeHandler } from "../../providers/provider-executors.
 import type { MailActionName } from "./actions.ts";
 import type { MailCredential, MailFetchedMessage, MailProtocol, MailSendInput } from "./protocol.ts";
 
+import { Buffer } from "node:buffer";
 import { randomUUID } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
@@ -27,6 +28,7 @@ import {
   maxImapUid,
   maxMailBatchSize,
   mailConnectionTimeoutMs,
+  mailDraftByteLimit,
   mailImapPort,
   mailMessageFetchByteLimit,
   mailSmtpPort,
@@ -240,6 +242,15 @@ function readExpectedUidValidity(value: unknown) {
   return value;
 }
 
+function readDraft(input: Record<string, unknown>, signal?: AbortSignal) {
+  return {
+    folder: input.folder === undefined ? undefined : readFolder(input.folder),
+    uid: requiredBoundedInteger(input.uid, "uid", 1, maxImapUid, providerInputError),
+    expectedUidValidity: readExpectedUidValidity(input.expectedUidValidity),
+    signal,
+  };
+}
+
 function readBatch(input: Record<string, unknown>, signal?: AbortSignal) {
   const values = requiredArray(input.uids, "uids", providerInputError);
   if (values.length < 1 || values.length > maxMailBatchSize || new Set(values).size !== values.length) {
@@ -262,6 +273,21 @@ export async function executeMailAction(
   const protocol = context.protocol;
   try {
     switch (actionName) {
+      case "save_draft": {
+        const folder = input.folder === undefined ? undefined : readFolder(input.folder);
+        const prepared = await readSendInput(
+          { to: [], subject: "", ...input } as ParsedSendInput,
+          context,
+          mailDraftByteLimit,
+        );
+        try {
+          return await protocol.saveDraft(credential, prepared.sendInput, folder, context.signal);
+        } finally {
+          await prepared.cleanup();
+        }
+      }
+      case "get_draft":
+        return await protocol.getDraft(credential, readDraft(input, context.signal));
       case "send_email": {
         const prepared = await readSendInput(input as unknown as ParsedSendInput, context);
         try {
@@ -558,8 +584,25 @@ interface PreparedSendInput {
   cleanup(): Promise<void>;
 }
 
-async function readSendInput(input: ParsedSendInput, context: MailActionContext): Promise<PreparedSendInput> {
-  const resolvedAttachments = input.attachments ? await resolveOutgoingAttachments(input.attachments, context) : null;
+async function readSendInput(
+  input: ParsedSendInput,
+  context: MailActionContext,
+  maxTotalBytes?: number,
+): Promise<PreparedSendInput> {
+  const budget =
+    maxTotalBytes === undefined
+      ? undefined
+      : {
+          remaining:
+            maxTotalBytes -
+            Buffer.byteLength(input.text ?? "") -
+            Buffer.byteLength(input.html ?? "") -
+            Buffer.byteLength(input.subject),
+        };
+  if (budget && budget.remaining < 0) throw providerInputError("The draft exceeds the 5 MiB message limit.");
+  const resolvedAttachments = input.attachments
+    ? await resolveOutgoingAttachments(input.attachments, context, budget)
+    : null;
 
   return {
     sendInput: {
@@ -576,7 +619,11 @@ async function readSendInput(input: ParsedSendInput, context: MailActionContext)
   };
 }
 
-async function resolveOutgoingAttachments(attachments: ParsedOutgoingAttachment[], context: MailActionContext) {
+async function resolveOutgoingAttachments(
+  attachments: ParsedOutgoingAttachment[],
+  context: MailActionContext,
+  budget?: { remaining: number },
+) {
   const resolved = [];
   const cleanups: Array<() => Promise<void>> = [];
 
@@ -595,7 +642,8 @@ async function resolveOutgoingAttachments(attachments: ParsedOutgoingAttachment[
       }
 
       const contentLength = response.headers.get("content-length");
-      if (contentLength !== null && Number(contentLength) > mailSendAttachmentByteLimit) {
+      if (contentLength !== null && Number(contentLength) > (budget?.remaining ?? mailSendAttachmentByteLimit)) {
+        await response.body?.cancel().catch(() => {});
         throw new ProviderRequestError(400, `${context.config.displayName} attachment is too large.`);
       }
 
@@ -610,7 +658,7 @@ async function resolveOutgoingAttachments(attachments: ParsedOutgoingAttachment[
         response.body,
         attachment.filename,
         `oomol-connect-${context.config.attachmentFallbackPrefix}-send-`,
-        mailSendAttachmentByteLimit,
+        budget ?? { remaining: mailSendAttachmentByteLimit },
         context.config.displayName,
       );
       cleanups.push(cleanup);
@@ -706,7 +754,7 @@ async function writeWebStreamToTempFile(
   stream: ReadableStream<Uint8Array>,
   name: string,
   prefix: string,
-  maxBytes: number,
+  budget: { remaining: number },
   displayName: string,
 ) {
   const directory = await mkdtemp(join(tmpdir(), prefix));
@@ -715,7 +763,7 @@ async function writeWebStreamToTempFile(
   try {
     await pipeline(
       Readable.fromWeb(stream as never),
-      createByteLimitTransform(maxBytes, displayName),
+      createByteLimitTransform(budget, displayName),
       createWriteStream(filePath),
     );
   } catch (error) {
@@ -731,12 +779,11 @@ async function writeWebStreamToTempFile(
   };
 }
 
-function createByteLimitTransform(maxBytes: number, displayName: string) {
-  let totalBytes = 0;
+function createByteLimitTransform(budget: { remaining: number }, displayName: string) {
   return new Transform({
     transform(chunk, _encoding, callback) {
-      totalBytes += chunk.length;
-      if (totalBytes > maxBytes) {
+      budget.remaining -= chunk.length;
+      if (budget.remaining < 0) {
         callback(new ProviderRequestError(400, `${displayName} attachment is too large.`));
         return;
       }

@@ -4,6 +4,9 @@ export const mailMessageFetchByteLimit: number = 5 * 1024 * 1024;
 export const mailAttachmentDownloadByteLimit: number = 25 * 1024 * 1024;
 export const mailConnectionTimeoutMs: number = 30_000;
 
+// Draft composition and SMTP submission both need a complete MIME message.
+export const mailDraftByteLimit: number = 5 * 1024 * 1024;
+
 export const maxMailBatchSize = 100;
 export const maxImapUid = 4_294_967_295;
 
@@ -30,4 +33,6 @@ export const mailActionNames = [
   "create_folder",
   "rename_folder",
   "delete_folder",
+  "save_draft",
+  "get_draft",
 ] as const;

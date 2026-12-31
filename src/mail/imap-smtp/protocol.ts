@@ -1,5 +1,6 @@
 import type { GuardedFetchDnsLookup } from "../../core/guarded-fetch.ts";
 import type { BatchResult, MailBatch, TransferResult, UidResult } from "./batch.ts";
+import type { DraftRef, SavedDraft } from "./drafts.ts";
 import type { FolderChange, FolderChangeResult } from "./folders.ts";
 import type {
   FetchMessageObject,
@@ -35,6 +36,7 @@ import {
   mailSmtpPort,
   mailMessageFetchByteLimit,
 } from "./config.ts";
+import { openDrafts, outgoingMessage, requireDraft, saveDraft } from "./drafts.ts";
 import { checkMailSignal, MailProtocolError } from "./errors.ts";
 import { changeFolder, checkUidValidity } from "./folders.ts";
 import { sanitizeTempFileName } from "./temp-files.ts";
@@ -189,6 +191,13 @@ interface BatchReadItem extends UidResult {
 }
 
 export interface MailProtocol {
+  saveDraft(credential: MailCredential, input: MailSendInput, path?: string, signal?: AbortSignal): Promise<SavedDraft>;
+  getDraft(
+    credential: MailCredential,
+    ref: DraftRef,
+  ): Promise<
+    { folder: string; uidValidity: string | null; bcc: MailAddress[] } & Omit<MailFetchedMessage, "references">
+  >;
   changeFolder(credential: MailCredential, change: FolderChange, signal?: AbortSignal): Promise<FolderChangeResult>;
   transfer(
     credential: MailCredential,
@@ -285,27 +294,7 @@ export function createMailProtocol(config: MailProtocolConfig, deps: MailProtoco
     async sendMail(credential, input) {
       const transport = await createSmtpTransport(config, deps, credential);
       try {
-        const result = await transport.sendMail({
-          from: credential.email,
-          to: input.to,
-          ...(input.cc ? { cc: input.cc } : {}),
-          ...(input.bcc ? { bcc: input.bcc } : {}),
-          ...(input.replyTo ? { replyTo: input.replyTo } : {}),
-          ...(input.inReplyTo ? { inReplyTo: input.inReplyTo } : {}),
-          ...(input.references ? { references: input.references } : {}),
-          subject: input.subject,
-          ...(input.text !== undefined ? { text: input.text } : {}),
-          ...(input.html !== undefined ? { html: input.html } : {}),
-          ...(input.attachments
-            ? {
-                attachments: input.attachments.map((attachment) => ({
-                  filename: attachment.filename,
-                  ...(attachment.contentType ? { contentType: attachment.contentType } : {}),
-                  path: attachment.filePath,
-                })),
-              }
-            : {}),
-        });
+        const result = await transport.sendMail(outgoingMessage(credential, input));
         return {
           messageId: typeof result.messageId === "string" ? result.messageId : null,
           accepted: normalizeStringArray(result.accepted),
@@ -317,6 +306,39 @@ export function createMailProtocol(config: MailProtocolConfig, deps: MailProtoco
       } finally {
         transport.close();
       }
+    },
+    async saveDraft(credential, input, path, signal) {
+      return await withImapClient(config, deps, credential, (client) =>
+        saveDraft(client, credential, input, path, signal),
+      );
+    },
+    async getDraft(credential, ref) {
+      return await withImapClient(config, deps, credential, async (client) => {
+        const { folder, uidValidity } = await openDrafts(client, ref, true);
+        const message = await client.fetchOne(
+          ref.uid,
+          { uid: true, flags: true, envelope: true, size: true, bodyStructure: true },
+          { uid: true },
+        );
+        requireDraft(message, ref.uid);
+        const { summary, cc, replyTo, text, html, truncated, attachments } = await readMessage(
+          client,
+          message,
+          mailMessageFetchByteLimit,
+        );
+        return {
+          folder,
+          uidValidity,
+          summary,
+          cc,
+          bcc: normalizeEnvelopeAddresses(message, "bcc"),
+          replyTo,
+          text,
+          html,
+          truncated,
+          attachments,
+        };
+      });
     },
     async listFolders(credential) {
       return await withImapClient(config, deps, credential, async (client) =>
@@ -913,7 +935,7 @@ function normalizeSummary(value: unknown): MailSummary {
   };
 }
 
-function normalizeEnvelopeAddresses(value: unknown, key: "from" | "to" | "cc" | "replyTo"): MailAddress[] {
+function normalizeEnvelopeAddresses(value: unknown, key: "from" | "to" | "cc" | "bcc" | "replyTo"): MailAddress[] {
   const envelope = toRecord(toRecord(value)?.envelope);
   return normalizeAddressList(envelope?.[key]);
 }
