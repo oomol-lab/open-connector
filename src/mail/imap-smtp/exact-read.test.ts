@@ -17,6 +17,26 @@ const config = {
   readCredential: () => credential,
 };
 
+it("lists a single attachment without a part number as section 1", async () => {
+  const bodyStructure = {
+    type: "application/pdf",
+    disposition: "attachment",
+    dispositionParameters: { filename: "report.pdf" },
+  };
+  const client = {
+    connect: async () => {},
+    logout: async () => {},
+    list: async () => [],
+    mailboxOpen: async () => ({}),
+    fetchOne: async () => ({ uid: 7, bodyStructure }),
+  };
+  const protocol = createMailProtocol(config, { createImapClient: () => client });
+  await expect(protocol.fetchMessage(credential, "INBOX", 7, { maxBytes: 1024 })).resolves.toMatchObject({
+    summary: { hasAttachments: true },
+    attachments: [{ attachmentId: "1", filename: "report.pdf" }],
+  });
+});
+
 describe("IMAP UIDVALIDITY checks", () => {
   it.each([
     { uidValidity: 42n, status: 400 },
