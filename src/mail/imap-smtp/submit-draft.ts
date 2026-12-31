@@ -74,6 +74,7 @@ async function prepareSubmission(source: Buffer, sender: string) {
     throw new MailProtocolError("invalid_input", "A valid sender and at least one draft recipient are required.");
   }
   node.setHeader("Content-Type", "text/plain");
+  const decoder = new TextDecoder("utf-8", { fatal: true });
   for (const key of [
     "content-type",
     "content-transfer-encoding",
@@ -84,8 +85,16 @@ async function prepareSubmission(source: Buffer, sender: string) {
     const lines = parsed.headerLines.filter((header) => header.key === key);
     const line = lines[0]?.line;
     if (!line) continue;
-    const value = line
-      .slice(line.indexOf(":") + 1)
+    // mailparser exposes headerLines as binary strings, not decoded UTF-8.
+    // Rebuilding a prepared header directly from one double-encodes filenames.
+    let decoded: string;
+    try {
+      decoded = decoder.decode(Buffer.from(line, "latin1"));
+    } catch {
+      throw new MailProtocolError("invalid_input", "The draft contains an invalid UTF-8 MIME header.");
+    }
+    const value = decoded
+      .slice(decoded.indexOf(":") + 1)
       .replaceAll(/\r?\n[ \t]+/g, " ")
       .trim();
     if (lines.length !== 1 || !value || /[\0\r\n]/.test(value)) {
@@ -159,10 +168,10 @@ export async function submitDraft(
   }
   try {
     if (readOnly || ref.signal?.aborted || !hasCapability(client, "UIDPLUS")) return response;
+    response.cleanup = "unknown";
     const current = await client.fetchOne(ref.uid, { uid: true, flags: true }, { uid: true });
     requireDraft(current, ref.uid);
     if (ref.signal?.aborted) return response;
-    response.cleanup = "unknown";
     if ((await client.messageDelete([ref.uid], { uid: true })) && !(await fetchFlags(client, [ref.uid])).has(ref.uid)) {
       response.cleanup = "removed";
     }

@@ -110,6 +110,30 @@ describe("draft submission", () => {
     expect(smtp.close).toHaveBeenCalledOnce();
   });
 
+  it("preserves UTF-8 MIME parameters and binary attachment data in an external draft", async () => {
+    const { client, run, smtp } = fixture();
+    const filename = "报告.pdf";
+    const raw = Buffer.from(
+      [
+        "To: reader@example.com",
+        'Content-Type: application/pdf; name="' + filename + '"',
+        'Content-Disposition: attachment; filename="' + filename + '"',
+        "Content-Transfer-Encoding: base64",
+        "",
+        "AAEC/w==",
+      ].join("\r\n"),
+    );
+    client.fetchOne.mockResolvedValueOnce({ ...draft, source: raw, size: raw.length });
+    smtp.sendMail.mockResolvedValueOnce({ accepted: [recipient], rejected: [] });
+    await expect(run("send_draft", ref)).resolves.toMatchObject({ delivery: "sent" });
+    const submitted: Buffer = smtp.sendMail.mock.calls[0]![0].raw;
+    expect(submitted.toString()).toContain('filename="' + filename + '"');
+    expect(submitted.toString()).toContain('application/pdf; name="' + filename + '"');
+    const parsed = await simpleParser(submitted);
+    expect(parsed.attachments[0]?.filename).toBe(filename);
+    expect(parsed.attachments[0]?.content).toEqual(Buffer.from([0, 1, 2, 255]));
+  });
+
   it("only appends a Sent copy on request", async () => {
     const { client, smtp, run } = fixture();
     await expect(run("send_draft", { ...ref, saveToSent: true })).resolves.toMatchObject({
@@ -214,9 +238,10 @@ describe("draft submission", () => {
     ...[
       "Subject: Missing recipient",
       "To: invalid-address",
+      'To: reader@example.org\r\nContent-Disposition: attachment; filename="\xff.pdf"',
       "To: a@example.org\r\nContent-Type: text/plain\r\nContent-Type: text/html",
     ].map((headers) => {
-      const raw = Buffer.from(headers + "\r\n\r\nHello");
+      const raw = Buffer.from(headers + "\r\n\r\nHello", "latin1");
       return { ...draft, source: raw, size: raw.length };
     }),
   ])("refuses missing, unsafe or incomplete draft data before opening SMTP", async (message) => {
@@ -227,14 +252,15 @@ describe("draft submission", () => {
     expect(client.messageDelete).not.toHaveBeenCalled();
   });
 
-  it("checks the draft flag again after SMTP before cleaning up", async () => {
-    const { client, run } = fixture();
-    client.fetchOne
-      .mockResolvedValueOnce({ ...draft, source, size: source.length })
-      .mockResolvedValueOnce({ uid: 7, flags: new Set() });
-    await expect(run("send_draft", ref)).resolves.toMatchObject({ delivery: "sent", cleanup: "retained" });
-    expect(client.messageDelete).not.toHaveBeenCalled();
-  });
+  it.each([false, { uid: 7, flags: new Set() }, { uid: 7, flags: new Set(["\\Deleted", "\\Draft"]) }])(
+    "does not claim the original draft was retained if it vanished or changed after SMTP",
+    async (current) => {
+      const { client, run } = fixture();
+      client.fetchOne.mockResolvedValueOnce({ ...draft, source, size: source.length }).mockResolvedValueOnce(current);
+      await expect(run("send_draft", ref)).resolves.toMatchObject({ delivery: "sent", cleanup: "unknown" });
+      expect(client.messageDelete).not.toHaveBeenCalled();
+    },
+  );
 
   it.each(["send_draft", "delete_draft"] as const)("checks UIDVALIDITY before %s", async (action) => {
     const { client, createSmtp, run } = fixture();

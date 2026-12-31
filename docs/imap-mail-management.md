@@ -50,7 +50,9 @@ Each batch returns `results` in input order. A successful request can contain
 a mix of outcomes:
 
 - `success`: the requested state or destination UID was confirmed.
-- `failed`: inspect `reason`, for example `not_found` for a missing source UID.
+- `failed`: inspect `reason`, for example `not_found` for a missing source UID
+  or `body_unavailable` if the message disappeared mid-read. Connection or
+  server failures during a read fail the request.
 - `unknown`: reconcile the affected UIDs before retrying. A successful copy
   may not have returned a UID mapping. If `targetUid` is known but removal
   was not confirmed, check both folders; repeating the move may create a duplicate.
@@ -120,5 +122,6 @@ visible headers. The result separates three independent outcomes:
   automatically. Set `saveToSent: true` or specify `sentFolder` to opt in.
 - `cleanup`: `removed`, `retained` or `unknown`. The original is retained on
   partial or uncertain submission, an unconfirmed requested Sent copy, or
-  when UID-scoped removal is unavailable. If SMTP succeeded, reconcile the
+  when UID-scoped removal is unavailable. A missing or changed draft during
+  the post-send check produces `unknown`. If SMTP succeeded, reconcile the
   draft independently; **do not resend because cleanup failed**.
