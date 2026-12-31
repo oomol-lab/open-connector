@@ -95,7 +95,7 @@ const searchHitSchema = s.object(
     url: s.string(),
     title: s.string(),
     author: s.string(),
-    points: safeInteger,
+    points: s.nullable(safeInteger),
     objectID: s.string(),
     story_id: safeInteger,
     created_at: s.string(),
@@ -314,6 +314,7 @@ function searchOutput(description: string, extra: Record<string, JsonSchema> = {
     },
     {
       required: ["hits", "nbHits", "page", "nbPages", "hitsPerPage"],
+      additionalProperties: true,
       description,
     },
   );
