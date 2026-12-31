@@ -1,12 +1,13 @@
 import type { ProviderActionDefinition } from "../../core/provider-definition.ts";
 import type { JsonSchema } from "../../core/types.ts";
-import type { mailActionNames } from "./config.ts";
+import type { ProviderActionName } from "../../providers/provider-executors.ts";
+import type { MailService } from "./config.ts";
 
 import { s } from "../../core/json-schema.ts";
 import { defineProviderAction } from "../../core/provider-definition.ts";
 import { maxImapUid, maxMailBatchSize } from "./config.ts";
 
-export type MailActionName = (typeof mailActionNames)[number];
+export type MailActionName = ProviderActionName<MailService>;
 
 export function createMailActions<const TService extends string>(
   service: TService,

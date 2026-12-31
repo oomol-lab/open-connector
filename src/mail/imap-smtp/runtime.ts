@@ -1,3 +1,4 @@
+import type { ProviderActionDefinition } from "../../core/provider-definition.ts";
 import type {
   CredentialValidationResult,
   CredentialValidators,
@@ -8,6 +9,7 @@ import type {
 } from "../../core/types.ts";
 import type { ProviderRuntimeHandler } from "../../providers/provider-executors.ts";
 import type { MailActionName } from "./actions.ts";
+import type { MailService } from "./config.ts";
 import type { MailCredential, MailFetchedMessage, MailProtocol, MailSendInput } from "./protocol.ts";
 
 import { Buffer } from "node:buffer";
@@ -21,10 +23,9 @@ import { pipeline } from "node:stream/promises";
 import { requiredArray, requiredBoundedInteger, requiredBoolean, requiredRawString } from "../../core/cast.ts";
 import { assertPublicHttpUrl } from "../../core/request.ts";
 import { requireCustomCredential } from "../../providers/provider-credentials.ts";
-import { defineProviderExecutors, mapProviderActionNames } from "../../providers/provider-executors.ts";
+import { defineProviderExecutors, mapProviderActionHandlers } from "../../providers/provider-executors.ts";
 import { ProviderRequestError, providerInputError, providerResponseError } from "../../providers/provider-runtime.ts";
 import {
-  mailActionNames,
   maxImapUid,
   maxMailBatchSize,
   mailConnectionTimeoutMs,
@@ -41,7 +42,7 @@ const defaultLimit = 20;
 const mailSendAttachmentByteLimit = 25 * 1024 * 1024;
 
 export interface MailRuntimeConfig {
-  service: "generic_imap" | "netease_mail" | "netease_enterprise_mail" | "qq_mail";
+  service: MailService;
   displayName: string;
   attachmentFallbackPrefix: string;
   connectAuthMessage: string;
@@ -69,7 +70,10 @@ export interface MailProviderRuntime {
   credentialValidators: CredentialValidators;
 }
 
-export function createMailProviderRuntime(config: MailRuntimeConfig): MailProviderRuntime {
+export function createMailProviderRuntime(
+  config: MailRuntimeConfig,
+  actions: readonly ProviderActionDefinition<MailActionName>[],
+): MailProviderRuntime {
   let protocolPromise: Promise<MailProtocol> | undefined;
   const loadProtocol = (): Promise<MailProtocol> => {
     protocolPromise ??= import("./protocol.ts").then(({ createMailProtocol }) =>
@@ -84,10 +88,10 @@ export function createMailProviderRuntime(config: MailRuntimeConfig): MailProvid
 
   const executors = defineProviderExecutors<MailActionContext>({
     service: config.service,
-    handlers: mapProviderActionNames(
+    handlers: mapProviderActionHandlers(
       config.service,
-      mailActionNames,
-      (name): ProviderRuntimeHandler<MailActionContext> =>
+      actions,
+      ({ name }): ProviderRuntimeHandler<MailActionContext> =>
         (input, context) =>
           executeMailAction(name, input, context),
     ),
