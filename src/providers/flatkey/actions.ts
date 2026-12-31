@@ -57,6 +57,48 @@ export const flatkeyActions: ActionDefinition[] = [
     ),
   }),
   defineProviderAction(service, {
+    name: "create_image",
+    operationType: "write",
+    description:
+      "Create a paid image from a prompt, or edit, combine, and follow reference images. Waits for the finished image, which can take a few minutes, and returns its download address. If the call ends without an answer, the order may still have been accepted, so do not repeat it blindly.",
+    inputSchema: s.object(
+      "Image to generate.",
+      {
+        model: s.nonWhitespaceString(
+          "Image model ID from list_models, for example gemini-nano-banana-3, gpt-image-2.6-flare, seedream-5-0, or grok-imagine-image-2.0.",
+        ),
+        prompt: s.nonWhitespaceString("What the image shows, or what to change in the reference images."),
+        reference_image_urls: s.array(
+          "Images to edit, combine, or follow in person, product, or style. Each model has its own limit.",
+          httpsFileUrlSchema,
+          { minItems: 1, maxItems: 14 },
+        ),
+        ratio: s.nonWhitespaceString("Aspect ratio, for example 1:1, 16:9, or 9:16. Only for Gemini and Grok models."),
+        resolution: s.nonWhitespaceString(
+          "Resolution that the model offers, for example 1K, 2K, or 4K. Only for Gemini and Grok models.",
+        ),
+        size: s.nonWhitespaceString(
+          "Width and height in pixels, for example 1536x1024 for GPT Image and 2560x1440 for Seedream models. Seedream models also take 2K or 4K. Not accepted by Gemini and Grok models.",
+        ),
+        quality: s.stringEnum(
+          "Quality of a GPT Image model, which also sets its price. Not accepted by other models.",
+          ["low", "medium", "high"],
+        ),
+      },
+      { required: ["model", "prompt"] },
+    ),
+    outputSchema: s.requiredObject("The finished image.", {
+      images: s.array(
+        "Generated images, normally one.",
+        s.requiredObject("Image.", {
+          url: s.url(
+            "Download address of the image. It is temporary and works without an API key, so save the image and treat the address as private.",
+          ),
+        }),
+      ),
+    }),
+  }),
+  defineProviderAction(service, {
     name: "create_video",
     operationType: "write",
     description:
