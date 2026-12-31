@@ -1,7 +1,7 @@
 import type { ImapFlow, ListResponse } from "imapflow";
 
 import { normalizePath } from "imapflow/lib/tools";
-import { MailProtocolError } from "./errors.ts";
+import { checkMailSignal, MailProtocolError } from "./errors.ts";
 
 const specialFlags = ["\\Inbox", "\\All", "\\Archive", "\\Drafts", "\\Flagged", "\\Junk", "\\Sent", "\\Trash"];
 
@@ -51,4 +51,87 @@ export async function resolveFolder(
     if (matches.length === 1 && matches[0] && roles(matches[0]).length === 1) return matches[0].path;
   }
   throw new MailProtocolError("invalid_input", "No unambiguous special folder. Supply its path from list_folders.");
+}
+
+export function checkUidValidity(mailbox: { uidValidity?: bigint }, expectedUidValidity?: string): string | null {
+  const actual = mailbox?.uidValidity?.toString() ?? null;
+  if (expectedUidValidity !== undefined) {
+    if (!actual) throw new MailProtocolError("provider", "The mailbox did not report UIDVALIDITY.");
+    if (actual !== expectedUidValidity) {
+      throw new MailProtocolError(
+        "uid_validity_mismatch",
+        "Mailbox UIDVALIDITY changed. Refresh the message list before retrying.",
+      );
+    }
+  }
+  return actual;
+}
+
+export type FolderChange =
+  | { operation: "create"; folder: string }
+  | { operation: "rename"; folder: string; newFolder: string }
+  | { operation: "delete"; folder: string; expectedUidValidity?: string };
+
+export type FolderChangeResult =
+  | { folder: string; created: boolean }
+  | { folder: string; newFolder: string }
+  | { folder: string; deleted: true };
+
+function newPath(client: ImapFlow, path: string) {
+  const normalized = normalizePath(client, path);
+  const delimiter = client.namespace?.delimiter;
+  if (
+    normalized === "INBOX" ||
+    (delimiter && (normalized.endsWith(delimiter) || normalized.includes(delimiter + delimiter)))
+  ) {
+    throw new MailProtocolError("invalid_input", "Provide a non-INBOX mailbox path without empty components.");
+  }
+  return normalized;
+}
+
+export async function changeFolder(
+  client: ImapFlow,
+  change: FolderChange,
+  signal?: AbortSignal,
+): Promise<FolderChangeResult> {
+  checkMailSignal(signal);
+  if (change.operation === "create") {
+    const created = await client.mailboxCreate(newPath(client, change.folder));
+    return { folder: created.path, created: created.created };
+  }
+  const folders = await client.list();
+  const folder = normalizePath(client, change.folder);
+  const entry = listedFolder(folders, folder);
+  if (roles(entry).length) throw new MailProtocolError("invalid_input", "INBOX and special-use folders are protected.");
+  if (
+    hasFlag(entry, "\\HasChildren") ||
+    folders.some(
+      (other) => other.parentPath === folder || (entry.delimiter && other.path.startsWith(folder + entry.delimiter)),
+    )
+  ) {
+    throw new MailProtocolError("invalid_input", "Only leaf folders may be renamed or deleted.");
+  }
+
+  if (change.operation === "rename") {
+    const destination = newPath(client, change.newFolder);
+    if (
+      folders.some((other) => other.path === destination) ||
+      (entry.delimiter && destination.startsWith(folder + entry.delimiter))
+    ) {
+      throw new MailProtocolError("invalid_input", "The new path must be unused and outside the source folder.");
+    }
+    checkMailSignal(signal);
+    const renamed = await client.mailboxRename(folder, destination);
+    return { folder: renamed.path, newFolder: renamed.newPath };
+  }
+  // DELETE has no atomic "if empty" variant. Query STATUS immediately
+  // before deletion and fail closed on an omitted count or failed STATUS.
+  const status = await client.status(folder, { messages: true, uidValidity: true });
+  if (!status || status.messages === undefined)
+    throw new MailProtocolError("provider", "Cannot confirm the folder is empty.");
+  checkUidValidity(status, change.expectedUidValidity);
+  if (status.messages !== 0) throw new MailProtocolError("invalid_input", "Only empty folders may be deleted.");
+  checkMailSignal(signal);
+  const deleted = await client.mailboxDelete(folder);
+  return { folder: deleted.path, deleted: true };
 }

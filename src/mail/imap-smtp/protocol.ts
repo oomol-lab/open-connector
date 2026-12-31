@@ -1,5 +1,6 @@
 import type { GuardedFetchDnsLookup } from "../../core/guarded-fetch.ts";
 import type { BatchResult, MailBatch, TransferResult, UidResult } from "./batch.ts";
+import type { FolderChange, FolderChangeResult } from "./folders.ts";
 import type {
   FetchMessageObject,
   ImapFlowOptions,
@@ -26,7 +27,7 @@ import { resolveGuardedEgressTarget } from "../../core/guarded-fetch.ts";
 import { createPinnedLookup } from "../../core/guarded-socket.ts";
 import { isIpAddress, isPrivateNetworkAccessAllowed } from "../../core/request.ts";
 import { isCloudflareWorkerRuntime } from "../../core/runtime-execution.ts";
-import { checkMailSignal, requireWritable, transferMessages, updateFlags } from "./batch.ts";
+import { requireWritable, transferMessages, updateFlags } from "./batch.ts";
 import {
   mailAttachmentDownloadByteLimit,
   mailConnectionTimeoutMs,
@@ -34,7 +35,8 @@ import {
   mailSmtpPort,
   mailMessageFetchByteLimit,
 } from "./config.ts";
-import { MailProtocolError } from "./errors.ts";
+import { checkMailSignal, MailProtocolError } from "./errors.ts";
+import { changeFolder, checkUidValidity } from "./folders.ts";
 import { sanitizeTempFileName } from "./temp-files.ts";
 
 export interface MailCredential {
@@ -187,6 +189,7 @@ interface BatchReadItem extends UidResult {
 }
 
 export interface MailProtocol {
+  changeFolder(credential: MailCredential, change: FolderChange, signal?: AbortSignal): Promise<FolderChangeResult>;
   transfer(
     credential: MailCredential,
     batch: MailBatch,
@@ -365,6 +368,9 @@ export function createMailProtocol(config: MailProtocolConfig, deps: MailProtoco
         return { folder, uidValidity, results };
       });
     },
+    async changeFolder(credential, change, signal) {
+      return await withImapClient(config, deps, credential, (client) => changeFolder(client, change, signal));
+    },
     async transfer(credential, batch, operation, target) {
       const readOnly = operation === "copy";
       return await withMailbox(config, deps, credential, batch.folder, readOnly, async (client, mailbox) => {
@@ -480,20 +486,6 @@ export function createMailProtocol(config: MailProtocolConfig, deps: MailProtoco
       });
     },
   };
-}
-
-function checkUidValidity(mailbox: MailboxObject, expectedUidValidity?: string) {
-  const actual = readBigIntString(mailbox?.uidValidity);
-  if (expectedUidValidity !== undefined) {
-    if (!actual) throw new MailProtocolError("provider", "The mailbox did not report UIDVALIDITY.");
-    if (actual !== expectedUidValidity) {
-      throw new MailProtocolError(
-        "uid_validity_mismatch",
-        "Mailbox UIDVALIDITY changed. Refresh the message list before retrying.",
-      );
-    }
-  }
-  return actual;
 }
 
 async function readMessage(

@@ -17,3 +17,7 @@ export class MailProtocolError extends Error {
     this.kind = kind;
   }
 }
+
+export function checkMailSignal(signal?: AbortSignal): void {
+  if (signal?.aborted) throw new MailProtocolError("timeout", "The mail operation was cancelled.");
+}

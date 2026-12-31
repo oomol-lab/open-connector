@@ -2,7 +2,7 @@ import type { ImapFlow, MailboxObject } from "imapflow";
 
 import { hasCapability, normalizePath } from "imapflow/lib/tools";
 import { maxImapUid } from "./config.ts";
-import { MailProtocolError } from "./errors.ts";
+import { checkMailSignal, MailProtocolError } from "./errors.ts";
 import { resolveFolder } from "./folders.ts";
 
 export interface MailBatch {
@@ -26,10 +26,6 @@ export interface BatchResult<T extends UidResult = UidResult> {
 
 export function requireWritable(mailbox: MailboxObject): void {
   if (mailbox.readOnly) throw new MailProtocolError("invalid_input", "The selected folder is read-only.");
-}
-
-export function checkMailSignal(signal?: AbortSignal): void {
-  if (signal?.aborted) throw new MailProtocolError("timeout", "The mail operation was cancelled.");
 }
 
 // A successful UID STORE ignores UIDs that do not exist. Read back the

@@ -532,6 +532,43 @@ export function createMailActions<const TService extends string>(
       outputSchema: transferOutput,
     });
 
+  const folderPath = nonEmptyStringSchema("The full IMAP path using this account's hierarchy delimiter.");
+  const newFolder = nonEmptyStringSchema("An unused full mailbox path outside the current folder.");
+  const createFolderAction = defineProviderAction(service, {
+    name: "create_folder",
+    operationType: "write",
+    description: mailText("Create a Mail Service folder. Returns created=false if it already exists."),
+    requiredScopes: [],
+    inputSchema: s.requiredObject("Folder to create.", { folder: folderPath }),
+    outputSchema: s.requiredObject("Creation outcome.", {
+      folder: folderPath,
+      created: s.boolean("Whether the mailbox was newly created."),
+    }),
+  });
+  const renameFolderAction = defineProviderAction(service, {
+    name: "rename_folder",
+    operationType: "destructive",
+    description: mailText(
+      "Rename one ordinary Mail Service folder without subfolders. INBOX and special-use folders are protected.",
+    ),
+    requiredScopes: [],
+    inputSchema: s.requiredObject("Folder to rename.", { folder: folderPath, newFolder }),
+    outputSchema: s.requiredObject("Original and updated folder paths.", { folder: folderPath, newFolder }),
+  });
+  const deleteFolderAction = defineProviderAction(service, {
+    name: "delete_folder",
+    operationType: "destructive",
+    description: mailText(
+      "Delete an empty ordinary Mail Service folder without subfolders. Avoid concurrent deliveries: the emptiness check and DELETE are separate commands.",
+    ),
+    requiredScopes: [],
+    inputSchema: s.object("Folder to delete.", { folder: folderPath, expectedUidValidity }, { required: ["folder"] }),
+    outputSchema: s.requiredObject("Deletion outcome.", {
+      folder: folderPath,
+      deleted: s.boolean("Whether the folder was deleted."),
+    }),
+  });
+
   return [
     sendEmailAction,
     listFoldersAction,
@@ -549,6 +586,9 @@ export function createMailActions<const TService extends string>(
     markBatch("batch_mark_emails_read", "read"),
     markBatch("batch_mark_emails_unread", "unread"),
     setFlagAction,
+    createFolderAction,
+    renameFolderAction,
+    deleteFolderAction,
     transferAction(
       "batch_move_emails",
       "Move Mail Service messages using MOVE or confirmed copies with UID-scoped removal.",

@@ -27,4 +27,7 @@ export const mailActionNames = [
   "batch_move_emails",
   "batch_copy_emails",
   "batch_trash_emails",
+  "create_folder",
+  "rename_folder",
+  "delete_folder",
 ] as const;

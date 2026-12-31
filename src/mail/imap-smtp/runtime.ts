@@ -270,6 +270,32 @@ export async function executeMailAction(
           await prepared.cleanup();
         }
       }
+      case "create_folder":
+        return await protocol.changeFolder(
+          credential,
+          { operation: "create", folder: readFolder(input.folder) },
+          context.signal,
+        );
+      case "rename_folder":
+        return await protocol.changeFolder(
+          credential,
+          {
+            operation: "rename",
+            folder: readFolder(input.folder),
+            newFolder: readFolder(input.newFolder, "newFolder"),
+          },
+          context.signal,
+        );
+      case "delete_folder":
+        return await protocol.changeFolder(
+          credential,
+          {
+            operation: "delete",
+            folder: readFolder(input.folder),
+            expectedUidValidity: readExpectedUidValidity(input.expectedUidValidity),
+          },
+          context.signal,
+        );
       case "list_folders":
         return {
           folders: await protocol.listFolders(credential),
