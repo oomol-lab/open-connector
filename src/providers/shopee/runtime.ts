@@ -512,6 +512,9 @@ async function uploadShopeeProductImage(input: Record<string, unknown>, context:
   const ratio = optionalString(input.ratio);
   if (scene) body.set("scene", scene);
   if (ratio) body.set("ratio", ratio);
+  if (scene !== "desc" && ratio !== "3:4") {
+    body.set("proc_mode", optionalString(input.procMode) ?? "padding");
+  }
   const inventory = readShopeeTokenInventory(context.providerSecret);
   const entityId = resolveEntityId("shop", optionalInteger(input.shopId), inventory.shops);
   const payload = await requestShopee({

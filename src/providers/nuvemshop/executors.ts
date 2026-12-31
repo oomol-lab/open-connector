@@ -158,7 +158,7 @@ function execute(route: Route, input: Record<string, unknown>, context: OAuthPro
     });
     if (!response.ok) {
       const { status } = response;
-      if (status === 404 && route.name === "list_abandoned_checkouts") {
+      if (status === 404 && (route.name === "list_orders" || route.name === "list_abandoned_checkouts")) {
         await response.body?.cancel().catch(() => undefined);
         return { data: [] };
       }

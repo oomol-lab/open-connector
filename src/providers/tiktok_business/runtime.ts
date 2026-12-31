@@ -33,8 +33,6 @@ type TikTokBusinessQueryValue =
   | Record<string, unknown>
   | undefined;
 
-type TikTokBusinessApiVersion = "v1.3" | "v2.0";
-
 export const tiktokBusinessActionHandlers: ProviderActionHandlers<"tiktok_business", TikTokBusinessActionHandler> = {
   list_advertisers(input, context) {
     return listAdvertisers(input, context);
@@ -270,45 +268,61 @@ async function listGmvMaxOccupiedCustomShopAds(input: Record<string, unknown>, c
   };
 }
 
-async function getGmvMaxCustomAnchorVideoList(input: Record<string, unknown>, context: TikTokBusinessActionContext) {
-  const envelope = await tiktokBusinessGet<Record<string, unknown>>(
-    "/gmv_max/creation/custom_anchor_video_list/get/",
-    context,
-    {
-      advertiser_id: stringValue(input.advertiserId),
-      campaign_custom_anchor_video_id: stringValue(input.campaignCustomAnchorVideoId),
-      custom_anchor_video_list: objectArrayValue(input.customAnchorVideoList),
+function queryCustomizedPosts(
+  path: string,
+  input: Record<string, unknown>,
+  context: TikTokBusinessActionContext,
+  filters: Record<string, unknown>,
+) {
+  return tiktokBusinessJsonEnvelopeRequest<Record<string, unknown>>({
+    url: buildTikTokBusinessUrl(path),
+    fetcher: context.fetcher,
+    signal: context.signal,
+    accessToken: context.accessToken,
+    body: {
+      advertiser_id: input.advertiserId,
+      store_id: input.storeId,
+      store_authorized_bc_id: input.storeAuthorizedBcId,
+      campaign_id: input.campaignId,
+      ...filters,
     },
-    "v2.0",
-  );
-  const data = recordOrEmpty(envelope.data);
+  });
+}
 
+async function getGmvMaxCustomAnchorVideoList(input: Record<string, unknown>, context: TikTokBusinessActionContext) {
+  const envelope = await queryCustomizedPosts("/gmv_max/creation/custom_anchor_video_list/get/", input, context, {
+    creative_source: "CUSTOMIZED",
+    spu_id_list: input.spuIdList,
+    sort_field: input.sortField,
+    sort_type: input.sortType,
+    keyword: input.keyword,
+    need_auth_code_video: input.needAuthCodeVideo,
+    identity_list: optionalObjectArrayValue(input.identityList)?.map((identity) => ({
+      identity_id: identity.identityId,
+      identity_type: identity.identityType,
+      identity_authorized_bc_id: identity.identityAuthorizedBcId,
+      identity_authorized_shop_id: identity.identityAuthorizedShopId,
+      store_id: identity.storeId,
+    })),
+    page: input.page,
+    page_size: input.pageSize,
+  });
+  const data = recordOrEmpty(envelope.data);
   return {
-    customAnchorVideos: looseArray(data.custom_anchor_video_list ?? data.anchor_video_list ?? data.list),
+    posts: looseArray(data.item_list),
+    pageInfo: recordOrEmpty(data.page_info),
     requestId: envelope.request_id ?? "",
     raw: data,
   };
 }
 
 async function getGmvMaxShopVideoAnchors(input: Record<string, unknown>, context: TikTokBusinessActionContext) {
-  const envelope = await tiktokBusinessGet<Record<string, unknown>>(
-    "/gmv_max/creation/shop_video/video_anchors/",
-    context,
-    {
-      advertiser_id: stringValue(input.advertiserId),
-      store_id: stringOrUndefined(input.storeId),
-      store_authorized_bc_id: stringOrUndefined(input.storeAuthorizedBcId),
-      video_ids: optionalStringArrayValue(input.videoIds),
-      page: numberOrUndefined(input.page),
-      page_size: numberOrUndefined(input.pageSize),
-    },
-    "v2.0",
-  );
+  const envelope = await queryCustomizedPosts("/gmv_max/creation/shop_video/video_anchors/", input, context, {
+    item_ids: input.itemIds,
+  });
   const data = recordOrEmpty(envelope.data);
-
   return {
-    videoAnchors: looseArray(data.video_anchor_list ?? data.video_anchors ?? data.list),
-    pageInfo: recordOrEmpty(data.page_info),
+    videos: looseArray(data.video_list),
     requestId: envelope.request_id ?? "",
     raw: data,
   };
@@ -402,10 +416,9 @@ async function tiktokBusinessGet<T>(
   path: string,
   context: TikTokBusinessActionContext,
   query: Record<string, TikTokBusinessQueryValue>,
-  apiVersion: TikTokBusinessApiVersion = "v1.3",
 ) {
   return tiktokBusinessJsonEnvelopeRequest<T>({
-    url: buildTikTokBusinessUrl(path, query, apiVersion),
+    url: buildTikTokBusinessUrl(path, query),
     fetcher: context.fetcher,
     signal: context.signal,
     accessToken: context.accessToken,
@@ -515,12 +528,8 @@ function readTikTokBusinessAdvertisers(data: { list?: unknown[]; advertiser_list
     .filter((item): item is NonNullable<typeof item> => item !== null);
 }
 
-function buildTikTokBusinessUrl(
-  path: string,
-  query: Record<string, TikTokBusinessQueryValue>,
-  apiVersion: TikTokBusinessApiVersion = "v1.3",
-) {
-  const url = new URL(`/open_api/${apiVersion}${path}`, tiktokBusinessApiBaseUrl);
+function buildTikTokBusinessUrl(path: string, query: Record<string, TikTokBusinessQueryValue> = {}) {
+  const url = new URL(`/open_api/v1.3${path}`, tiktokBusinessApiBaseUrl);
   for (const [key, value] of Object.entries(query)) {
     if (value === undefined) {
       continue;
@@ -664,10 +673,6 @@ function optionalObjectArrayValue(value: unknown) {
     .map(recordOrEmpty)
     .filter((item) => Object.keys(item).length > 0);
   return values.length > 0 ? values : undefined;
-}
-
-function objectArrayValue(value: unknown) {
-  return looseArray(value).map(recordOrEmpty).filter(Boolean);
 }
 
 function stringArrayValue(value: unknown) {

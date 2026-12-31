@@ -137,11 +137,12 @@ const campaignListInputSchema = s.object(
   },
 );
 
-const identityInputSchema = s.object("TikTok GMV Max identity lookup request.", {
+const shopFields = {
   advertiserId: advertiserIdField,
   storeId: storeIdField,
   storeAuthorizedBcId: storeAuthorizedBcIdField,
-});
+};
+const identityInputSchema = s.object("TikTok GMV Max identity lookup request.", shopFields);
 
 const gmvMaxVideoInputSchema = s.object(
   "TikTok GMV Max video lookup request.",
@@ -191,31 +192,83 @@ const occupiedCustomShopAdsInputSchema = s.object("TikTok GMV Max occupied custo
   occupiedAssetType: s.string("TikTok occupied asset type, such as SPU.", { minLength: 1 }),
 });
 
-const customAnchorVideoListInputSchema = s.object("TikTok GMV Max custom anchor video list request.", {
-  advertiserId: advertiserIdField,
-  campaignCustomAnchorVideoId: idField("The TikTok GMV Max custom anchor video list ID."),
-  customAnchorVideoList: s.array("Custom anchor video filters forwarded to TikTok.", rawObjectSchema, {
-    minItems: 1,
-    maxItems: 100,
-  }),
-});
+const postIdentitySchema = s.object(
+  "An identity available for Product GMV Max.",
+  {
+    identityId: idField("TikTok identity ID."),
+    identityType: s.stringEnum("TikTok identity type.", ["TT_USER", "BC_AUTH_TT", "TTS_TT"]),
+    identityAuthorizedBcId: idField("Business Center ID required for BC_AUTH_TT."),
+    identityAuthorizedShopId: idField("Include the shop authorization ID when returned for BC_AUTH_TT."),
+    storeId: idField("Shop ID associated with a TTS_TT identity."),
+  },
+  {
+    optional: ["identityAuthorizedBcId", "identityAuthorizedShopId", "storeId"],
+    oneOf: [
+      { properties: { identityType: { const: "TT_USER" } } },
+      {
+        properties: { identityType: { const: "BC_AUTH_TT" } },
+        required: ["identityAuthorizedBcId"],
+      },
+      { properties: { identityType: { const: "TTS_TT" } }, required: ["storeId"] },
+    ],
+  },
+);
+
+const customAnchorVideoListInputSchema = s.object(
+  "List customized TikTok posts for a shop.",
+  {
+    ...shopFields,
+    spuIdList: s.array("Filter by product SPU IDs.", idField("Product SPU ID."), { minItems: 1 }),
+    sortField: s.stringEnum("Sort by this metric. Defaults to GMV.", [
+      "GMV",
+      "POST_TIME",
+      "VIDEO_VIEWS",
+      "VIDEO_LIKES",
+      "CLICK_THROUGH_RATE",
+      "PRODUCT_CLICKS",
+    ]),
+    sortType: s.stringEnum("Sort direction.", ["ASC", "DESC"]),
+    keyword: s.nonEmptyString("Search captions or match a numeric post ID of at least 19 digits."),
+    needAuthCodeVideo: s.boolean("Include AUTH_CODE posts. Without identities, set this to true to receive results."),
+    identityList: s.array("Filter by identities eligible for Product GMV Max.", postIdentitySchema, {
+      minItems: 1,
+      maxItems: 20,
+    }),
+    campaignId: idField("Filter campaign-level posts. Omit for shop-level posts."),
+    page: pageField,
+    pageSize: s.integer("Posts per page. Defaults to 10.", { minimum: 1, maximum: 50 }),
+  },
+  {
+    anyOf: [
+      { required: ["identityList"] },
+      { required: ["needAuthCodeVideo"], properties: { needAuthCodeVideo: { const: true } } },
+    ],
+    optional: [
+      "spuIdList",
+      "sortField",
+      "sortType",
+      "keyword",
+      "needAuthCodeVideo",
+      "identityList",
+      "campaignId",
+      "page",
+      "pageSize",
+    ],
+  },
+);
 
 const shopVideoAnchorsInputSchema = s.object(
-  "TikTok GMV Max shop video anchor request.",
+  "Look up products linked to customized TikTok posts.",
   {
-    advertiserId: advertiserIdField,
-    storeId: storeIdField,
-    storeAuthorizedBcId: storeAuthorizedBcIdField,
-    videoIds: s.array("TikTok shop video IDs to inspect for GMV Max anchors.", idField("A TikTok shop video ID."), {
-      minItems: 1,
-      maxItems: 100,
-    }),
-    page: pageField,
-    pageSize: pageSizeField,
+    ...shopFields,
+    itemIds: s.array(
+      "Post item_id values from get_gmv_max_custom_anchor_video_list.",
+      idField("TikTok post ID, distinct from video_info.video_id."),
+      { minItems: 1, maxItems: 20 },
+    ),
+    campaignId: idField("Required for campaign-level customized posts."),
   },
-  {
-    optional: ["videoIds", "page", "pageSize"],
-  },
+  { optional: ["campaignId"] },
 );
 
 const campaignInfoInputSchema = s.object("TikTok GMV Max campaign info request.", {
@@ -522,15 +575,15 @@ const occupiedCustomShopAdsOutputSchema = s.object("TikTok GMV Max occupied cust
   raw: rawDataSchema,
 });
 
-const customAnchorVideoListOutputSchema = s.object("TikTok GMV Max custom anchor video list response.", {
-  customAnchorVideos: s.array("Custom anchor videos returned by TikTok.", rawObjectSchema),
+const customAnchorVideoListOutputSchema = s.requiredObject("Customized TikTok posts and pagination.", {
+  posts: s.array("Customized posts with item_id for product linkage lookup.", rawObjectSchema),
+  pageInfo: rawObjectSchema,
   requestId: requestIdField,
   raw: rawDataSchema,
 });
 
-const shopVideoAnchorsOutputSchema = s.object("TikTok GMV Max shop video anchor response.", {
-  videoAnchors: s.array("Shop video anchors returned by TikTok.", rawObjectSchema),
-  pageInfo: rawObjectSchema,
+const shopVideoAnchorsOutputSchema = s.requiredObject("Products linked to customized TikTok posts.", {
+  videos: s.array("Posts with item_id and linked products in product_list.", rawObjectSchema),
   requestId: requestIdField,
   raw: rawDataSchema,
 });
@@ -630,7 +683,7 @@ const actionDefinitions: TikTokBusinessActionSpec[] = [
   {
     name: "get_gmv_max_custom_anchor_video_list",
     operationType: "read",
-    description: "Get TikTok GMV Max custom anchor videos for campaign creation discovery.",
+    description: "List GMV Max customized posts by TikTok Shop and identity or authorization code.",
     requiredScopes: readScope,
     providerPermissions: businessReadPermissions,
     inputSchema: customAnchorVideoListInputSchema,
@@ -639,7 +692,7 @@ const actionDefinitions: TikTokBusinessActionSpec[] = [
   {
     name: "get_gmv_max_shop_video_anchors",
     operationType: "read",
-    description: "Get TikTok GMV Max shop video anchors for campaign creation discovery.",
+    description: "Get products linked to GMV Max customized posts by TikTok post ID.",
     requiredScopes: readScope,
     providerPermissions: businessReadPermissions,
     inputSchema: shopVideoAnchorsInputSchema,
