@@ -250,6 +250,7 @@ See [docs/docker-ghcr.md](docs/docker-ghcr.md) for tags, pulling, and running.
 - [Programmatic connection management](docs/programmatic-connections.md)
 - [Connect your clients: MCP, CLI, and SDK](docs/client-onboarding.md)
 - [Gmail OAuth and SDK tutorial](docs/gmail-oauth-sdk.md)
+- [IMAP mailbox management and drafts](docs/imap-mail-management.md)
 - [Outlook mail management](docs/outlook-mail-management.md)
 - [Instagram OAuth and Actions](docs/instagram-oauth.md)
 - [Outlook drafts, attachments and inbox rules](docs/outlook-composition.md)
