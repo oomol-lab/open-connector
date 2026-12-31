@@ -286,6 +286,21 @@ export async function executeMailAction(
           await prepared.cleanup();
         }
       }
+      case "send_draft": {
+        const sentFolder = input.sentFolder === undefined ? undefined : readFolder(input.sentFolder, "sentFolder");
+        const saveToSent =
+          input.saveToSent === undefined
+            ? sentFolder !== undefined
+            : requiredBoolean(input.saveToSent, "saveToSent", providerInputError);
+        if (!saveToSent && sentFolder) throw providerInputError("sentFolder requires saveToSent.");
+        return await protocol.sendDraft(credential, { ...readDraft(input, context.signal), saveToSent, sentFolder });
+      }
+      case "delete_draft":
+        return await protocol.deleteDraft(
+          credential,
+          readDraft(input, context.signal),
+          input.trashFolder === undefined ? undefined : readFolder(input.trashFolder, "trashFolder"),
+        );
       case "get_draft":
         return await protocol.getDraft(credential, readDraft(input, context.signal));
       case "send_email": {

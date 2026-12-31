@@ -24,7 +24,7 @@ export interface BatchResult<T extends UidResult = UidResult> {
   results: T[];
 }
 
-export function requireWritable(mailbox: MailboxObject): void {
+export function requireWritable(mailbox: Pick<MailboxObject, "readOnly">): void {
   if (mailbox.readOnly) throw new MailProtocolError("invalid_input", "The selected folder is read-only.");
 }
 

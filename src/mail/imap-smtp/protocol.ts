@@ -2,6 +2,7 @@ import type { GuardedFetchDnsLookup } from "../../core/guarded-fetch.ts";
 import type { BatchResult, MailBatch, TransferResult, UidResult } from "./batch.ts";
 import type { DraftRef, SavedDraft } from "./drafts.ts";
 import type { FolderChange, FolderChangeResult } from "./folders.ts";
+import type { DraftSubmission, SendDraftOptions } from "./submit-draft.ts";
 import type {
   FetchMessageObject,
   ImapFlowOptions,
@@ -39,6 +40,7 @@ import {
 import { openDrafts, outgoingMessage, requireDraft, saveDraft } from "./drafts.ts";
 import { checkMailSignal, MailProtocolError } from "./errors.ts";
 import { changeFolder, checkUidValidity } from "./folders.ts";
+import { submitDraft } from "./submit-draft.ts";
 import { sanitizeTempFileName } from "./temp-files.ts";
 
 export interface MailCredential {
@@ -191,6 +193,8 @@ interface BatchReadItem extends UidResult {
 }
 
 export interface MailProtocol {
+  sendDraft(credential: MailCredential, ref: SendDraftOptions): Promise<DraftSubmission>;
+  deleteDraft(credential: MailCredential, ref: DraftRef, trashFolder?: string): Promise<TransferResult>;
   saveDraft(credential: MailCredential, input: MailSendInput, path?: string, signal?: AbortSignal): Promise<SavedDraft>;
   getDraft(
     credential: MailCredential,
@@ -274,6 +278,15 @@ interface BodyPart {
   size: number | null;
 }
 
+function normalizeSmtpResult(result: Awaited<ReturnType<MailSmtpTransport["sendMail"]>>): MailSendResult {
+  return {
+    messageId: typeof result.messageId === "string" ? result.messageId : null,
+    accepted: normalizeStringArray(result.accepted),
+    rejected: normalizeStringArray(result.rejected),
+    response: typeof result.response === "string" ? result.response : "",
+  };
+}
+
 export function createMailProtocol(config: MailProtocolConfig, deps: MailProtocolDependencies = {}): MailProtocol {
   return {
     async validateImapCredential(credential) {
@@ -294,18 +307,56 @@ export function createMailProtocol(config: MailProtocolConfig, deps: MailProtoco
     async sendMail(credential, input) {
       const transport = await createSmtpTransport(config, deps, credential);
       try {
-        const result = await transport.sendMail(outgoingMessage(credential, input));
-        return {
-          messageId: typeof result.messageId === "string" ? result.messageId : null,
-          accepted: normalizeStringArray(result.accepted),
-          rejected: normalizeStringArray(result.rejected),
-          response: typeof result.response === "string" ? result.response : "",
-        };
+        return normalizeSmtpResult(await transport.sendMail(outgoingMessage(credential, input)));
       } catch (error) {
         throw mapLibraryError(error, config);
       } finally {
         transport.close();
       }
+    },
+    async deleteDraft(credential, ref, trashFolder) {
+      return await withImapClient(config, deps, credential, async (client) => {
+        const { folder, uidValidity, readOnly } = await openDrafts(client, ref, false);
+        requireWritable({ readOnly });
+        const message = await client.fetchOne(ref.uid, { uid: true, flags: true }, { uid: true });
+        requireDraft(message, ref.uid);
+        return await transferMessages(
+          client,
+          { folder, uids: [ref.uid], signal: ref.signal },
+          uidValidity,
+          "trash",
+          trashFolder,
+        );
+      });
+    },
+    async sendDraft(credential, ref) {
+      return await withImapClient(config, deps, credential, (client) =>
+        submitDraft(client, credential, ref, async (input) => {
+          const transport = await createSmtpTransport(config, deps, credential);
+          try {
+            checkMailSignal(ref.signal);
+            return normalizeSmtpResult(await transport.sendMail(input));
+          } catch (error) {
+            // A negative reply or failure before delivery is definitive. A
+            // disconnect after DATA, on the other hand, is not safe to retry.
+            const details = toRecord(error);
+            if (
+              error instanceof MailProtocolError ||
+              details?.code === "EAUTH" ||
+              details?.code === "EENVELOPE" ||
+              (typeof details?.responseCode === "number" && details.responseCode >= 400)
+            )
+              throw error;
+            return null;
+          } finally {
+            try {
+              transport.close();
+            } catch {
+              // Closing a completed SMTP session cannot undo the submission.
+            }
+          }
+        }),
+      );
     },
     async saveDraft(credential, input, path, signal) {
       return await withImapClient(config, deps, credential, (client) =>

@@ -35,4 +35,6 @@ export const mailActionNames = [
   "delete_folder",
   "save_draft",
   "get_draft",
+  "send_draft",
+  "delete_draft",
 ] as const;

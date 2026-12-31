@@ -107,14 +107,15 @@ export function createMailActions<const TService extends string>(
     anyOf: [{ required: ["text"] }, { required: ["html"] }],
   } satisfies JsonSchema;
 
+  const smtpFields = {
+    messageId: nullableStringSchema("The SMTP Message-ID returned by the mail client."),
+    accepted: s.array("Recipient addresses accepted by the SMTP server.", emailAddressSchema),
+    rejected: s.array("Recipient addresses rejected by the SMTP server.", emailAddressSchema),
+    response: s.string("The SMTP response text returned by the server."),
+  };
   const sendEmailOutputSchema = s.requiredObject(
     mailText("The response returned after sending a Mail Service email."),
-    {
-      messageId: nullableStringSchema("The SMTP Message-ID returned by the mail client."),
-      accepted: s.array("Recipient addresses accepted by the SMTP server.", emailAddressSchema),
-      rejected: s.array("Recipient addresses rejected by the SMTP server.", emailAddressSchema),
-      response: s.string("The SMTP response text returned by the server."),
-    },
+    smtpFields,
   );
 
   const folderSummarySchema = s.requiredObject(mailText("A Mail Service IMAP folder summary."), {
@@ -617,6 +618,59 @@ export function createMailActions<const TService extends string>(
     }),
   });
 
+  const sendDraftAction = defineProviderAction(service, {
+    name: "send_draft",
+    operationType: "write",
+    description: mailText(
+      "Submit a complete Mail Service draft once via SMTP. Check delivery before retrying; a retained draft does not mean sending failed.",
+    ),
+    requiredScopes: [],
+    inputSchema: s.object(
+      "Draft to send. Removes the draft only after full SMTP acceptance and when UIDPLUS is available.",
+      {
+        ...draftFields,
+        saveToSent: s.boolean(
+          "Append an IMAP Sent copy. Off by default to avoid duplicates on servers that save their own copy.",
+        ),
+        sentFolder: nonEmptyStringSchema("Explicit Sent path from list_folders. Providing it enables saveToSent."),
+      },
+      { required: ["uid"] },
+    ),
+    outputSchema: s.requiredObject("SMTP delivery and independent IMAP follow-up outcomes.", {
+      ...smtpFields,
+      folder: folderPath,
+      uid: exactUid,
+      uidValidity,
+      delivery: s.stringEnum("SMTP acceptance. Never automatically resend partial or unknown results.", [
+        "sent",
+        "partial",
+        "unknown",
+      ]),
+      cleanup: s.stringEnum("Whether removal of the original draft was confirmed.", ["removed", "retained", "unknown"]),
+      sentCopy: s.stringEnum("Status of the optional IMAP Sent copy.", [
+        "not_requested",
+        "saved",
+        "skipped",
+        "unknown",
+      ]),
+    }),
+  });
+  const deleteDraftAction = defineProviderAction(service, {
+    name: "delete_draft",
+    operationType: "destructive",
+    description: mailText("Move one verified Mail Service draft to Trash without permanently deleting it."),
+    requiredScopes: [],
+    inputSchema: s.object(
+      "Draft to move to Trash.",
+      {
+        ...draftFields,
+        trashFolder: nonEmptyStringSchema("Explicit Trash path from list_folders if automatic discovery is ambiguous."),
+      },
+      { required: ["uid"] },
+    ),
+    outputSchema: transferOutput,
+  });
+
   return [
     sendEmailAction,
     listFoldersAction,
@@ -636,6 +690,8 @@ export function createMailActions<const TService extends string>(
     setFlagAction,
     saveDraftAction,
     getDraftAction,
+    sendDraftAction,
+    deleteDraftAction,
     createFolderAction,
     renameFolderAction,
     deleteFolderAction,
