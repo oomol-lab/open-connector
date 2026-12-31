@@ -53,6 +53,20 @@ describe("IMAP batch access", () => {
     );
   });
 
+  it.each([
+    { code: "ETIMEDOUT", status: 504 },
+    { code: "ECONNRESET", status: 502 },
+    { code: "SERVER_ERROR", status: 502 },
+  ])("propagates a $code during body fetch instead of treating it as a missing UID", async ({ code, status }) => {
+    const { client, run } = mailFixture({
+      fetchAll: async () => [1, 2].map((uid) => ({ uid, bodyStructure: { type: "text/plain", size: 4 } })),
+      fetchOne: vi.fn().mockRejectedValue(Object.assign(new Error("FETCH failed"), { code })),
+    });
+    await expect(run("batch_get_emails", { uids: [1, 2], includeBody: true })).rejects.toMatchObject({ status });
+    expect(client.fetchOne).toHaveBeenCalledOnce();
+    expect(client.logout).toHaveBeenCalledOnce();
+  });
+
   it.each(
     [[], [1, 1], [0], [1.5], ["1:*"], [4294967296], Array.from({ length: 101 }, (_, index) => index + 1)].map(
       (uids) => ({ uids }),

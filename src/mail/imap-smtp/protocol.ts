@@ -468,7 +468,8 @@ export function createMailProtocol(config: MailProtocolConfig, deps: MailProtoco
                 summary,
                 body: { cc, text, html, attachments, truncated },
               });
-            } catch {
+            } catch (error) {
+              if (!(error instanceof MailProtocolError && error.kind === "uid_not_found")) throw error;
               results.push({ uid, status: "failed", reason: "body_unavailable", summary: normalizeSummary(message) });
             }
           }
