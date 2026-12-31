@@ -30,6 +30,24 @@ function roles(entry: ListResponse) {
   );
 }
 
+function declaresRole(entry: ListResponse, role: string) {
+  return (
+    hasMailFlag(entry.flags, role) ||
+    (entry.specialUseSource === "extension" && entry.specialUse?.toLowerCase() === role.toLowerCase())
+  );
+}
+
+// Name inference is a fallback. A selectable server-designated folder
+// supersedes namesakes, but all server-declared folders stay protected.
+function protectedRoles(entry: ListResponse, folders: ListResponse[]) {
+  return roles(entry).filter(
+    (role) =>
+      role === "\\Inbox" ||
+      declaresRole(entry, role) ||
+      !folders.some((other) => selectable(other) && declaresRole(other, role)),
+  );
+}
+
 function listedFolder(folders: ListResponse[], path: string) {
   const entry = folders.find((folder) => folder.path === path);
   if (!entry || !selectable(entry)) throw new MailProtocolError("folder_not_found", "The mailbox is not selectable.");
@@ -44,7 +62,7 @@ export async function resolveFolder(
   const folders = await client.list();
   if (path !== undefined) {
     const entry = listedFolder(folders, normalizePath(client, path));
-    if (role && roles(entry).some((other) => other !== role)) {
+    if (role && protectedRoles(entry, folders).some((other) => other !== role)) {
       throw new MailProtocolError("invalid_input", "The selected folder has a conflicting special use.");
     }
     return entry.path;
@@ -54,9 +72,7 @@ export async function resolveFolder(
   // guess a literal path or silently substitute INBOX.
   if (role) {
     const candidates = folders.filter((entry) => selectable(entry) && roles(entry).includes(role));
-    const declared = candidates.filter(
-      (entry) => hasMailFlag(entry.flags, role) || entry.specialUseSource === "extension",
-    );
+    const declared = candidates.filter((entry) => declaresRole(entry, role));
     const matches = declared.length ? declared : candidates;
     if (matches.length === 1 && matches[0] && roles(matches[0]).length === 1) return matches[0].path;
   }
@@ -112,7 +128,8 @@ export async function changeFolder(
   const folders = await client.list();
   const folder = normalizePath(client, change.folder);
   const entry = listedFolder(folders, folder);
-  if (roles(entry).length) throw new MailProtocolError("invalid_input", "INBOX and special-use folders are protected.");
+  if (protectedRoles(entry, folders).length)
+    throw new MailProtocolError("invalid_input", "INBOX and special-use folders are protected.");
   if (
     hasMailFlag(entry.flags, "\\HasChildren") ||
     folders.some(

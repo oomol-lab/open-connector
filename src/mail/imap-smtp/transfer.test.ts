@@ -137,6 +137,17 @@ describe("IMAP transfers", () => {
     expect(client.messageMove).toHaveBeenCalledExactlyOnceWith([3], "Bin", { uid: true });
   });
 
+  it("allows an explicit ordinary destination whose inferred role is declared elsewhere", async () => {
+    const ordinary = { path: "Sent", flags: new Set(), specialUse: "\\Sent", specialUseSource: "name" };
+    const declared = { path: "Sent Items", flags: new Set(["\\Sent"]) };
+    const { client, run } = transferFixture(["MOVE"], [ordinary, declared]);
+    await expect(run("batch_trash_emails", { uids: [3], trashFolder: "Sent Items" })).rejects.toMatchObject({
+      status: 400,
+    });
+    await run("batch_trash_emails", { uids: [3], trashFolder: "Sent" });
+    expect(client.messageMove).toHaveBeenCalledExactlyOnceWith([3], "Sent", { uid: true });
+  });
+
   it("accounts for matching names hidden by the LIST tie-breaker", async () => {
     const { client, run } = transferFixture(
       ["MOVE"],

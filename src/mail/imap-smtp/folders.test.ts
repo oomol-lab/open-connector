@@ -34,9 +34,32 @@ describe("mail folder management", () => {
     expect(client.mailboxRename).toHaveBeenCalledExactlyOnceWith(folder, "Done");
   });
 
+  it.each([
+    { ...regular, path: "Deleted", flags: new Set(["\\TRASH"]) },
+    { ...regular, path: "Deleted", specialUse: "\\Trash", specialUseSource: "extension" },
+  ])("lets an ordinary namesake be managed when the server designates another Trash", async (declared) => {
+    const ordinary = { ...regular, path: "Trash", name: "Trash" };
+    const { client, run } = fixture([declared, ordinary]);
+    await expect(run("delete_folder", { folder: "Deleted" })).rejects.toMatchObject({ status: 400 });
+    await expect(run("rename_folder", { folder: "Trash", newFolder: "Done" })).resolves.toMatchObject({
+      newFolder: "Done",
+    });
+    expect(client.mailboxRename).toHaveBeenCalledExactlyOnceWith("Trash", "Done");
+    expect(client.mailboxDelete).not.toHaveBeenCalled();
+  });
+
   it.each(
     [
       [{ ...regular, path: "INBOX" }],
+      [{ ...regular, path: "Trash", name: "Trash" }],
+      [
+        { ...regular, path: "Bin" },
+        { ...regular, path: "Deleted", flags: new Set(["\\Trash", "\\Noselect"]) },
+      ],
+      [
+        { ...regular, flags: new Set(["\\Trash"]) },
+        { ...regular, path: "Other", flags: new Set(["\\Trash"]) },
+      ],
       [{ ...regular, specialUse: "\\Drafts" }],
       [{ ...regular, flags: new Set(["\\Sent"]) }],
       [{ ...regular, flags: new Set(["\\NonExistent"]) }],
