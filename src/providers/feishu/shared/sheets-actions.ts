@@ -8,6 +8,12 @@ const feishuSheetsProviderPermissions = {
   create: "sheets:spreadsheet:create",
 };
 const spreadsheetTokenField = s.nonEmptyString("The spreadsheet token from a Feishu Sheets URL.");
+const workbookReadFields = {
+  spreadsheetToken: spreadsheetTokenField,
+  spreadsheetId: s.nonEmptyString(
+    "The workbook ID from fetch_document document.embeddedSheets. Supply this or spreadsheetToken, never both.",
+  ),
+};
 const sheetIdField = s.nonEmptyString("The sub-sheet ID returned by get_workbook.");
 const sheetNameField = s.nonEmptyString("The sub-sheet display name.");
 const rangeField = s.nonEmptyString("An A1 range without a sheet prefix, for example `A1:D20`.");
@@ -117,15 +123,10 @@ export function createFeishuSheetsActions(service: string): readonly ActionDefin
       description: "Get workbook structure and metadata, including all sub-sheets.",
       requiredScopes: [feishuSheetsProviderPermissions.read],
       providerPermissions: [feishuSheetsProviderPermissions.read],
-      inputSchema: s.object(
-        "Identify the workbook to inspect.",
-        {
-          spreadsheetToken: spreadsheetTokenField,
-        },
-        {
-          optional: [],
-        },
-      ),
+      inputSchema: s.requireExactlyOneProperty(s.object("Identify the workbook to inspect.", workbookReadFields), [
+        "spreadsheetId",
+        "spreadsheetToken",
+      ]),
       outputSchema: s.object(
         "The workbook structure.",
         {
@@ -258,13 +259,22 @@ export function createFeishuSheetsActions(service: string): readonly ActionDefin
       description: "Read one or more A1 ranges with values, formulas, and optional styles.",
       requiredScopes: [feishuSheetsProviderPermissions.read],
       providerPermissions: [feishuSheetsProviderPermissions.read],
-      inputSchema: sheetInput("Identify the sub-sheet and ranges to read.", {
-        ranges: s.array("The A1 ranges to read.", rangeField, { minItems: 1 }),
-        includeStyles: s.boolean("Whether to include cell styles."),
-        renderFormulas: s.boolean("Whether values should be rendered as formulas."),
-        skipHidden: s.boolean("Whether hidden rows and columns should be skipped."),
-        maxCharacters: s.positiveInteger("The maximum response character count."),
-      }),
+      inputSchema: s.requireExactlyOneProperty(
+        s.object(
+          "Identify the sub-sheet and ranges to read.",
+          {
+            ...workbookReadFields,
+            ...sheetSelectorProperties,
+            ranges: s.array("The A1 ranges to read.", rangeField, { minItems: 1 }),
+            includeStyles: s.boolean("Whether to include cell styles."),
+            renderFormulas: s.boolean("Whether values should be rendered as formulas."),
+            skipHidden: s.boolean("Whether hidden rows and columns should be skipped."),
+            maxCharacters: s.positiveInteger("The maximum response character count."),
+          },
+          { required: ["ranges"], allOf: [s.oneOf([{ required: ["sheetId"] }, { required: ["sheetName"] }])] },
+        ),
+        ["spreadsheetId", "spreadsheetToken"],
+      ),
       outputSchema: rawResultSchema,
     }),
     defineProviderAction(service, {
