@@ -17,10 +17,12 @@ import { createJsonRequestError, definedBody, objectPayload, requestJson } from 
 import { defineApiKeyProviderExecutors } from "../provider-executors.ts";
 import {
   encodeNonDotPathSegment,
+  parseProviderJsonBodyText,
   ProviderRequestError,
   providerInputError,
   providerResponseError,
   readProviderErrorBody,
+  readProviderTextBody,
   requiredInputString,
   requiredResponseRecord,
   requiredResponseString,
@@ -161,6 +163,51 @@ function validateBestMatchSide(value: unknown, label: string): void {
   }
 }
 
+interface ReplayTick {
+  tick: number;
+  orders: unknown[];
+}
+
+// Armor and Silent Service record a header, one line per tick, then a result.
+// Air and Space use the same .jsonl route for a single object with an orders array.
+function replayWindow(text: string, startTick: number, limit: number) {
+  const ticks: ReplayTick[] = [];
+  let totalTicks = 0;
+  let rules: string | undefined;
+  let complete = false;
+  function record(value: unknown): void {
+    const orders = requiredArray(value, "replay orders", providerResponseError);
+    if (totalTicks >= startTick && ticks.length < limit) ticks.push({ tick: totalTicks, orders });
+    totalTicks++;
+  }
+  for (const [line] of text.matchAll(/[^\n\r]+/g)) {
+    if (!line.trim()) continue;
+    if (complete) throw providerResponseError("Unexpected data after the battle.training replay");
+    const row = requiredResponseRecord(
+      parseProviderJsonBodyText(line, { emptyBody: null, invalidJsonMessage: "Invalid battle.training replay JSON" }),
+      "replay row",
+    );
+    if (rules === undefined && row.type === "header") {
+      rules = requiredResponseString(row.rulesVersion, "replay rulesVersion");
+      continue;
+    }
+    if (rules === undefined && (row.format === "air-replay-1" || row.format === "space-replay-1")) {
+      rules = requiredResponseString(row.rules, "replay rules");
+      for (const orders of requiredArray(row.orders, "replay orders", providerResponseError)) record(orders);
+    } else if (rules !== undefined && row.type === "tick" && row.t === totalTicks) {
+      record(row.o);
+      continue;
+    } else if (rules === undefined || row.type !== "result") {
+      throw providerResponseError("Unexpected battle.training replay format or tick sequence");
+    }
+    if (row.ticks !== totalTicks) throw providerResponseError("Mismatched battle.training replay tick count");
+    complete = true;
+  }
+  if (!rules || !complete) throw providerResponseError("Incomplete battle.training replay");
+  const nextTick = startTick + ticks.length;
+  return { rules, totalTicks, ticks, nextTick: nextTick < totalTicks ? nextTick : null };
+}
+
 const handlers: ProviderActionHandlers<typeof service, ProviderRuntimeHandler<ApiKeyProviderContext>> = {
   get_account(_input, context) {
     return requestBattleTraining(context, { path: "/me" });
@@ -291,6 +338,30 @@ const handlers: ProviderActionHandlers<typeof service, ProviderRuntimeHandler<Ap
       throw providerResponseError("battle.training match detail is missing required id or status");
     }
     return result;
+  },
+  async get_replay_window(input, context) {
+    const id = requiredInputString(input.id, "id");
+    if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) throw providerInputError("Invalid match ID");
+    const game = input.game === undefined ? 1 : positiveInteger(input.game, "game", providerInputError);
+    const startTick =
+      input.startTick === undefined ? 0 : requiredNonNegativeInteger(input.startTick, "startTick", providerInputError);
+    const limit = optionalBoundedInteger(input.limit, "limit", 1, 64, providerInputError) ?? 16;
+    return runProviderRequest({ label: providerName, signal: context.signal }, async (signal) => {
+      // Replay files are public. Never send the connection's bearer token or follow a replay_url from a match.
+      const response = await context.fetcher(`${apiBaseUrl}/replays/${id}.jsonl?game=${game}`, {
+        method: "GET",
+        headers: { accept: "application/x-ndjson" },
+        redirect: "manual",
+        signal,
+      });
+      if (!response.ok) throw await readBattleTrainingError(response, "execute", signal);
+      if (response.status !== 200) {
+        await response.body?.cancel().catch(() => undefined);
+        throw providerResponseError("Expected a complete battle.training replay");
+      }
+      const text = await readProviderTextBody(response, "battle.training replay", 4 * 1024 * 1024, signal);
+      return { id, game, ...replayWindow(text, startTick, limit) };
+    });
   },
   async list_matches(input, context) {
     const bot = input.bot === undefined ? undefined : requiredInputString(input.bot, "bot");

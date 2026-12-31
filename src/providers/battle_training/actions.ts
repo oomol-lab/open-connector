@@ -383,6 +383,44 @@ export const battleTrainingActions: ActionDefinition[] = [
     ),
   }),
   defineProviderAction(service, {
+    name: "get_replay_window",
+    operationType: "read",
+    description:
+      "Inspect a small range of orders from one game of a battle.training match. Each call reads a public replay up to 4 MiB and returns at most 64 ticks. Use get_match for scores and outcomes.",
+    inputSchema: s.object(
+      "Game and tick range.",
+      {
+        id: matchIdSchema,
+        game: s.integer("One-based game number within the set, default 1.", { minimum: 1 }),
+        startTick: s.integer("First tick to include, zero-based. Defaults to 0.", { minimum: 0 }),
+        limit: s.integer("Maximum ticks to return, default 16.", { minimum: 1, maximum: 64 }),
+      },
+      { required: ["id"], additionalProperties: false },
+    ),
+    outputSchema: s.object(
+      "Orders in recorded side order. Each theater defines its own order structure.",
+      {
+        id: s.string("Match ID."),
+        game: s.integer("One-based game number."),
+        rules: s.string("Rules version recorded by the game."),
+        totalTicks: s.integer("Number of ticks in this game."),
+        nextTick: s.nullable(s.integer("Use as startTick to continue. Null at the end.")),
+        ticks: s.array(
+          "Consecutive recorded ticks.",
+          s.object(
+            "One tick.",
+            {
+              tick: s.integer("Zero-based tick number."),
+              orders: s.array("Orders by side.", s.unknown("Theater-specific orders for one side.")),
+            },
+            { required: ["tick", "orders"], additionalProperties: false },
+          ),
+        ),
+      },
+      { required: ["id", "game", "rules", "totalTicks", "nextTick", "ticks"], additionalProperties: false },
+    ),
+  }),
+  defineProviderAction(service, {
     name: "list_matches",
     operationType: "read",
     description: "List recent battle.training matches, optionally filtered to one bot, newest first.",
