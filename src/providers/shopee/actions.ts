@@ -68,9 +68,12 @@ const priceUpdateSchema = s.object(
   "A new price for an item or variation model.",
   {
     modelId: entityIdSchema("The Shopee model ID. Omit it for an item without variations."),
-    originalPrice: s.number("The new original price in the shop currency.", {
-      exclusiveMinimum: 0,
-    }),
+    originalPrice: s.number(
+      "The new original price in the seller pricing currency for this shop, which may differ from the buyer currency.",
+      {
+        exclusiveMinimum: 0,
+      },
+    ),
   },
   { optional: ["modelId"] },
 );
@@ -177,8 +180,21 @@ export const shopeeActions: ActionDefinition[] = [
         }),
         scene: s.stringEnum("How Shopee processes the image.", ["normal", "desc"]),
         ratio: s.stringEnum("The requested image ratio for eligible sellers.", ["1:1", "3:4"]),
+        procMode: s.stringEnum(
+          "Processing for standard 1:1 product images. Defaults to padding to preserve the full image. Shopee may fall back to padding when crop is requested.",
+          ["padding", "crop"],
+        ),
       },
-      { optional: ["shopId", "scene", "ratio"] },
+      {
+        optional: ["shopId", "scene", "ratio", "procMode"],
+        not: {
+          required: ["procMode"],
+          anyOf: [
+            { required: ["scene"], properties: { scene: { const: "desc" } } },
+            { required: ["ratio"], properties: { ratio: { const: "3:4" } } },
+          ],
+        },
+      },
     ),
     outputSchema: responseSchema,
   }),
@@ -424,7 +440,8 @@ export const shopeeActions: ActionDefinition[] = [
   defineProviderAction(service, {
     name: "get_orders",
     operationType: "read",
-    description: "Get detailed information for up to 50 Shopee orders from one shop.",
+    description:
+      "Get details for up to 50 orders from one Shopee shop. Buyer information may be masked even on success if the app lacks access to buyer data.",
     inputSchema: s.object(
       "Shopee order identifiers and optional response fields.",
       {

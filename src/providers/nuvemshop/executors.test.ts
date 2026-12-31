@@ -25,3 +25,15 @@ it.each([
   expect(result).toMatchObject({ ok: false, error: { code, details: { status } } });
   if (status === 422) expect(result.error?.message).toContain("name: is required");
 });
+
+it("returns an empty order list for 404 and keeps the error on a single order", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>().mockImplementation(async () => new Response(null, { status: 404 })),
+  );
+  expect(await executors["nuvemshop.list_orders"]!({}, context)).toMatchObject({ ok: true, output: { data: [] } });
+  expect(await executors["nuvemshop.get_order"]!({ order_id: 2 }, context)).toMatchObject({
+    ok: false,
+    error: { details: { status: 404 } },
+  });
+});
