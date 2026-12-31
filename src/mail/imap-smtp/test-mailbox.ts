@@ -21,6 +21,7 @@ export function mailFixture<T extends object>(
   overrides: T,
   createSmtpTransport?: MailProtocolDependencies["createSmtpTransport"],
   fetcher: typeof fetch = vi.fn().mockRejectedValue(new Error("Unexpected attachment request")),
+  email = "fixture@qq.com",
 ): {
   client: T & {
     connect(): Promise<void>;
@@ -33,7 +34,7 @@ export function mailFixture<T extends object>(
   const protocol = createMailProtocol(config, { createImapClient: () => client, createSmtpTransport });
   const run = (name: MailActionName, input: Record<string, unknown>, signal?: AbortSignal) =>
     executeMailAction(name, input, {
-      values: { email: "fixture@qq.com", authorizationCode: "1234567890123456" },
+      values: { email, authorizationCode: "1234567890123456" },
       config,
       protocol,
       fetcher,

@@ -94,9 +94,11 @@ If the result is missing or ambiguous, select an explicit `folder` for
 Drafts, `trashFolder` for Trash or `sentFolder` for Sent from `list_folders`.
 Do not point these at INBOX or a folder with a different special use.
 
-Use the saved UID, not the last sequence number. If `uid` is null, the
-server accepted the draft but its UID could not be confirmed. Locate it by
-`messageId` in the draft folder before continuing; do not append it again.
+Use the saved UID, not the last sequence number. A `status` of `saved` with
+`uid: null` means the server accepted the draft but its UID could not be
+confirmed. A `status` of `unknown` means the APPEND acknowledgement may
+have been lost. In either case, look for the generated `messageId` in the
+draft folder before continuing; do not blindly append the same draft again.
 Pass the same reference to `get_draft`, `send_draft` or `delete_draft`:
 
 ```json

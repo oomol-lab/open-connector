@@ -4,6 +4,7 @@ import type { MailComposerOptions } from "nodemailer/lib/mail-composer";
 
 import { Buffer } from "node:buffer";
 import MailComposer from "nodemailer/lib/mail-composer";
+import { recordOrEmpty } from "../../core/cast.ts";
 import { mailDraftByteLimit, maxImapUid } from "./config.ts";
 import { checkMailSignal, MailProtocolError } from "./errors.ts";
 import { checkUidValidity, hasMailFlag, resolveFolder } from "./folders.ts";
@@ -15,7 +16,14 @@ export interface DraftRef {
   signal?: AbortSignal;
 }
 
-export interface SavedDraft {
+interface OpenedDrafts {
+  folder: string;
+  uidValidity: string | null;
+  readOnly: boolean;
+}
+
+export interface DraftSaveResult {
+  status: "saved" | "unknown";
   folder: string;
   uid: number | null;
   uidValidity: string | null;
@@ -36,11 +44,7 @@ export function requireDraftFlags(flags: Set<string> | undefined): void {
   }
 }
 
-export async function openDrafts(
-  client: ImapFlow,
-  ref: DraftRef,
-  readOnly: boolean,
-): Promise<{ folder: string; uidValidity: string | null; readOnly: boolean }> {
+export async function openDrafts(client: ImapFlow, ref: DraftRef, readOnly: boolean): Promise<OpenedDrafts> {
   checkMailSignal(ref.signal);
   const folder = await resolveFolder(client, ref.folder, "\\Drafts");
   const mailbox = await client.mailboxOpen(folder, { readOnly });
@@ -99,14 +103,26 @@ export async function saveDraft(
   input: MailSendInput,
   path?: string,
   signal?: AbortSignal,
-): Promise<SavedDraft> {
+): Promise<DraftSaveResult> {
   const folder = await resolveFolder(client, path, "\\Drafts");
   const { messageId, source } = await buildDraft(credential, input);
   checkMailSignal(signal);
   // APPEND before SELECT: without APPENDUID a concurrently appended message
   // could otherwise be mistaken for ours by sequence number.
-  const appended = await client.append(folder, source, ["\\Draft", "\\Seen"]);
-  if (!appended) throw new MailProtocolError("provider", "Draft save was not confirmed. Check Drafts before retrying.");
+  const appended = await client.append(folder, source, ["\\Draft", "\\Seen"]).catch((error: unknown) => {
+    const { responseStatus, serverResponseCode } = recordOrEmpty(error);
+    if (
+      responseStatus === "NO" ||
+      responseStatus === "BAD" ||
+      serverResponseCode === "APPENDLIMIT" ||
+      error instanceof MailProtocolError
+    )
+      throw error;
+    // The connection can drop after the server stored the literal. Expose
+    // the original Message-ID so the caller can reconcile without replay.
+    return null;
+  });
+  if (!appended) return { status: "unknown", folder, uid: null, uidValidity: null, messageId };
   if (
     appended.uidValidity &&
     appended.uidValidity > 0n &&
@@ -115,7 +131,7 @@ export async function saveDraft(
     appended.uid > 0 &&
     appended.uid <= maxImapUid
   ) {
-    return { folder, uid: appended.uid, uidValidity: String(appended.uidValidity), messageId };
+    return { status: "saved", folder, uid: appended.uid, uidValidity: String(appended.uidValidity), messageId };
   }
   // The save succeeded. A failed follow-up lookup must not invite another APPEND.
   if (!signal?.aborted) {
@@ -127,11 +143,11 @@ export async function saveDraft(
         const match = await client.fetchOne(uid, { uid: true, envelope: true, flags: true }, { uid: true });
         requireDraft(match, uid);
         if (match.envelope?.messageId === messageId)
-          return { folder, uid, uidValidity: String(mailbox.uidValidity), messageId };
+          return { status: "saved", folder, uid, uidValidity: String(mailbox.uidValidity), messageId };
       }
     } catch {
       // Some servers do not index appended messages immediately.
     }
   }
-  return { folder, uid: null, uidValidity: null, messageId };
+  return { status: "saved", folder, uid: null, uidValidity: null, messageId };
 }

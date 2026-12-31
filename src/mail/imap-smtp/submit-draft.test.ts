@@ -41,7 +41,7 @@ const source = Buffer.from(
   ].join("\r\n"),
 );
 
-function fixture(caps = ["UIDPLUS"]) {
+function fixture(caps = ["UIDPLUS"], sender?: string) {
   const smtp = {
     verify: vi.fn(),
     close: vi.fn(),
@@ -60,11 +60,21 @@ function fixture(caps = ["UIDPLUS"]) {
       messageMove: vi.fn().mockResolvedValue({ uidValidity: 70n, uidMap: new Map([[7, 19]]) }),
     },
     createSmtp,
+    undefined,
+    sender,
   );
   return { smtp, createSmtp, client, run };
 }
 
 describe("draft submission", () => {
+  it.each([
+    ["Sender@EXAMPLE.COM", "Sender@example.com"],
+    ["Sender@bücher.example", "Sender@xn--bcher-kva.example"],
+  ])("normalizes only the domain in %s", async (sender, expected) => {
+    const { run, smtp } = fixture([], sender);
+    await expect(run("send_draft", ref)).resolves.toMatchObject({ delivery: "sent" });
+    expect(smtp.sendMail.mock.calls[0]![0].envelope.from).toBe(expected);
+  });
   it("preserves MIME bytes but replaces the sender, removes private headers and separates the SMTP envelope", async () => {
     const { client, smtp, run } = fixture();
     const result = await run("send_draft", ref);

@@ -7,6 +7,7 @@ import { hasCapability } from "imapflow/lib/tools";
 import { simpleParser } from "mailparser";
 import { Buffer } from "node:buffer";
 import MailComposer from "nodemailer/lib/mail-composer";
+import { normalizeDomain } from "nodemailer/lib/shared";
 import { fetchFlags } from "./batch.ts";
 import { mailDraftByteLimit } from "./config.ts";
 import { openDrafts, requireDraft } from "./drafts.ts";
@@ -42,6 +43,11 @@ function addresses(field: AddressObject | AddressObject[] | undefined) {
     });
 }
 
+function canonicalSender(email: string) {
+  const at = email.lastIndexOf("@");
+  return email.slice(0, at + 1) + normalizeDomain(email.slice(at + 1), false);
+}
+
 // Rebuild the outer headers from a small allowlist. Keep MIME bytes (including
 // multipart boundaries, attachments and inline images) intact, but never send
 // the stored From, Bcc, Resent-* or other arbitrary draft headers verbatim.
@@ -64,7 +70,7 @@ async function prepareSubmission(source: Buffer, sender: string) {
     disableUrlAccess: true,
   }).compile();
   const envelope = node.getEnvelope();
-  if (!envelope.to.length || envelope.from !== sender) {
+  if (!envelope.to.length || !envelope.from || canonicalSender(envelope.from) !== canonicalSender(sender)) {
     throw new MailProtocolError("invalid_input", "A valid sender and at least one draft recipient are required.");
   }
   node.setHeader("Content-Type", "text/plain");

@@ -586,15 +586,16 @@ export function createMailActions<const TService extends string>(
       ...s.object("Draft content and optional recipients.", { ...outgoingFields, folder: draftFolder }),
       anyOf: sendEmailInputSchema.anyOf,
     },
-    outputSchema: s.requiredObject(
-      "Saved draft. A missing UID means saved but not uniquely located; do not append again.",
-      {
-        folder: folderPath,
-        uid: nullableIntegerSchema("Confirmed draft UID, if available."),
-        uidValidity,
-        messageId: nonEmptyStringSchema("Generated Message-ID for identifying the saved draft."),
-      },
-    ),
+    outputSchema: s.requiredObject("Draft save outcome. Check the Message-ID before retrying an uncertain save.", {
+      folder: folderPath,
+      status: s.stringEnum("Whether APPEND was confirmed. Reconcile unknown saves using messageId.", [
+        "saved",
+        "unknown",
+      ]),
+      uid: nullableIntegerSchema("Confirmed draft UID, if available."),
+      uidValidity,
+      messageId: nonEmptyStringSchema("Generated Message-ID for identifying the saved draft."),
+    }),
   });
   const getDraftAction = defineProviderAction(service, {
     name: "get_draft",

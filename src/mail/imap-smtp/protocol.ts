@@ -1,6 +1,6 @@
 import type { GuardedFetchDnsLookup } from "../../core/guarded-fetch.ts";
 import type { BatchResult, MailBatch, TransferResult, UidResult } from "./batch.ts";
-import type { DraftRef, SavedDraft } from "./drafts.ts";
+import type { DraftRef, DraftSaveResult } from "./drafts.ts";
 import type { FolderChange, FolderChangeResult } from "./folders.ts";
 import type { DraftSubmission, SendDraftOptions } from "./submit-draft.ts";
 import type {
@@ -192,16 +192,22 @@ interface BatchReadItem extends UidResult {
   body?: Pick<MailFetchedMessage, "cc" | "text" | "html" | "attachments" | "truncated">;
 }
 
+interface DraftContent extends Omit<MailFetchedMessage, "references"> {
+  folder: string;
+  uidValidity: string | null;
+  bcc: MailAddress[];
+}
+
 export interface MailProtocol {
   sendDraft(credential: MailCredential, ref: SendDraftOptions): Promise<DraftSubmission>;
   deleteDraft(credential: MailCredential, ref: DraftRef, trashFolder?: string): Promise<TransferResult>;
-  saveDraft(credential: MailCredential, input: MailSendInput, path?: string, signal?: AbortSignal): Promise<SavedDraft>;
-  getDraft(
+  saveDraft(
     credential: MailCredential,
-    ref: DraftRef,
-  ): Promise<
-    { folder: string; uidValidity: string | null; bcc: MailAddress[] } & Omit<MailFetchedMessage, "references">
-  >;
+    input: MailSendInput,
+    path?: string,
+    signal?: AbortSignal,
+  ): Promise<DraftSaveResult>;
+  getDraft(credential: MailCredential, ref: DraftRef): Promise<DraftContent>;
   changeFolder(credential: MailCredential, change: FolderChange, signal?: AbortSignal): Promise<FolderChangeResult>;
   transfer(
     credential: MailCredential,

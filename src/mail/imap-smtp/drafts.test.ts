@@ -28,7 +28,7 @@ describe("IMAP draft storage", () => {
     expect(parsed.text?.trim()).toBe(content.text);
     expect(parsed.bcc).toMatchObject({ value: [{ address: content.bcc[0] }] });
     expect(parsed.attachments[0]?.content.toString()).toBe("fixture file");
-    expect(result).toEqual({ folder, uid: 7, uidValidity: "42", messageId: parsed.messageId });
+    expect(result).toEqual({ status: "saved", folder, uid: 7, uidValidity: "42", messageId: parsed.messageId });
   });
 
   it("identifies an unaddressed draft by its exact Message-ID, not UIDNEXT or sequence number", async () => {
@@ -44,7 +44,7 @@ describe("IMAP draft storage", () => {
       fetchOne: async () => ({ ...draft, envelope: { messageId } }),
     });
     const result = await run("save_draft", { text: "In progress" });
-    expect(result).toEqual({ folder, uid: 7, uidValidity: "42", messageId });
+    expect(result).toEqual({ status: "saved", folder, uid: 7, uidValidity: "42", messageId });
     expect(client.search).toHaveBeenCalledWith({ draft: true, header: { "Message-ID": messageId } }, { uid: true });
     expect(client.mailboxOpen).toHaveBeenCalledWith(folder, { readOnly: true });
   });
@@ -58,8 +58,31 @@ describe("IMAP draft storage", () => {
         search: async () => hits,
         fetchOne: async () => ({ ...draft, envelope: { messageId: "<unrelated@example.org>" } }),
       });
-      await expect(run("save_draft", content)).resolves.toMatchObject({ uid: null, uidValidity: null });
+      await expect(run("save_draft", content)).resolves.toMatchObject({
+        status: "saved",
+        uid: null,
+        uidValidity: null,
+      });
       expect(client.append).toHaveBeenCalledOnce();
+    },
+  );
+
+  it("returns the Message-ID for reconciliation if the APPEND response is lost", async () => {
+    const append = vi.fn().mockRejectedValueOnce(new Error("socket closed"));
+    const { run } = mailFixture({ list, append });
+    const result = await run("save_draft", content);
+    const stored = await simpleParser(append.mock.calls[0]![1]);
+    expect(result).toEqual({ folder, status: "unknown", uid: null, uidValidity: null, messageId: stored.messageId });
+    expect(append).toHaveBeenCalledOnce();
+  });
+
+  it.each([{ responseStatus: "NO" }, { responseStatus: "BAD" }, { serverResponseCode: "APPENDLIMIT" }])(
+    "surfaces a definitive APPEND rejection",
+    async (details) => {
+      const append = vi.fn().mockRejectedValueOnce(Object.assign(new Error("APPEND refused"), details));
+      const { run } = mailFixture({ list, append });
+      await expect(run("save_draft", content)).rejects.toMatchObject({ status: 502, message: "APPEND refused" });
+      expect(append).toHaveBeenCalledOnce();
     },
   );
 

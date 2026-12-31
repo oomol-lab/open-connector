@@ -1,5 +1,6 @@
 import type { ImapFlow, ListResponse } from "imapflow";
 
+import { specialUse } from "imapflow/lib/special-use";
 import { normalizePath } from "imapflow/lib/tools";
 import { checkMailSignal, MailProtocolError } from "./errors.ts";
 
@@ -18,10 +19,13 @@ function selectable(entry: ListResponse) {
 }
 
 function roles(entry: ListResponse) {
+  // ImapFlow assigns specialUse to one winner per role. Recheck each
+  // remaining name so a second localized candidate cannot be hidden by that tie-breaker.
+  const role = entry.specialUse ?? specialUse(true, { name: entry.name ?? entry.path, flags: entry.flags }).flag;
   return specialFlags.filter(
     (flag) =>
       hasMailFlag(entry.flags, flag) ||
-      entry.specialUse?.toLowerCase() === flag.toLowerCase() ||
+      role?.toLowerCase() === flag.toLowerCase() ||
       (flag === "\\Inbox" && entry.path.toUpperCase() === "INBOX"),
   );
 }

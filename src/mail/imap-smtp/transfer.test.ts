@@ -137,6 +137,20 @@ describe("IMAP transfers", () => {
     expect(client.messageMove).toHaveBeenCalledExactlyOnceWith([3], "Bin", { uid: true });
   });
 
+  it("accounts for matching names hidden by the LIST tie-breaker", async () => {
+    const { client, run } = transferFixture(
+      ["MOVE"],
+      [
+        { path: "Trash", name: "Trash", flags: new Set() },
+        { path: "Bin", name: "Bin", flags: new Set(), specialUse: "\\Trash", specialUseSource: "name" },
+      ],
+    );
+    await expect(run("batch_trash_emails", { uids: [3] })).rejects.toMatchObject({ status: 400 });
+    expect(client.messageMove).not.toHaveBeenCalled();
+    await run("batch_trash_emails", { uids: [3], trashFolder: "Trash" });
+    expect(client.messageMove).toHaveBeenCalledExactlyOnceWith([3], "Trash", { uid: true });
+  });
+
   it("rejects copying to the same canonical folder", async () => {
     const { client, run } = transferFixture(["MOVE"], [{ path: "INBOX", flags: new Set() }]);
     await expect(run("batch_copy_emails", { ...input, targetFolder: "inbox" })).rejects.toMatchObject({ status: 400 });
