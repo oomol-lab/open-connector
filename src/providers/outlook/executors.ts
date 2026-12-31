@@ -17,6 +17,7 @@ import {
   ProviderRequestError,
 } from "../provider-runtime.ts";
 import { microsoftGraphJson, microsoftGraphRequest } from "./microsoft-graph.ts";
+import { batchMessages, messageHeaders, messagePatch } from "./outlook-messages.ts";
 import { outlookMessageReceived } from "./trigger-on-message-received.ts";
 
 const outlookGraphBaseUrl = "https://graph.microsoft.com/v1.0";
@@ -38,7 +39,7 @@ interface OutlookRequestInput {
   signal?: AbortSignal;
   method?: string;
   query?: Record<string, string | undefined>;
-  absoluteUrlPolicy?: "mailFolders" | "messages";
+  absoluteUrlPolicy?: "mailFolders" | "messages" | ((pathname: string) => boolean);
   headers?: Record<string, string>;
   body?: unknown;
 }
@@ -52,6 +53,65 @@ const outlookActionHandlers: ProviderActionHandlers<"outlook", OutlookActionHand
   list_mail_folders(input, deps) {
     return listMailFolders(input, deps);
   },
+  get_mail_folder(input, deps) {
+    return outlookJsonRequest(mailFolderPath(input.mailFolderId), {
+      ...deps,
+      query: { $select: Array.isArray(input.select) ? input.select.join(",") : undefined },
+    });
+  },
+  list_child_folders(input, deps) {
+    return listMailFolders(
+      input,
+      deps,
+      encodeNonDotPathSegment(requiredInputString(input.mailFolderId, "mailFolderId")),
+    );
+  },
+  create_mail_folder(input, deps) {
+    const path =
+      input.parentFolderId === undefined ? "me/mailFolders" : mailFolderPath(input.parentFolderId) + "/childFolders";
+    return outlookJsonRequest(path, {
+      ...deps,
+      body: { displayName: requiredInputString(input.displayName, "displayName"), isHidden: input.isHidden },
+    });
+  },
+  update_mail_folder(input, deps) {
+    return outlookJsonRequest(mailFolderPath(input.mailFolderId), {
+      ...deps,
+      method: "PATCH",
+      body: { displayName: requiredInputString(input.displayName, "displayName") },
+    });
+  },
+  move_mail_folder(input, deps) {
+    return outlookJsonRequest(mailFolderPath(input.mailFolderId) + "/move", {
+      ...deps,
+      body: { destinationId: requiredInputString(input.destinationId, "destinationId") },
+    });
+  },
+  async delete_mail_folder(input, deps) {
+    await outlookRequest(mailFolderPath(input.mailFolderId), { ...deps, method: "DELETE" });
+    return { success: true };
+  },
+  batch_get_messages: (input, deps) => batchMessages(input, deps, "GET"),
+  batch_move_messages: (input, deps) =>
+    batchMessages(input, deps, "POST", requiredInputString(input.destinationId, "destinationId")),
+  batch_archive_messages: (input, deps) => batchMessages(input, deps, "POST", "archive"),
+  batch_update_messages: (input, deps) => batchMessages(input, deps, "PATCH"),
+  batch_delete_messages: (input, deps) => batchMessages(input, deps, "DELETE"),
+  search_messages: (input, deps) => listMessages(input, deps, true),
+  update_message(input, deps) {
+    return outlookJsonRequest(
+      "me/messages/" + encodeNonDotPathSegment(requiredInputString(input.messageId, "messageId")),
+      {
+        ...deps,
+        method: "PATCH",
+        headers: messageHeaders(input),
+        body: messagePatch(input),
+      },
+    );
+  },
+  copy_message(input, deps) {
+    return transferMessage(input, requiredInputString(input.destinationId, "destinationId"), deps, "copy");
+  },
   list_messages(input, deps) {
     return listMessages(input, deps);
   },
@@ -59,10 +119,10 @@ const outlookActionHandlers: ProviderActionHandlers<"outlook", OutlookActionHand
     return getMessage(input, deps);
   },
   move_message(input, deps) {
-    return moveMessage(input, requiredInputString(input.destinationId, "destinationId"), deps);
+    return transferMessage(input, requiredInputString(input.destinationId, "destinationId"), deps, "move");
   },
   archive_message(input, deps) {
-    return moveMessage(input, "archive", deps);
+    return transferMessage(input, "archive", deps, "move");
   },
   async delete_message(input, { accessToken, fetcher, signal }) {
     await outlookRequest(`me/messages/${encodeURIComponent(requiredInputString(input.messageId, "messageId"))}`, {
@@ -79,6 +139,7 @@ const outlookActionHandlers: ProviderActionHandlers<"outlook", OutlookActionHand
       fetcher,
       signal,
       method: "PATCH",
+      headers: messageHeaders(input),
       body: { isRead: requiredBoolean(input.isRead, "isRead", providerInputError) },
     });
   },
@@ -155,15 +216,17 @@ function graphRequestOptions(input: OutlookRequestInput) {
     headers: input.headers,
     body: input.body,
     allowNextLink:
-      input.absoluteUrlPolicy === "mailFolders"
-        ? isAllowedOutlookMailFolderNextLinkPath
-        : isAllowedOutlookMessageNextLinkPath,
+      typeof input.absoluteUrlPolicy === "function"
+        ? input.absoluteUrlPolicy
+        : input.absoluteUrlPolicy === "mailFolders"
+          ? isAllowedOutlookMailFolderNextLinkPath
+          : isAllowedOutlookMessageNextLinkPath,
     refineErrorMessage: refineOutlookErrorMessage,
     label: "Outlook",
   };
 }
 
-function isAllowedOutlookMessageNextLinkPath(pathname: string) {
+function isAllowedOutlookMessageNextLinkPath(pathname: string, allowDelta = true) {
   const normalizedPath = trimTrailingSlash(pathname);
   const segments = normalizedPath.split("/").filter(Boolean);
 
@@ -171,7 +234,7 @@ function isAllowedOutlookMessageNextLinkPath(pathname: string) {
   // @odata.deltaLink) end in a trailing `delta` segment on the two
   // folder-scoped message-collection shapes. Graph tracks message changes per
   // folder, so `/v1.0/me/messages/delta` is not admitted.
-  if (segments.length > 4 && segments[segments.length - 1] === "delta") {
+  if (allowDelta && segments.length > 4 && segments[segments.length - 1] === "delta") {
     segments.pop();
   }
 
@@ -206,6 +269,21 @@ function isAllowedOutlookMailFolderNextLinkPath(pathname: string) {
   return segments[1] === "me" && segments.length === 3 && segments[2] === "mailFolders";
 }
 
+// A continuation must name the same parent in either of Graph's key forms.
+function collectionNextLink(collection: string, parenthesized: string) {
+  return (pathname: string) => {
+    try {
+      const path = trimTrailingSlash(pathname)
+        .split("/")
+        .map((segment) => encodeURIComponent(decodeURIComponent(segment)))
+        .join("/");
+      return path === "/v1.0/" + collection || path === "/v1.0/" + parenthesized;
+    } catch {
+      return false;
+    }
+  };
+}
+
 function trimTrailingSlash(value: string) {
   let normalizedValue = value;
   while (normalizedValue.endsWith("/") && normalizedValue.length > 1) {
@@ -230,8 +308,13 @@ async function getProfile({ accessToken, fetcher }: OutlookRuntimeDeps) {
   });
 }
 
-async function listMailFolders(input: Record<string, unknown>, { accessToken, fetcher }: OutlookRuntimeDeps) {
-  const pathOrUrl = typeof input.nextLink === "string" ? input.nextLink : "me/mailFolders";
+function mailFolderPath(folder: unknown): string {
+  return "me/mailFolders/" + encodeNonDotPathSegment(requiredInputString(folder, "mailFolderId"));
+}
+
+async function listMailFolders(input: Record<string, unknown>, context: OutlookRuntimeDeps, parentId?: string) {
+  const collection = parentId ? `me/mailFolders/${parentId}/childFolders` : "me/mailFolders";
+  const pathOrUrl = optionalString(input.nextLink) ?? collection;
   const query =
     typeof input.nextLink === "string"
       ? undefined
@@ -246,10 +329,11 @@ async function listMailFolders(input: Record<string, unknown>, { accessToken, fe
     "value"?: unknown[];
     "@odata.nextLink"?: unknown;
   }>(pathOrUrl, {
-    accessToken,
-    fetcher,
+    ...context,
     query,
-    absoluteUrlPolicy: "mailFolders",
+    absoluteUrlPolicy: parentId
+      ? collectionNextLink(collection, `me/mailFolders('${parentId}')/childFolders`)
+      : "mailFolders",
   });
 
   return {
@@ -258,7 +342,11 @@ async function listMailFolders(input: Record<string, unknown>, { accessToken, fe
   };
 }
 
-async function listMessages(input: Record<string, unknown>, { accessToken, fetcher }: OutlookRuntimeDeps) {
+async function listMessages(
+  input: Record<string, unknown>,
+  { accessToken, fetcher, signal }: OutlookRuntimeDeps,
+  search = false,
+) {
   // A nextLink continues the current page sequence; a deltaLink starts the
   // next delta round. Both are opaque Graph URLs checked by the allowlist.
   const followUpLink =
@@ -267,10 +355,11 @@ async function listMessages(input: Record<string, unknown>, { accessToken, fetch
       : typeof input.deltaLink === "string"
         ? input.deltaLink
         : undefined;
-  const folderPath =
+  const folderId =
     typeof input.mailFolderId === "string"
-      ? `me/mailFolders/${encodeURIComponent(input.mailFolderId)}/messages`
+      ? encodeNonDotPathSegment(requiredInputString(input.mailFolderId, "mailFolderId"))
       : undefined;
+  const folderPath = folderId ? `me/mailFolders/${folderId}/messages` : undefined;
   // Graph tracks message changes per folder: there is no mailbox-wide
   // messages/delta, so a delta listing needs a folder.
   if (followUpLink === undefined && input.delta === true && folderPath === undefined) {
@@ -284,16 +373,10 @@ async function listMessages(input: Record<string, unknown>, { accessToken, fetch
       : compactObject({
           $top: typeof input.top === "number" ? String(input.top) : undefined,
           $filter: typeof input.filter === "string" ? input.filter : undefined,
+          $search: search ? JSON.stringify(requiredInputString(input.query, "query")) : undefined,
           $orderby: typeof input.orderby === "string" ? input.orderby : undefined,
           $select: Array.isArray(input.select) ? input.select.join(",") : undefined,
         });
-  const headers =
-    input.bodyContentType === "text" || input.bodyContentType === "html"
-      ? {
-          Prefer: `outlook.body-content-type="${input.bodyContentType}"`,
-        }
-      : undefined;
-
   const payload = await outlookJsonRequest<{
     "value"?: unknown[];
     "@odata.nextLink"?: unknown;
@@ -301,8 +384,14 @@ async function listMessages(input: Record<string, unknown>, { accessToken, fetch
   }>(pathOrUrl, {
     accessToken,
     fetcher,
+    signal,
+    absoluteUrlPolicy: !search
+      ? "messages"
+      : folderId
+        ? collectionNextLink(collectionPath, `me/mailFolders('${folderId}')/messages`)
+        : (path) => isAllowedOutlookMessageNextLinkPath(path, false),
     query,
-    headers,
+    headers: messageHeaders(input),
   });
 
   // Rows stay raw: a delta round reports removals as `{ id, "@removed": {...} }`.
@@ -313,37 +402,34 @@ async function listMessages(input: Record<string, unknown>, { accessToken, fetch
   };
 }
 
-async function getMessage(input: Record<string, unknown>, { accessToken, fetcher }: OutlookRuntimeDeps) {
+async function getMessage(input: Record<string, unknown>, context: OutlookRuntimeDeps) {
   const query = compactObject({
     $select: Array.isArray(input.select) ? input.select.join(",") : undefined,
   });
-  const headers =
-    input.bodyContentType === "text" || input.bodyContentType === "html"
-      ? {
-          Prefer: `outlook.body-content-type="${input.bodyContentType}"`,
-        }
-      : undefined;
-
-  return outlookJsonRequest(`me/messages/${encodeURIComponent(String(input.messageId))}`, {
-    accessToken,
-    fetcher,
-    query,
-    headers,
-  });
+  return outlookJsonRequest(
+    "me/messages/" + encodeNonDotPathSegment(requiredInputString(input.messageId, "messageId")),
+    {
+      ...context,
+      query,
+      headers: messageHeaders(input),
+    },
+  );
 }
 
-async function moveMessage(
+async function transferMessage(
   input: Record<string, unknown>,
   destinationId: string,
   { accessToken, fetcher, signal }: OutlookRuntimeDeps,
+  operation: "copy" | "move",
 ) {
   return outlookJsonRequest(
-    `me/messages/${encodeURIComponent(requiredInputString(input.messageId, "messageId"))}/move`,
+    `me/messages/${encodeNonDotPathSegment(requiredInputString(input.messageId, "messageId"))}/${operation}`,
     {
       accessToken,
       fetcher,
       signal,
       method: "POST",
+      headers: messageHeaders(input),
       body: { destinationId },
     },
   );
@@ -608,18 +694,7 @@ async function listAttachments(input: Record<string, unknown>, context: OutlookR
     nextLink ?? collection,
     {
       ...graphRequestOptions(context),
-      allowNextLink: (pathname) => {
-        let target: string;
-        try {
-          target = trimTrailingSlash(pathname)
-            .split("/")
-            .map((segment) => encodeURIComponent(decodeURIComponent(segment)))
-            .join("/");
-        } catch {
-          return false;
-        }
-        return target === `/v1.0/${collection}` || target === `/v1.0/me/messages('${messageId}')/attachments`;
-      },
+      allowNextLink: collectionNextLink(collection, `me/messages('${messageId}')/attachments`),
       query: nextLink
         ? undefined
         : {

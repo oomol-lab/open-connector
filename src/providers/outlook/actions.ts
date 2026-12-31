@@ -47,6 +47,9 @@ const bodyContentType = s.stringEnum(["text", "html"], {
 const importance = s.stringEnum(["low", "normal", "high"], { description: "Message importance." });
 const attachmentId = nonEmptyString("Attachment ID returned by list_attachments.");
 const messageId = nonEmptyString("Outlook message ID.");
+const immutableId = s.boolean(
+  "Return immutable message IDs that survive moves within the same mailbox. Repeat on every page or delta request.",
+);
 const mailFolderId = nonEmptyString("Outlook mail folder ID.");
 const nextLink = s.url("Opaque pagination URL returned by a previous Outlook response.");
 const deltaLink = s.url(
@@ -121,6 +124,70 @@ function input(properties: Record<string, JsonSchema>, required: string[] = []):
   return s.actionInput(properties, required, "Outlook action input.");
 }
 
+const folderName = s.nonWhitespaceString("Folder display name.");
+const folderSelect = stringArray("Mail folder fields to request from Microsoft Graph.");
+const folderPage = {
+  nextLink,
+  includeHiddenFolders: s.boolean({ description: "Whether to include hidden mail folders." }),
+  top: s.integer({ minimum: 1, maximum: 1000, description: "Maximum number of mail folders to return." }),
+  select: folderSelect,
+};
+const flagTime = s.requiredObject("Microsoft Graph date and time in a named time zone.", {
+  dateTime: nonEmptyString("Local date and time, for example 2026-09-16T10:00:00."),
+  timeZone: nonEmptyString("Time zone name, for example UTC."),
+});
+const messageChanges = {
+  isRead: s.boolean("Mark read (true) or unread (false)."),
+  categories: s.array("Replace all category names. Use [] to clear them.", s.nonWhitespaceString("Category name.")),
+  inferenceClassification: s.stringEnum("Focused Inbox classification.", ["focused", "other"]),
+  flag: s.object(
+    "Follow-up flag. A due date requires a start date.",
+    {
+      flagStatus: s.stringEnum("Follow-up status.", ["notFlagged", "flagged", "complete"]),
+      startDateTime: flagTime,
+      dueDateTime: flagTime,
+      completedDateTime: flagTime,
+    },
+    { required: ["flagStatus"], dependentRequired: { dueDateTime: ["startDateTime"] } },
+  ),
+};
+const destinationId = nonEmptyString(
+  "Destination folder ID or well-known name, such as inbox, archive, or deleteditems.",
+);
+const messageIds = s.array("Distinct Outlook message IDs to process in order of input.", messageId, {
+  minItems: 1,
+  maxItems: 500,
+  uniqueItems: true,
+});
+
+function messageUpdateInput(id: "messageId" | "messageIds") {
+  return s.requireAnyProperty(
+    input({ [id]: id === "messageId" ? messageId : messageIds, immutableId, ...messageChanges }, [id]),
+    ["isRead", "categories", "flag", "inferenceClassification"],
+  );
+}
+
+const batchOutput = s.requiredObject("Batch summary. Inspect individual outcomes before retrying any messages.", {
+  total: s.nonNegativeInteger("Number of messages requested."),
+  succeeded: s.nonNegativeInteger("Confirmed successes."),
+  failed: s.nonNegativeInteger("Rejected or unattempted operations."),
+  unknown: s.nonNegativeInteger("Operations without an unambiguous result."),
+  results: s.array(
+    "One outcome per input ID, in input order.",
+    s.requiredObject("Message outcome.", {
+      messageId,
+      outcome: s.stringEnum("Operation outcome.", ["succeeded", "failed", "unknown"]),
+      status: s.optional(s.integer("HTTP status when available.")),
+      code: s.optional(s.string("Graph error code, BatchRejected, NotAttempted or UnknownBatchResult.")),
+      retryAfterSeconds: s.optional(s.nonNegativeInteger("Suggested retry delay in seconds.")),
+      newMessageId: s.optional(
+        s.nonEmptyString("Resulting message ID after a move, archive or update requesting immutable IDs."),
+      ),
+      message: s.optional(outlookMessage),
+    }),
+  ),
+});
+
 const messageWriteFields = {
   subject: s.string({ description: "Subject line for the message." }),
   body: s.string({ description: "Body content for the message." }),
@@ -144,7 +211,7 @@ const listMessagesOutput = s.object(
 );
 const listFoldersOutput = s.object(
   {
-    mailFolders: s.array(mailFolder, { description: "Root-level mail folders returned by Outlook." }),
+    mailFolders: s.array(mailFolder, { description: "Mail folders returned by Outlook." }),
     nextLink: s.nullableString("Pagination URL for the next page, or null when there is no next page."),
   },
   { required: ["mailFolders", "nextLink"], description: "Outlook mail folder list response." },
@@ -165,13 +232,166 @@ const actions: OutlookActionSource[] = [
     "List the root-level Outlook mail folders for the connected mailbox, with optional hidden folders and field selection.",
     outlookReadScopes,
     [outlookProviderScopes.mailRead],
-    input({
-      nextLink,
-      includeHiddenFolders: s.boolean({ description: "Whether to include hidden mail folders." }),
-      top: s.integer({ minimum: 1, maximum: 1000, description: "Maximum number of mail folders to return." }),
-      select: stringArray("Mail folder fields to request from Microsoft Graph."),
-    }),
+    input(folderPage),
     listFoldersOutput,
+  ),
+  action(
+    "get_mail_folder",
+    "read",
+    "Get an Outlook mail folder by ID or well-known name, including item and child counts.",
+    outlookReadScopes,
+    [outlookProviderScopes.mailRead],
+    input({ mailFolderId, select: folderSelect }, ["mailFolderId"]),
+    mailFolder,
+  ),
+  action(
+    "list_child_folders",
+    "read",
+    "List the immediate children of an Outlook mail folder. Pass the same parent mailFolderId on every page.",
+    outlookReadScopes,
+    [outlookProviderScopes.mailRead],
+    input({ mailFolderId, ...folderPage }, ["mailFolderId"]),
+    listFoldersOutput,
+  ),
+  action(
+    "create_mail_folder",
+    "write",
+    "Create a root or child Outlook mail folder. Hidden status can only be set at creation.",
+    outlookWriteScopes,
+    [outlookProviderScopes.mailReadWrite],
+    input(
+      {
+        displayName: folderName,
+        parentFolderId: s.nonWhitespaceString("Parent folder ID or well-known name. Omit for a root folder."),
+        isHidden: s.boolean("Hide this folder from default folder listings."),
+      },
+      ["displayName"],
+    ),
+    mailFolder,
+  ),
+  action(
+    "update_mail_folder",
+    "write",
+    "Rename an Outlook mail folder.",
+    outlookWriteScopes,
+    [outlookProviderScopes.mailReadWrite],
+    input({ mailFolderId, displayName: folderName }, ["mailFolderId", "displayName"]),
+    mailFolder,
+  ),
+  action(
+    "move_mail_folder",
+    "write",
+    "Move an Outlook folder and its contents underneath another folder in the same mailbox.",
+    outlookWriteScopes,
+    [outlookProviderScopes.mailReadWrite],
+    input({ mailFolderId, destinationId }, ["mailFolderId", "destinationId"]),
+    mailFolder,
+  ),
+  action(
+    "delete_mail_folder",
+    "destructive",
+    "Delete an Outlook mail folder, including its contents and subfolders, using standard Graph deletion.",
+    outlookWriteScopes,
+    [outlookProviderScopes.mailReadWrite],
+    input({ mailFolderId }, ["mailFolderId"]),
+    success,
+  ),
+  action(
+    "batch_get_messages",
+    "read",
+    "Get up to 20 Outlook messages by ID. Returns summary fields unless select requests other fields, such as body.",
+    outlookReadScopes,
+    [outlookProviderScopes.mailRead],
+    input(
+      {
+        messageIds: s.array("Distinct Outlook message IDs.", messageId, {
+          minItems: 1,
+          maxItems: 20,
+          uniqueItems: true,
+        }),
+        select: stringArray("Message fields to request from Graph; id is always included."),
+        bodyContentType,
+        immutableId,
+      },
+      ["messageIds"],
+    ),
+    batchOutput,
+  ),
+  action(
+    "batch_move_messages",
+    "write",
+    "Move up to 500 Outlook messages to the same folder. Use newMessageId from each successful result.",
+    outlookWriteScopes,
+    [outlookProviderScopes.mailReadWrite],
+    input({ messageIds, destinationId, immutableId }, ["messageIds", "destinationId"]),
+    batchOutput,
+  ),
+  action(
+    "batch_archive_messages",
+    "write",
+    "Move up to 500 Outlook messages to the Archive folder in the same mailbox. Returns each resulting message ID.",
+    outlookWriteScopes,
+    [outlookProviderScopes.mailReadWrite],
+    input({ messageIds, immutableId }, ["messageIds"]),
+    batchOutput,
+  ),
+  action(
+    "batch_delete_messages",
+    "destructive",
+    "Use standard Graph deletion on up to 500 messages. To explicitly move to Deleted Items, use batch_move_messages with destinationId deleteditems.",
+    outlookWriteScopes,
+    [outlookProviderScopes.mailReadWrite],
+    input({ messageIds }, ["messageIds"]),
+    batchOutput,
+  ),
+  action(
+    "batch_update_messages",
+    "write",
+    "Apply the same read state, categories, follow-up flag or Focused Inbox classification to up to 500 messages.",
+    outlookWriteScopes,
+    [outlookProviderScopes.mailReadWrite],
+    messageUpdateInput("messageIds"),
+    batchOutput,
+  ),
+  action(
+    "search_messages",
+    "read",
+    "Search Outlook by keyword or KQL (up to 1,000 matches sorted by sent time). Some Exchange search backends reject the immutableId preference or return regular IDs. Retry without it and use get_message with immutableId for stable IDs.",
+    outlookReadScopes,
+    [outlookProviderScopes.mailRead],
+    s.requireExactlyOneProperty(
+      input({
+        query: s.nonWhitespaceString(
+          "Search expression without outer quotes, for example from:alex@example.com AND subject:invoice.",
+        ),
+        mailFolderId,
+        top: s.integer("Maximum messages per page.", { minimum: 1, maximum: 1000 }),
+        select: stringArray("Message fields to request from Microsoft Graph."),
+        bodyContentType,
+        immutableId,
+        nextLink,
+      }),
+      ["query", "nextLink"],
+    ),
+    listMessagesOutput,
+  ),
+  action(
+    "update_message",
+    "write",
+    "Change an Outlook message's read state, categories, follow-up flag or Focused Inbox classification. Use update_draft to edit draft content.",
+    outlookWriteScopes,
+    [outlookProviderScopes.mailReadWrite],
+    messageUpdateInput("messageId"),
+    outlookMessage,
+  ),
+  action(
+    "copy_message",
+    "write",
+    "Copy an Outlook message to a folder in the same mailbox. Returns the new message; the original is unchanged.",
+    outlookWriteScopes,
+    [outlookProviderScopes.mailReadWrite],
+    input({ messageId, destinationId, immutableId }, ["messageId", "destinationId"]),
+    outlookMessage,
   ),
   action(
     "list_messages",
@@ -195,6 +415,7 @@ const actions: OutlookActionSource[] = [
       delta,
       deltaLink,
       bodyContentType,
+      immutableId,
     }),
     listMessagesOutput,
   ),
@@ -204,9 +425,15 @@ const actions: OutlookActionSource[] = [
     "Get a single Outlook message by message ID, including message metadata and optional body formatting.",
     outlookReadScopes,
     [outlookProviderScopes.mailRead],
-    input({ messageId, select: stringArray("Message fields to request from Microsoft Graph."), bodyContentType }, [
-      "messageId",
-    ]),
+    input(
+      {
+        messageId,
+        select: stringArray("Message fields to request from Microsoft Graph."),
+        bodyContentType,
+        immutableId,
+      },
+      ["messageId"],
+    ),
     outlookMessage,
   ),
   action(
@@ -270,9 +497,8 @@ const actions: OutlookActionSource[] = [
     input(
       {
         messageId,
-        destinationId: nonEmptyString(
-          "Destination folder ID or well-known name, such as inbox, archive, or deleteditems.",
-        ),
+        destinationId,
+        immutableId,
       },
       ["messageId", "destinationId"],
     ),
@@ -284,7 +510,7 @@ const actions: OutlookActionSource[] = [
     "Move an Outlook message to the mailbox's Archive folder. Use the returned message ID for subsequent operations. This does not move messages to an Exchange Online archive mailbox.",
     outlookWriteScopes,
     [outlookProviderScopes.mailReadWrite],
-    input({ messageId }, ["messageId"]),
+    input({ messageId, immutableId }, ["messageId"]),
     outlookMessage,
   ),
   action(
@@ -302,10 +528,10 @@ const actions: OutlookActionSource[] = [
     "Mark an Outlook message as read or unread.",
     outlookWriteScopes,
     [outlookProviderScopes.mailReadWrite],
-    input({ messageId, isRead: s.boolean({ description: "True to mark as read; false to mark as unread." }) }, [
-      "messageId",
-      "isRead",
-    ]),
+    input(
+      { messageId, immutableId, isRead: s.boolean({ description: "True to mark as read; false to mark as unread." }) },
+      ["messageId", "isRead"],
+    ),
     outlookMessage,
   ),
   action(

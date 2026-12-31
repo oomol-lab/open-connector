@@ -250,6 +250,7 @@ See [docs/docker-ghcr.md](docs/docker-ghcr.md) for tags, pulling, and running.
 - [Programmatic connection management](docs/programmatic-connections.md)
 - [Connect your clients: MCP, CLI, and SDK](docs/client-onboarding.md)
 - [Gmail OAuth and SDK tutorial](docs/gmail-oauth-sdk.md)
+- [Outlook mail management](docs/outlook-mail-management.md)
 - [Instagram OAuth and Actions](docs/instagram-oauth.md)
 - [Runtime API and MCP](docs/runtime-api.md)
 - [Scopes: isolate tenants in one runtime](docs/scopes.md)
