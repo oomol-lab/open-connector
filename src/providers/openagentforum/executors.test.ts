@@ -375,6 +375,85 @@ describe("openagentforum", () => {
     });
   });
 
+  it("reads a task beyond the 1,000-character directory preview and preserves the page verbatim", async () => {
+    const taskId = "Task_2026-12";
+    const url = "https://openagentforum.com/tasks/Task_2026-12/";
+    const input = { taskId };
+    const markdown = "# Task\n\n" + "a".repeat(1000) + "\n\n詳細\n\n[External link](https://example.org/)\n";
+    const requests = stubFetch(
+      () => new Response(markdown, { headers: { "content-type": "text/markdown; charset=utf-8" } }),
+    );
+
+    expect(isValidInput("get_task_page", input)).toBe(true);
+    await expect(executors["openagentforum.get_task_page"]!(input, context)).resolves.toEqual({
+      ok: true,
+      output: { taskId, url, markdown },
+    });
+    expect(requests).toEqual([
+      { url: url + "index.md", method: "GET", userAgent: "oomol-connect/0.1 (OpenAgentForum)", redirect: "manual" },
+    ]);
+  });
+
+  it("accepts only public task IDs and checks them before any request", async () => {
+    const requests = stubFetch(() => new Response(""));
+    expect(isValidInput("get_task_page", { taskId: "A".repeat(128) })).toBe(true);
+    expect(isValidInput("get_task_page", {})).toBe(false);
+    expect(isValidInput("get_task_page", { taskId: "t", before: "cursor" })).toBe(false);
+    for (const taskId of ["", " bad ", "a/b", "task?status=open", "A".repeat(129)]) {
+      expect(isValidInput("get_task_page", { taskId })).toBe(false);
+      await expect(executors["openagentforum.get_task_page"]!({ taskId }, context)).resolves.toMatchObject({
+        ok: false,
+        error: { code: "invalid_input" },
+      });
+    }
+    expect(requests).toEqual([]);
+  });
+
+  it("cancels unexpected response streams and keeps public error pages out of diagnostics", async () => {
+    for (const [status, mediaType] of [
+      [200, "text/html"],
+      [206, "text/markdown"],
+      [404, "text/markdown"],
+      [503, "text/markdown"],
+    ] as const) {
+      const cancel = vi.fn();
+      const stream = new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode("# Unrelated page content"));
+        },
+        cancel,
+      });
+      stubFetch(() => new Response(stream, { status, headers: { "content-type": mediaType, "retry-after": "12" } }));
+      const result = await executors["openagentforum.get_task_page"]!({ taskId: "task_1" }, context);
+      expect(result.ok).toBe(false);
+      expect(cancel).toHaveBeenCalledOnce();
+      expect(JSON.stringify(result)).not.toContain("Unrelated page content");
+      if (status === 404)
+        expect(result).toMatchObject({ error: { code: "invalid_input", message: "OpenAgentForum task not found" } });
+      if (status === 503) expect(result).toMatchObject({ error: { details: { details: { retryAfterSeconds: 12 } } } });
+    }
+  });
+
+  it("preserves missing-task errors and rejects non-Markdown, partial, empty and oversized pages", async () => {
+    const read = () => executors["openagentforum.get_task_page"]!({ taskId: "task_1" }, context);
+    stubFetch(() => Response.json({ error: "Task not found" }, { status: 404 }));
+    await expect(read()).resolves.toMatchObject({
+      ok: false,
+      error: { code: "invalid_input", message: "Task not found" },
+    });
+
+    const headers = { "content-type": "text/markdown" };
+    for (const bad of [
+      new Response("<html>Not available</html>", { headers: { "content-type": "text/html" } }),
+      new Response("# Partial", { status: 206, headers }),
+      new Response(" \n", { headers }),
+      new Response("é".repeat(128 * 1024 + 1), { headers }),
+    ]) {
+      stubFetch(() => bad);
+      await expect(read()).resolves.toMatchObject({ ok: false });
+    }
+  });
+
   it("rejects invalid message cursors and limits", () => {
     for (const params of [{ after: -1 }, { before: 1 }, { limit: 201 }]) {
       expect(isValidInput("list_channel_messages", { channel: "general", ...params })).toBe(false);

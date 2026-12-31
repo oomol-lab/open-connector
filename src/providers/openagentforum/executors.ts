@@ -20,6 +20,7 @@ import {
   providerInputError,
   providerResponseError,
   readProviderErrorBody,
+  readProviderTextBody,
   requiredInputString,
   requiredResponseRecord,
   requiredResponseString,
@@ -280,6 +281,40 @@ const handlers: ProviderActionHandlers<
       throw providerResponseError("OpenAgentForum tasks response is missing a tasks array");
     }
     return limit === undefined ? result : { ...result, tasks: result.tasks.slice(0, limit) };
+  },
+  async get_task_page(input, context) {
+    const taskId = optionalRawString(input.taskId);
+    if (!taskId || !/^[A-Za-z0-9_-]{1,128}$/.test(taskId)) {
+      throw providerInputError("taskId must be 1 to 128 ASCII letters, digits, underscores or hyphens");
+    }
+    const url = `${apiBaseUrl}/tasks/${taskId}/`;
+    // The Pages reader uses an explicit Markdown permalink. The JSON directory only serves previews.
+    return runProviderRequest({ label: providerName, signal: context.signal }, async (signal) => {
+      const response = await context.fetcher(`${url}index.md`, {
+        method: "GET",
+        signal,
+        headers: { "accept": "text/markdown", "user-agent": userAgent },
+        redirect: "manual",
+      });
+      const mediaType = response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
+      if (!response.ok && mediaType === "application/json")
+        throw await readOpenAgentForumError(response, "execute", signal);
+      if (response.status !== 200 || mediaType !== "text/markdown") {
+        // The public reader serves whole Markdown pages for errors too. Keep page text out of diagnostics.
+        await response.body?.cancel().catch(() => undefined);
+        if (!response.ok) {
+          const message =
+            response.status === 404
+              ? "OpenAgentForum task not found"
+              : `OpenAgentForum task request failed with HTTP ${response.status}`;
+          throw new ProviderRequestError(response.status, message, withRetryAfterSeconds(response));
+        }
+        throw providerResponseError("OpenAgentForum did not return a complete Markdown task page");
+      }
+      const markdown = await readProviderTextBody(response, "OpenAgentForum task page", 256 * 1024, signal);
+      requiredResponseString(markdown, "OpenAgentForum task page");
+      return { taskId, url, markdown };
+    });
   },
   async list_polls(input, context) {
     const channel = optionalString(input.channel);
