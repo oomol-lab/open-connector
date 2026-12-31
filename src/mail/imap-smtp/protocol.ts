@@ -1,5 +1,15 @@
 import type { GuardedFetchDnsLookup } from "../../core/guarded-fetch.ts";
-import type { FetchMessageObject, ImapFlowOptions, MessageStructureObject, SearchObject } from "imapflow";
+import type { BatchResult, MailBatch, TransferResult, UidResult } from "./batch.ts";
+import type { DraftRef, DraftSaveResult } from "./drafts.ts";
+import type { FolderChange, FolderChangeResult } from "./folders.ts";
+import type { DraftSubmission, SendDraftOptions } from "./submit-draft.ts";
+import type {
+  FetchMessageObject,
+  ImapFlowOptions,
+  MailboxObject,
+  MessageStructureObject,
+  SearchObject,
+} from "imapflow";
 import type { LookupFunction, Socket, TcpNetConnectOpts } from "node:net";
 
 import { ImapFlow } from "imapflow";
@@ -19,8 +29,18 @@ import { resolveGuardedEgressTarget } from "../../core/guarded-fetch.ts";
 import { createPinnedLookup } from "../../core/guarded-socket.ts";
 import { isIpAddress, isPrivateNetworkAccessAllowed } from "../../core/request.ts";
 import { isCloudflareWorkerRuntime } from "../../core/runtime-execution.ts";
-import { mailAttachmentDownloadByteLimit, mailConnectionTimeoutMs, mailImapPort, mailSmtpPort } from "./config.ts";
-import { MailProtocolError } from "./errors.ts";
+import { requireWritable, transferMessages, updateFlags } from "./batch.ts";
+import {
+  mailAttachmentDownloadByteLimit,
+  mailConnectionTimeoutMs,
+  mailImapPort,
+  mailSmtpPort,
+  mailMessageFetchByteLimit,
+} from "./config.ts";
+import { openDrafts, outgoingMessage, requireDraft, saveDraft } from "./drafts.ts";
+import { checkMailSignal, MailProtocolError } from "./errors.ts";
+import { changeFolder, checkUidValidity, hasMailFlag, requireSelectedMailbox } from "./folders.ts";
+import { submitDraft } from "./submit-draft.ts";
 import { sanitizeTempFileName } from "./temp-files.ts";
 
 export interface MailCredential {
@@ -167,7 +187,41 @@ export interface MailFetchedMessage {
   truncated: boolean;
 }
 
+interface BatchReadItem extends UidResult {
+  summary?: MailSummary;
+  body?: Pick<MailFetchedMessage, "cc" | "text" | "html" | "attachments" | "truncated">;
+}
+
+interface DraftContent extends Omit<MailFetchedMessage, "references"> {
+  folder: string;
+  uidValidity: string | null;
+  bcc: MailAddress[];
+}
+
 export interface MailProtocol {
+  sendDraft(credential: MailCredential, ref: SendDraftOptions): Promise<DraftSubmission>;
+  deleteDraft(credential: MailCredential, ref: DraftRef, trashFolder?: string): Promise<TransferResult>;
+  saveDraft(
+    credential: MailCredential,
+    input: MailSendInput,
+    path?: string,
+    signal?: AbortSignal,
+  ): Promise<DraftSaveResult>;
+  getDraft(credential: MailCredential, ref: DraftRef): Promise<DraftContent>;
+  changeFolder(credential: MailCredential, change: FolderChange, signal?: AbortSignal): Promise<FolderChangeResult>;
+  transfer(
+    credential: MailCredential,
+    batch: MailBatch,
+    operation: "copy" | "move" | "trash",
+    target?: string,
+  ): Promise<TransferResult>;
+  fetchBatch(credential: MailCredential, batch: MailBatch, includeBody: boolean): Promise<BatchResult<BatchReadItem>>;
+  updateFlags(
+    credential: MailCredential,
+    batch: MailBatch,
+    flag: "\\Seen" | "\\Flagged",
+    enabled: boolean,
+  ): Promise<BatchResult>;
   validateImapCredential(credential: MailCredential): Promise<void>;
   validateSmtpCredential(credential: MailCredential): Promise<void>;
   sendMail(credential: MailCredential, input: MailSendInput): Promise<MailSendResult>;
@@ -222,45 +276,59 @@ interface MailImapClient {
   list(): Promise<unknown[]>;
 }
 
-type RuntimeImapClient = MailImapClient & {
-  mailboxOpen(path: string, options: { readOnly: boolean }): Promise<unknown>;
-  search(query: SearchObject, options: { uid: true }): Promise<number[] | false>;
-  fetchAll(range: number[], query: Record<string, unknown>, options: { uid: true }): Promise<unknown[]>;
-  fetchOne(uid: number, query: Record<string, unknown>, options: { uid: true }): Promise<unknown | false>;
-  messageFlagsAdd(range: number[], flags: string[], options: { uid: true }): Promise<boolean>;
-  messageFlagsRemove(range: number[], flags: string[], options: { uid: true }): Promise<boolean>;
-  messageMove(range: number[], targetFolder: string, options: { uid: true }): Promise<unknown | false>;
-  messageDelete(range: number[], options: { uid: true }): Promise<boolean>;
-  status(
-    folder: string,
-    query: {
-      messages: true;
-      recent: true;
-      unseen: true;
-      uidNext: true;
-      uidValidity: true;
-    },
-  ): Promise<unknown>;
-  download(
-    uid: number,
-    attachmentId: string,
-    options: { uid: true; maxBytes: number },
-  ): Promise<{
-    meta: {
-      expectedSize?: number;
-      contentType?: string;
-      filename?: string;
-    };
-    content: AsyncIterable<unknown>;
-  }>;
-};
-
 interface BodyPart {
   part: string;
   type: string;
   parameters: Record<string, string>;
   encoding: string | null;
   size: number | null;
+}
+
+function isDefinitiveSmtpError(error: unknown): boolean {
+  if (error instanceof MailProtocolError) return true;
+  const details = toRecord(error);
+  if (!details) return false;
+  if (typeof details.responseCode === "number" && details.responseCode >= 400) return true;
+  if (
+    details.timeoutType === "CONNECT_TIMEOUT" ||
+    details.timeoutType === "GREETING_TIMEOUT" ||
+    details.timeoutType === "UPGRADE_TIMEOUT"
+  )
+    return true;
+  // Nodemailer also labels lost final DATA replies as CONN. Only definite
+  // setup failures, not every socket error or idle timeout, are safe to surface.
+  const command = readString(details.command);
+  if (command && ["EHLO", "HELO", "STARTTLS", "MAIL FROM", "RCPT TO", "AUTH"].includes(command)) return true;
+  const setupFailures = [
+    "EAUTH",
+    "EENVELOPE",
+    "EDNS",
+    "ETLS",
+    "EREQUIRETLS",
+    "ENOTFOUND",
+    "EAI_AGAIN",
+    "ECONNREFUSED",
+    "EHOSTUNREACH",
+    "ENETUNREACH",
+    "CERT_HAS_EXPIRED",
+    "DEPTH_ZERO_SELF_SIGNED_CERT",
+    "SELF_SIGNED_CERT_IN_CHAIN",
+    "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+    "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
+    "ERR_TLS_CERT_ALTNAME_INVALID",
+    "ERR_TLS_HANDSHAKE_TIMEOUT",
+    "ERR_SSL_WRONG_VERSION_NUMBER",
+  ];
+  return [details.code, details.originalCode].some((code) => typeof code === "string" && setupFailures.includes(code));
+}
+
+function normalizeSmtpResult(result: Awaited<ReturnType<MailSmtpTransport["sendMail"]>>): MailSendResult {
+  return {
+    messageId: typeof result.messageId === "string" ? result.messageId : null,
+    accepted: normalizeStringArray(result.accepted),
+    rejected: normalizeStringArray(result.rejected),
+    response: typeof result.response === "string" ? result.response : "",
+  };
 }
 
 export function createMailProtocol(config: MailProtocolConfig, deps: MailProtocolDependencies = {}): MailProtocol {
@@ -283,38 +351,80 @@ export function createMailProtocol(config: MailProtocolConfig, deps: MailProtoco
     async sendMail(credential, input) {
       const transport = await createSmtpTransport(config, deps, credential);
       try {
-        const result = await transport.sendMail({
-          from: credential.email,
-          to: input.to,
-          ...(input.cc ? { cc: input.cc } : {}),
-          ...(input.bcc ? { bcc: input.bcc } : {}),
-          ...(input.replyTo ? { replyTo: input.replyTo } : {}),
-          ...(input.inReplyTo ? { inReplyTo: input.inReplyTo } : {}),
-          ...(input.references ? { references: input.references } : {}),
-          subject: input.subject,
-          ...(input.text !== undefined ? { text: input.text } : {}),
-          ...(input.html !== undefined ? { html: input.html } : {}),
-          ...(input.attachments
-            ? {
-                attachments: input.attachments.map((attachment) => ({
-                  filename: attachment.filename,
-                  ...(attachment.contentType ? { contentType: attachment.contentType } : {}),
-                  path: attachment.filePath,
-                })),
-              }
-            : {}),
-        });
-        return {
-          messageId: typeof result.messageId === "string" ? result.messageId : null,
-          accepted: normalizeStringArray(result.accepted),
-          rejected: normalizeStringArray(result.rejected),
-          response: typeof result.response === "string" ? result.response : "",
-        };
+        return normalizeSmtpResult(await transport.sendMail(outgoingMessage(credential, input)));
       } catch (error) {
         throw mapLibraryError(error, config);
       } finally {
         transport.close();
       }
+    },
+    async deleteDraft(credential, ref, trashFolder) {
+      return await withImapClient(config, deps, credential, async (client) => {
+        const { folder, uidValidity, readOnly } = await openDrafts(client, ref, false);
+        requireWritable({ readOnly });
+        return await transferMessages(
+          client,
+          { folder, uids: [ref.uid], signal: ref.signal },
+          uidValidity,
+          "discard",
+          trashFolder,
+        );
+      });
+    },
+    async sendDraft(credential, ref) {
+      return await withImapClient(config, deps, credential, (client) =>
+        submitDraft(client, credential, ref, async (input) => {
+          const transport = await createSmtpTransport(config, deps, credential);
+          try {
+            checkMailSignal(ref.signal);
+            return normalizeSmtpResult(await transport.sendMail(input));
+          } catch (error) {
+            // A negative reply or failure before delivery is definitive. A
+            // disconnect after DATA, on the other hand, is not safe to retry.
+            if (isDefinitiveSmtpError(error)) throw error;
+            return null;
+          } finally {
+            try {
+              transport.close();
+            } catch {
+              // Closing a completed SMTP session cannot undo the submission.
+            }
+          }
+        }),
+      );
+    },
+    async saveDraft(credential, input, path, signal) {
+      return await withImapClient(config, deps, credential, (client) =>
+        saveDraft(client, credential, input, path, signal),
+      );
+    },
+    async getDraft(credential, ref) {
+      return await withImapClient(config, deps, credential, async (client) => {
+        const { folder, uidValidity } = await openDrafts(client, ref, true);
+        const message = await client.fetchOne(
+          ref.uid,
+          { uid: true, flags: true, envelope: true, size: true, bodyStructure: true },
+          { uid: true },
+        );
+        requireDraft(client, message, ref.uid);
+        const { summary, cc, replyTo, text, html, truncated, attachments } = await readMessage(
+          client,
+          message,
+          mailMessageFetchByteLimit,
+        );
+        return {
+          folder,
+          uidValidity,
+          summary,
+          cc,
+          bcc: normalizeEnvelopeAddresses(message, "bcc"),
+          replyTo,
+          text,
+          html,
+          truncated,
+          attachments,
+        };
+      });
     },
     async listFolders(credential) {
       return await withImapClient(config, deps, credential, async (client) =>
@@ -331,18 +441,63 @@ export function createMailProtocol(config: MailProtocolConfig, deps: MailProtoco
         };
       });
     },
-    async fetchMessage(credential, folder, uid, options) {
+    async fetchBatch(credential, batch, includeBody) {
+      const { folder, uids, expectedUidValidity, signal } = batch;
       return await withMailbox(config, deps, credential, folder, true, async (client, mailbox) => {
-        if (options.expectedUidValidity !== undefined) {
-          const actual = readBigIntString(toRecord(mailbox)?.uidValidity);
-          if (!actual) throw new MailProtocolError("provider", "The mailbox did not report UIDVALIDITY.");
-          if (actual !== options.expectedUidValidity) {
-            throw new MailProtocolError(
-              "uid_validity_mismatch",
-              "Mailbox UIDVALIDITY changed. Refresh the message list before retrying.",
-            );
+        const uidValidity = checkUidValidity(mailbox, expectedUidValidity);
+        checkMailSignal(signal);
+        const byUid = await fetchMetadata(client, uids);
+        const results: BatchReadItem[] = [];
+        // Bound the whole batch, even when each message has a large body.
+        const budget = Math.floor(mailMessageFetchByteLimit / uids.length);
+        for (const uid of uids) {
+          checkMailSignal(signal);
+          const message = byUid.get(uid);
+          if (!message) {
+            results.push({ uid, status: "failed", reason: "not_found" });
+          } else if (!includeBody) {
+            results.push({ uid, status: "success", reason: null, summary: normalizeSummary(message) });
+          } else {
+            try {
+              const { summary, cc, text, html, attachments, truncated } = await readMessage(client, message, budget);
+              results.push({
+                uid,
+                status: "success",
+                reason: null,
+                summary,
+                body: { cc, text, html, attachments, truncated },
+              });
+            } catch (error) {
+              if (!(error instanceof MailProtocolError && error.kind === "uid_not_found")) throw error;
+              results.push({ uid, status: "failed", reason: "body_unavailable", summary: normalizeSummary(message) });
+            }
           }
         }
+        return { folder, uidValidity, results };
+      });
+    },
+    async changeFolder(credential, change, signal) {
+      return await withImapClient(config, deps, credential, (client) => changeFolder(client, change, signal));
+    },
+    async transfer(credential, batch, operation, target) {
+      const readOnly = operation === "copy";
+      return await withMailbox(config, deps, credential, batch.folder, readOnly, async (client, mailbox) => {
+        const uidValidity = checkUidValidity(mailbox, batch.expectedUidValidity);
+        if (!readOnly) requireWritable(mailbox);
+        return await transferMessages(client, batch, uidValidity, operation, target);
+      });
+    },
+    async updateFlags(credential, batch, flag, enabled) {
+      return await withMailbox(config, deps, credential, batch.folder, false, async (client, mailbox) => {
+        const uidValidity = checkUidValidity(mailbox, batch.expectedUidValidity);
+        requireWritable(mailbox);
+        const results = await updateFlags(client, batch, flag, enabled);
+        return { folder: batch.folder, uidValidity, results };
+      });
+    },
+    async fetchMessage(credential, folder, uid, options) {
+      return await withMailbox(config, deps, credential, folder, true, async (client, mailbox) => {
+        checkUidValidity(mailbox, options.expectedUidValidity);
         const metadata = await client.fetchOne(
           uid,
           {
@@ -358,36 +513,11 @@ export function createMailProtocol(config: MailProtocolConfig, deps: MailProtoco
           { uid: true },
         );
         if (!metadata) {
+          requireSelectedMailbox(client);
           throw new MailProtocolError("uid_not_found", "Mail message UID does not exist in the selected folder.");
         }
 
-        const message = metadata as FetchMessageObject;
-        const selectedParts = selectBodyParts(message.bodyStructure, options.maxBytes);
-        const bodyFetch =
-          selectedParts.length === 0
-            ? false
-            : await client.fetchOne(
-                uid,
-                {
-                  bodyParts: selectedParts.map(({ part, maxLength }) => ({
-                    key: part.part,
-                    maxLength,
-                  })),
-                },
-                { uid: true },
-              );
-        const parsedBody = await parseSelectedBodyParts(selectedParts, bodyFetch);
-
-        return {
-          summary: normalizeSummary(message),
-          references: readReferences(toRecord(message)?.headers),
-          cc: normalizeEnvelopeAddresses(message, "cc"),
-          replyTo: normalizeEnvelopeAddresses(message, "replyTo"),
-          text: parsedBody.text,
-          html: parsedBody.html,
-          attachments: collectAttachmentMetadata(message.bodyStructure),
-          truncated: parsedBody.truncated,
-        };
+        return await readMessage(client, metadata, options.maxBytes);
       });
     },
     async downloadAttachment(credential, folder, uid, attachmentId) {
@@ -467,12 +597,51 @@ export function createMailProtocol(config: MailProtocolConfig, deps: MailProtoco
   };
 }
 
-async function downloadAttachmentPart(client: RuntimeImapClient, uid: number, attachmentId: string) {
+async function readMessage(
+  client: ImapFlow,
+  message: FetchMessageObject,
+  maxBytes: number,
+): Promise<MailFetchedMessage> {
+  const selectedParts = selectBodyParts(message.bodyStructure, maxBytes);
+  const bodyFetch =
+    selectedParts.length === 0
+      ? false
+      : await client.fetchOne(
+          message.uid,
+          {
+            bodyParts: selectedParts.map(({ part, maxLength }) => ({
+              key: part.part,
+              maxLength,
+            })),
+          },
+          { uid: true },
+        );
+  if (selectedParts.length && !bodyFetch) {
+    requireSelectedMailbox(client);
+    throw new MailProtocolError("uid_not_found", "The message disappeared while reading its body.");
+  }
+  const parsedBody = await parseSelectedBodyParts(selectedParts, bodyFetch);
+
+  return {
+    summary: normalizeSummary(message),
+    references: readReferences(toRecord(message)?.headers),
+    cc: normalizeEnvelopeAddresses(message, "cc"),
+    replyTo: normalizeEnvelopeAddresses(message, "replyTo"),
+    text: parsedBody.text,
+    html: parsedBody.html,
+    attachments: collectAttachmentMetadata(message.bodyStructure),
+    truncated: parsedBody.truncated,
+  };
+}
+
+async function downloadAttachmentPart(client: ImapFlow, uid: number, attachmentId: string) {
   try {
-    return await client.download(uid, attachmentId, {
+    const download = await client.download(uid, attachmentId, {
       uid: true,
       maxBytes: mailAttachmentDownloadByteLimit,
     });
+    if (!download.content) throw new MailProtocolError("uid_not_found", "Mail attachment not found.");
+    return download;
   } catch (error) {
     if (isFolderMissingError(error)) {
       throw new MailProtocolError("uid_not_found", "Mail message UID does not exist in the selected folder.");
@@ -481,7 +650,7 @@ async function downloadAttachmentPart(client: RuntimeImapClient, uid: number, at
   }
 }
 
-async function moveMessageToFolder(client: RuntimeImapClient, uid: number, targetFolder: string) {
+async function moveMessageToFolder(client: ImapFlow, uid: number, targetFolder: string) {
   try {
     return await client.messageMove([uid], targetFolder, { uid: true });
   } catch (error) {
@@ -538,7 +707,9 @@ async function createSmtpTransport(
     servername: target.servername,
     port,
     getSocket:
-      target.lookup || isCloudflareWorkerRuntime() ? createSmtpSocketFactory(target, port, secure, deps) : undefined,
+      target.lookup || isCloudflareWorkerRuntime()
+        ? createSmtpSocketFactory(target, port, secure, deps, config)
+        : undefined,
     // Use implicit TLS on 465 or a provider's explicit TLS port (e.g. 994).
     // Other ports start in cleartext and upgrade, so STARTTLS is demanded rather than
     // taken opportunistically: nodemailer then aborts instead of sending the
@@ -594,7 +765,12 @@ async function createImapClient(
   };
 
   try {
-    return deps.createImapClient ? deps.createImapClient(clientConfig) : new ImapFlow(clientConfig as ImapFlowOptions);
+    if (deps.createImapClient) return deps.createImapClient(clientConfig);
+    const client = new ImapFlow(clientConfig as ImapFlowOptions);
+    // Socket errors also reject the pending command. Do not let an unhandled
+    // EventEmitter error terminate the process before the caller can handle it.
+    client.on("error", () => closeImapClient(client));
+    return client;
   } catch (error) {
     socket?.destroy();
     throw error;
@@ -606,6 +782,7 @@ function createSmtpSocketFactory(
   port: number,
   secure: boolean,
   deps: MailProtocolDependencies,
+  config: MailProtocolConfig,
 ) {
   // Nodemailer's own resolver also replaces the host with an IP. For
   // provider-owned hosts let workerd open TLS by name. For pinned hosts
@@ -617,7 +794,8 @@ function createSmtpSocketFactory(
   ): void => {
     void openMailSocket(target, port, secured, deps).then(
       (connection) => callback(null, { connection, secured }),
-      (error: Error) => callback(error),
+      // No data can have been submitted before the socket was handed to Nodemailer.
+      (error: unknown) => callback(mapLibraryError(error, config)),
     );
   };
 }
@@ -659,8 +837,10 @@ function openMailSocket(
     };
     const onError = (error: Error): void => finish(error);
     const onTimeout = (): void => {
-      const error = new Error("Connection timeout") as NodeJS.ErrnoException;
-      error.code = "ETIMEDOUT";
+      const error = Object.assign(new Error("Connection timeout"), {
+        timeoutType: "CONNECT_TIMEOUT",
+        code: "ETIMEDOUT",
+      });
       socket.destroy();
       finish(error);
     };
@@ -672,18 +852,27 @@ function openMailSocket(
   });
 }
 
+function closeImapClient(client: MailImapClient) {
+  try {
+    client.close?.();
+  } catch {
+    // Never replace the original result (especially confirmed SMTP acceptance)
+    // or command error with a second error from a broken socket.
+  }
+}
+
 async function withImapClient<T>(
   config: MailProtocolConfig,
   deps: MailProtocolDependencies,
   credential: MailCredential,
-  callback: (client: RuntimeImapClient) => Promise<T>,
+  callback: (client: ImapFlow) => Promise<T>,
 ) {
   const client = await createImapClient(config, deps, credential);
   let connected = false;
   try {
     await client.connect();
     connected = true;
-    return await callback(client as RuntimeImapClient);
+    return await callback(client as ImapFlow);
   } catch (error) {
     throw mapLibraryError(error, config);
   } finally {
@@ -691,10 +880,10 @@ async function withImapClient<T>(
       try {
         await client.logout();
       } catch {
-        client.close?.();
+        closeImapClient(client);
       }
     } else {
-      client.close?.();
+      closeImapClient(client);
     }
   }
 }
@@ -706,10 +895,10 @@ async function withMailbox<T>(
   folder: string,
   /** `true` opens the mailbox with EXAMINE; reads never set \Seen anyway because imapflow always uses BODY.PEEK. */
   readOnly: boolean,
-  callback: (client: RuntimeImapClient, mailbox: unknown) => Promise<T>,
+  callback: (client: ImapFlow, mailbox: MailboxObject) => Promise<T>,
 ) {
   return await withImapClient(config, deps, credential, async (client) => {
-    let mailbox: unknown;
+    let mailbox: MailboxObject;
     try {
       mailbox = await client.mailboxOpen(folder, { readOnly });
     } catch (error) {
@@ -750,36 +939,36 @@ function createSearchQuery(criteria: MailSearchCriteria): SearchObject {
   return Object.keys(query).length === 0 ? { all: true } : query;
 }
 
-async function searchUidsInMailbox(client: RuntimeImapClient, criteria: MailSearchCriteria) {
+async function searchUidsInMailbox(client: ImapFlow, criteria: MailSearchCriteria) {
   const result = await client.search(createSearchQuery(criteria), { uid: true });
-  return result === false ? [] : result.filter((uid) => Number.isInteger(uid) && uid > 0);
+  return !result ? [] : result.filter((uid) => Number.isInteger(uid) && uid > 0);
 }
 
-async function fetchSummariesInMailbox(client: RuntimeImapClient, uids: number[]) {
+async function fetchMetadata(client: ImapFlow, uids: number[]) {
+  const messages = await client.fetchAll(
+    [...uids],
+    { uid: true, envelope: true, flags: true, size: true, bodyStructure: true },
+    { uid: true },
+  );
+  requireSelectedMailbox(client);
+  // A later flags-only FETCH for the same UID must not erase the envelope or body structure.
+  const byUid = new Map<number, FetchMessageObject>();
+  for (const message of messages) {
+    const previous = byUid.get(message.uid);
+    byUid.set(message.uid, previous ? { ...previous, ...message } : message);
+  }
+  return byUid;
+}
+
+async function fetchSummariesInMailbox(client: ImapFlow, uids: number[]) {
   if (uids.length === 0) {
     return [];
   }
 
-  const messages = await client.fetchAll(
-    uids,
-    {
-      uid: true,
-      envelope: true,
-      flags: true,
-      size: true,
-      bodyStructure: true,
-    },
-    { uid: true },
-  );
-  const summariesByUid = new Map(
-    messages.map((message) => {
-      const summary = normalizeSummary(message);
-      return [summary.uid, summary] as const;
-    }),
-  );
+  const byUid = await fetchMetadata(client, uids);
   return uids.flatMap((uid) => {
-    const summary = summariesByUid.get(uid);
-    return summary ? [summary] : [];
+    const message = byUid.get(uid);
+    return message ? [normalizeSummary(message)] : [];
   });
 }
 
@@ -845,13 +1034,13 @@ function normalizeSummary(value: unknown): MailSummary {
     to: normalizeEnvelopeAddresses(value, "to"),
     date: normalizeDate(envelope?.date ?? record?.internalDate),
     flags,
-    seen: flags.includes("\\Seen"),
+    seen: hasMailFlag(flags, "\\Seen"),
     hasAttachments: collectAttachmentMetadata(record?.bodyStructure).length > 0,
     size: readInteger(record?.size),
   };
 }
 
-function normalizeEnvelopeAddresses(value: unknown, key: "from" | "to" | "cc" | "replyTo"): MailAddress[] {
+function normalizeEnvelopeAddresses(value: unknown, key: "from" | "to" | "cc" | "bcc" | "replyTo"): MailAddress[] {
   const envelope = toRecord(toRecord(value)?.envelope);
   return normalizeAddressList(envelope?.[key]);
 }
@@ -1000,6 +1189,7 @@ async function parseSelectedBodyParts(
   for (const { part } of selectedParts) {
     const content = buffers.get(part.part);
     if (!content) {
+      if (part.size !== 0) truncated = true;
       continue;
     }
     if (part.size !== null && content.length < part.size) {

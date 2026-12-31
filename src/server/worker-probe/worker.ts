@@ -10,6 +10,7 @@ import { executeMailAction } from "../../mail/imap-smtp/runtime.ts";
 import { neteaseMailRuntimeConfig } from "../../providers/netease_mail/config.ts";
 import { executorModules } from "../../providers/registry.cloudflare.generated.ts";
 import { createSftpContext, sftpActionHandlers, validateSftpCredential } from "../../providers/sftp/runtime.ts";
+import { checkMailManagement } from "./mail-management.ts";
 import { checkBilibili, checkWeixin } from "./media.ts";
 import { checkAliyunOss } from "./oss.ts";
 
@@ -40,7 +41,7 @@ interface MailPorts {
   refused: number;
 }
 
-async function checkMail(ports: MailPorts): Promise<void> {
+async function checkMail(ports: MailPorts, management = false): Promise<void> {
   const config = { displayName: "mail", attachmentFallbackPrefix: "probe" };
   const mail = createMailProtocol(
     { ...config, enforceHostNetworkPolicy: true },
@@ -57,6 +58,7 @@ async function checkMail(ports: MailPorts): Promise<void> {
     smtpPort: ports.implicit,
     smtpSecure: true,
   };
+  if (management) return await checkMailManagement(mail, credential);
   assert.equal((await mail.listFolders(credential))[0]?.path, "INBOX");
   await mail.validateSmtpCredential(credential);
   const result = await mail.sendMail(
@@ -264,6 +266,9 @@ export default {
       switch (new URL(request.url).pathname) {
         case "/registry":
           await checkRegistry((await request.json()) as Record<string, string[]>);
+          break;
+        case "/mail-management":
+          await checkMail((await request.json()) as MailPorts, true);
           break;
         case "/mail":
           await checkMail((await request.json()) as MailPorts);

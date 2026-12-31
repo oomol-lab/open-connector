@@ -10,7 +10,7 @@ const credential = {
 };
 
 const config = {
-  service: "fixture",
+  service: "generic_imap" as const,
   displayName: "Fixture",
   attachmentFallbackPrefix: "fixture",
   connectAuthMessage: "Fixture",

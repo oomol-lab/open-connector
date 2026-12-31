@@ -1,12 +1,16 @@
 import type { CatalogIndex } from "../catalog-index.ts";
+import type { ImapFlowOptions } from "imapflow";
 import type { AddressInfo, Server } from "node:net";
 
+import { ImapFlow } from "imapflow";
 import { once } from "node:events";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import nodemailer from "nodemailer";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { readProviderAllowlist } from "../../scripts/provider-allowlist.ts";
+import { createMailProtocol } from "../mail/imap-smtp/protocol.ts";
 import {
   chmodRequests,
   files,
@@ -18,12 +22,15 @@ import {
   server,
   userKey,
 } from "../providers/sftp/test-server.ts";
+import { checkMailManagement } from "./worker-probe/mail-management.ts";
 import { createMailServers } from "./worker-probe/mail-servers.ts";
 import { startWorkerProbe } from "./worker-probe/workerd.ts";
 
 async function listen(listener: Server): Promise<number> {
-  listener.listen(0, "127.0.0.1");
-  await once(listener, "listening");
+  if (!listener.listening) {
+    listener.listen(0, "127.0.0.1");
+    await once(listener, "listening");
+  }
   return (listener.address() as AddressInfo).port;
 }
 
@@ -57,6 +64,7 @@ describe("provider transports in workerd", () => {
   }, 25000);
 
   it("negotiates mail TLS, checks hostnames and sends only after STARTTLS", async () => {
+    mail.reset();
     await worker.run("mail", {
       imap: await listen(mail.imap),
       implicit: await listen(mail.implicit),
@@ -69,6 +77,45 @@ describe("provider transports in workerd", () => {
     expect(mail.commands.filter((cmd) => cmd === "LOGIN")).toHaveLength(1);
     expect(mail.messages[0]).toContain("Subject: worker probe");
   }, 25000);
+
+  it.each(["node", "workerd"])(
+    "exercises mailbox management and draft delivery over TLS in %s",
+    async (runtime) => {
+      mail.reset();
+      const imap = await listen(mail.imap);
+      const implicit = await listen(mail.implicit);
+      if (runtime === "workerd") {
+        await worker.run("mail-management", { imap, implicit });
+      } else {
+        const tls = { ca: await readFile(join(directory, "mail.pem")), servername: "mail.example.test" };
+        const protocol = createMailProtocol(
+          { displayName: "mail", attachmentFallbackPrefix: "probe" },
+          {
+            createImapClient: (options) =>
+              new ImapFlow({ ...options, host: "127.0.0.1", port: imap, tls } as ImapFlowOptions),
+            createSmtpTransport: (options) =>
+              nodemailer.createTransport({ ...options, host: "127.0.0.1", port: implicit, secure: true, tls }),
+          },
+        );
+        await checkMailManagement(protocol, {
+          email: "test@example.com",
+          authorizationCode: "test",
+          imapHost: tls.servername,
+          smtpHost: tls.servername,
+        });
+      }
+      expect(mail.commands).toContain("UID FETCH 2,1");
+      expect(mail.commands.filter((command) => /^UID STORE 1[,:]2$/.test(command))).toHaveLength(1);
+      expect(mail.commands).toContain("UID EXPUNGE 7");
+      expect(mail.commands).not.toContain("EXPUNGE");
+      expect(mail.commands).not.toContain("CLOSE");
+      expect(mail.commands.filter((command) => command === "AUTH")).toHaveLength(1);
+      expect(mail.messages).toHaveLength(1);
+      expect(mail.messages[0]).toContain("Subject: draft probe");
+      expect(mail.messages[0]).not.toMatch(/Bcc:|blind@example.com/i);
+    },
+    25000,
+  );
 
   it("streams IMAP attachments from request-local storage into transit", async () => worker.run("attachment"), 25000);
 

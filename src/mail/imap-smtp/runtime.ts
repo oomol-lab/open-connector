@@ -1,3 +1,4 @@
+import type { ProviderActionDefinition } from "../../core/provider-definition.ts";
 import type {
   CredentialValidationResult,
   CredentialValidators,
@@ -6,9 +7,12 @@ import type {
   RuntimeLogger,
   TransitFileWriter,
 } from "../../core/types.ts";
+import type { ProviderRuntimeHandler } from "../../providers/provider-executors.ts";
 import type { MailActionName } from "./actions.ts";
+import type { MailService } from "./config.ts";
 import type { MailCredential, MailFetchedMessage, MailProtocol, MailSendInput } from "./protocol.ts";
 
+import { Buffer } from "node:buffer";
 import { randomUUID } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
@@ -16,11 +20,20 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { requiredArray, requiredBoundedInteger, requiredBoolean, requiredRawString } from "../../core/cast.ts";
 import { assertPublicHttpUrl } from "../../core/request.ts";
 import { requireCustomCredential } from "../../providers/provider-credentials.ts";
-import { defineProviderExecutors } from "../../providers/provider-executors.ts";
-import { ProviderRequestError } from "../../providers/provider-runtime.ts";
-import { mailConnectionTimeoutMs, mailImapPort, mailMessageFetchByteLimit, mailSmtpPort } from "./config.ts";
+import { defineProviderExecutors, mapProviderActionHandlers } from "../../providers/provider-executors.ts";
+import { ProviderRequestError, providerInputError, providerResponseError } from "../../providers/provider-runtime.ts";
+import {
+  maxImapUid,
+  maxMailBatchSize,
+  mailConnectionTimeoutMs,
+  mailDraftByteLimit,
+  mailImapPort,
+  mailMessageFetchByteLimit,
+  mailSmtpPort,
+} from "./config.ts";
 import { MailProtocolError } from "./errors.ts";
 import { sanitizeTempFileName } from "./temp-files.ts";
 
@@ -29,7 +42,7 @@ const defaultLimit = 20;
 const mailSendAttachmentByteLimit = 25 * 1024 * 1024;
 
 export interface MailRuntimeConfig {
-  service: string;
+  service: MailService;
   displayName: string;
   attachmentFallbackPrefix: string;
   connectAuthMessage: string;
@@ -50,56 +63,17 @@ export interface MailActionContext {
   signal?: AbortSignal;
 }
 
-type MailActionHandler = (input: Record<string, unknown>, context: MailActionContext) => Promise<unknown>;
 type MailProtocolLoader = () => Promise<MailProtocol> | MailProtocol;
-
-function createMailActionHandlers(): Record<MailActionName, MailActionHandler> {
-  return {
-    send_email(input, context) {
-      return executeMailAction("send_email", input, context);
-    },
-    list_folders(input, context) {
-      return executeMailAction("list_folders", input, context);
-    },
-    search_emails(input, context) {
-      return executeMailAction("search_emails", input, context);
-    },
-    get_email(input, context) {
-      return executeMailAction("get_email", input, context);
-    },
-    download_attachment(input, context) {
-      return executeMailAction("download_attachment", input, context);
-    },
-    mark_email_read(input, context) {
-      return executeMailAction("mark_email_read", input, context);
-    },
-    mark_email_unread(input, context) {
-      return executeMailAction("mark_email_unread", input, context);
-    },
-    move_email(input, context) {
-      return executeMailAction("move_email", input, context);
-    },
-    delete_email(input, context) {
-      return executeMailAction("delete_email", input, context);
-    },
-    get_folder_status(input, context) {
-      return executeMailAction("get_folder_status", input, context);
-    },
-    reply_email(input, context) {
-      return executeMailAction("reply_email", input, context);
-    },
-    forward_email(input, context) {
-      return executeMailAction("forward_email", input, context);
-    },
-  };
-}
 
 export interface MailProviderRuntime {
   executors: ProviderExecutors;
   credentialValidators: CredentialValidators;
 }
 
-export function createMailProviderRuntime(config: MailRuntimeConfig): MailProviderRuntime {
+export function createMailProviderRuntime(
+  config: MailRuntimeConfig,
+  actions: readonly ProviderActionDefinition<MailActionName>[],
+): MailProviderRuntime {
   let protocolPromise: Promise<MailProtocol> | undefined;
   const loadProtocol = (): Promise<MailProtocol> => {
     protocolPromise ??= import("./protocol.ts").then(({ createMailProtocol }) =>
@@ -114,7 +88,13 @@ export function createMailProviderRuntime(config: MailRuntimeConfig): MailProvid
 
   const executors = defineProviderExecutors<MailActionContext>({
     service: config.service,
-    handlers: createMailActionHandlers(),
+    handlers: mapProviderActionHandlers(
+      config.service,
+      actions,
+      ({ name }): ProviderRuntimeHandler<MailActionContext> =>
+        (input, context) =>
+          executeMailAction(name, input, context),
+    ),
     async createContext(context: ExecutionContext, fetcher: typeof fetch): Promise<MailActionContext> {
       const credential = await requireCustomCredential(context, config.service);
       const providerContext: MailActionContext = {
@@ -251,6 +231,43 @@ function describeMailValidationError(error: unknown): Record<string, unknown> {
   };
 }
 
+function readFolder(value: unknown, field = "folder") {
+  const path = requiredRawString(value, field, providerInputError);
+  if (!path.trim() || /[\0\r\n]/.test(path))
+    throw providerInputError(field + " must be a non-empty mailbox path without NUL or line breaks.");
+  return path;
+}
+
+function readExpectedUidValidity(value: unknown) {
+  if (value === undefined) return undefined;
+  if (typeof value !== "string" || !/^[1-9][0-9]{0,9}$/.test(value) || Number(value) > maxImapUid) {
+    throw providerInputError("expectedUidValidity must be a positive 32-bit decimal string.");
+  }
+  return value;
+}
+
+function readDraft(input: Record<string, unknown>, signal?: AbortSignal) {
+  return {
+    folder: input.folder === undefined ? undefined : readFolder(input.folder),
+    uid: requiredBoundedInteger(input.uid, "uid", 1, maxImapUid, providerInputError),
+    expectedUidValidity: readExpectedUidValidity(input.expectedUidValidity),
+    signal,
+  };
+}
+
+function readBatch(input: Record<string, unknown>, signal?: AbortSignal) {
+  const values = requiredArray(input.uids, "uids", providerInputError);
+  if (values.length < 1 || values.length > maxMailBatchSize || new Set(values).size !== values.length) {
+    throw providerInputError("Provide between 1 and " + maxMailBatchSize + " unique UIDs.");
+  }
+  return {
+    folder: input.folder === undefined ? defaultFolder : readFolder(input.folder),
+    uids: values.map((value) => requiredBoundedInteger(value, "uid", 1, maxImapUid, providerInputError)),
+    expectedUidValidity: readExpectedUidValidity(input.expectedUidValidity),
+    signal,
+  };
+}
+
 export async function executeMailAction(
   actionName: MailActionName,
   input: Record<string, unknown>,
@@ -260,6 +277,36 @@ export async function executeMailAction(
   const protocol = context.protocol;
   try {
     switch (actionName) {
+      case "save_draft": {
+        const folder = input.folder === undefined ? undefined : readFolder(input.folder);
+        const prepared = await readSendInput(
+          { to: [], subject: "", ...input } as ParsedSendInput,
+          context,
+          mailDraftByteLimit,
+        );
+        try {
+          return await protocol.saveDraft(credential, prepared.sendInput, folder, context.signal);
+        } finally {
+          await prepared.cleanup();
+        }
+      }
+      case "send_draft": {
+        const sentFolder = input.sentFolder === undefined ? undefined : readFolder(input.sentFolder, "sentFolder");
+        const saveToSent =
+          input.saveToSent === undefined
+            ? sentFolder !== undefined
+            : requiredBoolean(input.saveToSent, "saveToSent", providerInputError);
+        if (!saveToSent && sentFolder) throw providerInputError("sentFolder requires saveToSent.");
+        return await protocol.sendDraft(credential, { ...readDraft(input, context.signal), saveToSent, sentFolder });
+      }
+      case "delete_draft":
+        return await protocol.deleteDraft(
+          credential,
+          readDraft(input, context.signal),
+          input.trashFolder === undefined ? undefined : readFolder(input.trashFolder, "trashFolder"),
+        );
+      case "get_draft":
+        return await protocol.getDraft(credential, readDraft(input, context.signal));
       case "send_email": {
         const prepared = await readSendInput(input as unknown as ParsedSendInput, context);
         try {
@@ -268,6 +315,32 @@ export async function executeMailAction(
           await prepared.cleanup();
         }
       }
+      case "create_folder":
+        return await protocol.changeFolder(
+          credential,
+          { operation: "create", folder: readFolder(input.folder) },
+          context.signal,
+        );
+      case "rename_folder":
+        return await protocol.changeFolder(
+          credential,
+          {
+            operation: "rename",
+            folder: readFolder(input.folder),
+            newFolder: readFolder(input.newFolder, "newFolder"),
+          },
+          context.signal,
+        );
+      case "delete_folder":
+        return await protocol.changeFolder(
+          credential,
+          {
+            operation: "delete",
+            folder: readFolder(input.folder),
+            expectedUidValidity: readExpectedUidValidity(input.expectedUidValidity),
+          },
+          context.signal,
+        );
       case "list_folders":
         return {
           folders: await protocol.listFolders(credential),
@@ -289,6 +362,40 @@ export async function executeMailAction(
           emails: summaries,
           nextBeforeUid,
         };
+      }
+      case "batch_get_emails":
+        return await protocol.fetchBatch(credential, readBatch(input, context.signal), input.includeBody === true);
+      case "batch_mark_emails_read":
+      case "batch_mark_emails_unread":
+        return await protocol.updateFlags(
+          credential,
+          readBatch(input, context.signal),
+          "\\Seen",
+          actionName === "batch_mark_emails_read",
+        );
+      case "batch_copy_emails":
+      case "batch_move_emails":
+        return await protocol.transfer(
+          credential,
+          readBatch(input, context.signal),
+          actionName === "batch_copy_emails" ? "copy" : "move",
+          readFolder(input.targetFolder, "targetFolder"),
+        );
+      case "batch_trash_emails":
+        return await protocol.transfer(
+          credential,
+          readBatch(input, context.signal),
+          "trash",
+          input.trashFolder === undefined ? undefined : readFolder(input.trashFolder, "trashFolder"),
+        );
+      case "set_email_flag": {
+        const flagged = requiredBoolean(input.flagged, "flagged", providerInputError);
+        const batch = readBatch({ ...input, uids: [input.uid] }, context.signal);
+        const { folder, uidValidity, results } = await protocol.updateFlags(credential, batch, "\\Flagged", flagged);
+        const result = results[0];
+        if (result?.reason === "not_found") throw new MailProtocolError("uid_not_found", "Mail message not found.");
+        if (result?.status !== "success") throw providerResponseError("The server did not confirm the requested flag.");
+        return { folder, uidValidity, uid: result.uid, flagged };
       }
       case "get_email": {
         const getInput = input as { folder?: string; uid: number; expectedUidValidity?: string };
@@ -496,8 +603,25 @@ interface PreparedSendInput {
   cleanup(): Promise<void>;
 }
 
-async function readSendInput(input: ParsedSendInput, context: MailActionContext): Promise<PreparedSendInput> {
-  const resolvedAttachments = input.attachments ? await resolveOutgoingAttachments(input.attachments, context) : null;
+async function readSendInput(
+  input: ParsedSendInput,
+  context: MailActionContext,
+  maxTotalBytes?: number,
+): Promise<PreparedSendInput> {
+  const budget =
+    maxTotalBytes === undefined
+      ? undefined
+      : {
+          remaining:
+            maxTotalBytes -
+            Buffer.byteLength(input.text ?? "") -
+            Buffer.byteLength(input.html ?? "") -
+            Buffer.byteLength(input.subject),
+        };
+  if (budget && budget.remaining < 0) throw providerInputError("The draft exceeds the 5 MiB message limit.");
+  const resolvedAttachments = input.attachments
+    ? await resolveOutgoingAttachments(input.attachments, context, budget)
+    : null;
 
   return {
     sendInput: {
@@ -514,7 +638,11 @@ async function readSendInput(input: ParsedSendInput, context: MailActionContext)
   };
 }
 
-async function resolveOutgoingAttachments(attachments: ParsedOutgoingAttachment[], context: MailActionContext) {
+async function resolveOutgoingAttachments(
+  attachments: ParsedOutgoingAttachment[],
+  context: MailActionContext,
+  budget?: { remaining: number },
+) {
   const resolved = [];
   const cleanups: Array<() => Promise<void>> = [];
 
@@ -533,7 +661,8 @@ async function resolveOutgoingAttachments(attachments: ParsedOutgoingAttachment[
       }
 
       const contentLength = response.headers.get("content-length");
-      if (contentLength !== null && Number(contentLength) > mailSendAttachmentByteLimit) {
+      if (contentLength !== null && Number(contentLength) > (budget?.remaining ?? mailSendAttachmentByteLimit)) {
+        await response.body?.cancel().catch(() => {});
         throw new ProviderRequestError(400, `${context.config.displayName} attachment is too large.`);
       }
 
@@ -548,7 +677,7 @@ async function resolveOutgoingAttachments(attachments: ParsedOutgoingAttachment[
         response.body,
         attachment.filename,
         `oomol-connect-${context.config.attachmentFallbackPrefix}-send-`,
-        mailSendAttachmentByteLimit,
+        budget ?? { remaining: mailSendAttachmentByteLimit },
         context.config.displayName,
       );
       cleanups.push(cleanup);
@@ -644,7 +773,7 @@ async function writeWebStreamToTempFile(
   stream: ReadableStream<Uint8Array>,
   name: string,
   prefix: string,
-  maxBytes: number,
+  budget: { remaining: number },
   displayName: string,
 ) {
   const directory = await mkdtemp(join(tmpdir(), prefix));
@@ -653,7 +782,7 @@ async function writeWebStreamToTempFile(
   try {
     await pipeline(
       Readable.fromWeb(stream as never),
-      createByteLimitTransform(maxBytes, displayName),
+      createByteLimitTransform(budget, displayName),
       createWriteStream(filePath),
     );
   } catch (error) {
@@ -669,12 +798,11 @@ async function writeWebStreamToTempFile(
   };
 }
 
-function createByteLimitTransform(maxBytes: number, displayName: string) {
-  let totalBytes = 0;
+function createByteLimitTransform(budget: { remaining: number }, displayName: string) {
   return new Transform({
     transform(chunk, _encoding, callback) {
-      totalBytes += chunk.length;
-      if (totalBytes > maxBytes) {
+      budget.remaining -= chunk.length;
+      if (budget.remaining < 0) {
         callback(new ProviderRequestError(400, `${displayName} attachment is too large.`));
         return;
       }
@@ -832,6 +960,7 @@ export function mapProtocolError(
           400,
           `${config.displayName} message UID does not exist in the selected folder.`,
         );
+      case "invalid_input":
       case "uid_validity_mismatch":
         return new ProviderRequestError(400, error.message);
       case "blocked_host":

@@ -1,22 +1,13 @@
 import type { ProviderActionDefinition } from "../../core/provider-definition.ts";
 import type { JsonSchema } from "../../core/types.ts";
+import type { ProviderActionName } from "../../providers/provider-executors.ts";
+import type { MailService } from "./config.ts";
 
 import { s } from "../../core/json-schema.ts";
 import { defineProviderAction } from "../../core/provider-definition.ts";
+import { maxImapUid, maxMailBatchSize } from "./config.ts";
 
-export type MailActionName =
-  | "send_email"
-  | "list_folders"
-  | "search_emails"
-  | "get_email"
-  | "download_attachment"
-  | "mark_email_read"
-  | "mark_email_unread"
-  | "move_email"
-  | "delete_email"
-  | "get_folder_status"
-  | "reply_email"
-  | "forward_email";
+export type MailActionName = ProviderActionName<MailService>;
 
 export function createMailActions<const TService extends string>(
   service: TService,
@@ -96,18 +87,19 @@ export function createMailActions<const TService extends string>(
     size: nullableIntegerSchema("The message size in bytes when available."),
   });
 
+  const outgoingFields = {
+    to: emailAddressArraySchema("The primary recipient email addresses."),
+    cc: emailAddressArraySchema("The carbon-copy recipient email addresses."),
+    bcc: emailAddressArraySchema("The blind-carbon-copy recipient email addresses."),
+    replyTo: emailAddressSchema,
+    subject: s.string("The email subject."),
+    text: s.string("The plain text email body."),
+    html: s.string("The HTML email body."),
+    attachments: outgoingAttachmentsSchema,
+  };
   const sendEmailInputBaseSchema = s.object(
     mailText("The input payload for sending an email through Mail Service SMTP."),
-    {
-      to: emailAddressArraySchema("The primary recipient email addresses."),
-      cc: emailAddressArraySchema("The carbon-copy recipient email addresses."),
-      bcc: emailAddressArraySchema("The blind-carbon-copy recipient email addresses."),
-      replyTo: emailAddressSchema,
-      subject: s.string("The email subject."),
-      text: s.string("The plain text email body."),
-      html: s.string("The HTML email body."),
-      attachments: outgoingAttachmentsSchema,
-    },
+    outgoingFields,
     { optional: ["cc", "bcc", "replyTo", "text", "html", "attachments"] },
   );
 
@@ -116,14 +108,15 @@ export function createMailActions<const TService extends string>(
     anyOf: [{ required: ["text"] }, { required: ["html"] }],
   } satisfies JsonSchema;
 
+  const smtpFields = {
+    messageId: nullableStringSchema("The SMTP Message-ID returned by the mail client."),
+    accepted: s.array("Recipient addresses accepted by the SMTP server.", emailAddressSchema),
+    rejected: s.array("Recipient addresses rejected by the SMTP server.", emailAddressSchema),
+    response: s.string("The SMTP response text returned by the server."),
+  };
   const sendEmailOutputSchema = s.requiredObject(
     mailText("The response returned after sending a Mail Service email."),
-    {
-      messageId: nullableStringSchema("The SMTP Message-ID returned by the mail client."),
-      accepted: s.array("Recipient addresses accepted by the SMTP server.", emailAddressSchema),
-      rejected: s.array("Recipient addresses rejected by the SMTP server.", emailAddressSchema),
-      response: s.string("The SMTP response text returned by the server."),
-    },
+    smtpFields,
   );
 
   const folderSummarySchema = s.requiredObject(mailText("A Mail Service IMAP folder summary."), {
@@ -405,6 +398,281 @@ export function createMailActions<const TService extends string>(
     outputSchema: sendEmailOutputSchema,
   });
 
+  const exactUid = s.positiveInteger("A UID in this mailbox, not a sequence number.", { maximum: maxImapUid });
+  const expectedUidValidity = s.string(
+    "Require this folder's UIDVALIDITY from get_folder_status before accessing any UIDs.",
+    { pattern: "^[1-9][0-9]{0,9}$" },
+  );
+  const uidValidity = nullableStringSchema("UIDVALIDITY of the selected folder, when reported.");
+  const uids = s.array("Distinct UIDs in one folder. Results preserve this order.", exactUid, {
+    minItems: 1,
+    maxItems: maxMailBatchSize,
+    uniqueItems: true,
+  });
+  const batchFields = { folder: folderSchema, uids, expectedUidValidity };
+  const batchResultFields = {
+    uid: exactUid,
+    status: s.stringEnum("Per-UID outcome. Inspect unknown results before retrying.", ["success", "failed", "unknown"]),
+    reason: nullableStringSchema("A machine-readable reason for a failed or uncertain result."),
+  };
+  const batchResponse = (item: JsonSchema) =>
+    s.requiredObject("Results for the selected mailbox.", {
+      folder: nonEmptyStringSchema("The source folder."),
+      uidValidity,
+      results: s.array("One outcome per requested UID.", item),
+    });
+  const batchGetAction = defineProviderAction(service, {
+    name: "batch_get_emails",
+    operationType: "read",
+    description: mailText(
+      "Fetch Mail Service summaries by UID, optionally with bounded bodies and attachment metadata. Does not mark mail as read.",
+    ),
+    requiredScopes: [],
+    inputSchema: s.object(
+      "Messages to read.",
+      {
+        ...batchFields,
+        includeBody: s.boolean({
+          description: "Share a 5 MiB body fetch budget equally between all requested UIDs.",
+          default: false,
+        }),
+      },
+      { required: ["uids"] },
+    ),
+    outputSchema: batchResponse(
+      s.object(
+        "A summary and optionally the requested body.",
+        {
+          ...batchResultFields,
+          summary: messageSummarySchema,
+          body: s.requiredObject("Body parts without attachment contents.", {
+            cc: s.array("Carbon-copy recipients.", addressSchema),
+            text: nullableStringSchema("Plain text body."),
+            html: nullableStringSchema("HTML body."),
+            truncated: s.boolean("Whether the body was truncated or omitted by budget."),
+            attachments: s.array("Attachment metadata.", attachmentSchema),
+          }),
+        },
+        { optional: ["summary", "body"] },
+      ),
+    ),
+  });
+  const markBatch = (name: "batch_mark_emails_read" | "batch_mark_emails_unread", state: string) =>
+    defineProviderAction(service, {
+      name,
+      operationType: "write",
+      description: mailText("Mark Mail Service messages in one folder as " + state + " and verify each UID."),
+      requiredScopes: [],
+      inputSchema: s.object("Messages to mark.", batchFields, { required: ["uids"] }),
+      outputSchema: batchResponse(s.requiredObject("Verified flag update.", batchResultFields)),
+    });
+  const flagged = s.boolean("Whether to set the IMAP Flagged flag.");
+  const setFlagAction = defineProviderAction(service, {
+    name: "set_email_flag",
+    operationType: "write",
+    description: mailText("Star or unstar one Mail Service email without changing other flags."),
+    requiredScopes: [],
+    inputSchema: s.object(
+      "Message to star or unstar.",
+      { folder: folderSchema, uid: exactUid, expectedUidValidity, flagged },
+      { required: ["uid", "flagged"] },
+    ),
+    outputSchema: s.requiredObject("Verified star state.", {
+      folder: nonEmptyStringSchema("The selected folder."),
+      uidValidity,
+      uid: exactUid,
+      flagged,
+    }),
+  });
+
+  const transferOutput = s.requiredObject(
+    "Per-UID transfer results. Check both folders before retrying unknown outcomes.",
+    {
+      folder: nonEmptyStringSchema("The source folder."),
+      uidValidity,
+      targetFolder: nonEmptyStringSchema("The resolved destination folder."),
+      targetUidValidity: nullableStringSchema("UIDVALIDITY of the destination when confirmed by COPYUID."),
+      results: s.array(
+        "One result for each requested UID.",
+        s.requiredObject("A transfer outcome.", {
+          ...batchResultFields,
+          targetUid: s.nullableInteger("The destination UID when confirmed by the server."),
+        }),
+      ),
+    },
+  );
+  const transferAction = (
+    name: "batch_move_emails" | "batch_copy_emails" | "batch_trash_emails",
+    description: string,
+  ) =>
+    defineProviderAction(service, {
+      name,
+      operationType: name === "batch_copy_emails" ? "write" : "destructive",
+      description: mailText(description),
+      requiredScopes: [],
+      inputSchema:
+        name === "batch_trash_emails"
+          ? s.object(
+              "Messages to move to Trash.",
+              {
+                ...batchFields,
+                trashFolder: nonEmptyStringSchema(
+                  "Explicit Trash path from list_folders if automatic discovery is ambiguous.",
+                ),
+              },
+              { required: ["uids"] },
+            )
+          : s.object(
+              "Messages to transfer.",
+              {
+                ...batchFields,
+                targetFolder: nonEmptyStringSchema(
+                  "An existing destination path from list_folders, different from the source.",
+                ),
+              },
+              { required: ["uids", "targetFolder"] },
+            ),
+      outputSchema: transferOutput,
+    });
+
+  const folderPath = nonEmptyStringSchema("The full IMAP path using this account's hierarchy delimiter.");
+  const newFolder = nonEmptyStringSchema("An unused full mailbox path outside the current folder.");
+  const createFolderAction = defineProviderAction(service, {
+    name: "create_folder",
+    operationType: "write",
+    description: mailText("Create a Mail Service folder. Returns created=false if it already exists."),
+    requiredScopes: [],
+    inputSchema: s.requiredObject("Folder to create.", { folder: folderPath }),
+    outputSchema: s.requiredObject("Creation outcome.", {
+      folder: folderPath,
+      created: s.boolean("Whether the mailbox was newly created."),
+    }),
+  });
+  const renameFolderAction = defineProviderAction(service, {
+    name: "rename_folder",
+    operationType: "destructive",
+    description: mailText(
+      "Rename one ordinary Mail Service folder without subfolders. INBOX and special-use folders are protected.",
+    ),
+    requiredScopes: [],
+    inputSchema: s.requiredObject("Folder to rename.", { folder: folderPath, newFolder }),
+    outputSchema: s.requiredObject("Original and updated folder paths.", { folder: folderPath, newFolder }),
+  });
+  const deleteFolderAction = defineProviderAction(service, {
+    name: "delete_folder",
+    operationType: "destructive",
+    description: mailText(
+      "Delete an empty ordinary Mail Service folder without subfolders. Avoid concurrent deliveries: the emptiness check and DELETE are separate commands.",
+    ),
+    requiredScopes: [],
+    inputSchema: s.object("Folder to delete.", { folder: folderPath, expectedUidValidity }, { required: ["folder"] }),
+    outputSchema: s.requiredObject("Deletion outcome.", {
+      folder: folderPath,
+      deleted: s.boolean("Whether the folder was deleted."),
+    }),
+  });
+
+  const draftFolder = nonEmptyStringSchema(
+    "Drafts folder path from list_folders. Omit to discover the special-use folder.",
+  );
+  const draftFields = { folder: draftFolder, uid: exactUid, expectedUidValidity };
+  const saveDraftAction = defineProviderAction(service, {
+    name: "save_draft",
+    operationType: "write",
+    description: mailText(
+      "Append a new Mail Service draft without sending. A recipient and subject may be added later in a mail client. Complete encoded message limit: 5 MiB.",
+    ),
+    requiredScopes: [],
+    inputSchema: {
+      ...s.object("Draft content and optional recipients.", { ...outgoingFields, folder: draftFolder }),
+      anyOf: sendEmailInputSchema.anyOf,
+    },
+    outputSchema: s.requiredObject("Draft save outcome. Check the Message-ID before retrying an uncertain save.", {
+      folder: folderPath,
+      status: s.stringEnum("Whether APPEND was confirmed. Reconcile unknown saves using messageId.", [
+        "saved",
+        "unknown",
+      ]),
+      uid: nullableIntegerSchema("Confirmed draft UID, if available."),
+      uidValidity,
+      messageId: nonEmptyStringSchema("Generated Message-ID for identifying the saved draft."),
+    }),
+  });
+  const getDraftAction = defineProviderAction(service, {
+    name: "get_draft",
+    operationType: "read",
+    description: mailText(
+      "Read a non-deleted Mail Service draft by UID, including blind recipients and attachment metadata.",
+    ),
+    requiredScopes: [],
+    inputSchema: s.object("Draft to read.", draftFields, { required: ["uid"] }),
+    outputSchema: s.requiredObject("Draft contents and recipients.", {
+      folder: folderPath,
+      uidValidity,
+      summary: messageSummarySchema,
+      cc: s.array("Carbon-copy recipients.", addressSchema),
+      bcc: s.array("Blind-carbon-copy recipients.", addressSchema),
+      replyTo: s.array("Reply-To addresses.", addressSchema),
+      text: nullableStringSchema("Plain text body."),
+      html: nullableStringSchema("HTML body."),
+      truncated: s.boolean("Whether body content was limited by the fetch budget."),
+      attachments: s.array("Attachment metadata.", attachmentSchema),
+    }),
+  });
+
+  const sendDraftAction = defineProviderAction(service, {
+    name: "send_draft",
+    operationType: "write",
+    description: mailText(
+      "Submit a complete Mail Service draft via SMTP. Concurrent calls for the same draft can send duplicate emails. Check delivery before retrying, even if the draft was retained.",
+    ),
+    requiredScopes: [],
+    inputSchema: s.object(
+      "Draft to send. Removes the draft only after full SMTP acceptance and when UIDPLUS is available.",
+      {
+        ...draftFields,
+        saveToSent: s.boolean(
+          "Append an IMAP Sent copy. Off by default to avoid duplicates on servers that save their own copy.",
+        ),
+        sentFolder: nonEmptyStringSchema("Explicit Sent path from list_folders. Providing it enables saveToSent."),
+      },
+      { required: ["uid"] },
+    ),
+    outputSchema: s.requiredObject("SMTP delivery and independent IMAP follow-up outcomes.", {
+      ...smtpFields,
+      folder: folderPath,
+      uid: exactUid,
+      uidValidity,
+      delivery: s.stringEnum("SMTP acceptance. Never automatically resend partial or unknown results.", [
+        "sent",
+        "partial",
+        "unknown",
+      ]),
+      cleanup: s.stringEnum("Whether removal of the original draft was confirmed.", ["removed", "retained", "unknown"]),
+      sentCopy: s.stringEnum("Status of the optional IMAP Sent copy.", [
+        "not_requested",
+        "saved",
+        "skipped",
+        "unknown",
+      ]),
+    }),
+  });
+  const deleteDraftAction = defineProviderAction(service, {
+    name: "delete_draft",
+    operationType: "destructive",
+    description: mailText("Move one verified Mail Service draft to Trash without permanently deleting it."),
+    requiredScopes: [],
+    inputSchema: s.object(
+      "Draft to move to Trash.",
+      {
+        ...draftFields,
+        trashFolder: nonEmptyStringSchema("Explicit Trash path from list_folders if automatic discovery is ambiguous."),
+      },
+      { required: ["uid"] },
+    ),
+    outputSchema: transferOutput,
+  });
+
   return [
     sendEmailAction,
     listFoldersAction,
@@ -418,5 +686,25 @@ export function createMailActions<const TService extends string>(
     folderStatusAction,
     replyEmailAction,
     forwardEmailAction,
+    batchGetAction,
+    markBatch("batch_mark_emails_read", "read"),
+    markBatch("batch_mark_emails_unread", "unread"),
+    setFlagAction,
+    saveDraftAction,
+    getDraftAction,
+    sendDraftAction,
+    deleteDraftAction,
+    createFolderAction,
+    renameFolderAction,
+    deleteFolderAction,
+    transferAction(
+      "batch_move_emails",
+      "Move Mail Service messages using MOVE or confirmed copies with UID-scoped removal.",
+    ),
+    transferAction("batch_copy_emails", "Copy Mail Service messages to another folder without removing the originals."),
+    transferAction(
+      "batch_trash_emails",
+      "Move Mail Service messages into Trash without permanently deleting other messages.",
+    ),
   ];
 }
