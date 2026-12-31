@@ -17,17 +17,16 @@ export const outlookProviderScopes = {
 export const outlookReadScopes: string[] = [outlookProviderScopes.userRead, outlookProviderScopes.mailRead];
 export const outlookWriteScopes: string[] = [outlookProviderScopes.mailReadWrite];
 export const outlookSendScopes: string[] = [outlookProviderScopes.mailSend];
-export const outlookSettingsReadScopes: string[] = [outlookProviderScopes.mailboxSettingsReadWrite];
+export const outlookSettingsReadScopes: string[] = [outlookProviderScopes.mailboxSettingsRead];
 export const outlookSettingsWriteScopes: string[] = [outlookProviderScopes.mailboxSettingsReadWrite];
-// Mail.Read is declared beside Mail.ReadWrite so a read-only host can request
-// it instead (requestedScopes must be a subset of this list). A host that
-// requests nothing still asks for every declared scope, and Mail.ReadWrite
-// already covers Mail.Read, so that default grant gains no new capability.
+// Declare both read-only alternatives so hosts can request them instead of
+// their read/write supersets without adding new capabilities to the default grant.
 export const outlookOAuthScopes: string[] = [
   outlookProviderScopes.userRead,
   outlookProviderScopes.mailRead,
   outlookProviderScopes.mailReadWrite,
   outlookProviderScopes.mailSend,
+  outlookProviderScopes.mailboxSettingsRead,
   outlookProviderScopes.mailboxSettingsReadWrite,
   outlookProviderScopes.offlineAccess,
 ];

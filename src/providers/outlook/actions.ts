@@ -216,6 +216,89 @@ const listFoldersOutput = s.object(
   },
   { required: ["mailFolders", "nextLink"], description: "Outlook mail folder list response." },
 );
+const categoryId = nonEmptyString("Master category ID returned by list_categories.");
+const categoryName = s.nonWhitespaceString("Unique display name of the Outlook master category.");
+const categoryColor = s.stringEnum("Outlook color preset, or none to clear the color.", [
+  "none",
+  ...Array.from({ length: 25 }, (_, i) => `preset${i}`),
+]);
+const category = s.looseObject("Master category in the connected mailbox.", {
+  id: categoryId,
+  displayName: categoryName,
+  color: s.string("Outlook color preset."),
+});
+const ruleId = nonEmptyString("Inbox rule ID returned by list_inbox_rules.");
+const ruleTerms = s.array("One or more terms.", s.nonWhitespaceString("A search term."), { minItems: 1 });
+const ruleAddresses = s.array("One or more email addresses.", s.email("Email address."), { minItems: 1 });
+const rulePredicates = {
+  subjectContains: ruleTerms,
+  bodyContains: ruleTerms,
+  bodyOrSubjectContains: ruleTerms,
+  senderContains: ruleTerms,
+  recipientContains: ruleTerms,
+  headerContains: ruleTerms,
+  categories: ruleTerms,
+  fromAddresses: ruleAddresses,
+  sentToAddresses: ruleAddresses,
+  hasAttachments: s.literal(true, { description: "Match messages with attachments." }),
+  importance,
+};
+const ruleFields = {
+  displayName: s.nonWhitespaceString("Inbox rule name."),
+  sequence: s.positiveInteger("Order in which the rule runs, starting at 1.", { maximum: 2147483647 }),
+  isEnabled: s.boolean("Apply the rule to new messages. Set false to stage a disabled rule."),
+  conditions: s.object("At least one condition to match.", rulePredicates, { minProperties: 1 }),
+  exceptions: s.object("Conditions that prevent this rule from running.", rulePredicates),
+  actions: s.object(
+    "How to organize matching messages. Forwarding, redirecting and deletion are not supported.",
+    {
+      moveToFolder: s.nonWhitespaceString("Destination Outlook folder ID."),
+      copyToFolder: s.nonWhitespaceString("Destination Outlook folder ID."),
+      assignCategories: s.array("Master categories to assign.", categoryName, { minItems: 1 }),
+      markAsRead: s.boolean("Mark matching messages as read."),
+      markImportance: importance,
+      stopProcessingRules: s.boolean("Stop processing later rules after a match."),
+    },
+    { minProperties: 1 },
+  ),
+};
+const inboxRule = s.looseObject("Outlook inbox rule in Microsoft Graph format.", {
+  id: ruleId,
+  displayName: ruleFields.displayName,
+  sequence: s.integer("Rule execution order."),
+  isEnabled: ruleFields.isEnabled,
+  isReadOnly: s.boolean("Whether the rule can only be modified in Outlook."),
+  conditions: rawObject,
+  exceptions: rawObject,
+  actions: rawObject,
+});
+const attachments = s.array(
+  "Transit files to include in this request (under 3 MiB combined; the encoded request must fit 4 MiB). Use add_attachment on a draft for larger files.",
+  s.transitFile(),
+  { minItems: 1, maxItems: 20 },
+);
+const responseFields = {
+  messageId,
+  comment: s.string("Comment to prepend to the original message. Do not combine with body."),
+  body: s.string("Replacement message body. Do not combine with comment."),
+  isHtml: s.boolean("Whether the replacement body is HTML."),
+  toRecipients: recipientList("Additional primary recipients for the reply."),
+  ccRecipients: recipientList("Cc recipients."),
+  bccRecipients: recipientList("Bcc recipients."),
+};
+const responseBodyConflict = { required: ["comment", "body"] };
+const replyInput = s.object("Reply to a message or create a reply draft.", responseFields, {
+  required: ["messageId"],
+  not: responseBodyConflict,
+});
+const forwardInput = s.object(
+  "Forward a message or create a forward draft.",
+  {
+    ...responseFields,
+    toRecipients: s.array("Primary recipients of the forwarded message.", recipient, { minItems: 1 }),
+  },
+  { required: ["messageId", "toRecipients"], not: responseBodyConflict },
+);
 const actions: OutlookActionSource[] = [
   action(
     "get_profile",
@@ -540,7 +623,7 @@ const actions: OutlookActionSource[] = [
     "Create a new Outlook draft message with subject, body, recipients, and other writable message properties.",
     outlookWriteScopes,
     [outlookProviderScopes.mailReadWrite],
-    input(messageWriteFields, ["subject", "body"]),
+    input({ ...messageWriteFields, attachments }, ["subject", "body"]),
     outlookMessage,
   ),
   action(
@@ -570,6 +653,7 @@ const actions: OutlookActionSource[] = [
     input(
       {
         ...messageWriteFields,
+        attachments,
         saveToSentItems: s.boolean({ description: "Whether to save the sent message in Sent Items." }),
       },
       ["subject", "body"],
@@ -582,18 +666,75 @@ const actions: OutlookActionSource[] = [
     "Reply to an existing Outlook message with either a comment or a replacement body, and optionally add more recipients to the reply.",
     outlookSendScopes,
     [outlookProviderScopes.mailSend],
-    input(
-      {
-        messageId,
-        comment: s.string({ description: "Comment to include with the reply." }),
-        body: s.string({ description: "Reply body content." }),
-        isHtml: s.boolean({ description: "Whether the reply body is already HTML content." }),
-        toRecipients: recipientList("Additional primary recipients for the reply."),
-        ccRecipients: recipientList("Additional Cc recipients for the reply."),
-        bccRecipients: recipientList("Additional Bcc recipients for the reply."),
-      },
-      ["messageId"],
-    ),
+    replyInput,
+    success,
+  ),
+  action(
+    "reply_all",
+    "write",
+    "Immediately reply to the sender and all recipients of an Outlook message.",
+    outlookSendScopes,
+    [outlookProviderScopes.mailSend],
+    replyInput,
+    success,
+  ),
+  action(
+    "forward_email",
+    "write",
+    "Immediately forward an Outlook message to the specified recipients.",
+    outlookSendScopes,
+    [outlookProviderScopes.mailSend],
+    forwardInput,
+    success,
+  ),
+  action(
+    "create_reply_draft",
+    "write",
+    "Create a reply draft without sending. Use its returned ID with update_draft or send_draft.",
+    outlookWriteScopes,
+    [outlookProviderScopes.mailReadWrite],
+    replyInput,
+    outlookMessage,
+  ),
+  action(
+    "create_reply_all_draft",
+    "write",
+    "Create a reply-all draft for the sender and all recipients without sending it.",
+    outlookWriteScopes,
+    [outlookProviderScopes.mailReadWrite],
+    replyInput,
+    outlookMessage,
+  ),
+  action(
+    "create_forward_draft",
+    "write",
+    "Create a draft forwarding a message to the specified recipients without sending it.",
+    outlookWriteScopes,
+    [outlookProviderScopes.mailReadWrite],
+    forwardInput,
+    outlookMessage,
+  ),
+  action(
+    "add_attachment",
+    "write",
+    "Attach a transit file to a draft without sending it. Files below 3 MiB must fit a 4 MiB JSON request; files from 3 to 150 MiB use an upload session. Mailbox and storage limits apply.",
+    outlookWriteScopes,
+    [outlookProviderScopes.mailReadWrite],
+    input({ messageId, file: s.transitFile() }, ["messageId", "file"]),
+    s.requiredObject("Attachment added to the draft.", {
+      messageId,
+      attachmentId,
+      name: s.string("Attachment filename."),
+      sizeBytes: s.nonNegativeInteger("File size in bytes."),
+    }),
+  ),
+  action(
+    "delete_attachment",
+    "destructive",
+    "Remove one attachment from an Outlook message by ID.",
+    outlookWriteScopes,
+    [outlookProviderScopes.mailReadWrite],
+    input({ messageId, attachmentId }, ["messageId", "attachmentId"]),
     success,
   ),
   action(
@@ -601,7 +742,7 @@ const actions: OutlookActionSource[] = [
     "read",
     "Get the current Outlook mailbox settings, including automatic replies, locale, time zone, and working hours.",
     outlookSettingsReadScopes,
-    [outlookProviderScopes.mailboxSettingsReadWrite],
+    [outlookProviderScopes.mailboxSettingsRead],
     input({}),
     mailboxSettings,
   ),
@@ -625,9 +766,96 @@ const actions: OutlookActionSource[] = [
     }),
     mailboxSettings,
   ),
+  settingsAction(
+    "list_categories",
+    "read",
+    "List the Outlook master categories available for messages and events.",
+    input({ nextLink }),
+    s.requiredObject("One page of master categories.", {
+      categories: s.array("Mailbox categories.", category),
+      nextLink: s.nullableString("Continuation URL, or null on the last page."),
+    }),
+  ),
+  settingsAction(
+    "get_category",
+    "read",
+    "Read one Outlook master category by ID.",
+    input({ categoryId }, ["categoryId"]),
+    category,
+  ),
+  settingsAction(
+    "create_category",
+    "write",
+    "Create an Outlook master category with a unique name and color.",
+    input({ displayName: categoryName, color: categoryColor }, ["displayName", "color"]),
+    category,
+  ),
+  settingsAction(
+    "update_category",
+    "write",
+    "Change the color of a master category. Graph does not support renaming categories.",
+    input({ categoryId, color: categoryColor }, ["categoryId", "color"]),
+    category,
+  ),
+  settingsAction(
+    "delete_category",
+    "destructive",
+    "Delete one category from the Outlook master list.",
+    input({ categoryId }, ["categoryId"]),
+    success,
+  ),
+  settingsAction(
+    "list_inbox_rules",
+    "read",
+    "List rules applied to new messages in the Outlook Inbox.",
+    input({ nextLink }),
+    s.requiredObject("One page of inbox rules.", {
+      rules: s.array("Inbox rules.", inboxRule),
+      nextLink: s.nullableString("Continuation URL, or null on the last page."),
+    }),
+  ),
+  settingsAction(
+    "get_inbox_rule",
+    "read",
+    "Get one Outlook inbox rule by ID.",
+    input({ ruleId }, ["ruleId"]),
+    inboxRule,
+  ),
+  settingsAction(
+    "create_inbox_rule",
+    "write",
+    "Create an inbox rule for organizing future messages. Set isEnabled explicitly; false lets you review before enabling.",
+    input(ruleFields, ["displayName", "sequence", "isEnabled", "conditions", "actions"]),
+    inboxRule,
+  ),
+  settingsAction(
+    "update_inbox_rule",
+    "destructive",
+    "Change an inbox rule. Omitted top-level fields stay unchanged. Supply actions, conditions or exceptions in full: each replaces the entire nested object. Rules with unsupported actions can only be disabled.",
+    s.object("Rule ID and changes.", { ruleId, ...ruleFields }, { required: ["ruleId"], minProperties: 2 }),
+    inboxRule,
+  ),
+  settingsAction(
+    "delete_inbox_rule",
+    "destructive",
+    "Delete one Outlook inbox rule. This does not undo changes to messages already processed.",
+    input({ ruleId }, ["ruleId"]),
+    success,
+  ),
 ];
 
 export const outlookActions: ActionDefinition[] = actions.map((item) => defineProviderAction(service, item));
+
+function settingsAction(
+  name: string,
+  operationType: ActionDefinition["operationType"],
+  description: string,
+  inputSchema: JsonSchema,
+  outputSchema: JsonSchema,
+): OutlookActionSource {
+  const scopes = operationType === "read" ? outlookSettingsReadScopes : outlookSettingsWriteScopes;
+  return action(name, operationType, description, scopes, scopes, inputSchema, outputSchema);
+}
 
 function action(
   name: string,

@@ -11,11 +11,14 @@ import { defineProviderProxy } from "../provider-proxy.ts";
 import {
   encodeNonDotPathSegment,
   requiredResponseRecord,
+  requiredResponseString,
   runProviderRequest,
   providerInputError,
   requiredInputString,
   ProviderRequestError,
 } from "../provider-runtime.ts";
+import { addAttachment, deleteAttachment, withMessageAttachments } from "./attachment-upload.ts";
+import { mailboxHandlers } from "./mailbox-settings.ts";
 import { microsoftGraphJson, microsoftGraphRequest } from "./microsoft-graph.ts";
 import { batchMessages, messageHeaders, messagePatch } from "./outlook-messages.ts";
 import { outlookMessageReceived } from "./trigger-on-message-received.ts";
@@ -155,15 +158,21 @@ const outlookActionHandlers: ProviderActionHandlers<"outlook", OutlookActionHand
   send_email(input, deps) {
     return sendEmail(input, deps);
   },
-  reply_email(input, deps) {
-    return replyEmail(input, deps);
-  },
+  reply_email: (input, deps) => respondToMessage("reply", input, deps),
+  reply_all: (input, deps) => respondToMessage("replyAll", input, deps),
+  forward_email: (input, deps) => respondToMessage("forward", input, deps),
+  create_reply_draft: (input, deps) => respondToMessage("createReply", input, deps),
+  create_reply_all_draft: (input, deps) => respondToMessage("createReplyAll", input, deps),
+  create_forward_draft: (input, deps) => respondToMessage("createForward", input, deps),
+  add_attachment: addAttachment,
+  delete_attachment: deleteAttachment,
   get_mailbox_settings(_input, deps) {
     return getMailboxSettings(deps);
   },
   update_mailbox_settings(input, deps) {
     return updateMailboxSettings(input, deps);
   },
+  ...mailboxHandlers,
 };
 
 export const executors: ProviderExecutors = defineOAuthProviderExecutors("outlook", outlookActionHandlers);
@@ -435,15 +444,10 @@ async function transferMessage(
   );
 }
 
-async function createDraft(input: Record<string, unknown>, { accessToken, fetcher }: OutlookRuntimeDeps) {
-  return outlookJsonRequest("me/messages", {
-    accessToken,
-    fetcher,
-    body: buildMessageWritePayload(input, {
-      requireSubject: true,
-      requireBody: true,
-    }),
-  });
+async function createDraft(input: Record<string, unknown>, context: OutlookRuntimeDeps) {
+  const message = buildMessageWritePayload(input, { requireSubject: true, requireBody: true });
+  const body = await withMessageAttachments(message, input.attachments, context);
+  return outlookJsonRequest("me/messages", { ...context, body });
 }
 
 async function updateDraft(input: Record<string, unknown>, { accessToken, fetcher }: OutlookRuntimeDeps) {
@@ -468,18 +472,15 @@ async function sendDraft(input: Record<string, unknown>, { accessToken, fetcher 
   return { success: true };
 }
 
-async function sendEmail(input: Record<string, unknown>, { accessToken, fetcher }: OutlookRuntimeDeps) {
+async function sendEmail(input: Record<string, unknown>, context: OutlookRuntimeDeps) {
+  const message = buildMessageWritePayload(input, { requireSubject: true, requireBody: true });
   const body = compactObject({
-    message: buildMessageWritePayload(input, {
-      requireSubject: true,
-      requireBody: true,
-    }),
+    message: await withMessageAttachments(message, input.attachments, context),
     saveToSentItems: input.saveToSentItems === false ? false : undefined,
   });
 
   await outlookRequest("me/sendMail", {
-    accessToken,
-    fetcher,
+    ...context,
     method: "POST",
     body,
   });
@@ -487,34 +488,50 @@ async function sendEmail(input: Record<string, unknown>, { accessToken, fetcher 
   return { success: true };
 }
 
-async function replyEmail(input: Record<string, unknown>, { accessToken, fetcher }: OutlookRuntimeDeps) {
+async function respondToMessage(
+  operation: "reply" | "replyAll" | "forward" | "createReply" | "createReplyAll" | "createForward",
+  input: Record<string, unknown>,
+  { accessToken, fetcher, signal }: OutlookRuntimeDeps,
+) {
+  if (input.comment !== undefined && input.body !== undefined) {
+    throw providerInputError("Specify either comment or body, not both.");
+  }
+  const id = encodeNonDotPathSegment(requiredInputString(input.messageId, "messageId"));
+  const draft = operation.startsWith("create");
   const messagePayload = buildReplyMessagePayload(input);
+  // Graph permits an empty comment for sends and a bodyless POST for reply drafts.
   const body = compactObject({
-    comment: typeof input.comment === "string" ? input.comment : undefined,
+    comment: input.comment ?? (!draft && input.body === undefined ? "" : undefined),
     message: Object.keys(messagePayload).length > 0 ? messagePayload : undefined,
   });
 
-  await outlookRequest(`me/messages/${encodeURIComponent(String(input.messageId))}/reply`, {
-    accessToken,
-    fetcher,
-    method: "POST",
-    body,
-  });
-
+  const path = `me/messages/${id}/${operation}`;
+  const options = { accessToken, fetcher, signal, method: "POST", body: Object.keys(body).length ? body : undefined };
+  if (draft) {
+    const result = requiredResponseRecord(await outlookJsonRequest(path, options), "Outlook draft");
+    requiredResponseString(result.id, "Outlook draft ID");
+    return result;
+  }
+  await outlookRequest(path, options);
   return { success: true };
 }
 
-async function getMailboxSettings({ accessToken, fetcher }: OutlookRuntimeDeps) {
+async function getMailboxSettings({ accessToken, fetcher, signal }: OutlookRuntimeDeps) {
   return outlookJsonRequest("me/mailboxSettings", {
     accessToken,
     fetcher,
+    signal,
   });
 }
 
-async function updateMailboxSettings(input: Record<string, unknown>, { accessToken, fetcher }: OutlookRuntimeDeps) {
+async function updateMailboxSettings(
+  input: Record<string, unknown>,
+  { accessToken, fetcher, signal }: OutlookRuntimeDeps,
+) {
   return outlookJsonRequest("me/mailboxSettings", {
     accessToken,
     fetcher,
+    signal,
     method: "PATCH",
     body: buildMailboxSettingsPayload(input),
   });
