@@ -256,9 +256,6 @@ function skipUtf8ContinuationBytes(value: Uint8Array): number {
 }
 
 export function decodeGitHubContent(contentBase64: string, encoding?: string): string | null {
-  if (!contentBase64) {
-    return "";
-  }
   if (encoding && encoding !== "base64") {
     return null;
   }

@@ -88,6 +88,21 @@ function isAppJwt(authorization: string | null): boolean {
   return authorization?.startsWith("Bearer ") === true && authorization.slice("Bearer ".length).split(".").length === 3;
 }
 
+describe("GitHub repository content", () => {
+  it.each([
+    ["none", 2243593, null],
+    ["base64", 0, ""],
+  ] as const)("distinguishes empty content with %s encoding", async (encoding, size, decoded_content) => {
+    const reply = () => Response.json({ type: "file", encoding, size, content: "" });
+    stubFetch([reply, reply]);
+    const repo = { owner: "example", repo: "docs" };
+    const file = await executors["github.get_file_contents"]!({ ...repo, path: "data.txt" }, apiKeyContext);
+    const readme = await executors["github.get_repository_readme"]!(repo, apiKeyContext);
+    for (const result of [file, readme])
+      expect(result).toMatchObject({ ok: true, output: { decoded_content, content_base64: "" } });
+  });
+});
+
 describe("GitHub App installation credential", () => {
   it("mints an installation token once and sends it as the bearer on repository actions", async () => {
     const requests = stubFetch([
