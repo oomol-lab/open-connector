@@ -135,6 +135,17 @@ describe("readProviderJson", () => {
 });
 
 describe("readProviderProxyResponse", () => {
+  it.each(["application/json", "application/problem+json"])(
+    "reports invalid %s as a provider failure",
+    async (type) => {
+      const response = new Response("<html>Unavailable</html>", { headers: { "content-type": type } });
+      await expect(readProviderProxyResponse(response)).rejects.toMatchObject({
+        status: 502,
+        message: "provider returned invalid JSON",
+      });
+    },
+  );
+
   it.each(["hello", "中文 café", '{"value":1}', "�"])(
     "preserves valid UTF-8 without Content-Type as text: %s",
     async (data) => {
