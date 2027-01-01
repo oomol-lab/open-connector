@@ -287,7 +287,7 @@ const githubContentEntrySchema = s.looseObject({
 const githubFileContentSchema = extendObject(githubContentEntrySchema, {
   type: s.literal("file"),
   content_base64: s.string(),
-  decoded_content: s.string(),
+  decoded_content: nullableString,
   encoding: s.string(),
 });
 
