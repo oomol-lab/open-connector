@@ -1094,21 +1094,24 @@ function collectBodyParts(bodyStructure: unknown, isRoot = true): BodyPart[] {
   ];
 }
 
-function collectAttachmentMetadata(bodyStructure: unknown): MailAttachment[] {
+function collectAttachmentMetadata(bodyStructure: unknown, isRoot = true): MailAttachment[] {
   const record = toRecord(bodyStructure);
   if (!record) {
     return [];
   }
 
   const childNodes = record.childNodes;
-  const childAttachments = Array.isArray(childNodes) ? childNodes.flatMap(collectAttachmentMetadata) : [];
+  const childAttachments = Array.isArray(childNodes)
+    ? childNodes.flatMap((child) => collectAttachmentMetadata(child, false))
+    : [];
   if (!isAttachment(record)) {
     return childAttachments;
   }
 
   const parameters = normalizeStringRecord(record.parameters);
   const dispositionParameters = normalizeStringRecord(record.dispositionParameters);
-  const attachmentId = readString(record.part) ?? readString(record.id);
+  // A single-part message is section 1 even when it has a Content-ID.
+  const attachmentId = readString(record.part) ?? (isRoot && !Array.isArray(childNodes) ? "1" : readString(record.id));
   if (!attachmentId) {
     return childAttachments;
   }
