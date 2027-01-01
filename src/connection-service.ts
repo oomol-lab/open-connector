@@ -537,6 +537,16 @@ export class ConnectionService {
     return stored && stored.source !== "saas" && stored.scope !== undefined ? { id, scope: stored.scope } : { id };
   }
 
+  async getStoredConnectionMetadata(
+    service: string,
+    connectionName?: string,
+  ): Promise<{ scope?: string; comment?: string }> {
+    const stored = await this.store.get(service, normalizeConnectionName(connectionName));
+    const credential = stored?.credential;
+    const comment = credential && credential.authType !== "no_auth" ? credential.metadata.connectionComment : undefined;
+    return { scope: stored?.scope, comment: typeof comment === "string" ? comment : undefined };
+  }
+
   /** The scope a connection was stored with, for operator paths that replace a connection by name. */
   async getStoredScope(service: string, connectionName?: string): Promise<string | undefined> {
     return (await this.store.get(service, normalizeConnectionName(connectionName)))?.scope;

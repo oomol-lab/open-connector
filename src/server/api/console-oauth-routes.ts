@@ -211,8 +211,8 @@ export function createConsoleOAuthRoutes({
       logger?.info(logContext, "connection started");
       return writeConnectionResult(context, connections.connectWithoutAuth(service, { connectionName }), logContext);
     }
-    // The console is the operator view: replacing a connection keeps the scope it was stored with.
-    const scope = await connections.getStoredScope(service, connectionName);
+    // The console does not edit the stored scope or comment.
+    const { scope, comment } = await connections.getStoredConnectionMetadata(service, connectionName);
     if (authType === "api_key") {
       logger?.info(logContext, "connection started");
       return writeConnectionResult(
@@ -221,6 +221,7 @@ export function createConsoleOAuthRoutes({
           values,
           connectionName,
           scope,
+          comment,
           signal: context.req.raw.signal,
         }),
         logContext,
@@ -234,6 +235,7 @@ export function createConsoleOAuthRoutes({
           values,
           connectionName,
           scope,
+          comment,
           signal: context.req.raw.signal,
         }),
         logContext,
