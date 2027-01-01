@@ -55,3 +55,21 @@ describe("IMAP UIDVALIDITY checks", () => {
     expect(fetchOne.mock.calls[0]?.[0]).toBe(7);
   });
 });
+
+it.each(["mark_email_read", "mark_email_unread"] as const)("rejects a missing UID for %s", async (action) => {
+  const client = {
+    connect: async () => {},
+    logout: async () => {},
+    list: async () => [],
+    mailboxOpen: async () => ({}),
+    usable: true,
+    mailbox: {},
+    fetchAll: async () => [],
+    messageFlagsAdd: async () => true,
+    messageFlagsRemove: async () => true,
+  };
+  const protocol = createMailProtocol(config, { createImapClient: () => client });
+  await expect(
+    executeMailAction(action, { uid: 404 }, { values: {}, fetcher: fetch, protocol, config }),
+  ).rejects.toMatchObject({ status: 400, message: expect.stringContaining("UID does not exist") });
+});

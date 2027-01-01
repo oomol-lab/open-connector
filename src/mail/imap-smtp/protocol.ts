@@ -332,6 +332,19 @@ function normalizeSmtpResult(result: Awaited<ReturnType<MailSmtpTransport["sendM
 }
 
 export function createMailProtocol(config: MailProtocolConfig, deps: MailProtocolDependencies = {}): MailProtocol {
+  async function setSeen(credential: MailCredential, folder: string, uid: number, enabled: boolean) {
+    await withMailbox(config, deps, credential, folder, false, async (client, mailbox) => {
+      requireWritable(mailbox);
+      const [result] = await updateFlags(client, { folder, uids: [uid] }, "\\Seen", enabled);
+      if (result?.reason === "not_found") {
+        throw new MailProtocolError("uid_not_found", "Mail message UID does not exist in the selected folder.");
+      }
+      if (result?.status !== "success") {
+        throw new MailProtocolError("provider", "Could not confirm the message read status.");
+      }
+    });
+  }
+
   return {
     async validateImapCredential(credential) {
       await withImapClient(config, deps, credential, async (client) => {
@@ -542,20 +555,10 @@ export function createMailProtocol(config: MailProtocolConfig, deps: MailProtoco
       });
     },
     async markSeen(credential, folder, uid) {
-      await withMailbox(config, deps, credential, folder, false, async (client) => {
-        const updated = await client.messageFlagsAdd([uid], ["\\Seen"], { uid: true });
-        if (!updated) {
-          throw new MailProtocolError("uid_not_found", "Mail message UID does not exist in the selected folder.");
-        }
-      });
+      await setSeen(credential, folder, uid, true);
     },
     async markUnseen(credential, folder, uid) {
-      await withMailbox(config, deps, credential, folder, false, async (client) => {
-        const updated = await client.messageFlagsRemove([uid], ["\\Seen"], { uid: true });
-        if (!updated) {
-          throw new MailProtocolError("uid_not_found", "Mail message UID does not exist in the selected folder.");
-        }
-      });
+      await setSeen(credential, folder, uid, false);
     },
     async moveMessage(credential, folder, uid, targetFolder) {
       await withMailbox(config, deps, credential, folder, false, async (client) => {
