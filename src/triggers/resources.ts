@@ -66,6 +66,10 @@ export async function executeResourceSubscriptionOperation(
     connectionRevision: consumer.connectionRevision,
     providerAccountId: consumer.providerAccountId,
   };
+  if (consumer.status === "abandoned") {
+    if (!input.active) return { outcome: "ready" };
+    throw new ExecutionError("trigger_abandoned", "Create a new request key after abandoning cleanup.", "conflict");
+  }
   if (consumer.status === "deleted") {
     if (!input.active) return { outcome: "ready" };
     consumer.status = "active";
