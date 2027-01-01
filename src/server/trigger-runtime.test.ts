@@ -600,6 +600,30 @@ describe("Trigger runtime HTTP boundary", () => {
     expect(calls).toEqual([]);
   });
 
+  it("keeps an abandoned Feishu resource abandoned when the client retries cleanup", async () => {
+    const app = await database.connectionStore.set("feishu_app_bot", "work", credential("feishu-key", "cli_verified"));
+    const body = {
+      operation: "resource",
+      config: {
+        sourceId: `source_${"a".repeat(32)}`,
+        eventTypes: ["drive.file.edit_v1"],
+        resource: { kind: "document", id: "document-id", documentType: "docx" },
+      },
+      requestKey: "first",
+    };
+    const execute = (active: boolean) =>
+      request({ ...body, active }, token, app.id, "feishu_app_bot", "feishu_app_bot.on_event");
+    expect((await execute(true)).status).toBe(200);
+    const consumer = (await database.triggerStore.list()).find((record) => record.mode === "resource")!;
+    await connector.triggerMaintenance.abandon(consumer.id, new AbortController().signal);
+    expect((await execute(false)).status).toBe(200);
+    expect(calls.filter((call) => call.request.method === "DELETE")).toHaveLength(0);
+    expect((await database.triggerStore.getFlowTrigger(consumer.id))?.status).toBe("abandoned");
+    const retry = await execute(true);
+    expect(retry.status).toBe(409);
+    expect(await retry.json()).toMatchObject({ errorCode: "trigger_abandoned" });
+  });
+
   it("shares Feishu resources per account and cleans only after the final owner's demand is released", async () => {
     const app = await database.connectionStore.set("feishu_app_bot", "work", credential("feishu-key", "cli_verified"));
     const body = {
