@@ -55,7 +55,7 @@ it("scrapes a page as markdown by default and forwards page options", async () =
     }),
   );
   const output = await olostepActionHandlers.scrape!(
-    { url: "https://example.com", country: "us", wait_before_scraping: 500 },
+    { url: "https://example.com", country: "US", wait_before_scraping: 500 },
     { apiKey, fetcher },
   );
   expect(output).toEqual({

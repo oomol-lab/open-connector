@@ -62,7 +62,7 @@ export const olostepActionHandlers: ProviderActionHandlers<"olostep", OlostepAct
         url_to_scrape: url,
         formats: [format],
         wait_before_scraping: input.wait_before_scraping,
-        country: optionalString(input.country)?.toUpperCase(),
+        country: input.country,
       },
       timeoutMs: scrapeTimeoutMs,
     });

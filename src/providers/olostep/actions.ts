@@ -5,6 +5,27 @@ import { defineProviderAction } from "../../core/provider-definition.ts";
 
 const service = "olostep";
 
+const countries = [
+  "US",
+  "GB",
+  "CA",
+  "IN",
+  "AU",
+  "JP",
+  "IT",
+  "MX",
+  "ID",
+  "UA",
+  "RU",
+  "MY",
+  "PH",
+  "SG",
+  "KR",
+  "TW",
+  "TH",
+  "RANDOM",
+];
+
 const textList = (description: string, item: string): JsonSchema =>
   s.array(description, s.nonEmptyString(item), { minItems: 1 });
 
@@ -49,10 +70,7 @@ const scrape = defineProviderAction(service, {
       wait_before_scraping: s.integer("Extra milliseconds to wait for the page to load before reading it.", {
         minimum: 0,
       }),
-      country: s.string("Two-letter code of the country to load the page from, such as US or GB.", {
-        minLength: 2,
-        maxLength: 2,
-      }),
+      country: s.stringEnum("Country to load the page from, or RANDOM for any of them.", countries),
     },
     ["url"],
     "Webpage reading parameters.",
