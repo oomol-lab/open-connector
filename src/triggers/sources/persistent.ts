@@ -372,6 +372,15 @@ export async function executePersistentSource(
       if ("source" in result && result.source) {
         const { projection: _projection, ...state } = result.source.state;
         signal.throwIfAborted();
+        for (const item of result.subscriptions ?? []) {
+          const existing = current!.resources?.[item.key];
+          if (existing?.active && !isDeepStrictEqual(existing.config, item.config))
+            throw new ExecutionError(
+              "invalid_input",
+              "Release the Source resource before changing its configuration.",
+              "conflict",
+            );
+        }
         const resources = !result.subscriptions?.length
           ? current!.resources
           : {

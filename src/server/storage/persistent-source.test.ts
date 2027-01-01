@@ -5,10 +5,77 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
+import { jiraIssueEvents } from "../../providers/jira/trigger-on-issue-event.ts";
 import { slackBotEvents } from "../../providers/slackbot/trigger-on-event.ts";
 import { executePersistentSource } from "../../triggers/sources/persistent.ts";
 import { AesGcmSecretCodec } from "../secrets/secret-codec.ts";
 import { SqliteRuntimeDatabase } from "./sqlite/runtime-store.ts";
+
+it("requires release before changing the callback of an active Jira project", async () => {
+  const database = new SqliteRuntimeDatabase(":memory:");
+  const owner = { scope: "token", connectionId: "connection" };
+  const providerAccountId = "jira:cloud:user";
+  const proxy = {
+    providerAccountId,
+    execute: async () => {
+      throw new Error("Unexpected request");
+    },
+  };
+  const definition = {
+    ...jiraIssueEvents,
+    sourceIdentity: async () => ({
+      accountId: providerAccountId,
+      projectId: "100",
+      projectKey: "TEST",
+      cloudId: "cloud",
+      userId: "user",
+      siteUrl: "https://test.atlassian.net",
+    }),
+  };
+  const endpointUrl = "https://example.com/original";
+  const run = (request: PersistentSourceRequest) =>
+    executePersistentSource(
+      database.triggerStore,
+      definition,
+      owner,
+      request,
+      proxy,
+      new AbortController().signal,
+      async (config) => {
+        expect(config.endpointUrl).toBe(endpointUrl);
+        return { outcome: "ready" };
+      },
+    );
+  try {
+    const deploymentId = "deployment";
+    const created = (await run({
+      action: "create",
+      deploymentId,
+      requestKey: "project",
+      input: { project: "TEST", eventTypes: ["jira:issue_created"] },
+    })) as { source: { reference: { applicationId: string; sourceId: string } } };
+    const reference = created.source.reference;
+    const prepare = (url: string) =>
+      run({
+        action: "prepare",
+        deploymentId,
+        reference,
+        config: { eventTypes: ["jira:issue_created"] },
+        endpointUrl: url,
+      });
+    const resource = (active: boolean) => run({ action: "resource", deploymentId, reference, key: "project", active });
+    await prepare(endpointUrl);
+    await resource(true);
+    await prepare(endpointUrl);
+    const changed = "https://example.com/updated";
+    await expect(prepare(changed)).rejects.toMatchObject({ code: "invalid_input", kind: "conflict" });
+    await resource(false);
+    await prepare(changed);
+    await run({ action: "delete", deploymentId, reference });
+  } finally {
+    database.close();
+  }
+});
 
 it("persists Source references across restart, fences old callbacks and rotates encrypted storage", async () => {
   const directory = await mkdtemp(join(tmpdir(), "persistent-source-"));
