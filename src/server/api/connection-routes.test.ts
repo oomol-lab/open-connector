@@ -185,6 +185,25 @@ describe("shared personal connection API", () => {
     expect((await expired.json()).errorCode).toBe("connection_request_not_found");
   });
 
+  it.each([
+    ["api_key", { apiKey: "replacement" }],
+    ["custom_credential", { password: "replacement" }],
+  ] as const)("keeps the connection comment on a console %s update", async (authType, values) => {
+    const { app, call, database } = await setup();
+    const path = authType === "api_key" ? "api-key" : "custom-credential";
+    const input = authType === "api_key" ? { apiKey: "first" } : { values: { password: "first" } };
+    const created = await call(`/v1/connections/example/connect/${path}`, { ...input, comment: "Billing" });
+    expect(created.status).toBe(200);
+    const [stored] = await database.connectionStore.list();
+    const updated = await app.request("/api/connections/example", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ authType, connectionName: stored!.connectionName, values }),
+    });
+    expect(updated.status).toBe(200);
+    expect((await (await call("/v1/connections")).json()).data).toMatchObject([{ id: stored!.id, comment: "Billing" }]);
+  });
+
   it("creates distinct API-key connections and replaces credentials without changing the ID", async () => {
     const { call, database } = await setup();
     const create = async (apiKey: string) =>
