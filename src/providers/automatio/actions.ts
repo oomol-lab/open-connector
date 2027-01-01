@@ -12,7 +12,7 @@ const taskLifecycle = {
 };
 
 const pageUrl = (description: string) => s.string({ format: "uri", pattern: "^https?://", description });
-const languageCode = (description: string) => s.string(description, { minLength: 2, maxLength: 2 });
+const languageCode = (description: string) => s.string(description, { pattern: "^[A-Za-z]{2}$" });
 const jobId = s.nonWhitespaceString("The jobId returned by start_task.", { maxLength: 200 });
 const taskStatus = s.stringEnum("The state of the task.", [
   "running",
@@ -42,10 +42,22 @@ const taskProperties: Record<string, JsonSchema> = {
   creditsSpent: s.number(
     "The credits the conversation has spent so far. This is a running total, not the cost of one poll.",
   ),
-  budget: s.nullable(s.looseObject("The credit limit of the conversation.")),
+  budget: s.nullable(
+    s.looseRequiredObject("The credit limit of the conversation.", {
+      capCredits: s.number("The most the conversation may spend, in credits."),
+      reached: s.boolean("Whether the conversation has spent that much."),
+    }),
+  ),
   model: s.string("The model the task runs on."),
-  awaitingInput: s.looseObject(
-    "What the agent asks for while status is awaiting_input: a question, a plan to agree to, or an approval.",
+  awaitingInput: s.looseRequiredObject(
+    "What the agent asks for while status is awaiting_input.",
+    {
+      kind: s.string("Whether it is a question, a plan to agree to, or an approval."),
+      tool: s.string("The tool that asks."),
+      input: s.unknown("The question or the plan. Null for an approval."),
+      approval: s.looseObject("For an approval: what would happen."),
+    },
+    { optional: ["kind", "tool", "input", "approval"] },
   ),
   resultWithheld: s.string("Why the result is not returned here. The owner of the key reads it in Automatio."),
 };
@@ -227,10 +239,42 @@ export const automatioActions: ActionDefinition[] = [
     outputSchema: s.looseRequiredObject(
       "The connected key.",
       {
-        key: s.looseObject("The ID, name and prefix of the key."),
-        capabilities: s.looseObject("The tools and tasks the key may use."),
-        limits: s.looseObject("The budgets of the key and what it has spent, in credits."),
-        account: s.looseObject("Whether the account that owns the key has credits."),
+        key: s.looseRequiredObject("The key.", {
+          id: s.string("The key ID."),
+          name: s.nullableString("The name its owner gave it."),
+          prefix: s.nullableString("The first characters of the key."),
+        }),
+        capabilities: s.looseRequiredObject("What the key may use.", {
+          agent: s.looseRequiredObject("Whether the key may run tasks.", {
+            granted: s.boolean("Whether start_task is allowed."),
+            runBudgetCredits: s.nullableInteger("The most one task may spend. Null when the key may not run tasks."),
+            canStart: s.nullableBoolean(
+              "Whether a task would be accepted now, by the limits of the key and the credits of the account.",
+            ),
+            refusal: s.nullable(
+              s.looseObject("Why a task would be refused when canStart is false.", {
+                code: s.string("The reason as a fixed word, such as account_credits."),
+                error: s.string("The reason in a sentence."),
+              }),
+            ),
+          }),
+        }),
+        limits: s.looseRequiredObject(
+          "The limits of the key and what it has spent, in credits.",
+          {
+            rateLimitPerMinute: s.integer("The requests a minute at which the key is stopped."),
+            budgetCredits: s.nullableNumber("The total budget of the key. Null when it has none."),
+            spentCredits: s.nullableNumber("What the key has spent in total."),
+            remainingCredits: s.nullableNumber("What is left of the total budget."),
+            dailyCreditLimit: s.nullableNumber("The daily budget of the key. Null when it has none."),
+            remainingToday: s.nullableNumber("What is left of the daily budget."),
+          },
+          { optional: ["budgetCredits", "spentCredits", "remainingCredits", "dailyCreditLimit", "remainingToday"] },
+        ),
+        account: s.looseRequiredObject("The account that owns the key.", {
+          hasCredits: s.nullableBoolean("Whether the account has credits."),
+          canStartTask: s.nullableBoolean("Whether the account has the credits a task needs to start."),
+        }),
       },
       { optional: ["account"] },
     ),
