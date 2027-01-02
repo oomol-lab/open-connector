@@ -19,6 +19,30 @@ function createContext(signal?: AbortSignal): ExecutionContext {
 beforeEach(setupProviderFetchTest);
 
 describe("stripe provider executors", () => {
+  it.each([
+    ["list_charges", "charges", { customer: "cus_1" }, "customer=cus_1"],
+    ["list_invoices", "invoices", { status: "open" }, "status=open"],
+    ["list_subscriptions", "subscriptions", { status: "all" }, "status=all"],
+  ])("%s reads one page with its filters", async (action, key, filter, query) => {
+    const page = { object: "list", url: `/v1/${key}`, has_more: false, data: [{ id: "obj_1" }] };
+    const fetcher = vi.fn(async (_url: unknown, _init?: RequestInit) => Response.json(page));
+    vi.stubGlobal("fetch", fetcher);
+
+    const result = await executors[`stripe.${action}`]!(
+      { limit: 5, created: { gte: 1_700_000_000 }, ...filter },
+      createContext(),
+    );
+
+    expect(result).toMatchObject({ ok: true, output: { [key]: page } });
+    const [url, init] = fetcher.mock.calls[0]!;
+    const requested = new URL(String(url));
+    expect(init?.method).toBe("GET");
+    expect(requested.pathname).toBe(`/v1/${key}`);
+    expect(decodeURIComponent(requested.search)).toContain("created[gte]=1700000000");
+    expect(requested.search).toContain("limit=5");
+    expect(requested.search).toContain(query);
+  });
+
   it("preserves non-JSON error response bodies instead of failing on a consumed stream", async () => {
     const fetcher = vi.fn(
       async () =>
