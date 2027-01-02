@@ -241,6 +241,57 @@ const actions: StripeActionSource[] = [
     deletedOutput,
   ),
   action(
+    "list_charges",
+    "read",
+    "List Stripe charges, newest first, with optional customer, created timestamp, and cursor filters.",
+    input("Input for listing Stripe charges.", {
+      ...paginationInput,
+      customer: stripeId("Only return charges for this Stripe customer ID."),
+      created: createdFilter,
+    }),
+    output("Stripe charges page.", { charges: rawStripeList }),
+  ),
+  action(
+    "list_invoices",
+    "read",
+    "List Stripe invoices, newest first, with optional customer, status, created timestamp, and cursor filters.",
+    input("Input for listing Stripe invoices.", {
+      ...paginationInput,
+      customer: stripeId("Only return invoices for this Stripe customer ID."),
+      status: s.stringEnum(["draft", "open", "paid", "uncollectible", "void"], {
+        description: "Only return invoices with this status.",
+      }),
+      created: createdFilter,
+    }),
+    output("Stripe invoices page.", { invoices: rawStripeList }),
+  ),
+  action(
+    "list_subscriptions",
+    "read",
+    "List Stripe subscriptions, newest first, with optional customer, status, created timestamp, and cursor filters. Canceled subscriptions are left out unless a status asks for them.",
+    input("Input for listing Stripe subscriptions.", {
+      ...paginationInput,
+      customer: stripeId("Only return subscriptions for this Stripe customer ID."),
+      status: s.stringEnum(
+        [
+          "active",
+          "past_due",
+          "unpaid",
+          "canceled",
+          "incomplete",
+          "incomplete_expired",
+          "trialing",
+          "paused",
+          "ended",
+          "all",
+        ],
+        { description: "Only return subscriptions with this status. Use all to include canceled ones." },
+      ),
+      created: createdFilter,
+    }),
+    output("Stripe subscriptions page.", { subscriptions: rawStripeList }),
+  ),
+  action(
     "create_product",
     "write",
     "Create a Stripe product with common catalog fields.",
@@ -395,6 +446,9 @@ type StripeActionName =
   | "list_customers"
   | "search_customers"
   | "delete_customer"
+  | "list_charges"
+  | "list_invoices"
+  | "list_subscriptions"
   | "create_product"
   | "update_product"
   | "get_product"

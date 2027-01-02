@@ -59,6 +59,15 @@ const stripeActionHandlers: ProviderActionHandlers<"stripe", StripeActionHandler
   delete_customer(input, context) {
     return executeStripeDelete(`/v1/customers/${encodeStripePath(input.customerId, "customerId")}`, context);
   },
+  list_charges(input, context) {
+    return executeStripeList("/v1/charges", "charges", input, context);
+  },
+  list_invoices(input, context) {
+    return executeStripeList("/v1/invoices", "invoices", input, context);
+  },
+  list_subscriptions(input, context) {
+    return executeStripeList("/v1/subscriptions", "subscriptions", input, context);
+  },
   create_product(input, context) {
     return executeProductMutation("/v1/products", input, context);
   },
@@ -265,7 +274,7 @@ async function executePriceRead(path: string, context: StripeActionContext) {
 
 async function executeStripeList(
   path: string,
-  outputKey: "customers" | "products" | "prices",
+  outputKey: "customers" | "charges" | "invoices" | "subscriptions" | "products" | "prices",
   input: Record<string, unknown>,
   context: StripeActionContext,
 ) {
