@@ -516,6 +516,73 @@ describe("provider file streaming helpers", () => {
     expect(await (secondForm.get("file") as File).text()).toBe("file-bytes");
   });
 
+  it("completes multipart bodies with empty byte arrays and zero-length stream chunks", async () => {
+    const emptyMultipart = createStreamingMultipartBody(
+      {
+        name: "file",
+        fileName: "empty.txt",
+        contentType: "text/plain",
+        body: new Uint8Array(0),
+        openBody: async () => new Uint8Array(0),
+        size: 0,
+      },
+      [{ name: "note", value: "empty" }],
+    );
+    const emptyBytes = new Uint8Array(await new Response(await emptyMultipart.openBody()).arrayBuffer());
+    expect(emptyBytes.byteLength).toBe(emptyMultipart.contentLength);
+    const emptyForm = await new Response(emptyBytes, {
+      headers: { "content-type": emptyMultipart.contentType },
+    }).formData();
+    expect(emptyForm.get("note")).toBe("empty");
+    expect(await (emptyForm.get("file") as File).text()).toBe("");
+
+    const chunkedStream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array(0));
+        controller.enqueue(new TextEncoder().encode("ab"));
+        controller.enqueue(new Uint8Array(0));
+        controller.enqueue(new TextEncoder().encode("c"));
+        controller.enqueue(new Uint8Array(0));
+        controller.close();
+      },
+    });
+    const chunkedMultipart = createStreamingMultipartBody({
+      name: "file",
+      fileName: "chunked.txt",
+      contentType: "text/plain",
+      body: chunkedStream,
+      openBody: async () => new Response("abc").body!,
+      size: 3,
+    });
+    const chunkedBytes = new Uint8Array(await new Response(await chunkedMultipart.openBody()).arrayBuffer());
+    expect(chunkedBytes.byteLength).toBe(chunkedMultipart.contentLength);
+    const chunkedForm = await new Response(chunkedBytes, {
+      headers: { "content-type": chunkedMultipart.contentType },
+    }).formData();
+    expect(await (chunkedForm.get("file") as File).text()).toBe("abc");
+
+    const zeroOnlyStream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array(0));
+        controller.close();
+      },
+    });
+    const zeroOnlyMultipart = createStreamingMultipartBody({
+      name: "file",
+      fileName: "zero.txt",
+      contentType: "text/plain",
+      body: zeroOnlyStream,
+      openBody: async () => new Uint8Array(0),
+      size: 0,
+    });
+    const zeroOnlyBytes = new Uint8Array(await new Response(await zeroOnlyMultipart.openBody()).arrayBuffer());
+    expect(zeroOnlyBytes.byteLength).toBe(zeroOnlyMultipart.contentLength);
+    const zeroOnlyForm = await new Response(zeroOnlyBytes, {
+      headers: { "content-type": zeroOnlyMultipart.contentType },
+    }).formData();
+    expect(await (zeroOnlyForm.get("file") as File).text()).toBe("");
+  });
+
   it("cancels cleanly during a pending multipart file read", async () => {
     let cancelInner: (() => void) | undefined;
     const pendingFile = new ReadableStream<Uint8Array>({
