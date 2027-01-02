@@ -1,4 +1,4 @@
-import type { CredentialValidationResult } from "../../core/types.ts";
+import type { CredentialValidationResult, CredentialValidatorOptions } from "../../core/types.ts";
 import type { ApiKeyProviderContext, ProviderActionHandlers } from "../provider-executors.ts";
 
 import { optionalRawString, optionalRecord, optionalString } from "../../core/cast.ts";
@@ -21,6 +21,10 @@ const validationPath = "/v1/schedules";
 const scrapeTimeoutMs = 120_000;
 
 type OlostepActionHandler = (input: Record<string, unknown>, context: ApiKeyProviderContext) => Promise<unknown>;
+
+interface OlostepCredentialInput {
+  apiKey: string;
+}
 
 interface OlostepRequest {
   path: string;
@@ -86,8 +90,8 @@ export const olostepActionHandlers: ProviderActionHandlers<"olostep", OlostepAct
  * Validate a key by listing schedules, which uses no credits and answers 401 for an unknown key.
  */
 export async function validateOlostepCredential(
-  input: { apiKey: string },
-  options: { fetcher: typeof fetch; signal?: AbortSignal },
+  input: OlostepCredentialInput,
+  options: CredentialValidatorOptions,
 ): Promise<CredentialValidationResult> {
   await runProviderRequest({ signal: options.signal, label: "Olostep" }, async (signal) => {
     const response = await options.fetcher(new URL(validationPath, olostepApiBaseUrl), {
