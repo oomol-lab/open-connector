@@ -525,34 +525,37 @@ export function createStreamingMultipartBody(
             index += 1;
             if (fileBody.byteLength > 0) {
               controller.enqueue(fileBody);
-            }
-            return;
-          }
-          const reader = fileReader ?? fileBody.getReader();
-          fileReader = reader;
-          try {
-            const { done, value } = await reader.read();
-            if (cancelled) {
-              reader.releaseLock();
-              if (fileReader === reader) fileReader = undefined;
               return;
             }
-            if (done) {
+          } else {
+            const reader = fileReader ?? fileBody.getReader();
+            fileReader = reader;
+            try {
+              while (true) {
+                const { done, value } = await reader.read();
+                if (cancelled) {
+                  reader.releaseLock();
+                  if (fileReader === reader) fileReader = undefined;
+                  return;
+                }
+                if (done) {
+                  reader.releaseLock();
+                  if (fileReader === reader) fileReader = undefined;
+                  index += 1;
+                  controller.enqueue(trailer);
+                  controller.close();
+                  return;
+                }
+                if (value.byteLength > 0) {
+                  controller.enqueue(value);
+                  return;
+                }
+              }
+            } catch (error) {
               reader.releaseLock();
               if (fileReader === reader) fileReader = undefined;
-              index += 1;
-              controller.enqueue(trailer);
-              controller.close();
-              return;
+              throw error;
             }
-            if (value.byteLength > 0) {
-              controller.enqueue(value);
-            }
-            return;
-          } catch (error) {
-            reader.releaseLock();
-            if (fileReader === reader) fileReader = undefined;
-            throw error;
           }
         }
         controller.enqueue(trailer);
